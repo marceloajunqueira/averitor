@@ -52,8 +52,21 @@ func (a *Adapter) Test(ctx context.Context) error {
 }
 
 type named struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
+	UUID        string `json:"uuid"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// appMarker marca, na descrição do app criado no Coolify, de qual app do Craftero ele é.
+const appMarker = "craftero-app:"
+
+func markerOf(description string) string {
+	_, rest, ok := strings.Cut(description, appMarker)
+	if !ok {
+		return ""
+	}
+	id, _, _ := strings.Cut(rest, ")")
+	return strings.TrimSpace(id)
 }
 
 func (a *Adapter) EnsureProject(ctx context.Context, area providers.AreaRef) (providers.RemoteProject, error) {
@@ -112,9 +125,18 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 		return providers.RemoteApp{}, err
 	}
 	for _, ap := range apps {
-		if ap.Name == spec.Name {
-			return providers.RemoteApp{UUID: ap.UUID, Name: ap.Name}, nil
+		if ap.Name != spec.Name {
+			continue
 		}
+		// sobra de um app do Craftero já excluído, com a chave de acesso antiga: recria em vez de reaproveitar
+		if mark := markerOf(ap.Description); mark != "" && spec.AppID != "" && mark != spec.AppID {
+			providers.Tracef(ctx, providers.TraceWarn, "já existe no Coolify um app %q de outro app do Craftero (já excluído); removendo para recriar", ap.Name)
+			if err := a.DeleteApp(ctx, providers.RemoteApp{UUID: ap.UUID, Name: ap.Name}); err != nil {
+				return providers.RemoteApp{}, err
+			}
+			continue
+		}
+		return providers.RemoteApp{UUID: ap.UUID, Name: ap.Name}, nil
 	}
 	server, err := a.server(ctx)
 	if err != nil {
@@ -137,6 +159,7 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 		"private_key_uuid": keyID, "git_repository": spec.Repo.SSHURL, "git_branch": spec.Branch,
 		"build_pack": "dockercompose", "docker_compose_location": compose, "ports_exposes": port,
 		"name": spec.Name, "instant_deploy": spec.InstantDeploy,
+		"description": "Criado pelo Craftero (" + appMarker + spec.AppID + ")",
 	}
 	var created named
 	if err := a.http.Expect(ctx, "ensure_app", http.MethodPost, "/api/v1/applications/private-deploy-key", body, &created, http.StatusCreated, http.StatusOK); err != nil {
@@ -178,8 +201,11 @@ func (a *Adapter) SetDomain(ctx context.Context, app providers.RemoteApp, host s
 		if st, err := a.LatestDeployment(ctx, app); err == nil {
 			providers.Tracef(ctx, providers.TraceInfo, "publicação no Coolify: %s", st.Message)
 			if st.State == "failed" {
-				return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain",
-					Err: fmt.Errorf("a publicação falhou antes de o Coolify ler o compose.yaml do repositório: %s", st.Message)}
+				msg := "a publicação falhou antes de o Coolify ler o compose.yaml do repositório: " + st.Message
+				if strings.Contains(st.Message, "Repository not found") || strings.Contains(st.Message, "Could not read from remote repository") {
+					msg += " [o Coolify não acessa o repositório: se o app já existia no Coolify de uma tentativa anterior, ele guarda uma chave de acesso antiga; exclua esse app no Coolify e peça nova tentativa]"
+				}
+				return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain", Err: errors.New(msg)}
 			}
 		}
 		providers.Tracef(ctx, providers.TraceInfo, "o Coolify ainda não carregou o compose.yaml do repositório; tentando de novo em %s", poll)

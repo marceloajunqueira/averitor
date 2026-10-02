@@ -287,9 +287,15 @@ func (d *StepDeps) publication(ctx context.Context, env *Env) (map[string]any, e
 	rr := remoteRepo(env)
 	app, err := pub.EnsureApp(ctx, providers.PublishSpec{
 		Project: proj, Name: env.Area.Slug + "-" + env.App.Name, Repo: rr, Branch: rr.DefaultBranch,
-		ReadKeyPEM: key.PrivatePEM, ReadKeyTitle: "craftero-" + env.App.Name, InstantDeploy: true,
+		ReadKeyPEM: key.PrivatePEM, ReadKeyTitle: "craftero-" + env.App.Name + "-" + shortID(env.App.ID), InstantDeploy: true,
+		AppID: env.App.ID,
 	})
 	if err != nil {
+		return nil, err
+	}
+	// guardado já: se as etapas seguintes falharem, excluir o app do Craftero também remove este do destino
+	early, _ := json.Marshal(map[string]any{"project": proj.UUID, "appUuid": app.UUID, "appName": app.Name})
+	if err := d.Apps.SetRefs(ctx, env.App.ID, env.App.RepoRef, string(early), env.App.PublicURL); err != nil {
 		return nil, err
 	}
 	suffix, err := d.domainSuffix(ctx, env)
@@ -306,6 +312,15 @@ func (d *StepDeps) publication(ctx context.Context, env *Env) (map[string]any, e
 		return nil, err
 	}
 	return out, nil
+}
+
+// shortID abrevia o id do app para nomes de chave: o nome do app pode voltar a ser usado depois de uma exclusão, e a chave
+// antiga (que o repositório novo não conhece) não pode ser reaproveitada.
+func shortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
 }
 
 func (d *StepDeps) remoteApp(env *Env) providers.RemoteApp {

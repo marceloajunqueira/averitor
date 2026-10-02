@@ -120,3 +120,76 @@ func TestLatestDeploymentExplainsAFailureWithTheLogTail(t *testing.T) {
 		t.Fatalf("status = %+v %v", st, err)
 	}
 }
+
+func TestEnsureAppRemovesTheLeftoverOfADeletedCrafteroAppAndKeepsItsOwn(t *testing.T) {
+	var deleted []string
+	var created atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications":
+			_, _ = w.Write([]byte(`[{"uuid":"velho","name":"fin-orcamento","description":"Criado pelo Craftero (craftero-app:APP-ANTIGO)"}]`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/servers":
+			_, _ = w.Write([]byte(`[{"uuid":"srv1","name":"localhost"}]`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/security/keys":
+			_, _ = w.Write([]byte(`[{"uuid":"key1","name":"craftero-orcamento-novo12345"}]`))
+		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/applications/"):
+			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/api/v1/applications/"))
+			_, _ = w.Write([]byte(`{}`))
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/applications/private-deploy-key":
+			created.Add(1)
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if d, _ := in["description"].(string); !strings.Contains(d, "craftero-app:APP-NOVO") {
+				t.Errorf("descrição sem a marca do app: %q", d)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"uuid":"novo"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	a := newTestAdapter(t, srv)
+	app, err := a.EnsureApp(context.Background(), providers.PublishSpec{Name: "fin-orcamento", AppID: "APP-NOVO", ReadKeyTitle: "craftero-orcamento-novo12345"})
+	if err != nil || app.UUID != "novo" || len(deleted) != 1 || deleted[0] != "velho"+"?delete_configurations=true&delete_volumes=true&docker_cleanup=true" && deleted[0] != "velho" {
+		t.Fatalf("app = %+v, err = %v, removidos = %v", app, err, deleted)
+	}
+	if created.Load() != 1 {
+		t.Fatalf("deveria recriar: %d", created.Load())
+	}
+}
+
+func TestEnsureAppReusesItsOwnAppOnRetry(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications" {
+			_, _ = w.Write([]byte(`[{"uuid":"meu","name":"fin-orcamento","description":"Criado pelo Craftero (craftero-app:APP-NOVO)"}]`))
+			return
+		}
+		t.Errorf("não devia chamar %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	app, err := newTestAdapter(t, srv).EnsureApp(context.Background(), providers.PublishSpec{Name: "fin-orcamento", AppID: "APP-NOVO"})
+	if err != nil || app.UUID != "meu" {
+		t.Fatalf("app = %+v %v", app, err)
+	}
+}
+
+func TestSetDomainHintsAtAStaleAccessKeyWhenCoolifyCannotReadTheRepository(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPatch {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"deployments":[{"status":"failed","logs":"[{\"output\":\"ERROR: Repository not found.\"}]"}]}`))
+	}))
+	defer srv.Close()
+	err := newTestAdapter(t, srv).SetDomain(context.Background(), providers.RemoteApp{UUID: "abc"}, "x.apps.acme.com")
+	if err == nil || !strings.Contains(err.Error(), "chave de acesso antiga") {
+		t.Fatalf("erro = %v", err)
+	}
+}

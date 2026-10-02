@@ -129,12 +129,14 @@ type RemoteApp struct{ UUID, Name string }
 
 // PublishSpec descreve a aplicação a publicar.
 type PublishSpec struct {
-	Project       RemoteProject
-	Name          string // {area}-{app}
-	Repo          RemoteRepo
-	Branch        string
-	ReadKeyPEM    string // chave privada somente leitura, entregue ao destino
-	ReadKeyTitle  string
+	Project      RemoteProject
+	Name         string // {area}-{app}
+	Repo         RemoteRepo
+	Branch       string
+	ReadKeyPEM   string // chave privada somente leitura, entregue ao destino
+	ReadKeyTitle string
+	// AppID é o id do app no Craftero; marca o app criado no destino para reconhecer sobras de apps já excluídos.
+	AppID         string
 	ComposeFile   string
 	ExposedPort   string
 	InstantDeploy bool
