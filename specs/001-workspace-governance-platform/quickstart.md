@@ -14,7 +14,7 @@ Guia de validação ponta a ponta, que prova os fluxos da spec. Não contém có
 ## Subir
 
 1. Construir a imagem do Craftero e a imagem `craftero-workspace`.
-2. Subir o Craftero com o diretório `/data` e o socket restrito (ver `deploy/compose.example.yaml`).
+2. Subir o Craftero com o diretório `/data` e o socket restrito (ver `deploy/compose.coolify.yaml`).
 3. Entrar como o e-mail do primeiro admin. Esperado: tela completa do admin com o nome e o logotipo do Craftero.
 
 ## Cenários de validação

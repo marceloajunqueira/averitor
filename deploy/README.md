@@ -13,12 +13,14 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 
 ## Passo a passo
 
-1. Use `deploy/compose.example.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
+1. Use `deploy/compose.coolify.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
    `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e `CRAFTERO_BOOTSTRAP_TOKEN`; as demais têm padrão). Para um OIDC inicial, acrescente os três
    `CRAFTERO_OIDC_*` ao bloco `environment` (não vêm no arquivo porque o Coolify não aceita variável em branco).
    No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
-   recurso, sem editar o arquivo. Fora dele, defina-as em um `.env` na raiz do repositório e suba com
-   `docker compose --project-directory . -f deploy/compose.example.yaml up -d --build`.
+   recurso, sem editar o arquivo. O arquivo é feito para o Craftero rodar no mesmo servidor do Coolify: ele entra na rede
+   externa `coolify`, e na integração de publicação você pode usar o endereço interno (`http://coolify:8080`), sem passar
+   pela internet. Fora do Coolify, crie a rede antes (`docker network create coolify`), defina as variáveis em um `.env`
+   na raiz do repositório e suba com `docker compose --project-directory . -f deploy/compose.coolify.yaml up -d --build`.
 2. Gere a chave mestra e guarde-a fora do servidor (ela protege as credenciais gravadas):
    ```bash
    openssl rand -base64 32

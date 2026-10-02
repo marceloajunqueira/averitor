@@ -136,7 +136,7 @@ workspace-image/                   # imagem pré-construída do workspace
 
 deploy/
 ├── Dockerfile                     # imagem mínima do Craftero
-└── compose.example.yaml           # inclui docker-socket-proxy e diretório /data
+└── compose.coolify.yaml           # inclui docker-socket-proxy e diretório /data
 
 tests/
 ├── contract/                      # adaptadores contra servidores HTTP falsos

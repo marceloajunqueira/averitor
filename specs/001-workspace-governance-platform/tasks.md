@@ -70,7 +70,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 - [X] T027 [P] Implementar o esqueleto do frontend (roteador, cliente da API, carga de `/me`) em `web/src/main.ts` e `web/src/api/client.ts`
 - [X] T028 [P] Implementar o tema escuro Material Design 3 por tokens em `web/src/theme/theme.css`
 - [X] T029 [P] Implementar o carregador de i18n e o catálogo base `pt-BR` (todo texto por chave) em `web/src/i18n/index.ts` e `web/src/i18n/pt-BR.json`
-- [X] T030 [P] Criar a imagem do Craftero em `deploy/Dockerfile` e o `deploy/compose.example.yaml` (diretório `/data`, `CRAFTERO_DATA_HOST_PATH`, `docker-socket-proxy` restrito)
+- [X] T030 [P] Criar a imagem do Craftero em `deploy/Dockerfile` e o `deploy/compose.coolify.yaml` (diretório `/data`, `CRAFTERO_DATA_HOST_PATH`, `docker-socket-proxy` restrito)
 
 **Checkpoint**: fundação pronta; as user stories podem começar
 

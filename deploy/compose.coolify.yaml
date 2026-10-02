@@ -1,5 +1,8 @@
-# Instalação do Craftero. Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para funcionar no Coolify
-# e em qualquer lugar onde o arquivo não possa ser editado. Valor em branco (${VAR:-}) = obrigatória: o Coolify
+# Instalação do Craftero no mesmo servidor do Coolify onde os apps vão ficar. O Craftero entra na rede "coolify" e
+# conversa com o Coolify pelo endereço interno (por exemplo, http://coolify:8080 na integração de publicação), sem
+# passar pela internet. Em um servidor sem Coolify a rede externa "coolify" não existe: crie-a ou use outro arquivo.
+#
+# Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para o arquivo não precisar ser editado. Valor em branco (${VAR:-}) = obrigatória: o Coolify
 # não deixa salvar vazia. Variáveis opcionais não aparecem aqui (ver o final do bloco environment).
 #
 # O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
@@ -8,7 +11,7 @@
 services:
   craftero:
     # Constrói a imagem a partir do repositório. O contexto é a pasta do projeto: no Coolify é a raiz do repositório; fora
-    # dele rode a partir da raiz com "docker compose --project-directory . -f deploy/compose.example.yaml up -d". Para usar uma imagem já publicada,
+    # dele rode a partir da raiz com "docker compose --project-directory . -f deploy/compose.coolify.yaml up -d". Para usar uma imagem já publicada,
     # defina CRAFTERO_IMAGE e remova o bloco build.
     build:
       context: ${CRAFTERO_BUILD_CONTEXT:-.}
@@ -39,7 +42,7 @@ services:
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
       # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
       # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
-    networks: [default, proxy]
+    networks: [default, proxy, coolify]
     deploy:
       resources:
         limits:
@@ -66,3 +69,6 @@ volumes:
 networks:
   proxy:
     internal: true
+  coolify:
+    name: coolify
+    external: true
