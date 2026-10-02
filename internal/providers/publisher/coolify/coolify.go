@@ -3,6 +3,7 @@ package coolify
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -23,7 +24,7 @@ type Adapter struct {
 	scheme     string
 	environ    string
 	// domainWait e domainPoll: quanto o adaptador espera o Coolify carregar o compose.yaml do repositório para aceitar
-	// o domínio, e de quanto em quanto tempo tenta (padrão 90 s e 3 s).
+	// o domínio, e de quanto em quanto tempo tenta (padrão 5 min e 3 s).
 	domainWait time.Duration
 	domainPoll time.Duration
 }
@@ -150,7 +151,7 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 func (a *Adapter) SetDomain(ctx context.Context, app providers.RemoteApp, host string) error {
 	wait, poll := a.domainWait, a.domainPoll
 	if wait <= 0 {
-		wait = 90 * time.Second
+		wait = 5 * time.Minute
 	}
 	if poll <= 0 {
 		poll = 3 * time.Second
@@ -172,6 +173,14 @@ func (a *Adapter) SetDomain(ctx context.Context, app providers.RemoteApp, host s
 				msg += ": o Coolify não carregou o compose.yaml do repositório; abra o app no Coolify e use \"Reload Compose File\", depois peça nova tentativa"
 			}
 			return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain", Err: errors.New(msg)}
+		}
+		// o Coolify lê o compose.yaml do Git ao começar a primeira publicação: se ela já falhou, esperar não adianta
+		if st, err := a.LatestDeployment(ctx, app); err == nil {
+			providers.Tracef(ctx, providers.TraceInfo, "publicação no Coolify: %s", st.Message)
+			if st.State == "failed" {
+				return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain",
+					Err: fmt.Errorf("a publicação falhou antes de o Coolify ler o compose.yaml do repositório: %s", st.Message)}
+			}
 		}
 		providers.Tracef(ctx, providers.TraceInfo, "o Coolify ainda não carregou o compose.yaml do repositório; tentando de novo em %s", poll)
 		select {
@@ -197,6 +206,7 @@ func (a *Adapter) LatestDeployment(ctx context.Context, app providers.RemoteApp)
 		Deployments []struct {
 			Status     string `json:"status"`
 			FinishedAt string `json:"finished_at"`
+			Logs       string `json:"logs"`
 		} `json:"deployments"`
 	}
 	if err := a.http.Expect(ctx, "latest_deployment", http.MethodGet, "/api/v1/deployments/applications/"+url.PathEscape(app.UUID), nil, &res); err != nil {
@@ -212,6 +222,9 @@ func (a *Adapter) LatestDeployment(ctx context.Context, app providers.RemoteApp)
 		st.State = "success"
 	case "failed", "error", "cancelled-by-user":
 		st.State = "failed"
+		if tail := logTail(d.Logs, 12); tail != "" {
+			st.Message = d.Status + ": " + tail // a causa real (por exemplo, "port is already allocated")
+		}
 	case "in_progress", "running":
 		st.State = "running"
 	default:
@@ -221,6 +234,28 @@ func (a *Adapter) LatestDeployment(ctx context.Context, app providers.RemoteApp)
 		st.FinishedAt = t
 	}
 	return st, nil
+}
+
+// logTail devolve as últimas linhas do log de uma publicação do Coolify (uma lista JSON de {output, hidden}).
+func logTail(raw string, n int) string {
+	var entries []struct {
+		Output string `json:"output"`
+		Hidden bool   `json:"hidden"`
+	}
+	var lines []string
+	if err := json.Unmarshal([]byte(raw), &entries); err == nil {
+		for _, e := range entries {
+			if o := strings.TrimSpace(e.Output); o != "" && !e.Hidden {
+				lines = append(lines, o)
+			}
+		}
+	} else if s := strings.TrimSpace(raw); s != "" {
+		lines = strings.Split(s, "\n")
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return providers.Snippet([]byte(strings.Join(lines, " | ")), 1500)
 }
 
 func (a *Adapter) DeleteApp(ctx context.Context, app providers.RemoteApp) error {
