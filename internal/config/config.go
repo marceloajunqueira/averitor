@@ -31,6 +31,10 @@ type Config struct {
 	DockerHost          string
 	WorkspaceImage      string // imagem do ambiente de edição; também usada no contêiner auxiliar do diretório
 	OIDC                OIDC
+	// Limites de processos pesados ao mesmo tempo; o excedente espera na fila.
+	ProvisionConcurrency int // criação de apps (repositório, publicação, imagem)
+	StartConcurrency     int // ligar ambientes
+	StopConcurrency      int // desligar ambientes
 	// BootstrapToken abre o "primeiro acesso" enquanto não existe nenhum provedor de login: quem o conhece entra como o
 	// admin da instalação para cadastrar o login em Integrações. Deixa de valer quando um provedor fica ativo.
 	BootstrapToken string
@@ -100,6 +104,20 @@ func Load(getenv func(string) string) (*Config, error) {
 		errs = append(errs, errors.New("CRAFTERO_WORKSPACE_UID deve ser um inteiro maior que zero"))
 	}
 	c.WorkspaceUID = uid
+
+	for k, dst := range map[string]*int{
+		"CRAFTERO_PROVISION_CONCURRENCY": &c.ProvisionConcurrency, "CRAFTERO_START_CONCURRENCY": &c.StartConcurrency, "CRAFTERO_STOP_CONCURRENCY": &c.StopConcurrency,
+	} {
+		def := "4"
+		if k == "CRAFTERO_PROVISION_CONCURRENCY" {
+			def = "2"
+		}
+		n, err := strconv.Atoi(get(k, def))
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Errorf("%s deve ser um inteiro maior que zero", k))
+		}
+		*dst = n
+	}
 
 	c.OIDC = OIDC{
 		Issuer:       get("CRAFTERO_OIDC_ISSUER", ""),

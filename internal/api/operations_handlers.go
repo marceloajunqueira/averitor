@@ -9,6 +9,7 @@ import (
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/metrics"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/settings"
@@ -24,6 +25,7 @@ type OperationsAPI struct {
 	Settings *settings.Service
 	Lock     *workspaces.Lock
 	Alerts   *alerts.Service
+	Queue    *jobs.Queue
 	Now      func() time.Time
 }
 
@@ -31,23 +33,25 @@ type OperationsAPI struct {
 func (a *OperationsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/operations", g.Admin(http.HandlerFunc(a.operations)))
 	mux.Handle("GET /api/v1/operations/history", g.Admin(http.HandlerFunc(a.history)))
+	mux.Handle("GET /api/v1/queue", g.Admin(http.HandlerFunc(a.queue)))
 	mux.Handle("GET /api/v1/alerts", g.Admin(http.HandlerFunc(a.listAlerts)))
 	mux.Handle("POST /api/v1/alerts/{id}/read", g.Admin(http.HandlerFunc(a.readAlert)))
 }
 
 type workspaceOps struct {
-	AppID          string `json:"appId"`
-	AppName        string `json:"appName"`
-	AreaName       string `json:"areaName"`
-	State          string `json:"state"`
-	InUseBy        string `json:"inUseBy,omitempty"`
-	TTLStartedAt   string `json:"ttlStartedAt,omitempty"`
-	TTLEndsAt      string `json:"ttlEndsAt,omitempty"`
-	MemBytes       int64  `json:"memBytes"`
-	CPUMillis      int64  `json:"cpuMillis"`
-	DiskBytes      int64  `json:"diskBytes"`
-	DiskLimitBytes int64  `json:"diskLimitBytes"`
-	WorkspaceID    string `json:"workspaceId"`
+	AppID          string         `json:"appId"`
+	AppName        string         `json:"appName"`
+	AreaName       string         `json:"areaName"`
+	State          string         `json:"state"`
+	InUseBy        string         `json:"inUseBy,omitempty"`
+	Activity       *jobs.Activity `json:"activity,omitempty"`
+	TTLStartedAt   string         `json:"ttlStartedAt,omitempty"`
+	TTLEndsAt      string         `json:"ttlEndsAt,omitempty"`
+	MemBytes       int64          `json:"memBytes"`
+	CPUMillis      int64          `json:"cpuMillis"`
+	DiskBytes      int64          `json:"diskBytes"`
+	DiskLimitBytes int64          `json:"diskLimitBytes"`
+	WorkspaceID    string         `json:"workspaceId"`
 }
 
 type operationsResponse struct {
@@ -92,6 +96,9 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		row := workspaceOps{AppID: app.ID, AppName: app.Name, AreaName: names[app.AreaID], State: ws.State, TTLStartedAt: ws.TTLStartedAt, WorkspaceID: ws.ID}
+		if a.Queue != nil {
+			row.Activity = a.Queue.ActivityOf(app.ID)
+		}
 		if ws.State == apps.StateRunning || ws.State == apps.StateStarting {
 			resp.Running++
 		}
@@ -161,4 +168,13 @@ func (a *OperationsAPI) readAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// queue mostra a fila dos processos pesados: quantos rodam e quantos esperam em cada classe.
+func (a *OperationsAPI) queue(w http.ResponseWriter, _ *http.Request) {
+	stats := []jobs.ClassStats{}
+	if a.Queue != nil {
+		stats = a.Queue.Stats()
+	}
+	apierr.WriteJSON(w, http.StatusOK, stats)
 }

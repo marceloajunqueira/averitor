@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/craftero/craftero/internal/alerts"
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/settings"
@@ -83,19 +85,25 @@ type Engine struct {
 	Log      *slog.Logger
 	Workers  int
 	Pipeline map[string][]Step
+	// Queue é a fila compartilhada dos processos pesados; sem ela o motor usa uma própria com Workers execuções.
+	Queue *jobs.Queue
+	// StepTimeout limita cada etapa (padrão 15 min, o bastante para baixar a imagem do ambiente); sem limite, uma
+	// chamada travada deixaria a execução em andamento para sempre.
+	StepTimeout time.Duration
 
-	queue chan string
-	once  sync.Once
+	once sync.Once
 }
 
 func (e *Engine) init() {
 	e.once.Do(func() {
-		e.queue = make(chan string, 256)
 		if e.Log == nil {
 			e.Log = slog.Default()
 		}
 		if e.Workers <= 0 {
 			e.Workers = 2
+		}
+		if e.Queue == nil {
+			e.Queue = &jobs.Queue{Limits: map[string]int{jobs.ClassProvision: e.Workers}}
 		}
 	})
 }
@@ -149,16 +157,19 @@ func (e *Engine) Start(ctx context.Context, orgID, appID, kind string) (string, 
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
-	e.enqueue(runID)
+	e.enqueue(appID, runID)
 	return runID, nil
 }
 
-func (e *Engine) enqueue(runID string) {
-	select {
-	case e.queue <- runID:
-	default:
-		e.Log.Warn("fila de provisionamento cheia; a execução será retomada no próximo início", "run", runID)
-	}
+// enqueue põe a execução na fila de provisionamento (uma por app); só as execuções dentro do limite rodam ao mesmo tempo.
+func (e *Engine) enqueue(appID, runID string) {
+	e.Queue.Submit(jobs.ClassProvision, appID, func(ctx context.Context) error {
+		err := e.Process(ctx, runID)
+		if err != nil && ctx.Err() == nil {
+			e.Log.Error("provisionamento falhou", "run", runID, "err", err)
+		}
+		return err
+	})
 }
 
 // Retry retoma a execução mais recente que falhou, a partir da etapa que falhou.
@@ -191,44 +202,34 @@ func (e *Engine) Retry(ctx context.Context, orgID, appID string) (string, error)
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
-	e.enqueue(runID)
+	e.enqueue(appID, runID)
 	return runID, nil
 }
 
-// Run inicia os workers, retoma execuções interrompidas e bloqueia até ctx terminar.
+// Activity diz o que o app tem na fila de processos pesados (build, ligar ou desligar); nil se nada.
+func (e *Engine) Activity(appID string) *jobs.Activity {
+	e.init()
+	return e.Queue.ActivityOf(appID)
+}
+
+// Run retoma as execuções interrompidas, libera a fila e bloqueia até ctx terminar.
 func (e *Engine) Run(ctx context.Context) {
 	e.init()
 	if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state='pending' WHERE state='running'`); err != nil {
 		e.Log.Error("não foi possível retomar etapas interrompidas", "err", err)
 	}
-	rows, err := e.DB.Read.QueryContext(ctx, `SELECT id FROM provisioning_runs WHERE state IN ('pending','running') ORDER BY started_at`)
+	rows, err := e.DB.Read.QueryContext(ctx, `SELECT id, app_id FROM provisioning_runs WHERE state IN ('pending','running') ORDER BY started_at`)
 	if err == nil {
 		for rows.Next() {
-			var id string
-			if rows.Scan(&id) == nil {
-				e.enqueue(id)
+			var id, appID string
+			if rows.Scan(&id, &appID) == nil {
+				e.enqueue(appID, id)
 			}
 		}
 		rows.Close()
 	}
-	var wg sync.WaitGroup
-	for i := 0; i < e.Workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case id := <-e.queue:
-					if err := e.Process(ctx, id); err != nil && ctx.Err() == nil {
-						e.Log.Error("provisionamento falhou", "run", id, "err", err)
-					}
-				}
-			}
-		}()
-	}
-	wg.Wait()
+	e.Queue.Start(ctx)
+	<-ctx.Done()
 }
 
 type stepRow struct {
@@ -297,11 +298,20 @@ func (e *Engine) Process(ctx context.Context, runID string) error {
 		if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state=?, attempts=attempts+1, updated_at=? WHERE id=?`, StateRunning, db.Now(), r.id); err != nil {
 			return err
 		}
-		out, err := step.Run(ctx, env)
+		e.Log.Info("etapa iniciada", "run", runID, "app", app.Name, "step", r.name)
+		stepCtx, cancel := context.WithTimeout(ctx, e.stepTimeout())
+		out, err := step.Run(stepCtx, env)
+		timedOut := errors.Is(stepCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+		cancel()
 		if err != nil {
+			if timedOut {
+				err = Fail("step_timeout", fmt.Errorf("a etapa passou de %s: %w", e.stepTimeout(), err))
+			}
+			e.Log.Warn("etapa falhou", "run", runID, "app", app.Name, "step", r.name, "err", err)
 			e.recordFailure(ctx, env, r, err)
 			return e.finish(ctx, runID, StateFailed)
 		}
+		e.Log.Info("etapa concluída", "run", runID, "app", app.Name, "step", r.name)
 		raw, _ := json.Marshal(out)
 		if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state=?, output=?, error_code='', error_message='', updated_at=? WHERE id=?`,
 			StateDone, string(raw), db.Now(), r.id); err != nil {
@@ -310,6 +320,13 @@ func (e *Engine) Process(ctx context.Context, runID string) error {
 		env.Outputs[r.name] = out
 	}
 	return e.finish(ctx, runID, StateDone)
+}
+
+func (e *Engine) stepTimeout() time.Duration {
+	if e.StepTimeout > 0 {
+		return e.StepTimeout
+	}
+	return 15 * time.Minute
 }
 
 func (e *Engine) finish(ctx context.Context, runID, state string) error {

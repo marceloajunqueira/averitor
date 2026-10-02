@@ -92,6 +92,13 @@ export interface RunView {
   steps: StepView[];
 }
 
+/** Processo pesado do app: build (provision), ligar (start) ou pausar (stop); position é a vez na fila (1 = o próximo). */
+export interface Activity {
+  kind: 'provision' | 'start' | 'stop';
+  queued: boolean;
+  position?: number;
+}
+
 export interface AppInfo {
   id: string;
   name: string;
@@ -103,6 +110,7 @@ export interface AppInfo {
   publicUrl: string;
   terminalEnabled: boolean;
   workspaceState: string;
+  activity?: Activity;
   lastPublicationStatus: string;
   lastPublicationAt?: string;
   createdAt: string;
@@ -120,6 +128,21 @@ export interface MyApp {
   inUseBy?: string;
   terminalEnabled: boolean;
   canTerminal: boolean;
+  activity?: Activity;
+}
+
+/** Andamento da ligação do ambiente: na fila (position é a vez), ligando ou pronto. */
+export interface StartStatus {
+  state: 'queued' | 'starting' | 'running';
+  position?: number;
+}
+
+/** Fila dos processos pesados, por classe. */
+export interface QueueStats {
+  class: 'provision' | 'start' | 'stop';
+  limit: number;
+  running: number;
+  queued: number;
 }
 
 export interface OpenResult {
@@ -147,6 +170,7 @@ export interface WorkspaceOps {
   diskBytes: number;
   diskLimitBytes: number;
   workspaceId: string;
+  activity?: Activity;
 }
 
 export interface Operations {

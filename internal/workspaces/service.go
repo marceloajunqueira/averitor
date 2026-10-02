@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/provisioning"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/runtime/docker"
@@ -33,6 +35,7 @@ var (
 	ErrNotReady     = &codedError{http.StatusConflict, "workspace.not_ready", "o ambiente ainda está sendo preparado"}
 	ErrNoAccess     = &codedError{http.StatusForbidden, apierr.CodeForbidden, "sem acesso a este ambiente"}
 	ErrNoTerminal   = &codedError{http.StatusForbidden, "workspace.terminal_disabled", "o terminal não está liberado para este app"}
+	ErrStartFailed  = &codedError{http.StatusInternalServerError, "workspace.start_failed", "não foi possível ligar o ambiente"}
 )
 
 type codedError struct {
@@ -82,6 +85,9 @@ type Service struct {
 	Audit        *audit.Recorder
 	DB           *db.DB
 	Now          Clock
+	// Queue é a fila dos processos pesados: ligar e desligar ambientes entram nela e só alguns rodam ao mesmo
+	// tempo. Sem fila, tudo roda na hora, dentro da requisição.
+	Queue *jobs.Queue
 
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
@@ -197,14 +203,19 @@ func (s *Service) open(ctx context.Context, u *users.User, appID string, takeove
 		return nil, err
 	}
 
+	identity := func(ctx context.Context) error {
+		if err := s.writeIdentity(ctx, app.ID, u); err != nil {
+			return fmt.Errorf("gravar identidade do commit: %w", err)
+		}
+		return nil
+	}
 	if starting {
-		if err := s.start(ctx, u.OrgID, app, ws); err != nil {
-			_ = s.Lock.ReleaseIfHeldBy(ctx, ws.ID, u.ID)
+		release := func(ctx context.Context) { _ = s.Lock.ReleaseIfHeldBy(ctx, ws.ID, u.ID) }
+		if err := s.launch(ctx, u.OrgID, app, ws, identity, release); err != nil {
 			return nil, err
 		}
-	}
-	if err := s.writeIdentity(ctx, app.ID, u); err != nil {
-		return nil, fmt.Errorf("gravar identidade do commit: %w", err)
+	} else if err := identity(ctx); err != nil {
+		return nil, err
 	}
 	wid, err := s.Windows.Open(ctx, ws.ID, u.ID, KindEditor)
 	if err != nil {
@@ -218,6 +229,141 @@ func (s *Service) open(ctx context.Context, u *users.User, appID string, takeove
 		s.record(ctx, u.OrgID, u.ID, "lock.takeover", app.ID, details)
 	}
 	return &OpenResult{URL: "/w/" + app.Name + "/", WindowID: wid, Started: starting}, nil
+}
+
+// launch liga o ambiente. Sem fila, liga na hora e roda after (por exemplo, gravar a identidade do commit); com fila,
+// só enfileira e devolve: o trabalho roda quando houver vaga. Se a ligação falhar, failed desfaz o que a abertura
+// já tinha feito.
+func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace,
+	after func(ctx context.Context) error, failed func(ctx context.Context)) error {
+	if s.Queue == nil {
+		if err := s.start(ctx, orgID, app, ws); err != nil {
+			if failed != nil {
+				failed(ctx)
+			}
+			return err
+		}
+		if after != nil {
+			return after(ctx)
+		}
+		return nil
+	}
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStarting, "", ""); err != nil {
+		return err
+	}
+	s.Queue.Submit(jobs.ClassStart, app.ID, func(ctx context.Context) error {
+		err := s.runQueuedStart(ctx, orgID, app, after)
+		if err != nil {
+			slog.Warn("não foi possível ligar o ambiente", "app", app.Name, "err", err)
+			if failed != nil {
+				failed(context.WithoutCancel(ctx))
+			}
+		}
+		return err
+	})
+	return nil
+}
+
+func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.App, after func(ctx context.Context) error) error {
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	switch ws.State {
+	case apps.StateStarting:
+		st, err := s.Settings.Get(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if err := s.checkCapacity(ctx, orgID, app, st); err != nil { // a vaga pode ter acabado enquanto esperava na fila
+			_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")
+			return err
+		}
+		if err := s.start(ctx, orgID, app, ws); err != nil {
+			return err
+		}
+	case apps.StateRunning:
+	default:
+		return nil // desligado enquanto esperava na fila
+	}
+	if after != nil {
+		return after(ctx)
+	}
+	return nil
+}
+
+// StartStatus é o andamento da ligação de um ambiente: state "queued" (Position é a vez na fila), "starting"
+// ou "running".
+type StartStatus struct {
+	State    string `json:"state"`
+	Position int    `json:"position,omitempty"`
+}
+
+// Status informa como vai a ligação do ambiente; se ela falhou, devolve o erro dela.
+func (s *Service) Status(ctx context.Context, u *users.User, appID string) (*StartStatus, error) {
+	app, err := s.Apps.Get(ctx, u.OrgID, appID)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.CanAccess(ctx, u, app)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNoAccess
+	}
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return nil, err
+	}
+	var info jobs.Info
+	var known bool
+	if s.Queue != nil {
+		info, known = s.Queue.Info(jobs.ClassStart, app.ID)
+	}
+	switch ws.State {
+	case apps.StateRunning:
+		return &StartStatus{State: "running"}, nil
+	case apps.StatePreparing:
+		return nil, ErrNotReady
+	case apps.StateStarting:
+		if known && info.State == jobs.StateQueued {
+			return &StartStatus{State: "queued", Position: info.Position}, nil
+		}
+		return &StartStatus{State: "starting"}, nil
+	}
+	if known && info.State == jobs.StateFailed && info.Err != nil {
+		return nil, info.Err
+	}
+	return nil, ErrStartFailed
+}
+
+// RequestStop desliga o ambiente pela fila de desligamentos e espera o resultado.
+func (s *Service) RequestStop(ctx context.Context, orgID, actorID, appID, reason string) error {
+	if s.Queue == nil {
+		return s.Stop(ctx, orgID, actorID, appID, reason)
+	}
+	return s.Queue.Do(ctx, jobs.ClassStop, appID, func(ctx context.Context) error {
+		return s.Stop(ctx, orgID, actorID, appID, reason)
+	})
+}
+
+// enqueueStop pede o desligamento sem esperar (varredura do TTL); pedir de novo enquanto o primeiro espera não repete.
+func (s *Service) enqueueStop(ctx context.Context, orgID, appID, reason string) error {
+	if s.Queue == nil {
+		return s.Stop(ctx, orgID, "", appID, reason)
+	}
+	s.Queue.Submit(jobs.ClassStop, appID, func(ctx context.Context) error {
+		err := s.Stop(ctx, orgID, "", appID, reason)
+		if err != nil {
+			slog.Warn("não foi possível desligar o ambiente", "app", appID, "reason", reason, "err", err)
+		}
+		return err
+	})
+	return nil
 }
 
 func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, st *settings.Settings) error {
@@ -440,7 +586,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 			if n, err := s.Windows.OpenCount(ctx, ws.ID); err != nil || n > 0 {
 				continue
 			}
-			if err := s.Stop(ctx, org, "", ws.AppID, "ttl"); err != nil && firstErr == nil {
+			if err := s.enqueueStop(ctx, org, ws.AppID, "ttl"); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		}
@@ -505,6 +651,8 @@ type MyApp struct {
 	InUseBy               string `json:"inUseBy,omitempty"`
 	TerminalEnabled       bool   `json:"terminalEnabled"`
 	CanTerminal           bool   `json:"canTerminal"`
+	// Activity é o build, a ligação ou a pausa em andamento ou esperando na fila, com a posição.
+	Activity *jobs.Activity `json:"activity,omitempty"`
 }
 
 // MyApps lista os ambientes que a pessoa pode abrir (todos, para o admin; os das suas áreas, para o user).
@@ -538,6 +686,9 @@ func (s *Service) MyApps(ctx context.Context, u *users.User) ([]MyApp, error) {
 		}
 		if h, err := s.Lock.Current(ctx, ws.ID); err == nil && h != nil && h.UserID != u.ID {
 			row.InUseBy = h.Name
+		}
+		if s.Queue != nil {
+			row.Activity = s.Queue.ActivityOf(a.ID)
 		}
 		out = append(out, row)
 	}
@@ -579,11 +730,9 @@ func (s *Service) Resume(ctx context.Context, admin *users.User, appID string) e
 	if err := s.checkCapacity(ctx, admin.OrgID, app, st); err != nil {
 		return err
 	}
-	if err := s.start(ctx, admin.OrgID, app, ws); err != nil {
-		return err
-	}
 	// sem janela aberta, a contagem do TTL começa já: um ambiente ligado à mão não fica para sempre
-	return s.Apps.SetTTLStart(ctx, ws.ID, ts(s.now()))
+	ttl := func(ctx context.Context) error { return s.Apps.SetTTLStart(ctx, ws.ID, ts(s.now())) }
+	return s.launch(ctx, admin.OrgID, app, ws, ttl, nil)
 }
 
 // OpenTerminal abre uma janela de terminal: o admin sempre pode; os membros da área só nos apps em que o admin
@@ -629,7 +778,7 @@ func (s *Service) OpenTerminal(ctx context.Context, u *users.User, appID string)
 		if err := s.checkCapacity(ctx, u.OrgID, app, st); err != nil {
 			return nil, err
 		}
-		if err := s.start(ctx, u.OrgID, app, ws); err != nil {
+		if err := s.launch(ctx, u.OrgID, app, ws, nil, nil); err != nil {
 			return nil, err
 		}
 	}

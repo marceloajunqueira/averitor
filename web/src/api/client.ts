@@ -34,7 +34,18 @@ export async function api<T>(method: string, path: string, body?: Body): Promise
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
-  const data: unknown = text ? JSON.parse(text) : undefined;
+  let data: unknown;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    // Resposta que não é da API (página de erro do proxy, por exemplo): 5xx vira "indisponível".
+    if (!res.ok)
+      throw new ApiError(
+        res.status,
+        res.status >= 502 && res.status <= 504 ? 'unavailable' : 'internal',
+      );
+    throw new ApiError(res.status, 'internal');
+  }
   if (!res.ok) {
     const e = (
       data as { error?: { code?: string; params?: Record<string, string | number> } } | undefined

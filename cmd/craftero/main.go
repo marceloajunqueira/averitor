@@ -24,6 +24,7 @@ import (
 	"github.com/craftero/craftero/internal/config"
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/metrics"
 	"github.com/craftero/craftero/internal/orgctx"
 	"github.com/craftero/craftero/internal/providers"
@@ -161,8 +162,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage,
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
 	}
+	queue := &jobs.Queue{
+		Limits:   map[string]int{jobs.ClassProvision: cfg.ProvisionConcurrency, jobs.ClassStart: cfg.StartConcurrency, jobs.ClassStop: cfg.StopConcurrency},
+		Timeouts: map[string]time.Duration{jobs.ClassStart: 20 * time.Minute, jobs.ClassStop: 5 * time.Minute},
+	}
 	engine := &provisioning.Engine{
-		DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
+		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
 	}
 	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec}
@@ -176,7 +181,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
-		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d,
+		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
@@ -206,7 +211,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	auditAPI := &api.AuditAPI{DB: d}
 	retention := &scheduler.RetentionJob{DB: d, Settings: settingsSvc}
 	brandingAPI := &api.BrandingAPI{Svc: &branding.Service{DB: d}, Audit: auditRec}
-	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc}
+	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
 	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}
@@ -253,6 +258,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	queue.Start(ctx)
 	go sched.Run(ctx)
 	go engine.Run(ctx)
 	go scanSvc.Run(ctx, func(app string, err error) { log.Warn("varredura de segredos falhou", "app", app, "err", err) })

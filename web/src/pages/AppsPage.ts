@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
 import { pageStyles, selectField, textField } from '../components/ui';
+import { workspaceStateLabel } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
@@ -61,7 +62,11 @@ export class AppsPage extends LitElement {
     super.connectedCallback();
     void this.load();
     this.timer = window.setInterval(() => {
-      if (this.apps.some((a) => a.run && (a.run.state === 'pending' || a.run.state === 'running')))
+      if (
+        this.apps.some(
+          (a) => a.activity || (a.run && (a.run.state === 'pending' || a.run.state === 'running')),
+        )
+      )
         void this.load();
     }, 3000);
   }
@@ -222,7 +227,9 @@ export class AppsPage extends LitElement {
       <div class="card">
         <header>
           <h2 class="grow">${a.name}</h2>
-          <span class="chip">${t(`workspace.state.${a.workspaceState || 'preparing'}`)}</span>
+          <span class="chip"
+            >${workspaceStateLabel(a.workspaceState || 'preparing', a.activity)}</span
+          >
         </header>
         ${a.publicUrl ? html`<a href=${a.publicUrl} target="_blank" rel="noopener noreferrer">${a.publicUrl}</a>` : nothing}
         ${

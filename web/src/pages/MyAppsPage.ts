@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { MyApp } from '../api/types';
 import { pageStyles } from '../components/ui';
+import { workspaceStateLabel } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
@@ -19,7 +20,7 @@ export class MyAppsPage extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
-    this.timer = window.setInterval(() => void this.load(), 10000);
+    this.timer = window.setInterval(() => void this.load(), 5000);
   }
 
   override disconnectedCallback(): void {
@@ -56,7 +57,7 @@ export class MyAppsPage extends LitElement {
         <header>
           <h2 class="grow">${a.name}</h2>
           <span class="chip">${a.areaName}</span>
-          <span class="chip">${t(`workspace.state.${a.state}`)}</span>
+          <span class="chip">${workspaceStateLabel(a.state, a.activity)}</span>
         </header>
         ${a.inUseBy ? html`<span class="chip warn">${t('my_apps.in_use_by', { name: a.inUseBy })}</span>` : nothing}
         ${a.publicUrl ? html`<a href=${a.publicUrl} target="_blank" rel="noopener noreferrer">${a.publicUrl}</a>` : nothing}

@@ -102,3 +102,19 @@ func TestLoginCanBeConfiguredLaterWithTheBootstrapToken(t *testing.T) {
 		t.Fatalf("OIDC opcional com token: %+v %v", c, err)
 	}
 }
+
+func TestQueueLimitsHaveDefaultsAndMustBePositive(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.ProvisionConcurrency != 2 || c.StartConcurrency != 4 || c.StopConcurrency != 4 {
+		t.Fatalf("padrões: %+v %v", c, err)
+	}
+	m := validEnv()
+	m["CRAFTERO_START_CONCURRENCY"] = "8"
+	if c, err = Load(env(m)); err != nil || c.StartConcurrency != 8 {
+		t.Fatalf("valor definido: %+v %v", c, err)
+	}
+	m["CRAFTERO_STOP_CONCURRENCY"] = "0"
+	if _, err = Load(env(m)); err == nil {
+		t.Fatal("zero não é um limite válido")
+	}
+}

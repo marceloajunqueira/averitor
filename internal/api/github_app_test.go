@@ -61,6 +61,9 @@ func TestGitHubAppManifestFlowCreatesRepoAndDisabledLogin(t *testing.T) {
 	if csp := rr.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action "+gh.URL) || strings.Contains(csp, "'unsafe-inline'") {
 		t.Fatalf("CSP = %q", csp)
 	}
+	if !regexp.MustCompile(`&#34;name&#34;:&#34;Craftero-[a-z0-9]{9}&#34;`).MatchString(body) {
+		t.Errorf("nome do App sem o sufixo aleatório: %s", body)
+	}
 	for _, want := range []string{"&#34;administration&#34;:&#34;write&#34;", "&#34;emails&#34;:&#34;read&#34;", "https://craftero.test/api/v1/github-app/callback", "https://craftero.test/auth/callback"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("manifesto sem %s", want)

@@ -1,8 +1,9 @@
 import { LitElement, html, nothing, svg } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
-import type { Operations, Sample, WorkspaceOps } from '../api/types';
+import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
 import { pageStyles } from '../components/ui';
+import { workspaceStateLabel } from '../components/workspace-state';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -15,6 +16,7 @@ export class OperationsPage extends LitElement {
 
   @state() private ops: Operations | null = null;
   @state() private history: Sample[] = [];
+  @state() private queue: QueueStats[] = [];
   @state() private selected = '';
   @state() private error = '';
   private timer: number | undefined;
@@ -33,6 +35,7 @@ export class OperationsPage extends LitElement {
   private async load(): Promise<void> {
     try {
       this.ops = await get<Operations>('/api/v1/operations');
+      this.queue = await get<QueueStats[]>('/api/v1/queue');
       if (this.selected) await this.loadHistory(this.selected);
       this.error = '';
     } catch (e) {
@@ -91,6 +94,15 @@ export class OperationsPage extends LitElement {
           >${t('operations.server')}: ${mb(o.server.memBytes)} · ${o.server.cpuMillis} m</span
         >
       </div>
+      <div class="toolbar">
+        ${this.queue.map(
+          (q) =>
+            html`<span class="chip" title=${t('operations.queue_hint')}
+              >${t(`operations.queue.${q.class}`)}:
+              ${t('operations.queue_state', { running: q.running, limit: q.limit, queued: q.queued })}</span
+            >`,
+        )}
+      </div>
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
       ${o.workspaces.map(
         (w) => html`
@@ -98,7 +110,7 @@ export class OperationsPage extends LitElement {
             <header>
               <h2 class="grow">${w.appName}</h2>
               <span class="chip">${w.areaName}</span>
-              <span class="chip">${t(`workspace.state.${w.state}`)}</span>
+              <span class="chip">${workspaceStateLabel(w.state, w.activity)}</span>
             </header>
             ${w.inUseBy ? html`<span>${t('my_apps.in_use_by', { name: w.inUseBy })}</span>` : nothing}
             ${w.ttlEndsAt ? html`<span class="muted">${t('operations.ttl_ends', { when: new Date(w.ttlEndsAt).toLocaleString() })}</span>` : nothing}

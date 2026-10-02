@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -213,10 +214,45 @@ func (c *Client) runHelper(ctx context.Context, cmd []string, caps []string) err
 	return nil
 }
 
+// pulls agrupa os downloads simultâneos da mesma imagem: dez criações de app juntas baixam a imagem uma vez só.
+var pulls = struct {
+	sync.Mutex
+	inflight map[string]*pull
+}{inflight: map[string]*pull{}}
+
+type pull struct {
+	done chan struct{}
+	err  error
+}
+
 func (c *Client) ensureImage(ctx context.Context, ref string) error {
 	if _, err := c.cli.ImageInspect(ctx, ref); err == nil {
 		return nil
 	}
+	pulls.Lock()
+	p, running := pulls.inflight[ref]
+	if !running {
+		p = &pull{done: make(chan struct{})}
+		pulls.inflight[ref] = p
+	}
+	pulls.Unlock()
+	if running {
+		select {
+		case <-p.done:
+			return p.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	p.err = c.pullImage(ctx, ref)
+	pulls.Lock()
+	delete(pulls.inflight, ref)
+	pulls.Unlock()
+	close(p.done)
+	return p.err
+}
+
+func (c *Client) pullImage(ctx context.Context, ref string) error {
 	rc, err := c.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
 	if err != nil {
 		return fmt.Errorf("imagem %s indisponível: %w", ref, err)

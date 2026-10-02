@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -27,6 +28,18 @@ const (
 )
 
 var githubOrgRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
+
+// newAppName gera "Craftero-xxxxxxxxx": o nome do GitHub App é único em todo o GitHub, e o sufixo aleatório
+// permite registrar várias instâncias sem escolher nomes.
+func newAppName() string {
+	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, 9)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return "Craftero-" + string(b)
+}
 
 // GitHubAppAPI registra um GitHub App pelo fluxo de manifesto: o admin é levado ao GitHub, confirma, e o
 // Craftero recebe as credenciais do App e cria a integração de origem e o login com GitHub (este desligado).
@@ -112,11 +125,7 @@ func (a *GitHubAppAPI) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := a.sign(manifestState{Org: org, API: api, Actor: actorOf(r), Exp: a.now().Add(manifestStateTTL).Unix()})
-	appName := "Craftero"
-	if org != "" {
-		appName += " " + org
-	}
-	manifest, _ := json.Marshal(github.Manifest(appName, github.ManifestURLs{
+	manifest, _ := json.Marshal(github.Manifest(newAppName(), github.ManifestURLs{
 		Home:       a.PublicURL,
 		Redirect:   a.PublicURL + "/api/v1/github-app/callback",
 		Login:      a.PublicURL + "/auth/callback",

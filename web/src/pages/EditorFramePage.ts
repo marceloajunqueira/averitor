@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
-import type { OpenResult } from '../api/types';
+import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -10,7 +10,7 @@ const HEARTBEAT_MS = 15000;
 const READY_POLL_MS = 2000;
 const READY_TIMEOUT_MS = 120000;
 
-type Phase = 'opening' | 'waiting' | 'ready' | 'closed' | 'error';
+type Phase = 'opening' | 'queued' | 'waiting' | 'ready' | 'closed' | 'error';
 
 /**
  * Moldura do editor: abre o ambiente, espera ficar pronto, mostra o editor em um iframe do mesmo endereço
@@ -53,6 +53,7 @@ export class EditorFramePage extends LitElement {
   @state() private phase: Phase = 'opening';
   @state() private message = '';
   @state() private src = '';
+  @state() private position = 0;
   private open: OpenResult | null = null;
   private active = false;
   private timer: number | undefined;
@@ -85,6 +86,9 @@ export class EditorFramePage extends LitElement {
       this.fail(e);
       return;
     }
+    // o heartbeat começa já: a vez na fila pode demorar mais que o prazo da janela sem sinal
+    this.timer = window.setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
+    if (this.open.started && !(await this.waitForStart(id))) return;
     this.phase = 'waiting';
     const base = this.open.url;
     const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -98,6 +102,7 @@ export class EditorFramePage extends LitElement {
     }
     if (this.cancelled) return;
     if (Date.now() >= deadline) {
+      window.clearInterval(this.timer);
       this.phase = 'error';
       this.message = t('editor.timeout');
       return;
@@ -105,9 +110,28 @@ export class EditorFramePage extends LitElement {
     const name = base.split('/').filter(Boolean)[1] ?? '';
     this.src = `${base}?folder=/home/coder/${encodeURIComponent(name)}&lang=pt-br`;
     this.phase = 'ready';
-    this.timer = window.setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
     await this.updateComplete;
     this.trackActivity();
+  }
+
+  /** Espera a vez na fila e a ligação do ambiente; falso se falhou (a mensagem já foi mostrada) ou a pessoa saiu. */
+  private async waitForStart(id: string): Promise<boolean> {
+    this.phase = 'waiting';
+    while (!this.cancelled) {
+      try {
+        const st = await get<StartStatus>(`/api/v1/my/apps/${id}/status`);
+        if (st.state === 'running') return true;
+        this.position = st.position ?? 0;
+        this.phase = st.state === 'queued' ? 'queued' : 'waiting';
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 0)) {
+          this.fail(e);
+          return false;
+        }
+      }
+      await new Promise((r) => setTimeout(r, READY_POLL_MS));
+    }
+    return false;
   }
 
   /** Atividade da pessoa dentro do editor (mesmo endereço, então o iframe é acessível). */
@@ -140,9 +164,13 @@ export class EditorFramePage extends LitElement {
         windowId: this.open.windowId,
         active,
       });
-      if (!st.open) this.closed(st.reason ?? 'closed');
+      if (!st.open && this.phase === 'ready') this.closed(st.reason ?? 'closed');
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 404 || e.status === 409 || e.status === 503))
+      if (
+        this.phase === 'ready' &&
+        e instanceof ApiError &&
+        (e.status === 404 || e.status === 409 || e.status === 503)
+      )
         this.closed(e.status === 503 ? 'stopped' : 'closed');
     }
   }
@@ -165,6 +193,7 @@ export class EditorFramePage extends LitElement {
   }
 
   private fail(e: unknown): void {
+    window.clearInterval(this.timer);
     this.phase = 'error';
     if (e instanceof ApiError && e.code === 'workspace.in_use') {
       this.message = t('error.workspace.in_use_by', { name: String(e.params.user ?? '') });
@@ -177,6 +206,10 @@ export class EditorFramePage extends LitElement {
     switch (this.phase) {
       case 'opening':
         return html`<div class="notice">${t('editor.opening')}</div>`;
+      case 'queued':
+        return html`<div class="notice" role="status">
+          ${t('editor.queued', { position: this.position })}
+        </div>`;
       case 'waiting':
         return html`<div class="notice">${t('editor.waiting')}</div>`;
       case 'ready':

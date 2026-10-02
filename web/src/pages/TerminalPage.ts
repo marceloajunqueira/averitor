@@ -3,8 +3,8 @@ import { FitAddon } from '@xterm/addon-fit';
 import xtermCss from '@xterm/xterm/css/xterm.css?inline';
 import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { errorMessage, post } from '../api/client';
-import type { OpenResult } from '../api/types';
+import { ApiError, errorMessage, get, post } from '../api/client';
+import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { navigate } from '../router';
@@ -40,6 +40,8 @@ export class TerminalPage extends LitElement {
   @property({ attribute: false }) params: Record<string, string> = {};
   @state() private message = '';
   @state() private connecting = true;
+  @state() private position = 0;
+  private cancelled = false;
   private term: Terminal | undefined;
   private socket: WebSocket | undefined;
   private observer: ResizeObserver | undefined;
@@ -50,6 +52,7 @@ export class TerminalPage extends LitElement {
   }
 
   override disconnectedCallback(): void {
+    this.cancelled = true;
     this.observer?.disconnect();
     this.socket?.close();
     this.term?.dispose();
@@ -65,6 +68,8 @@ export class TerminalPage extends LitElement {
       this.connecting = false;
       return;
     }
+    if (open.started && !(await this.waitForStart(open))) return;
+    this.position = 0;
     this.connecting = false;
     await this.updateComplete;
     const host = this.renderRoot.querySelector<HTMLElement>('#term');
@@ -105,7 +110,41 @@ export class TerminalPage extends LitElement {
     term.focus();
   }
 
+  /** Espera a vez na fila e a ligação; mantém a janela viva (o terminal só envia sinal depois de conectar). */
+  private async waitForStart(open: OpenResult): Promise<boolean> {
+    const name = open.url.split('/').filter(Boolean)[1] ?? '';
+    const beat = window.setInterval(() => {
+      void post(`/w/${encodeURIComponent(name)}/_heartbeat`, {
+        windowId: open.windowId,
+        active: false,
+      }).catch(() => undefined);
+    }, 15000);
+    try {
+      while (!this.cancelled) {
+        try {
+          const st = await get<StartStatus>(`/api/v1/my/apps/${this.params.id}/status`);
+          if (st.state === 'running') return true;
+          this.position = st.state === 'queued' ? (st.position ?? 0) : 0;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 0)) {
+            this.message = errorMessage(e);
+            this.connecting = false;
+            return false;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      return false;
+    } finally {
+      window.clearInterval(beat);
+    }
+  }
+
   override render() {
+    if (this.connecting && this.position > 0)
+      return html`<div class="notice" role="status">
+        ${t('editor.queued', { position: this.position })}
+      </div>`;
     if (this.connecting) return html`<div class="notice">${t('terminal.opening')}</div>`;
     if (this.message) {
       return html`<div class="notice">

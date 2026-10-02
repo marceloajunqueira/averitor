@@ -8,6 +8,7 @@ import (
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/provisioning"
 )
 
@@ -33,6 +34,7 @@ type appDTO struct {
 	LastPublicationAt     string                `json:"lastPublicationAt,omitempty"`
 	CreatedAt             string                `json:"createdAt"`
 	Run                   *provisioning.RunView `json:"run,omitempty"`
+	Activity              *jobs.Activity        `json:"activity,omitempty"`
 }
 
 // Mount registra as rotas.
@@ -55,6 +57,7 @@ func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string
 	if err == nil {
 		d.WorkspaceState = ws.State
 	}
+	d.Activity = a.Engine.Activity(app.ID)
 	if withRun {
 		run, err := a.Engine.LatestForApp(r.Context(), app.OrgID, app.ID)
 		if err == nil {

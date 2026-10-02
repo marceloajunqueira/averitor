@@ -20,6 +20,7 @@ async function mockApi(page: Page, heartbeat: object = { open: true }) {
   await page.route('**/api/v1/me', (r) => r.fulfill({ json: me }));
   await page.route('**/api/v1/my/apps', (r) => r.fulfill({ json: myApps }));
   await page.route('**/api/v1/my/apps/app1/open', (r) => r.fulfill({ json: { url: '/w/orcamento/', windowId: 'w1', started: true } }));
+  await page.route('**/api/v1/my/apps/app1/status', (r) => r.fulfill({ json: { state: 'running' } }));
   await page.route('**/w/orcamento/healthz', (r) => r.fulfill({ json: { status: 'alive' } }));
   await page.route(/\/w\/orcamento\/(\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'text/html', body: '<html><body><h1>code-server</h1></body></html>' }),
@@ -56,4 +57,31 @@ test('o admin assumir o ambiente mostra o aviso na janela de quem estava usando'
   await expect(page.frameLocator('iframe[title="Editor"]').getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
   await page.clock.fastForward(16_000);
   await expect(page.getByText('O administrador assumiu este ambiente.')).toBeVisible();
+});
+
+test('com o ambiente na fila, a pessoa vê a posição e o editor abre quando chega a vez', async ({ page }) => {
+  await mockApi(page);
+  let calls = 0;
+  await page.route('**/api/v1/my/apps/app1/status', (r) => {
+    calls += 1;
+    return r.fulfill({ json: calls === 1 ? { state: 'queued', position: 3 } : { state: 'running' } });
+  });
+  await page.goto('/open/app1');
+  await expect(page.getByText('você está na fila (posição 3)', { exact: false })).toBeVisible();
+  await expect(page.frameLocator('iframe[title="Editor"]').getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
+});
+
+test('a lista mostra o build em andamento e a posição na fila', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/v1/my/apps', (r) =>
+    r.fulfill({
+      json: [
+        { ...myApps[0], state: 'preparing', activity: { kind: 'provision', queued: false } },
+        { ...myApps[1], state: 'stopped', activity: { kind: 'start', queued: true, position: 2 } },
+      ],
+    }),
+  );
+  await page.goto('/');
+  await expect(page.getByText('Em build', { exact: true })).toBeVisible();
+  await expect(page.getByText('Na fila para ligar (posição 2)')).toBeVisible();
 });

@@ -237,6 +237,7 @@ type fakeRuntime struct {
 	images   []string
 	err      error
 	imageErr error
+	hang     bool // CheckImage só volta quando o contexto termina (imita um download travado)
 }
 
 // dockerDown imita docker.UnavailableError sem importar o pacote do Docker.
@@ -249,8 +250,12 @@ func (f *fakeRuntime) EnsureDataDir(_ context.Context, id string) error {
 	f.dirs = append(f.dirs, id)
 	return f.err
 }
-func (f *fakeRuntime) CheckImage(_ context.Context, ref string) error {
+func (f *fakeRuntime) CheckImage(ctx context.Context, ref string) error {
 	f.images = append(f.images, ref)
+	if f.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	return f.imageErr
 }
 
@@ -570,5 +575,31 @@ func TestEnvironmentStepSaysWhenDockerIsUnreachableInsteadOfBlamingTheImage(t *t
 		if s.State == provisioning.StateFailed && s.Params["reason"] != "image_unavailable" {
 			t.Fatalf("outra causa deve continuar como imagem: %+v", s)
 		}
+	}
+}
+
+func TestAStuckStepIsInterruptedAndCanBeRetried(t *testing.T) {
+	e := newProvEnv(t)
+	e.engine.StepTimeout = 50 * time.Millisecond
+	e.rt.hang = true
+	res, _ := e.create(t, "orcamento")
+	if err := e.engine.Process(e.ctx, res.RunID); err != nil {
+		t.Fatal(err)
+	}
+	run, _ := e.engine.Get(e.ctx, e.org, res.RunID)
+	var failed provisioning.StepView
+	for _, s := range run.Steps {
+		if s.State == provisioning.StateFailed {
+			failed = s
+		}
+	}
+	if run.State != provisioning.StateFailed || failed.Name != "ambiente" || failed.Params["reason"] != "step_timeout" {
+		t.Fatalf("execução %s, etapa %+v", run.State, failed)
+	}
+	e.rt.hang = false
+	_, _ = e.engine.Retry(e.ctx, e.org, res.App.ID)
+	_ = e.engine.Process(e.ctx, res.RunID)
+	if run, _ = e.engine.Get(e.ctx, e.org, res.RunID); run.State != provisioning.StateDone {
+		t.Fatalf("retomada: %s", run.State)
 	}
 }

@@ -17,6 +17,7 @@ type WorkspacesAPI struct {
 func (a *WorkspacesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/my/apps", g.Auth(http.HandlerFunc(a.myApps)))
 	mux.Handle("POST /api/v1/my/apps/{id}/open", g.Auth(http.HandlerFunc(a.open)))
+	mux.Handle("GET /api/v1/my/apps/{id}/status", g.Auth(http.HandlerFunc(a.status)))
 	mux.Handle("POST /api/v1/my/apps/{id}/terminal", g.Auth(http.HandlerFunc(a.terminal)))
 	mux.Handle("POST /api/v1/apps/{id}/workspace/takeover", g.Admin(http.HandlerFunc(a.takeover)))
 	mux.Handle("POST /api/v1/apps/{id}/workspace/lock/release", g.Admin(http.HandlerFunc(a.releaseLock)))
@@ -52,6 +53,20 @@ func (a *WorkspacesAPI) open(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, res)
 }
 
+func (a *WorkspacesAPI) status(w http.ResponseWriter, r *http.Request) {
+	u, ok := auth.FromContext(r.Context())
+	if !ok {
+		apierr.Write(w, apierr.Unauthorized())
+		return
+	}
+	res, err := a.Svc.Status(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, res)
+}
+
 func (a *WorkspacesAPI) takeover(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.FromContext(r.Context())
 	res, err := a.Svc.Takeover(r.Context(), u, r.PathValue("id"))
@@ -71,7 +86,7 @@ func (a *WorkspacesAPI) releaseLock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *WorkspacesAPI) stop(w http.ResponseWriter, r *http.Request) {
-	if err := a.Svc.Stop(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), "manual"); err != nil {
+	if err := a.Svc.RequestStop(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), "manual"); err != nil {
 		writeErr(w, err)
 		return
 	}

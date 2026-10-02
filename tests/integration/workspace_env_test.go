@@ -37,13 +37,27 @@ type fakeDocker struct {
 	stops    []string
 	attached []string
 	startErr error
+	gate     chan struct{} // se definido, Start espera ele abrir (imita um início demorado)
+	inflight int
+	peak     int
 }
 
 func (f *fakeDocker) LocalRunDir(id string) string { return filepath.Join(f.dir, "run", id) }
 func (f *fakeDocker) HostRunDir(id string) string  { return "/host/run/" + id }
 func (f *fakeDocker) Start(_ context.Context, s docker.StartSpec) (*docker.Started, error) {
 	f.mu.Lock()
+	f.inflight++
+	if f.inflight > f.peak {
+		f.peak = f.inflight
+	}
+	gate := f.gate
+	f.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.inflight--
 	if f.startErr != nil {
 		return nil, f.startErr
 	}
