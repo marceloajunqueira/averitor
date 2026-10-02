@@ -399,6 +399,16 @@ func (c *Client) settle(ctx context.Context, id string) error {
 	return &StartError{ExitCode: in.Container.State.ExitCode, Log: c.logTail(ctx, id, 30)}
 }
 
+// exited explica por que o contêiner não está rodando: devolve StartError com o código de saída e o fim do log; se não
+// conseguir, devolve o erro original.
+func (c *Client) exited(ctx context.Context, name string, orig error) error {
+	in, err := c.cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
+	if err != nil || in.Container.State == nil || in.Container.State.Running {
+		return orig
+	}
+	return &StartError{ExitCode: in.Container.State.ExitCode, Log: c.logTail(ctx, in.Container.ID, 30)}
+}
+
 // logTail devolve as últimas linhas da saída do contêiner, numa só linha por registro.
 func (c *Client) logTail(ctx context.Context, id string, n int) string {
 	rc, err := c.cli.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Tail: fmt.Sprint(n)})
@@ -461,6 +471,9 @@ func (c *Client) ExecOutput(ctx context.Context, appID, user string, cmd []strin
 		User: user, Cmd: cmd, AttachStdout: true, AttachStderr: true, AttachStdin: len(stdin) > 0,
 	})
 	if err != nil {
+		if strings.Contains(err.Error(), "is not running") {
+			return "", c.exited(ctx, ContainerName(appID), err)
+		}
 		return "", err
 	}
 	att, err := c.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})

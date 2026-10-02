@@ -63,7 +63,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   renderiza arquivos de configuração e inicia o code-server; nada é baixado ou instalado no start.
 - **Justificativa**: elimina os pontos de dor do easy-coder (`apt-get`, `curl | sh`, instalação de extensões e hacks fora
   do volume a cada start). Atende FR-026d, SC-006 e SC-014.
-- **Pasta de extensões**: as extensões baseline ficam na imagem e entram como `--extra-extensions-dir /opt/extensions`;
+- **Pasta de extensões**: as extensões baseline ficam na imagem (somente leitura, em `/opt/extensions`) e entram na lista do usuário (`extensions.json`) pelo caminho absoluto, porque o code-server não tem opção para um segundo diretório de extensões;
   as extensões instaladas pelo usuário e os dados do editor ficam no diretório do app (`--extensions-dir` e
   `--user-data-dir` em `/home/coder/.local/share/code-server`). Como o contêiner é removido ao parar, nada que o usuário
   instale pode depender da camada do contêiner (FR-026d, Princípio VI).

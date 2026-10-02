@@ -37,6 +37,7 @@ type fakeDocker struct {
 	stops    []string
 	attached []string
 	workdirs []string
+	execErr  error
 	startErr error
 	gate     chan struct{} // se definido, Start espera ele abrir (imita um início demorado)
 	inflight int
@@ -76,6 +77,9 @@ func (f *fakeDocker) Stop(_ context.Context, id string) error {
 func (f *fakeDocker) ExecOutput(_ context.Context, _, _ string, _ []string, stdin []byte) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.execErr != nil {
+		return "", f.execErr
+	}
 	f.execs = append(f.execs, string(stdin))
 	return "", nil
 }

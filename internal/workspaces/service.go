@@ -272,7 +272,10 @@ func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *a
 			return err
 		}
 		if after != nil {
-			return after(ctx)
+			if err := after(ctx); err != nil {
+				s.abortStart(ctx, app, ws)
+				return asStartFailure(err)
+			}
 		}
 		return nil
 	}
@@ -318,9 +321,33 @@ func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.Ap
 		return nil // desligado enquanto esperava na fila
 	}
 	if after != nil {
-		return after(ctx)
+		if err := after(ctx); err != nil {
+			s.abortStart(ctx, app, ws)
+			return asStartFailure(err)
+		}
 	}
 	return nil
+}
+
+// abortStart desfaz uma ligação que deu errado depois de o ambiente subir (por exemplo, ele encerrou em seguida): sem
+// isto o ambiente ficaria marcado como ligado e a pessoa só veria um erro ao tentar acessá-lo.
+func (s *Service) abortStart(ctx context.Context, app *apps.App, ws *apps.Workspace) {
+	bg := context.WithoutCancel(ctx)
+	_ = s.Runtime.Stop(bg, app.ID)
+	_ = CleanupRunDir(s.Runtime, app.ID)
+	_ = s.Apps.SetWorkspaceRuntime(bg, ws.ID, apps.StateError, "", "")
+}
+
+// asStartFailure mostra o motivo (por exemplo, o ambiente ter encerrado) a quem abriu, em vez de um erro interno.
+func asStartFailure(err error) error {
+	if err == nil {
+		return nil
+	}
+	var sf *startFailure
+	if errors.As(err, &sf) {
+		return err
+	}
+	return &startFailure{err: err, detail: startDetail(err)}
 }
 
 // StartStatus é o andamento da ligação de um ambiente: state "queued" (Position é a vez na fila), "starting"

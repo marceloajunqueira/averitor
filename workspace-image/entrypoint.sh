@@ -81,6 +81,22 @@ jq -s '.[0] * .[1]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$EDITOR_SETTI
 LOCALE_LC=$(printf '%s' "$LOCALE" | tr 'A-Z_' 'a-z-')
 printf '{ "locale": "%s" }\n' "$LOCALE_LC" > "$DATA_DIR/argv.json"
 
+# 4b. extensões baseline: ficam somente leitura em /opt/extensions e entram na lista do usuário pelo caminho absoluto
+# (o code-server não tem opção para um segundo diretório de extensões). A baseline vale sobre entradas antigas dela;
+# o que o usuário instalou é mantido.
+EXT_DIR="$DATA_DIR/extensions"
+if [ -f /opt/extensions/extensions.json ]; then
+  BASE_EXT=$(jq -c 'map(del(.relativeLocation))' /opt/extensions/extensions.json 2>/dev/null || echo '[]')
+  USER_EXT='[]'
+  if [ -f "$EXT_DIR/extensions.json" ]; then USER_EXT=$(cat "$EXT_DIR/extensions.json"); fi
+  if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" \
+      '($base + $user) | unique_by(.identifier.id | ascii_downcase)' 2>/dev/null); then
+    printf '%s' "$MERGED" > "$EXT_DIR/extensions.json"
+  else
+    echo "aviso: não foi possível registrar as extensões da imagem" >&2
+  fi
+fi
+
 # 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
 exec code-server \
   --auth none \
@@ -88,7 +104,6 @@ exec code-server \
   --locale "$LOCALE_LC" \
   --user-data-dir "$DATA_DIR" \
   --extensions-dir "$DATA_DIR/extensions" \
-  --extra-extensions-dir /opt/extensions \
   --disable-telemetry \
   --disable-update-check \
   "$WORKDIR"

@@ -48,7 +48,7 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
    `/run/craftero/zoo-settings.json` (`zoo-code.autoImportSettingsPath`).
 5. Inicia `code-server --auth none --bind-addr 0.0.0.0:13337 --locale pt-br` com
    `--extensions-dir /home/coder/.local/share/code-server/extensions` (extensões do usuário, no diretório do app),
-   `--extra-extensions-dir /opt/extensions` (baseline da imagem) e
+   as extensões baseline da imagem (`/opt/extensions`, registradas em `extensions.json`) e
    `--user-data-dir /home/coder/.local/share/code-server`. **Não** executa `apt`, `curl | sh`, nem instala extensões.
 
 ## Identidade do commit

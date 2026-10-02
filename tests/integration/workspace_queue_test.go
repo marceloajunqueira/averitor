@@ -163,3 +163,30 @@ func TestAnEnvironmentThatExitsRightAfterStartingShowsWhyToWhoOpenedIt(t *testin
 		t.Fatalf("segredo vazou: %s", detail)
 	}
 }
+
+func TestAnEnvironmentThatDiesAfterTheStartShowsItsLogInsteadOfAnInternalError(t *testing.T) {
+	e := newWSEnv(t)
+	e.dock.execErr = &docker.StartError{ExitCode: 137, Log: "code-server: erro ao abrir a pasta"}
+	e.svc.Queue = &jobs.Queue{DefaultLimit: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.svc.Queue.Start(ctx)
+	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	var statusErr error
+	for i := 0; i < 400; i++ {
+		if _, statusErr = e.svc.Status(e.ctx, e.maria, e.app.ID); statusErr != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	var coded apierr.Coded
+	if !errors.As(statusErr, &coded) {
+		t.Fatalf("erro = %v", statusErr)
+	}
+	ae := coded.APIError()
+	if detail, _ := ae.Params["detail"].(string); ae.Code != "workspace.start_failed" || !strings.Contains(detail, "código 137") || !strings.Contains(detail, "code-server") {
+		t.Fatalf("erro = %+v", ae)
+	}
+}
