@@ -147,6 +147,13 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err := dockerClient.Ping(ctx); err != nil {
 		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste CRAFTERO_DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
 	}
+	if cfg.DataHostPathAuto {
+		hostPath, err := dockerClient.DetectHostPath(ctx)
+		if err != nil {
+			return fmt.Errorf("descobrir onde /data está no host (defina CRAFTERO_DATA_HOST_PATH): %w", err)
+		}
+		log.Info("diretório de dados no host", "path", hostPath)
+	}
 
 	stepDeps := &provisioning.StepDeps{
 		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage,

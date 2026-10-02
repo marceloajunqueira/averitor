@@ -1,5 +1,6 @@
 # Instalação do Craftero. Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para funcionar no Coolify
-# e em qualquer lugar onde o arquivo não possa ser editado. Sem padrão = obrigatória (${VAR:?mensagem}).
+# e em qualquer lugar onde o arquivo não possa ser editado. Valor em branco (${VAR:-}) = obrigatória: o Craftero
+# não sobe e diz quais faltam.
 #
 # O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
 # chamadas necessárias (contêineres, redes, imagens e exec).
@@ -18,27 +19,27 @@ services:
     expose:
       - "8080"
     volumes:
-      # Pode ser um volume nomeado ou um diretório do host; os ambientes de trabalho montam subpastas deste
-      # mesmo local, por isso o caminho precisa ser conhecido no host (CRAFTERO_DATA_HOST_PATH).
-      - ${CRAFTERO_DATA_HOST_PATH:-/srv/craftero/data}:${CRAFTERO_DATA_DIR:-/data}
+      # Volume nomeado: o Craftero descobre sozinho onde ele fica no host (os ambientes de trabalho montam
+      # subpastas dele). O Coolify não aceita variáveis no destino do volume, por isso o caminho é fixo.
+      - craftero_data:/data
     environment:
       # Endereço público (com https://) e e-mail do primeiro admin.
-      CRAFTERO_PUBLIC_URL: ${CRAFTERO_PUBLIC_URL:?defina CRAFTERO_PUBLIC_URL}
-      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: ${CRAFTERO_BOOTSTRAP_ADMIN_EMAIL:?defina CRAFTERO_BOOTSTRAP_ADMIN_EMAIL}
-      # 32 bytes em base64 ou hexadecimal: openssl rand -base64 32. Não perca: sem ela as credenciais gravadas não abrem.
-      CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:?defina CRAFTERO_SECRET_KEY}
+      CRAFTERO_PUBLIC_URL: ${CRAFTERO_PUBLIC_URL:-}
+      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: ${CRAFTERO_BOOTSTRAP_ADMIN_EMAIL:-}
+      # 32 bytes em base64 ou hexadecimal; gere com: openssl rand -base64 32. Não perca: sem ela as credenciais gravadas não abrem.
+      CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:-}
       CRAFTERO_LISTEN_ADDR: ${CRAFTERO_LISTEN_ADDR:-:8080}
-      CRAFTERO_DATA_DIR: ${CRAFTERO_DATA_DIR:-/data}
-      # Mesmo caminho do volume de dados acima, visto pelo host do Docker.
-      CRAFTERO_DATA_HOST_PATH: ${CRAFTERO_DATA_HOST_PATH:-/srv/craftero/data}
+      CRAFTERO_DATA_DIR: /data
+      # Opcional: só se os dados ficarem em uma pasta do host. Em branco, é descoberto pelo próprio contêiner.
+      CRAFTERO_DATA_HOST_PATH: ${CRAFTERO_DATA_HOST_PATH:-}
       CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
       CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
       CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
       # Login inicial (OIDC). Vira o provedor "Login padrão" em Integrações; os demais valores são configurados na interface.
-      CRAFTERO_OIDC_ISSUER: ${CRAFTERO_OIDC_ISSUER:?defina CRAFTERO_OIDC_ISSUER}
-      CRAFTERO_OIDC_CLIENT_ID: ${CRAFTERO_OIDC_CLIENT_ID:?defina CRAFTERO_OIDC_CLIENT_ID}
-      CRAFTERO_OIDC_CLIENT_SECRET: ${CRAFTERO_OIDC_CLIENT_SECRET:?defina CRAFTERO_OIDC_CLIENT_SECRET}
+      CRAFTERO_OIDC_ISSUER: ${CRAFTERO_OIDC_ISSUER:-}
+      CRAFTERO_OIDC_CLIENT_ID: ${CRAFTERO_OIDC_CLIENT_ID:-}
+      CRAFTERO_OIDC_CLIENT_SECRET: ${CRAFTERO_OIDC_CLIENT_SECRET:-}
     networks: [craftero, proxy]
     deploy:
       resources:
@@ -57,8 +58,11 @@ services:
       DELETE: 1
       # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.
     volumes:
-      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     networks: [proxy]
+
+volumes:
+  craftero_data: {}
 
 networks:
   craftero: {}

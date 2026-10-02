@@ -75,6 +75,45 @@ func New(cfg Config) (*Client, error) {
 
 func (c *Client) Close() error { return c.cli.Close() }
 
+// hostPathFromMounts acha, entre as montagens do contêiner do Craftero, onde dataDir está no host.
+func hostPathFromMounts(mounts []container.MountPoint, dataDir string) (string, bool) {
+	best := ""
+	for _, m := range mounts {
+		dst := strings.TrimRight(m.Destination, "/")
+		switch {
+		case dst == strings.TrimRight(dataDir, "/"):
+			return m.Source, true
+		case strings.HasPrefix(dataDir, dst+"/") && len(dst) > len(best):
+			best = dst
+		}
+	}
+	if best == "" {
+		return "", false
+	}
+	for _, m := range mounts {
+		if strings.TrimRight(m.Destination, "/") == best {
+			return filepath.Join(m.Source, strings.TrimPrefix(dataDir, best)), true
+		}
+	}
+	return "", false
+}
+
+// DetectHostPath descobre, pelo contêiner do próprio Craftero, onde o diretório de dados está no host (pasta ou
+// volume nomeado). Fora de um contêiner mantém o caminho configurado, que então é o mesmo do host.
+func (c *Client) DetectHostPath(ctx context.Context) (string, error) {
+	res, err := c.cli.ContainerInspect(ctx, c.selfID, client.ContainerInspectOptions{})
+	if err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return c.cfg.HostPath, nil
+		}
+		return "", err
+	}
+	if p, ok := hostPathFromMounts(res.Container.Mounts, c.cfg.DataDir); ok {
+		c.cfg.HostPath = p
+	}
+	return c.cfg.HostPath, nil
+}
+
 func (c *Client) Ping(ctx context.Context) error {
 	_, err := c.cli.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true})
 	return err

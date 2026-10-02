@@ -17,9 +17,12 @@ const DefaultWorkspaceImage = "ghcr.io/marceloajunqueira/craftero-workspace:late
 
 // Config reúne tudo que é definido na instalação; o restante fica em org_settings.
 type Config struct {
-	ListenAddr          string
-	DataDir             string // caminho do /data visto pelo processo do Craftero
-	DataHostPath        string // caminho do mesmo /data no host, usado nos bind mounts dos ambientes
+	ListenAddr   string
+	DataDir      string // caminho do /data visto pelo processo do Craftero
+	DataHostPath string // caminho do mesmo /data no host, usado nos bind mounts dos ambientes
+	// DataHostPathAuto é verdadeiro quando CRAFTERO_DATA_HOST_PATH não foi definida: o caminho é descoberto pelo
+	// próprio contêiner (serve a volumes nomeados, cujo caminho no host não se conhece de antemão).
+	DataHostPathAuto    bool
 	PublicURL           string
 	BasePath            string // caminho de PublicURL, sem barra final; vazio na raiz
 	SecretKey           []byte // 32 bytes
@@ -61,6 +64,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		WorkspaceImage: get("CRAFTERO_WORKSPACE_IMAGE", DefaultWorkspaceImage),
 	}
 	c.DataHostPath = get("CRAFTERO_DATA_HOST_PATH", c.DataDir)
+	c.DataHostPathAuto = strings.TrimSpace(getenv("CRAFTERO_DATA_HOST_PATH")) == ""
 
 	c.PublicURL = strings.TrimRight(required("CRAFTERO_PUBLIC_URL"), "/")
 	if u, err := url.Parse(c.PublicURL); err == nil {

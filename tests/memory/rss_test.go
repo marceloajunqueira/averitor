@@ -165,7 +165,7 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 		"CRAFTERO_LISTEN_ADDR="+addr, "CRAFTERO_PUBLIC_URL=http://"+addr, "CRAFTERO_DATA_DIR="+dataDir,
 		"CRAFTERO_SECRET_KEY="+base64.StdEncoding.EncodeToString(key), "CRAFTERO_BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
 		"CRAFTERO_OIDC_ISSUER="+issuer.URL, "CRAFTERO_OIDC_CLIENT_ID=x", "CRAFTERO_OIDC_CLIENT_SECRET=y",
-		"CRAFTERO_DOCKER_HOST=unix://"+filepath.Join(dataDir, "sem-docker.sock"), "GOMEMLIMIT=",
+		"CRAFTERO_DOCKER_HOST=unix://"+fakeDocker(t), "GOMEMLIMIT=",
 	)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
@@ -282,4 +282,36 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 			f.Close()
 		}
 	}
+}
+
+// fakeDocker sobe uma API Docker mínima em um socket unix: o Craftero exige o Docker para subir, mas este teste
+// só mede memória (nenhum ambiente é criado).
+func fakeDocker(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "dk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "d.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("API-Version", "1.47")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			_, _ = w.Write([]byte("OK"))
+		case strings.HasSuffix(r.URL.Path, "/containers/json"):
+			_, _ = w.Write([]byte("[]"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"message":"não existe"}`))
+		}
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return sock
 }

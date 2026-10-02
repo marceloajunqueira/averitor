@@ -51,7 +51,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | sim | Login inicial (OIDC). Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois disso a configuração do banco vale. |
 | `CRAFTERO_LISTEN_ADDR` | não | Padrão `:8080`. |
 | `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
-| `CRAFTERO_DATA_HOST_PATH` | sim em contêiner | O mesmo `/data`, visto pelo Docker do **host**. Os ambientes montam subpastas dele; por isso o caminho no host precisa ser informado. |
+| `CRAFTERO_DATA_HOST_PATH` | não | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |
 | `CRAFTERO_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
 | `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/craftero-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
 | `CRAFTERO_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `coder` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
@@ -64,7 +64,7 @@ serviços, segredos e sistema ficam negados. A rede do proxy é interna (sem sa�
 
 ## Onde ficam os dados (backup)
 
-Tudo o que precisa de backup está em **um lugar só: `/data`** (o diretório indicado em `CRAFTERO_DATA_HOST_PATH`):
+Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `craftero_data`, ou a pasta indicada em `CRAFTERO_DATA_HOST_PATH`):
 
 - `craftero.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
