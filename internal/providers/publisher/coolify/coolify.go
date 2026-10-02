@@ -3,6 +3,7 @@ package coolify
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,6 +22,10 @@ type Adapter struct {
 	serverUUID string
 	scheme     string
 	environ    string
+	// domainWait e domainPoll: quanto o adaptador espera o Coolify carregar o compose.yaml do repositório para aceitar
+	// o domínio, e de quanto em quanto tempo tenta (padrão 90 s e 3 s).
+	domainWait time.Duration
+	domainPoll time.Duration
 }
 
 // New é o construtor registrado no Registry.
@@ -139,9 +144,47 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 	return providers.RemoteApp{UUID: created.UUID, Name: spec.Name}, nil
 }
 
+// SetDomain define o domínio do serviço "app" do compose. O Coolify só aceita o domínio depois de carregar o
+// compose.yaml do repositório (o que ele faz na primeira publicação), então um 422 é tentado de novo por um tempo.
+// Com o domínio aceito, pede uma nova publicação para que ele valha.
 func (a *Adapter) SetDomain(ctx context.Context, app providers.RemoteApp, host string) error {
+	wait, poll := a.domainWait, a.domainPoll
+	if wait <= 0 {
+		wait = 90 * time.Second
+	}
+	if poll <= 0 {
+		poll = 3 * time.Second
+	}
+	path := "/api/v1/applications/" + url.PathEscape(app.UUID)
 	body := map[string]any{"docker_compose_domains": []map[string]string{{"name": "app", "domain": a.scheme + "://" + host}}}
-	return a.http.Expect(ctx, "set_domain", http.MethodPatch, "/api/v1/applications/"+url.PathEscape(app.UUID), body, nil)
+	deadline := time.Now().Add(wait)
+	for {
+		status, err := a.http.Do(ctx, "set_domain", http.MethodPatch, path, body, nil)
+		if err != nil {
+			return err
+		}
+		if status >= 200 && status < 300 {
+			break
+		}
+		if status != http.StatusUnprocessableEntity || time.Now().After(deadline) {
+			msg := fmt.Sprintf("status %d", status)
+			if status == http.StatusUnprocessableEntity {
+				msg += ": o Coolify não carregou o compose.yaml do repositório; abra o app no Coolify e use \"Reload Compose File\", depois peça nova tentativa"
+			}
+			return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain", Err: errors.New(msg)}
+		}
+		providers.Tracef(ctx, providers.TraceInfo, "o Coolify ainda não carregou o compose.yaml do repositório; tentando de novo em %s", poll)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(poll):
+		}
+	}
+	// o domínio só vale em uma nova publicação; falhar aqui não desfaz o que já foi feito
+	if status, err := a.http.Do(ctx, "set_domain", http.MethodGet, "/api/v1/deploy?uuid="+url.QueryEscape(app.UUID)+"&force=false", nil, nil); err != nil || status >= 300 {
+		providers.Tracef(ctx, providers.TraceWarn, "não foi possível pedir a publicação com o domínio novo (status %d, erro %v)", status, err)
+	}
+	return nil
 }
 
 func (a *Adapter) DeployHookURL(_ context.Context, app providers.RemoteApp) (string, providers.HeaderAuth, error) {

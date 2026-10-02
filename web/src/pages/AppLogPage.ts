@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
-import type { AppLog, StepView } from '../api/types';
+import type { AppLog, RunEvent, StepView } from '../api/types';
 import { pageStyles } from '../components/ui';
 import { stepError, stepIcon } from '../components/steps';
 import { workspaceStateLabel } from '../components/workspace-state';
@@ -23,6 +23,9 @@ export class AppLogPage extends LitElement {
         display: grid;
         gap: 4px;
       }
+      h2 {
+        margin-top: 24px;
+      }
       .log {
         margin: 0;
         padding: 12px 16px;
@@ -35,11 +38,16 @@ export class AppLogPage extends LitElement {
         line-height: 1.5;
       }
       .line {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 12px;
       }
       .line .at {
         color: var(--md-sys-color-on-surface-variant);
+      }
+      .line .msg {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
       }
       .line.debug {
         color: var(--md-sys-color-on-surface-variant);
@@ -154,16 +162,18 @@ export class AppLogPage extends LitElement {
         d.events.length === 0
           ? html`<p class="muted">${t('log.no_events')}</p>`
           : html`<div class="log" role="log" tabindex="0" aria-label=${t('log.events')}>
-              ${d.events.map(
-                (ev) =>
-                  html`<div class="line ${ev.level}">
-                    <span class="at">${new Date(ev.at).toLocaleTimeString()}</span>
-                    ${ev.step ? html`<span>[${ev.step}]</span>` : nothing} ${ev.message}
-                  </div>`,
-              )}
+              ${d.events.map((ev) => this.renderEvent(ev))}
             </div>`
       }
     `;
+  }
+
+  private renderEvent(ev: RunEvent) {
+    const text = `${ev.step ? `[${ev.step}] ` : ''}${ev.message}`;
+    return html`<div class="line ${ev.level}">
+      <span class="at">${new Date(ev.at).toLocaleTimeString()}</span
+      ><span class="msg">${text}</span>
+    </div>`;
   }
 
   private renderSteps(state: string, steps: StepView[]) {

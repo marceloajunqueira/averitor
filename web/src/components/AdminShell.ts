@@ -176,7 +176,7 @@ export class AdminShell extends LitElement {
     main {
       width: 100%;
       padding: 24px;
-      max-width: 1100px;
+      max-width: 1440px;
       margin: 0 auto;
       outline: none;
     }
