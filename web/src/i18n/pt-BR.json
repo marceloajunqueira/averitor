@@ -417,5 +417,11 @@
   "apps.attempts": "Tentativas: {n}",
   "apps.retrying": "Tentando de novo…",
   "error.provisioning.reason.docker_unavailable": "O Craftero não consegue falar com o Docker. Confira se o Docker está rodando no servidor e se CRAFTERO_DOCKER_HOST aponta para ele.",
-  "apps.recipe_hint": "A troca vale na próxima tentativa de criação ou na próxima vez que o ambiente ligar. Só entre Receitas com a mesma origem e destino."
+  "apps.recipe_hint": "A troca vale na próxima tentativa de criação ou na próxima vez que o ambiente ligar. Só entre Receitas com a mesma origem e destino.",
+  "login.setup_title": "Primeiro acesso",
+  "login.setup_hint": "Ainda não há provedor de login ativo. Entre com o token de configuração da instalação (CRAFTERO_BOOTSTRAP_TOKEN) para cadastrar um em Integrações.",
+  "login.setup_token": "Token de configuração",
+  "login.setup_action": "Entrar",
+  "error.auth.setup_invalid": "Token de configuração inválido.",
+  "error.rate_limited": "Muitas tentativas. Espere um minuto e tente de novo."
 }

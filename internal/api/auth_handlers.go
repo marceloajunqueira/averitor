@@ -1,9 +1,12 @@
 package api
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/craftero/craftero/internal/api/apierr"
@@ -20,7 +23,8 @@ const (
 
 type handlers struct {
 	Deps
-	secure bool
+	secure     bool
+	setupLimit setupLimiter
 }
 
 func (h *handlers) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
@@ -193,4 +197,86 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, resp)
+}
+
+// setupLimiter barra tentativas em série do token de primeiro acesso: 5 erros por minuto, no total.
+type setupLimiter struct {
+	mu    sync.Mutex
+	until time.Time
+	fails []time.Time
+}
+
+func (l *setupLimiter) blocked(now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return now.Before(l.until)
+}
+
+func (l *setupLimiter) fail(now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	kept := l.fails[:0]
+	for _, t := range l.fails {
+		if now.Sub(t) < time.Minute {
+			kept = append(kept, t)
+		}
+	}
+	l.fails = append(kept, now)
+	if len(l.fails) >= 5 {
+		l.until, l.fails = now.Add(time.Minute), nil
+	}
+}
+
+// setup é o primeiro acesso: enquanto nenhum provedor de login está ativo, o token da instalação (CRAFTERO_BOOTSTRAP_TOKEN)
+// abre uma sessão do admin da instalação, para que ele cadastre o login em Integrações. Com um provedor ativo, a rota some.
+func (h *handlers) setup(w http.ResponseWriter, r *http.Request) {
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if h.SetupToken == "" {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	opts, err := h.Logins.Options(r.Context(), orgID)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if len(opts) > 0 {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	var in struct {
+		Token string `json:"token"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	now := time.Now()
+	if h.setupLimit.blocked(now) {
+		apierr.Write(w, apierr.New(http.StatusTooManyRequests, apierr.CodeRateLimited, nil))
+		return
+	}
+	a, b := sha256.Sum256([]byte(in.Token)), sha256.Sum256([]byte(h.SetupToken))
+	if subtle.ConstantTimeCompare(a[:], b[:]) != 1 {
+		h.setupLimit.fail(now)
+		h.Log.Warn("primeiro acesso recusado: token inválido")
+		apierr.Write(w, apierr.New(http.StatusUnauthorized, apierr.CodeSetupInvalid, nil))
+		return
+	}
+	u, err := h.Users.UpsertLogin(r.Context(), orgID, h.BootstrapMail, "", h.BootstrapMail)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	cookie, exp, err := h.Sessions.Create(r.Context(), u.ID, r.UserAgent())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	h.Log.Warn("primeiro acesso: sessão do admin aberta com o token de configuração")
+	h.setCookie(w, auth.CookieName, cookie, exp)
+	w.WriteHeader(http.StatusNoContent)
 }

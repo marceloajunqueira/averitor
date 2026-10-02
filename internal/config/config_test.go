@@ -83,3 +83,22 @@ func TestLoadReportsAllMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginCanBeConfiguredLaterWithTheBootstrapToken(t *testing.T) {
+	m := validEnv()
+	delete(m, "CRAFTERO_OIDC_ISSUER")
+	delete(m, "CRAFTERO_OIDC_CLIENT_ID")
+	delete(m, "CRAFTERO_OIDC_CLIENT_SECRET")
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("sem OIDC e sem token ninguém conseguiria entrar")
+	}
+	m["CRAFTERO_BOOTSTRAP_TOKEN"] = "curto"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("token curto deve ser recusado")
+	}
+	m["CRAFTERO_BOOTSTRAP_TOKEN"] = "um-token-bem-longo-123"
+	c, err := Load(env(m))
+	if err != nil || c.OIDC.Configured() || c.BootstrapToken != "um-token-bem-longo-123" {
+		t.Fatalf("OIDC opcional com token: %+v %v", c, err)
+	}
+}

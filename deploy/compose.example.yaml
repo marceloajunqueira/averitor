@@ -37,7 +37,11 @@ services:
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
       CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
       CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
-      # Login inicial (OIDC). Vira o provedor "Login padrão" em Integrações; os demais valores são configurados na interface.
+      # Primeiro acesso (opcional): enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a
+      # sessão do admin para cadastrar o login em Integrações (por exemplo, o GitHub). Some quando um login fica ativo.
+      CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
+      # Login inicial OIDC (opcional; os três juntos ou nenhum). Vira o provedor "Login padrão" em Integrações.
+      # Sem eles, defina CRAFTERO_BOOTSTRAP_TOKEN.
       CRAFTERO_OIDC_ISSUER: ${CRAFTERO_OIDC_ISSUER:-}
       CRAFTERO_OIDC_CLIENT_ID: ${CRAFTERO_OIDC_CLIENT_ID:-}
       CRAFTERO_OIDC_CLIENT_SECRET: ${CRAFTERO_OIDC_CLIENT_SECRET:-}

@@ -124,8 +124,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := logins.EnsureDefault(ctx, org.OrgID, cfg.OIDC, legacyDomains); err != nil {
-		return fmt.Errorf("criar o login padrão: %w", err)
+	if cfg.OIDC.Configured() {
+		if err := logins.EnsureDefault(ctx, org.OrgID, cfg.OIDC, legacyDomains); err != nil {
+			return fmt.Errorf("criar o login padrão: %w", err)
+		}
 	}
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
 	recipeSvc := &recipes.Service{Repo: recipeRepo, Areas: areaRepo, Conns: connSvc, Audit: auditRec}
@@ -240,7 +242,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Addr: cfg.ListenAddr,
 		Handler: api.Router(api.Deps{
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
-			Org: org, Logins: logins, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
+			Org: org, Logins: logins, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
 			SessionTTL: sessionTTL,
 			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic},

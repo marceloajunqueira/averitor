@@ -118,3 +118,21 @@ test('chaves de IA: lista os cadastros e quantos apps usam cada um', async ({ pa
   await expect(page.getByRole('heading', { name: 'Principal' })).toBeVisible();
   await expect(page.getByText('Apps usando: 1')).toBeVisible();
 });
+
+test('sem provedor de login ativo a tela de entrada pede o token de configuração', async ({ page }) => {
+  await page.route('**/api/v1/me', (r) => r.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }));
+  await page.route('**/auth/providers', (r) => r.fulfill({ json: [] }));
+  let sent = '';
+  await page.route('**/auth/setup', async (r) => {
+    sent = r.request().postData() ?? '';
+    await r.fulfill({ status: 401, json: { error: { code: 'auth.setup_invalid' } } });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Primeiro acesso' })).toBeVisible();
+  const enter = page.getByRole('button', { name: 'Entrar' });
+  await expect(enter).toBeDisabled();
+  await page.getByLabel('Token de configuração').fill('token-errado');
+  await enter.click();
+  await expect(page.getByText('Token de configuração inválido.')).toBeVisible();
+  expect(sent).toContain('token-errado');
+});

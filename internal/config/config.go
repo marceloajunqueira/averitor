@@ -31,6 +31,9 @@ type Config struct {
 	DockerHost          string
 	WorkspaceImage      string // imagem do ambiente de edição; também usada no contêiner auxiliar do diretório
 	OIDC                OIDC
+	// BootstrapToken abre o "primeiro acesso" enquanto não existe nenhum provedor de login: quem o conhece entra como o
+	// admin da instalação para cadastrar o login em Integrações. Deixa de valer quando um provedor fica ativo.
+	BootstrapToken string
 }
 
 // OIDC é o provedor de login inicial (Conexões `identity` cadastradas depois são adicionais).
@@ -39,6 +42,9 @@ type OIDC struct {
 	ClientID     string
 	ClientSecret string
 }
+
+// Configured diz se o login inicial foi definido pelas variáveis de ambiente.
+func (o OIDC) Configured() bool { return o.Issuer != "" }
 
 // Load lê a configuração usando getenv (os.Getenv em produção).
 func Load(getenv func(string) string) (*Config, error) {
@@ -96,9 +102,25 @@ func Load(getenv func(string) string) (*Config, error) {
 	c.WorkspaceUID = uid
 
 	c.OIDC = OIDC{
-		Issuer:       required("CRAFTERO_OIDC_ISSUER"),
-		ClientID:     required("CRAFTERO_OIDC_CLIENT_ID"),
-		ClientSecret: required("CRAFTERO_OIDC_CLIENT_SECRET"),
+		Issuer:       get("CRAFTERO_OIDC_ISSUER", ""),
+		ClientID:     get("CRAFTERO_OIDC_CLIENT_ID", ""),
+		ClientSecret: get("CRAFTERO_OIDC_CLIENT_SECRET", ""),
+	}
+	c.BootstrapToken = get("CRAFTERO_BOOTSTRAP_TOKEN", "")
+	switch anyOIDC := c.OIDC.Issuer != "" || c.OIDC.ClientID != "" || c.OIDC.ClientSecret != ""; {
+	case anyOIDC:
+		for k, v := range map[string]string{
+			"CRAFTERO_OIDC_ISSUER": c.OIDC.Issuer, "CRAFTERO_OIDC_CLIENT_ID": c.OIDC.ClientID, "CRAFTERO_OIDC_CLIENT_SECRET": c.OIDC.ClientSecret,
+		} {
+			if v == "" {
+				errs = append(errs, fmt.Errorf("%s é obrigatória quando o login OIDC é configurado", k))
+			}
+		}
+	case c.BootstrapToken == "":
+		errs = append(errs, errors.New("defina CRAFTERO_OIDC_ISSUER, CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET, ou CRAFTERO_BOOTSTRAP_TOKEN para cadastrar o login pela interface"))
+	}
+	if c.BootstrapToken != "" && len(c.BootstrapToken) < 16 {
+		errs = append(errs, errors.New("CRAFTERO_BOOTSTRAP_TOKEN deve ter ao menos 16 caracteres"))
 	}
 
 	if len(errs) > 0 {

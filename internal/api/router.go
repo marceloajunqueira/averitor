@@ -24,12 +24,14 @@ type Deps struct {
 	BootstrapMail string
 	Org           orgctx.Resolver
 	Logins        auth.Logins // provedores de login e domínios de e-mail autorizados em cada um
-	Sessions      *auth.Sessions
-	Users         *users.Store
-	Areas         *areas.Repo // opcional: alimenta a lista de áreas do /me
-	Web           fs.FS
-	Proxy         http.Handler // proxy do editor em /w/ (opcional)
-	Terminal      http.Handler // terminal por WebSocket em /t/ (opcional)
+	// SetupToken habilita o primeiro acesso (POST /auth/setup) enquanto não há provedor de login ativo; vazio desliga.
+	SetupToken string
+	Sessions   *auth.Sessions
+	Users      *users.Store
+	Areas      *areas.Repo // opcional: alimenta a lista de áreas do /me
+	Web        fs.FS
+	Proxy      http.Handler // proxy do editor em /w/ (opcional)
+	Terminal   http.Handler // terminal por WebSocket em /t/ (opcional)
 	// Public registra rotas sem sessão (webhooks recebidos).
 	Public     []func(mux *http.ServeMux)
 	SessionTTL time.Duration
@@ -58,6 +60,7 @@ func Router(d Deps) http.Handler {
 		_, _ = w.Write([]byte("ok"))
 	})
 	mux.HandleFunc("GET /auth/providers", h.providers)
+	mux.HandleFunc("POST /auth/setup", h.setup)
 	mux.HandleFunc("GET /auth/login", h.login)
 	mux.HandleFunc("GET /auth/callback", h.callback)
 	mux.HandleFunc("POST /auth/logout", h.logout)

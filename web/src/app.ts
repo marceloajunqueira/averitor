@@ -5,6 +5,7 @@ import { ApiError, errorMessage, fetchMe, get, post, type Me } from './api/clien
 import type { Brand, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
+import { textField } from './components/ui';
 import { t } from './i18n';
 import { stripBase, withBase } from './base';
 import { matchRoute, navigate, type Match } from './router';
@@ -39,7 +40,9 @@ export class CrafteroApp extends LitElement {
   @state() private path = stripBase(location.pathname);
   @state() private unread = 0;
   @state() private brand: Brand = { primaryColor: '' };
-  @state() private logins: LoginOption[] = [];
+  @state() private logins: LoginOption[] | null = null;
+  @state() private setupToken = '';
+  @state() private setupBusy = false;
   private brandTimer: number | undefined;
   private alertsTimer: number | undefined;
   private pageEl: HTMLElement | undefined;
@@ -236,7 +239,41 @@ export class CrafteroApp extends LitElement {
     return html`<my-apps-page></my-apps-page>`;
   }
 
+  /** Primeiro acesso: sem provedor de login ativo, o token da instalação abre a sessão do admin. */
+  private async submitSetup(): Promise<void> {
+    this.setupBusy = true;
+    try {
+      await post('/auth/setup', { token: this.setupToken });
+      this.setupToken = '';
+      this.error = '';
+      await this.loadMe();
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.setupBusy = false;
+    }
+  }
+
+  private renderSetup() {
+    return html`
+      <div class="center">
+        <main class="card">
+          <h1>${t('login.setup_title')}</h1>
+          <p>${t('login.setup_hint')}</p>
+          ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+          ${textField(t('login.setup_token'), this.setupToken, (v) => (this.setupToken = v), { type: 'password' })}
+          <md-filled-button
+            ?disabled=${this.setupToken === '' || this.setupBusy}
+            @click=${() => void this.submitSetup()}
+            >${t('login.setup_action')}</md-filled-button
+          >
+        </main>
+      </div>
+    `;
+  }
+
   private renderLogin() {
+    if (this.logins !== null && this.logins.length === 0) return this.renderSetup();
     const code = new URLSearchParams(location.search).get('login_error');
     const failed = code !== null;
     const key = `login.error.${code}`;
@@ -251,8 +288,8 @@ export class CrafteroApp extends LitElement {
           ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
           <div class="logins">
             ${
-              this.logins.length > 1
-                ? this.logins.map(
+              (this.logins?.length ?? 0) > 1
+                ? this.logins!.map(
                     (o) =>
                       html`<md-filled-button
                         href=${withBase(`/auth/login?provider=${encodeURIComponent(o.id)}`)}

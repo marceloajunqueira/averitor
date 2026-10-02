@@ -14,7 +14,8 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 ## Passo a passo
 
 1. Use `deploy/compose.example.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
-   `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e `CRAFTERO_OIDC_*`; as demais têm padrão).
+   `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e o login inicial: os três
+   `CRAFTERO_OIDC_*` **ou** `CRAFTERO_BOOTSTRAP_TOKEN`; as demais têm padrão).
    No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
    recurso, sem editar o arquivo. Fora dele, defina-as em um `.env` na raiz do repositório e suba com
    `docker compose --project-directory . -f deploy/compose.example.yaml up -d --build`.
@@ -49,7 +50,8 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_PUBLIC_URL` | sim | Endereço público do Craftero (usado no login e nos webhooks). |
 | `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
 | `CRAFTERO_SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
-| `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | sim | Login inicial (OIDC). Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois disso a configuração do banco vale. |
+| `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | um grupo ou o outro | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `CRAFTERO_BOOTSTRAP_TOKEN` estiver definida. |
+| `CRAFTERO_BOOTSTRAP_TOKEN` | um grupo ou o outro | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Assim que um provedor fica ativo, o primeiro acesso deixa de funcionar. Depois disso pode remover a variável. |
 | `CRAFTERO_LISTEN_ADDR` | não | Padrão `:8080`. |
 | `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
 | `CRAFTERO_DATA_HOST_PATH` | não | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |

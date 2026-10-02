@@ -244,3 +244,76 @@ func TestLoginWithSeveralProvidersAsksForChoiceAndAppliesPerProviderDomains(t *t
 		t.Fatalf("domínio fora da lista do provedor deveria ser recusado: %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 }
+
+// noLogins imita uma instalação sem provedor de login ativo (ou, com opts, com eles).
+type noLogins struct{ opts []auth.LoginOption }
+
+func (n noLogins) Options(context.Context, string) ([]auth.LoginOption, error) { return n.opts, nil }
+func (noLogins) Provider(context.Context, string, string) (auth.IdentityProvider, []string, error) {
+	return nil, nil, auth.ErrNoLogin
+}
+
+func setupRouter(t *testing.T, token string, logins auth.Logins) (http.Handler, *users.Store, string) {
+	t.Helper()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	us := users.New(d)
+	return Router(Deps{
+		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org}, Logins: logins,
+		SetupToken: token, Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: us,
+	}), us, org
+}
+
+func postJSON(h http.Handler, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func TestSetupTokenOpensTheAdminSessionOnlyWhileThereIsNoLoginProvider(t *testing.T) {
+	token := "um-token-bem-longo-123"
+	h, us, org := setupRouter(t, token, noLogins{})
+	if rr := postJSON(h, "/auth/setup", `{"token":"errado"}`); rr.Code != http.StatusUnauthorized || !strings.Contains(rr.Body.String(), "auth.setup_invalid") {
+		t.Fatalf("token errado = %d %s", rr.Code, rr.Body)
+	}
+	rr := postJSON(h, "/auth/setup", `{"token":"`+token+`"}`)
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("token certo = %d %s", rr.Code, rr.Body)
+	}
+	sess := cookieByName(rr, auth.CookieName)
+	if sess == nil || !sess.HttpOnly {
+		t.Fatalf("cookie de sessão = %v", sess)
+	}
+	if me := do(h, "GET", "/api/v1/me", sess); !strings.Contains(me.Body.String(), `"role":"admin"`) || !strings.Contains(me.Body.String(), "admin@acme.com") {
+		t.Fatalf("/me = %s", me.Body)
+	}
+	if u, err := us.GetByEmail(context.Background(), org, "admin@acme.com"); err != nil || u.Role != users.RoleAdmin {
+		t.Fatalf("admin = %+v %v", u, err)
+	}
+}
+
+func TestSetupIsClosedWhenDisabledOrWhenALoginProviderIsActive(t *testing.T) {
+	body := `{"token":"um-token-bem-longo-123"}`
+	h, _, _ := setupRouter(t, "", noLogins{})
+	if rr := postJSON(h, "/auth/setup", body); rr.Code != http.StatusNotFound {
+		t.Fatalf("sem token configurado = %d", rr.Code)
+	}
+	h, _, _ = setupRouter(t, "um-token-bem-longo-123", noLogins{opts: []auth.LoginOption{{ID: "a", Name: "Login"}}})
+	if rr := postJSON(h, "/auth/setup", body); rr.Code != http.StatusNotFound || cookieByName(rr, auth.CookieName) != nil {
+		t.Fatalf("com provedor ativo = %d", rr.Code)
+	}
+}
+
+func TestSetupBlocksRepeatedWrongTokens(t *testing.T) {
+	h, _, _ := setupRouter(t, "um-token-bem-longo-123", noLogins{})
+	for i := 0; i < 5; i++ {
+		if rr := postJSON(h, "/auth/setup", `{"token":"x`+strings.Repeat("y", i)+`"}`); rr.Code != http.StatusUnauthorized {
+			t.Fatalf("tentativa %d = %d", i, rr.Code)
+		}
+	}
+	if rr := postJSON(h, "/auth/setup", `{"token":"um-token-bem-longo-123"}`); rr.Code != http.StatusTooManyRequests {
+		t.Fatalf("depois de 5 erros até o token certo espera: %d", rr.Code)
+	}
+}
