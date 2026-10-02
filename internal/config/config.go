@@ -35,6 +35,7 @@ type Config struct {
 	ProvisionConcurrency int // criação de apps (repositório, publicação, imagem)
 	StartConcurrency     int // ligar ambientes
 	StopConcurrency      int // desligar ambientes
+	DeleteConcurrency    int // excluir apps
 	// BootstrapToken abre o "primeiro acesso" enquanto não existe nenhum provedor de login: quem o conhece entra como o
 	// admin da instalação para cadastrar o login em Integrações. Deixa de valer quando um provedor fica ativo.
 	BootstrapToken string
@@ -107,9 +108,10 @@ func Load(getenv func(string) string) (*Config, error) {
 
 	for k, dst := range map[string]*int{
 		"CRAFTERO_PROVISION_CONCURRENCY": &c.ProvisionConcurrency, "CRAFTERO_START_CONCURRENCY": &c.StartConcurrency, "CRAFTERO_STOP_CONCURRENCY": &c.StopConcurrency,
+		"CRAFTERO_DELETE_CONCURRENCY": &c.DeleteConcurrency,
 	} {
 		def := "4"
-		if k == "CRAFTERO_PROVISION_CONCURRENCY" {
+		if k == "CRAFTERO_PROVISION_CONCURRENCY" || k == "CRAFTERO_DELETE_CONCURRENCY" {
 			def = "2"
 		}
 		n, err := strconv.Atoi(get(k, def))

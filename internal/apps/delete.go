@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
+	"github.com/craftero/craftero/internal/alerts"
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/recipes"
 )
@@ -42,6 +45,44 @@ type Deleter struct {
 	Publisher PublisherResolver
 	Workspace WorkspaceRemover
 	Audit     *audit.Recorder
+	// Queue e Alerts: com fila, Enqueue exclui em segundo plano e uma falha vira alerta para o admin.
+	Queue  *jobs.Queue
+	Alerts *alerts.Service
+}
+
+// Enqueue valida o pedido e põe a exclusão na fila, devolvendo na hora; a exclusão (que fala com o Docker, o
+// destino de publicação e o repositório) roda em segundo plano e, se falhar, o app permanece e um alerta avisa.
+func (d *Deleter) Enqueue(ctx context.Context, orgID, actorID, appID string, opt DeleteOptions) error {
+	if !opt.Confirm {
+		return ErrNotConfirmed
+	}
+	app, err := d.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	d.Queue.Submit(jobs.ClassDelete, appID, func(ctx context.Context) error {
+		err := d.Delete(ctx, orgID, actorID, appID, opt)
+		if err != nil {
+			slog.Warn("não foi possível excluir o app", "app", app.Name, "err", err)
+			d.alertFailure(context.WithoutCancel(ctx), orgID, app, err)
+		}
+		return err
+	})
+	return nil
+}
+
+func (d *Deleter) alertFailure(ctx context.Context, orgID string, app *App, err error) {
+	if d.Alerts == nil {
+		return
+	}
+	reason := providers.Redact(err.Error())
+	if len(reason) > 300 {
+		reason = reason[:300] + "…"
+	}
+	_ = d.Alerts.Create(ctx, alerts.Alert{
+		OrgID: orgID, Kind: alerts.KindProviderError, AppID: app.ID, Severity: alerts.SeverityHigh,
+		MessageKey: "alert.app_delete_failed", Params: map[string]any{"app": app.Name, "reason": reason},
+	})
 }
 
 // Delete exclui o app: desliga o ambiente, remove a publicação e o repositório (a menos que o admin escolha manter),

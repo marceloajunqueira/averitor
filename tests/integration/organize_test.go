@@ -8,6 +8,7 @@ import (
 
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/providers"
 )
 
@@ -216,4 +217,44 @@ func TestDeleteAppWhoseCreationStoppedBeforeTheEnvironmentDoesNotNeedDocker(t *t
 	if err := e.deleter.Delete(e.ctx, e.org, "", e.app.App.ID, apps.DeleteOptions{Confirm: true}); err == nil {
 		t.Fatal("app com ambiente precisa do Docker para ser excluído")
 	}
+}
+
+func TestDeleteInTheBackgroundReturnsAtOnceAndAFailureBecomesAnAlert(t *testing.T) {
+	e := newOrganizeEnv(t)
+	e.deleter.Queue = &jobs.Queue{DefaultLimit: 1}
+	e.deleter.Alerts = e.alerts
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.deleter.Queue.Start(ctx)
+	id := e.app.App.ID
+
+	if err := e.deleter.Enqueue(e.ctx, e.org, "", id, apps.DeleteOptions{}); !errors.Is(err, apps.ErrNotConfirmed) {
+		t.Fatalf("sem confirmação: %v", err)
+	}
+	if err := e.deleter.Enqueue(e.ctx, e.org, "", "nao-existe", apps.DeleteOptions{Confirm: true}); !errors.Is(err, apps.ErrNotFound) {
+		t.Fatalf("app inexistente: %v", err)
+	}
+
+	e.rem.err = errors.New("docker fora do ar")
+	if err := e.deleter.Enqueue(e.ctx, e.org, "", id, apps.DeleteOptions{Confirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool {
+		list, _ := e.alerts.List(e.ctx, e.org, false, 10)
+		return len(list) > 0
+	})
+	list, _ := e.alerts.List(e.ctx, e.org, false, 10)
+	if list[0].MessageKey != "alert.app_delete_failed" || list[0].AppID != id {
+		t.Fatalf("alerta = %+v", list[0])
+	}
+	if _, err := e.appsR.Get(e.ctx, e.org, id); err != nil {
+		t.Fatal("o app deve permanecer depois da falha")
+	}
+
+	e.rem.err = nil
+	waitUntil(t, func() bool { return e.deleter.Queue.ActivityOf(id) == nil })
+	if err := e.deleter.Enqueue(e.ctx, e.org, "", id, apps.DeleteOptions{Confirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { _, err := e.appsR.Get(e.ctx, e.org, id); return errors.Is(err, apps.ErrNotFound) })
 }

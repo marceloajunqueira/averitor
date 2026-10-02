@@ -16,6 +16,9 @@ type Job struct {
 	Run   func(ctx context.Context) error
 }
 
+// JobTimeout limita cada execução: uma chamada travada (por exemplo, ao Docker) não pode segurar o job para sempre.
+const JobTimeout = 5 * time.Minute
+
 type entry struct {
 	job     Job
 	last    time.Time
@@ -89,7 +92,9 @@ func (s *Scheduler) fire(ctx context.Context) {
 				e.running = false
 				s.mu.Unlock()
 			}()
-			if err := e.job.Run(ctx); err != nil && ctx.Err() == nil {
+			jobCtx, cancel := context.WithTimeout(ctx, JobTimeout)
+			defer cancel()
+			if err := e.job.Run(jobCtx); err != nil && ctx.Err() == nil {
 				s.log.Error("job do agendador falhou", "job", e.job.Name, "err", err)
 			}
 		}(e)

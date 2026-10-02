@@ -14,6 +14,7 @@ const (
 	ClassProvision = "provision"
 	ClassStart     = "start"
 	ClassStop      = "stop"
+	ClassDelete    = "delete" // exclusão de app (publicação, repositório e pasta de dados)
 )
 
 // State é a situação de um trabalho.
@@ -243,7 +244,7 @@ func (q *Queue) Stats() []ClassStats {
 	defer q.mu.Unlock()
 	q.init()
 	out := []ClassStats{}
-	for _, name := range []string{ClassProvision, ClassStart, ClassStop} {
+	for _, name := range []string{ClassProvision, ClassStart, ClassStop, ClassDelete} {
 		c := q.class(name)
 		out = append(out, ClassStats{Class: name, Limit: c.limit, Running: c.running, Queued: len(c.waiting)})
 	}
@@ -260,7 +261,7 @@ type Activity struct {
 
 // ActivityOf devolve o trabalho em andamento do app, ou nil. Todas as classes usam o id do app como chave.
 func (q *Queue) ActivityOf(appID string) *Activity {
-	for _, kind := range []string{ClassProvision, ClassStart, ClassStop} {
+	for _, kind := range []string{ClassProvision, ClassStart, ClassStop, ClassDelete} {
 		if info, ok := q.Info(kind, appID); ok && (info.State == StateQueued || info.State == StateRunning) {
 			return &Activity{Kind: kind, Queued: info.State == StateQueued, Position: info.Position}
 		}

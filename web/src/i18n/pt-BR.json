@@ -449,5 +449,9 @@
   "log.no_events": "Ainda não há linhas no registro. Apps criados antes desta versão não têm registro detalhado.",
   "log.no_run": "Este app não tem execução de criação registrada.",
   "log.run_done": "Criação concluída",
-  "log.not_found": "App não encontrado."
+  "log.not_found": "App não encontrado.",
+  "alert.app_delete_failed": "Não foi possível excluir {app}: {reason}",
+  "workspace.activity.delete.running": "Excluindo",
+  "workspace.activity.delete.queued": "Na fila para excluir (posição {position})",
+  "operations.queue.delete": "Excluir apps"
 }

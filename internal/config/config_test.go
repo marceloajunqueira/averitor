@@ -118,3 +118,10 @@ func TestQueueLimitsHaveDefaultsAndMustBePositive(t *testing.T) {
 		t.Fatal("zero não é um limite válido")
 	}
 }
+
+func TestDeleteConcurrencyDefaultsToTwo(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.DeleteConcurrency != 2 {
+		t.Fatalf("padrão: %+v %v", c, err)
+	}
+}

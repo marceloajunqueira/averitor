@@ -237,7 +237,7 @@ export class AppsPage extends LitElement {
             : nothing
         }
         ${this.renderAIKey(a)}
-        ${inProgress && run ? this.renderRun(a, run.state, run.steps) : this.renderActions(a)}
+        ${a.activity?.kind === 'delete' ? nothing : inProgress && run ? this.renderRun(a, run.state, run.steps) : this.renderActions(a)}
         ${this.move?.appId === a.id ? this.renderMove(this.move) : nothing}
         ${this.removal?.appId === a.id ? this.renderDelete(a, this.removal) : nothing}
       </div>

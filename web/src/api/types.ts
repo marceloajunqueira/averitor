@@ -94,7 +94,7 @@ export interface RunView {
 
 /** Processo pesado do app: build (provision), ligar (start) ou pausar (stop); position é a vez na fila (1 = o próximo). */
 export interface Activity {
-  kind: 'provision' | 'start' | 'stop';
+  kind: 'provision' | 'start' | 'stop' | 'delete';
   queued: boolean;
   position?: number;
 }
@@ -153,7 +153,7 @@ export interface StartStatus {
 
 /** Fila dos processos pesados, por classe. */
 export interface QueueStats {
-  class: 'provision' | 'start' | 'stop';
+  class: 'provision' | 'start' | 'stop' | 'delete';
   limit: number;
   running: number;
   queued: number;

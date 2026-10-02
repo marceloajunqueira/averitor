@@ -130,8 +130,16 @@ func (a *OrganizeAPI) deleteApp(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	err := a.Deleter.Delete(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), apps.DeleteOptions{KeepRepo: in.KeepRepo, KeepPublication: in.KeepPublication, Confirm: in.Confirm})
-	if err != nil {
+	opt := apps.DeleteOptions{KeepRepo: in.KeepRepo, KeepPublication: in.KeepPublication, Confirm: in.Confirm}
+	if a.Deleter.Queue != nil {
+		if err := a.Deleter.Enqueue(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), opt); err != nil {
+			writeErr(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if err := a.Deleter.Delete(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), opt); err != nil {
 		writeErr(w, err)
 		return
 	}

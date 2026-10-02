@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -24,7 +25,9 @@ import (
 	"github.com/craftero/craftero/internal/config"
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/diag"
 	"github.com/craftero/craftero/internal/jobs"
+	"github.com/craftero/craftero/internal/logging"
 	"github.com/craftero/craftero/internal/metrics"
 	"github.com/craftero/craftero/internal/orgctx"
 	"github.com/craftero/craftero/internal/providers"
@@ -51,9 +54,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	if err := run(ctx, os.Args[1:], log); err != nil {
+	// o log sai por uma fila: se o Docker parar de ler a saída do contêiner, o Craftero não trava junto
+	out := logging.NewAsync(os.Stdout, 4096)
+	log := slog.New(slog.NewJSONHandler(out, nil))
+	err := run(ctx, os.Args[1:], log)
+	if err != nil {
 		log.Error("craftero encerrou com erro", "err", err)
+	}
+	out.Close(3 * time.Second)
+	if err != nil {
 		os.Exit(1)
 	}
 }
@@ -163,8 +172,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
 	}
 	queue := &jobs.Queue{
-		Limits:   map[string]int{jobs.ClassProvision: cfg.ProvisionConcurrency, jobs.ClassStart: cfg.StartConcurrency, jobs.ClassStop: cfg.StopConcurrency},
-		Timeouts: map[string]time.Duration{jobs.ClassStart: 20 * time.Minute, jobs.ClassStop: 5 * time.Minute},
+		Limits: map[string]int{
+			jobs.ClassProvision: cfg.ProvisionConcurrency, jobs.ClassStart: cfg.StartConcurrency, jobs.ClassStop: cfg.StopConcurrency, jobs.ClassDelete: cfg.DeleteConcurrency,
+		},
+		Timeouts: map[string]time.Duration{jobs.ClassStart: 20 * time.Minute, jobs.ClassStop: 5 * time.Minute, jobs.ClassDelete: 30 * time.Minute},
 	}
 	engine := &provisioning.Engine{
 		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
@@ -188,7 +199,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
 			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
 		}}
-	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient}}
+	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient}, Queue: queue, Alerts: alertSvc}
 	organizeAPI := &api.OrganizeAPI{Areas: areaSvc, Mover: mover, Deleter: deleter}
 	areaSvc.OnMembersChanged = func(ctx context.Context, orgID, areaID string) {
 		go func() {
@@ -259,6 +270,21 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 
 	queue.Start(ctx)
+	go diag.Watch(ctx, log, diag.Options{
+		DBs: map[string]*sql.DB{"banco_leitura": d.Read, "banco_escrita": d.Write},
+		Probes: []diag.Probe{
+			{Name: "banco-leitura", Run: func(ctx context.Context) error { var n int; return d.Read.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
+			{Name: "banco-escrita", Run: func(ctx context.Context) error { var n int; return d.Write.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
+			{Name: "docker", Run: dockerClient.Ping},
+		},
+		Overview: func() map[string]any {
+			out := map[string]any{}
+			for _, s := range queue.Stats() {
+				out["fila_"+s.Class+"_rodando"], out["fila_"+s.Class+"_esperando"] = s.Running, s.Queued
+			}
+			return out
+		},
+	})
 	go sched.Run(ctx)
 	go engine.Run(ctx)
 	go scanSvc.Run(ctx, func(app string, err error) { log.Warn("varredura de segredos falhou", "app", app, "err", err) })
