@@ -7,8 +7,29 @@ import (
 	"strings"
 )
 
+// UnavailableError indica que o Craftero não alcança o Docker (daemon parado ou endereço errado), e não que a
+// imagem não existe.
+type UnavailableError struct{ Err error }
+
+func (e *UnavailableError) Error() string           { return "Docker inalcançável: " + e.Err.Error() }
+func (e *UnavailableError) Unwrap() error           { return e.Err }
+func (e *UnavailableError) DockerUnavailable() bool { return true }
+
+// reachable troca a falha por UnavailableError quando a causa é o Docker estar fora do ar.
+func (c *Client) reachable(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if perr := c.Ping(ctx); perr != nil {
+		return &UnavailableError{Err: perr}
+	}
+	return err
+}
+
 // CheckImage confirma que a imagem do ambiente existe (baixando-a se preciso).
-func (c *Client) CheckImage(ctx context.Context, ref string) error { return c.ensureImage(ctx, ref) }
+func (c *Client) CheckImage(ctx context.Context, ref string) error {
+	return c.reachable(ctx, c.ensureImage(ctx, ref))
+}
 
 // parseDU lê a saída de `du -sb` e devolve os bytes.
 func parseDU(out string) (int64, error) {

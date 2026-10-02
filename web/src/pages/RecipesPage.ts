@@ -226,7 +226,7 @@ export class RecipesPage extends LitElement {
           ${textField(t('recipes.disk'), d.diskMB, (v) => this.set({ diskMB: v }), { type: 'number' })}
         </div>
         <div class="row">
-          ${textField(t('recipes.image'), d.image, (v) => this.set({ image: v }), { placeholder: 'craftero-workspace' })}
+          ${textField(t('recipes.image'), d.image, (v) => this.set({ image: v }), { supporting: t('recipes.image_hint') })}
           ${textField(t('recipes.start_command'), d.startCommand, (v) => this.set({ startCommand: v }))}
         </div>
         <div>

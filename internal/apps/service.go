@@ -102,8 +102,10 @@ type Service struct {
 	Areas   *areas.Repo
 	Recipes *recipes.Repo
 	AIKeys  AIKeys // opcional
-	Starter Starter
-	Audit   *audit.Recorder
+	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria.
+	DefaultImage string
+	Starter      Starter
+	Audit        *audit.Recorder
 }
 
 // CreateInput é o que o admin informa.
@@ -223,7 +225,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		}
 		return nil, err
 	}
-	ws := &Workspace{OrgID: orgID, AppID: app.ID, DataPath: "/data/workspaces/" + app.ID, State: StatePreparing, ImageVersion: ver.Image}
+	ws := &Workspace{OrgID: orgID, AppID: app.ID, DataPath: "/data/workspaces/" + app.ID, State: StatePreparing, ImageVersion: ver.ImageOr(s.DefaultImage)}
 	if err := s.Repo.CreateWorkspace(ctx, ws); err != nil {
 		_ = s.Repo.Delete(ctx, orgID, app.ID)
 		return nil, err

@@ -80,8 +80,6 @@ type Seeder struct {
 	Recipes *recipes.Service
 	Conns   Connections
 	Flags   Flags
-	// Image é a imagem do ambiente da Receita padrão (CRAFTERO_WORKSPACE_IMAGE); vazio usa o padrão da Receita.
-	Image string
 }
 
 // EnsureDefault semeia a Receita padrão quando já existem uma conexão de repositório e uma de publicação.
@@ -101,7 +99,6 @@ func (s *Seeder) EnsureDefault(ctx context.Context, orgID string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	spec.Image = s.Image
 	if _, _, err := s.Recipes.Create(ctx, orgID, "", Name, spec, nil); err != nil {
 		return false, err
 	}

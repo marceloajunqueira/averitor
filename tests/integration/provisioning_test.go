@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/craftero/craftero/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,10 +233,17 @@ func (f fakeProviders) Publisher(context.Context, string, string) (providers.Pub
 }
 
 type fakeRuntime struct {
-	dirs   []string
-	images []string
-	err    error
+	dirs     []string
+	images   []string
+	err      error
+	imageErr error
 }
+
+// dockerDown imita docker.UnavailableError sem importar o pacote do Docker.
+type dockerDown struct{}
+
+func (dockerDown) Error() string           { return "Docker inalcançável" }
+func (dockerDown) DockerUnavailable() bool { return true }
 
 func (f *fakeRuntime) EnsureDataDir(_ context.Context, id string) error {
 	f.dirs = append(f.dirs, id)
@@ -243,7 +251,7 @@ func (f *fakeRuntime) EnsureDataDir(_ context.Context, id string) error {
 }
 func (f *fakeRuntime) CheckImage(_ context.Context, ref string) error {
 	f.images = append(f.images, ref)
-	return nil
+	return f.imageErr
 }
 
 type provEnv struct {
@@ -350,7 +358,7 @@ func TestProvisioningCompletesAllStepsInOrder(t *testing.T) {
 	if ws.State != apps.StateStopped {
 		t.Fatalf("o ambiente deve ficar em pausa: %s", ws.State)
 	}
-	if len(e.rt.dirs) != 1 || e.rt.dirs[0] != app.ID || e.rt.images[0] != "craftero-workspace" {
+	if len(e.rt.dirs) != 1 || e.rt.dirs[0] != app.ID || e.rt.images[0] != config.DefaultWorkspaceImage {
 		t.Fatalf("runtime: %v %v", e.rt.dirs, e.rt.images)
 	}
 	// arquivos iniciais nunca incluem AGENTS.md
@@ -534,5 +542,33 @@ func TestRetryWithoutFailureIsNoop(t *testing.T) {
 	}
 	if _, err := e.engine.Retry(e.ctx, e.org, "nao-existe"); !errors.Is(err, provisioning.ErrRunNotFound) {
 		t.Fatalf("app sem execução: %v", err)
+	}
+}
+
+func TestEnvironmentStepSaysWhenDockerIsUnreachableInsteadOfBlamingTheImage(t *testing.T) {
+	e := newProvEnv(t)
+	e.rt.imageErr = dockerDown{}
+	res, _ := e.create(t, "orcamento")
+	_ = e.engine.Process(e.ctx, res.RunID)
+	run, _ := e.engine.Get(e.ctx, e.org, res.RunID)
+	var failed provisioning.StepView
+	for _, s := range run.Steps {
+		if s.State == provisioning.StateFailed {
+			failed = s
+		}
+	}
+	if failed.Name != "ambiente" || failed.Params["reason"] != "docker_unavailable" {
+		t.Fatalf("etapa = %+v", failed)
+	}
+	e.rt.imageErr = errors.New("imagem inexistente")
+	if _, err := e.engine.Retry(e.ctx, e.org, res.App.ID); err != nil {
+		t.Fatal(err)
+	}
+	_ = e.engine.Process(e.ctx, res.RunID)
+	run, _ = e.engine.Get(e.ctx, e.org, res.RunID)
+	for _, s := range run.Steps {
+		if s.State == provisioning.StateFailed && s.Params["reason"] != "image_unavailable" {
+			t.Fatalf("outra causa deve continuar como imagem: %+v", s)
+		}
 	}
 }

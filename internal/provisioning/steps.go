@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -45,6 +46,8 @@ type StepDeps struct {
 	Users     *users.Store
 	PublicURL string // endereço do Craftero, usado no webhook de varredura
 	MasterKey []byte
+	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria.
+	DefaultImage string
 	// Poll e DeployTimeout controlam o acompanhamento da primeira publicação.
 	Poll          time.Duration
 	DeployTimeout time.Duration
@@ -234,16 +237,25 @@ func (d *StepDeps) deployKeys(ctx context.Context, env *Env) (map[string]any, er
 	return map[string]any{"read": true, "write": true}, nil
 }
 
+// runtimeReason separa "o Docker está fora do ar" (configuração do servidor) de falhas específicas da etapa.
+func runtimeReason(err error, otherwise string) string {
+	var u interface{ DockerUnavailable() bool }
+	if errors.As(err, &u) && u.DockerUnavailable() {
+		return "docker_unavailable"
+	}
+	return otherwise
+}
+
 func (d *StepDeps) environment(ctx context.Context, env *Env) (map[string]any, error) {
 	res, err := recipes.ParseResources(env.Version.Resources)
 	if err != nil {
 		return nil, Fail("recipe_resources", err)
 	}
-	if err := d.Runtime.CheckImage(ctx, env.Version.Image); err != nil {
-		return nil, Fail("image_unavailable", err)
+	if err := d.Runtime.CheckImage(ctx, env.Version.ImageOr(d.DefaultImage)); err != nil {
+		return nil, Fail(runtimeReason(err, "image_unavailable"), err)
 	}
 	if err := d.Runtime.EnsureDataDir(ctx, env.App.ID); err != nil {
-		return nil, Fail("data_dir", err)
+		return nil, Fail(runtimeReason(err, "data_dir"), err)
 	}
 	ws, err := d.Apps.WorkspaceByApp(ctx, env.App.ID)
 	if err != nil {
@@ -252,7 +264,7 @@ func (d *StepDeps) environment(ctx context.Context, env *Env) (map[string]any, e
 	if err := d.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
 		return nil, err
 	}
-	return map[string]any{"image": env.Version.Image, "memoryMB": res.MemoryMB, "cpus": res.CPUs, "diskMB": res.DiskMB}, nil
+	return map[string]any{"image": env.Version.ImageOr(d.DefaultImage), "memoryMB": res.MemoryMB, "cpus": res.CPUs, "diskMB": res.DiskMB}, nil
 }
 
 func (d *StepDeps) publication(ctx context.Context, env *Env) (map[string]any, error) {

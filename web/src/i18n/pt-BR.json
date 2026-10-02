@@ -58,7 +58,7 @@
   "recipes.memory": "Memória (MB)",
   "recipes.cpus": "CPUs",
   "recipes.disk": "Disco (MB)",
-  "recipes.image": "Imagem do ambiente",
+  "recipes.image": "Imagem do ambiente (opcional)",
   "recipes.start_command": "Comando de início",
   "recipes.available_in": "Disponível para as áreas",
   "recipes.no_areas_yet": "Ainda não há áreas cadastradas.",
@@ -113,7 +113,7 @@
   "step.webhooks": "Ligando a publicação automática",
   "step.primeira_publicacao": "Fazendo a primeira publicação",
   "error.provisioning.reason.domain_suffix_missing": "Defina o sufixo de domínio na integração de publicação e tente de novo.",
-  "error.provisioning.reason.image_unavailable": "A imagem do ambiente não está disponível no servidor. Confira se o Docker está rodando e se a imagem da Receita foi construída (docker build -t craftero-workspace workspace-image/).",
+  "error.provisioning.reason.image_unavailable": "A imagem do ambiente não pôde ser baixada. Confira o nome da imagem (padrão: CRAFTERO_WORKSPACE_IMAGE; ou o campo da Receita) e se o pacote é público ou o Docker do servidor tem login no registro.",
   "error.provisioning.reason.data_dir": "Não foi possível criar a pasta do app no servidor.",
   "error.provisioning.reason.publication_failed": "A primeira publicação falhou; confira o destino e tente de novo.",
   "error.provisioning.reason.publication_timeout": "A primeira publicação demorou demais; tente de novo.",
@@ -412,5 +412,10 @@
   "integrations.enabled.on": "Ativo",
   "integrations.enabled.off": "Desligado",
   "integrations.hint.github_client": "Já vem preenchido quando o App é registrado pelo Craftero. Fica em Client ID, nas configurações do App.",
-  "integrations.hint.allowed_domains_github": "Obrigatório para ligar: qualquer pessoa tem conta no GitHub, então só entram e-mails destes domínios (vale o e-mail principal verificado)."
+  "integrations.hint.allowed_domains_github": "Obrigatório para ligar: qualquer pessoa tem conta no GitHub, então só entram e-mails destes domínios (vale o e-mail principal verificado).",
+  "recipes.image_hint": "Deixe em branco para usar a imagem padrão do servidor. Preencha só para uma imagem própria.",
+  "apps.attempts": "Tentativas: {n}",
+  "apps.retrying": "Tentando de novo…",
+  "error.provisioning.reason.docker_unavailable": "O Craftero não consegue falar com o Docker. Confira se o Docker está rodando no servidor e se CRAFTERO_DOCKER_HOST aponta para ele.",
+  "apps.recipe_hint": "A troca vale na próxima tentativa de criação ou na próxima vez que o ambiente ligar. Só entre Receitas com a mesma origem e destino."
 }

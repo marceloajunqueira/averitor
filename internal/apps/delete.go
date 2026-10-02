@@ -59,8 +59,13 @@ func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt 
 	if err != nil {
 		return err
 	}
-	if err := d.Workspace.Stop(ctx, orgID, actorID, app.ID, "delete"); err != nil {
-		return err
+	// app cuja criação parou antes do ambiente ficar pronto não tem contêiner: excluir não pode depender do Docker
+	ws, wsErr := d.Apps.WorkspaceByApp(ctx, app.ID)
+	neverPrepared := wsErr == nil && ws.State == StatePreparing
+	if !neverPrepared {
+		if err := d.Workspace.Stop(ctx, orgID, actorID, app.ID, "delete"); err != nil {
+			return err
+		}
 	}
 	if !opt.KeepPublication {
 		var ref struct {
@@ -92,7 +97,7 @@ func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt 
 			}
 		}
 	}
-	if err := d.Workspace.RemoveDataDir(ctx, app.ID); err != nil {
+	if err := d.Workspace.RemoveDataDir(ctx, app.ID); err != nil && !neverPrepared {
 		return err
 	}
 	if err := d.Apps.Delete(ctx, orgID, app.ID); err != nil && !errors.Is(err, ErrNotFound) {

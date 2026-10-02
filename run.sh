@@ -15,6 +15,15 @@ IDP_PORT="${IDP_PORT:-9090}"
 DATA="$PWD/.data"
 mkdir -p "$DATA" bin
 
+# o Craftero exige o Docker (ambientes de edição); falhar aqui é mais claro do que subir e quebrar na criação do app
+DOCKER_TARGET="${CRAFTERO_DOCKER_HOST:-${DOCKER_HOST:-unix:///var/run/docker.sock}}"
+if ! docker -H "$DOCKER_TARGET" version --format '{{.Server.Version}}' >/dev/null 2>&1; then
+  echo "!! O Docker não responde em $DOCKER_TARGET." >&2
+  echo "   O Craftero precisa de um daemon Docker acessível (o cliente 'docker' sozinho não basta)." >&2
+  echo "   Inicie o Docker, monte o socket do host neste ambiente ou aponte CRAFTERO_DOCKER_HOST (.env.local)." >&2
+  exit 1
+fi
+
 if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/index.html -newer web/dist/index.html -print -quit)" ]; then
   echo ">> construindo o front-end"
   (cd web && { [ -d node_modules ] || npm ci; } && npm run build)

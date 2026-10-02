@@ -30,7 +30,7 @@ func TestCreateAndVersioning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v1.Version != 1 || v1.ApprovalPolicy != ApprovalSafe || v1.Image != "craftero-workspace" || v1.InitialFiles != "[]" {
+	if v1.Version != 1 || v1.ApprovalPolicy != ApprovalSafe || v1.Image != "" || v1.InitialFiles != "[]" {
 		t.Fatalf("padrões inesperados: %+v", v1)
 	}
 	v2, err := r.AddVersion(ctx, rec.ID, VersionSpec{RepoConnectionID: c, PublisherConnectionID: c, AgentsMD: "v2", ApprovalPolicy: ApprovalFull})
@@ -115,5 +115,19 @@ func TestAppIDsUsingAndDelete(t *testing.T) {
 	}
 	if err := r.Delete(ctx, org, "nao-existe"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Delete inexistente: %v", err)
+	}
+}
+
+func TestImageOrFollowsTheInstallationDefaultUnlessTheRecipeSetsOne(t *testing.T) {
+	custom := &Version{Image: "meu/imagem:1"}
+	empty := &Version{}
+	if custom.ImageOr("ghcr.io/x/ws:latest") != "meu/imagem:1" {
+		t.Fatal("a imagem da Receita vale")
+	}
+	if empty.ImageOr("ghcr.io/x/ws:latest") != "ghcr.io/x/ws:latest" {
+		t.Fatal("sem imagem própria vale a padrão da instalação")
+	}
+	if empty.ImageOr("") != FallbackImage {
+		t.Fatal("sem nenhuma, vale o padrão embutido")
 	}
 }

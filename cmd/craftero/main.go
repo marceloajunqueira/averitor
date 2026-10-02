@@ -129,7 +129,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
 	recipeSvc := &recipes.Service{Repo: recipeRepo, Areas: areaRepo, Conns: connSvc, Audit: auditRec}
-	seeder := &defaultrecipe.Seeder{Recipes: recipeSvc, Conns: connSvc, Flags: settingsSvc, Image: cfg.WorkspaceImage}
+	seeder := &defaultrecipe.Seeder{Recipes: recipeSvc, Conns: connSvc, Flags: settingsSvc}
 	seedDefault := func(ctx context.Context, orgID string) {
 		if _, err := seeder.EnsureDefault(ctx, orgID); err != nil {
 			log.Error("não foi possível semear a Receita padrão", "err", err)
@@ -143,19 +143,20 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return fmt.Errorf("configurar cliente Docker: %w", err)
 	}
 	defer dockerClient.Close()
+	// o Docker é requisito: sem ele nenhum ambiente nasce, então é melhor não subir do que subir quebrado
 	if err := dockerClient.Ping(ctx); err != nil {
-		log.Warn("Docker indisponível; criar e abrir ambientes vai falhar até ele voltar", "err", err)
+		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste CRAFTERO_DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
 	}
 
 	stepDeps := &provisioning.StepDeps{
-		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer},
+		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage,
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
 	}
 	engine := &provisioning.Engine{
 		DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
 	}
-	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, Starter: engine, Audit: auditRec}
+	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
@@ -165,7 +166,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	lock := &workspaces.Lock{DB: d}
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
-		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
+		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
 		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}

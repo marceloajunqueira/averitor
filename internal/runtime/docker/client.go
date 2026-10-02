@@ -119,7 +119,7 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 		return err
 	}
 	owner := fmt.Sprintf("%d:%d", c.cfg.UID, c.cfg.UID)
-	return c.runHelper(ctx, []string{"chown", "-R", owner, "/w/" + appID}, []string{"CHOWN"})
+	return c.reachable(ctx, c.runHelper(ctx, []string{"chown", "-R", owner, "/w/" + appID}, []string{"CHOWN"}))
 }
 
 // RemoveDataDir apaga o diretório do app; os arquivos pertencem ao uid do workspace, então quem apaga é o auxiliar.

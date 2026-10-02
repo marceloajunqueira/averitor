@@ -64,7 +64,7 @@ func TestRecipeVersioningDoesNotChangeExistingApps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v1.ApprovalPolicy != recipes.ApprovalSafe || v1.Image == "" {
+	if v1.ApprovalPolicy != recipes.ApprovalSafe || v1.Image != "" {
 		t.Fatalf("padrões da versão: %+v", v1)
 	}
 	app := &apps.App{OrgID: e.org, AreaID: area.ID, RecipeID: r.ID, RecipeVersionID: v1.ID, Name: "orcamento"}
@@ -169,7 +169,7 @@ func TestDefaultRecipeSeededOnceAfterConnectionsExist(t *testing.T) {
 	ctx, org := context.Background(), dbtest.SeedOrg(t, d)
 	conns := connections.New(d, sl, nil)
 	svc := &recipes.Service{Repo: recipes.NewRepo(d), Areas: areas.NewRepo(d), Conns: conns}
-	seeder := &defaultrecipe.Seeder{Recipes: svc, Conns: conns, Flags: settings.New(d), Image: "ghcr.io/acme/craftero-workspace:latest"}
+	seeder := &defaultrecipe.Seeder{Recipes: svc, Conns: conns, Flags: settings.New(d)}
 
 	if ok, err := seeder.EnsureDefault(ctx, org); err != nil || ok {
 		t.Fatalf("sem conexões nada deve ser semeado: %v %v", ok, err)
@@ -188,8 +188,8 @@ func TestDefaultRecipeSeededOnceAfterConnectionsExist(t *testing.T) {
 		t.Fatalf("receitas = %+v", list)
 	}
 	v, _ := svc.Repo.LatestVersion(ctx, list[0].ID)
-	if v.Image != "ghcr.io/acme/craftero-workspace:latest" {
-		t.Fatalf("a Receita padrão deve usar a imagem configurada: %q", v.Image)
+	if v.Image != "" {
+		t.Fatalf("a Receita padrão não congela a imagem: %q", v.Image)
 	}
 	if v.ApprovalPolicy != recipes.ApprovalSafe || v.AgentsMD == "" {
 		t.Fatalf("versão semeada: %+v", v)

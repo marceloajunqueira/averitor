@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post } from '../api/client';
-import type { AIKey, Area, AppInfo, Folder, StepView } from '../api/types';
+import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -48,10 +48,12 @@ export class AppsPage extends LitElement {
   @state() private areas: Area[] = [];
   @state() private folders: Folder[] = [];
   @state() private aiKeys: AIKey[] = [];
+  @state() private recipes: Recipe[] = [];
   @state() private move: MoveDraft | null = null;
   @state() private removal: DeleteDraft | null = null;
   @state() private newFolder: { areaId: string; name: string } | null = null;
   @state() private error = '';
+  @state() private retrying = '';
   @state() private loading = true;
   private timer: number | undefined;
 
@@ -71,11 +73,12 @@ export class AppsPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      [this.apps, this.areas, this.folders, this.aiKeys] = await Promise.all([
+      [this.apps, this.areas, this.folders, this.aiKeys, this.recipes] = await Promise.all([
         get<AppInfo[]>('/api/v1/apps'),
         get<Area[]>('/api/v1/areas'),
         get<Folder[]>('/api/v1/folders'),
         get<AIKey[]>('/api/v1/ai-keys'),
+        get<Recipe[]>('/api/v1/recipes'),
       ]);
       this.error = '';
     } catch (e) {
@@ -95,8 +98,15 @@ export class AppsPage extends LitElement {
     }
   }
 
-  private retry(a: AppInfo): void {
-    void this.run(() => post(`/api/v1/apps/${a.id}/retry`));
+  private async retry(a: AppInfo): Promise<void> {
+    this.retrying = a.id;
+    try {
+      await this.run(() => post(`/api/v1/apps/${a.id}/retry`));
+      await new Promise((r) => setTimeout(r, 1500)); // a nova tentativa roda em segundo plano
+      await this.load();
+    } finally {
+      this.retrying = '';
+    }
   }
 
   private act(a: AppInfo, path: string): void {
@@ -231,19 +241,33 @@ export class AppsPage extends LitElement {
   }
 
   private renderAIKey(a: AppInfo) {
-    if (this.aiKeys.length === 0 && !a.aiKeyId) return nothing;
-    return html`<div>
-      ${selectField(
-        t('apps.ai_key'),
-        a.aiKeyId ?? '',
-        [
-          ['', t('create_app.no_ai')],
-          ...this.aiKeys.map((k) => [k.id, k.name] as [string, string]),
-        ],
-        (v) => void this.run(() => api('PATCH', `/api/v1/apps/${a.id}`, { aiKeyId: v })),
-      )}
-      <span class="muted">${t('apps.ai_key_hint')}</span>
-    </div>`;
+    const recipes = this.recipes.filter((r) => r.areaIds.includes(a.areaId));
+    const recipePicker =
+      recipes.length > 1
+        ? html`<div>
+            ${selectField(
+              t('create_app.recipe'),
+              a.recipeId,
+              recipes.map((r) => [r.id, r.name] as [string, string]),
+              (v) => void this.run(() => post(`/api/v1/apps/${a.id}/recipe`, { recipeId: v })),
+            )}
+            <span class="muted">${t('apps.recipe_hint')}</span>
+          </div>`
+        : nothing;
+    if (this.aiKeys.length === 0 && !a.aiKeyId) return recipePicker;
+    return html`${recipePicker}
+      <div>
+        ${selectField(
+          t('apps.ai_key'),
+          a.aiKeyId ?? '',
+          [
+            ['', t('create_app.no_ai')],
+            ...this.aiKeys.map((k) => [k.id, k.name] as [string, string]),
+          ],
+          (v) => void this.run(() => api('PATCH', `/api/v1/apps/${a.id}`, { aiKeyId: v })),
+        )}
+        <span class="muted">${t('apps.ai_key_hint')}</span>
+      </div>`;
   }
 
   private renderRun(a: AppInfo, state: string, steps: StepView[]) {
@@ -257,10 +281,32 @@ export class AppsPage extends LitElement {
             html`<li class=${s.state === 'failed' ? 'error' : s.state === 'done' ? 'ok' : 'muted'}>
               ${this.stepIcon(s)} ${t(`step.${s.name}`)}
               ${s.state === 'failed' ? html`<div class="error">${this.stepError(s)}</div>` : nothing}
+              ${
+                s.state === 'failed'
+                  ? html`<div class="muted">
+                      ${t('apps.attempts', { n: s.attempts })}${s.detail ? html` · ${s.detail}` : nothing}
+                    </div>`
+                  : nothing
+              }
             </li>`,
         )}
       </ul>
-      ${state === 'failed' ? html`<md-filled-button @click=${() => this.retry(a)}>${t('apps.retry')}</md-filled-button>` : nothing}
+      ${
+        state === 'failed'
+          ? html`<div class="toolbar">
+              <md-filled-button
+                ?disabled=${this.retrying === a.id}
+                @click=${() => void this.retry(a)}
+                >${t('apps.retry')}</md-filled-button
+              >
+              <md-text-button
+                @click=${() => (this.removal = { appId: a.id, keepRepo: false, keepPublication: false, typed: '' })}
+                >${t('common.delete')}</md-text-button
+              >
+              ${this.retrying === a.id ? html`<span class="muted" role="status">${t('apps.retrying')}</span>` : nothing}
+            </div>`
+          : nothing
+      }
     </div>`;
   }
 

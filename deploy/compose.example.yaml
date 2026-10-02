@@ -1,42 +1,52 @@
-# Exemplo de instalação do Craftero. Copie para compose.yaml e ajuste os valores.
+# Instalação do Craftero. Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para funcionar no Coolify
+# e em qualquer lugar onde o arquivo não possa ser editado. Sem padrão = obrigatória (${VAR:?mensagem}).
 #
 # O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
 # chamadas necessárias (contêineres, redes, imagens e exec).
 
 services:
   craftero:
-    image: craftero:latest
+    # Constrói a imagem a partir do repositório (contexto = raiz). Para usar uma imagem já publicada,
+    # defina CRAFTERO_IMAGE e remova o bloco build.
+    build:
+      context: ${CRAFTERO_BUILD_CONTEXT:-..}
+      dockerfile: ${CRAFTERO_DOCKERFILE:-deploy/Dockerfile}
+    image: ${CRAFTERO_IMAGE:-craftero:latest}
     restart: unless-stopped
     depends_on: [docker-proxy]
-    ports:
-      - "8080:8080"
+    # No Coolify, aponte o domínio para a porta 8080. Fora dele, acrescente "ports: ['8080:8080']".
+    expose:
+      - "8080"
     volumes:
-      # Pode ser um volume nomeado ou um diretório do host; os ambientes de trabalho
-      # montam subpastas deste mesmo local, por isso o caminho precisa ser conhecido no host.
-      - /srv/craftero/data:/data
+      # Pode ser um volume nomeado ou um diretório do host; os ambientes de trabalho montam subpastas deste
+      # mesmo local, por isso o caminho precisa ser conhecido no host (CRAFTERO_DATA_HOST_PATH).
+      - ${CRAFTERO_DATA_HOST_PATH:-/srv/craftero/data}:${CRAFTERO_DATA_DIR:-/data}
     environment:
-      CRAFTERO_PUBLIC_URL: "https://craftero.intranet.exemplo"
-      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: "admin@exemplo.com"
-      # 32 bytes em base64 ou hexadecimal: openssl rand -base64 32
-      CRAFTERO_SECRET_KEY: "${CRAFTERO_SECRET_KEY:?defina CRAFTERO_SECRET_KEY}"
-      # Mesmo caminho do volume /data acima, visto pelo host do Docker.
-      CRAFTERO_DATA_HOST_PATH: "/srv/craftero/data"
-      CRAFTERO_DOCKER_HOST: "tcp://docker-proxy:2375"
-      # Imagem do ambiente de edição: o Docker baixa sozinha na primeira vez (publicada por
-      # .github/workflows/workspace-image.yml). Sem esta variável vale "craftero-workspace", que precisa ser construída.
-      CRAFTERO_WORKSPACE_IMAGE: "ghcr.io/marceloajunqueira/craftero-workspace:latest"
-      # Login único pelo Gitea (OIDC); os demais valores são configurados na interface.
-      CRAFTERO_OIDC_ISSUER: "https://gitea.intranet.exemplo"
-      CRAFTERO_OIDC_CLIENT_ID: "${CRAFTERO_OIDC_CLIENT_ID:?defina CRAFTERO_OIDC_CLIENT_ID}"
-      CRAFTERO_OIDC_CLIENT_SECRET: "${CRAFTERO_OIDC_CLIENT_SECRET:?defina CRAFTERO_OIDC_CLIENT_SECRET}"
+      # Endereço público (com https://) e e-mail do primeiro admin.
+      CRAFTERO_PUBLIC_URL: ${CRAFTERO_PUBLIC_URL:?defina CRAFTERO_PUBLIC_URL}
+      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: ${CRAFTERO_BOOTSTRAP_ADMIN_EMAIL:?defina CRAFTERO_BOOTSTRAP_ADMIN_EMAIL}
+      # 32 bytes em base64 ou hexadecimal: openssl rand -base64 32. Não perca: sem ela as credenciais gravadas não abrem.
+      CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:?defina CRAFTERO_SECRET_KEY}
+      CRAFTERO_LISTEN_ADDR: ${CRAFTERO_LISTEN_ADDR:-:8080}
+      CRAFTERO_DATA_DIR: ${CRAFTERO_DATA_DIR:-/data}
+      # Mesmo caminho do volume de dados acima, visto pelo host do Docker.
+      CRAFTERO_DATA_HOST_PATH: ${CRAFTERO_DATA_HOST_PATH:-/srv/craftero/data}
+      CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
+      # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
+      CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
+      CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
+      # Login inicial (OIDC). Vira o provedor "Login padrão" em Integrações; os demais valores são configurados na interface.
+      CRAFTERO_OIDC_ISSUER: ${CRAFTERO_OIDC_ISSUER:?defina CRAFTERO_OIDC_ISSUER}
+      CRAFTERO_OIDC_CLIENT_ID: ${CRAFTERO_OIDC_CLIENT_ID:?defina CRAFTERO_OIDC_CLIENT_ID}
+      CRAFTERO_OIDC_CLIENT_SECRET: ${CRAFTERO_OIDC_CLIENT_SECRET:?defina CRAFTERO_OIDC_CLIENT_SECRET}
     networks: [craftero, proxy]
     deploy:
       resources:
         limits:
-          memory: 512M
+          memory: ${CRAFTERO_MEMORY_LIMIT:-512M}
 
   docker-proxy:
-    image: tecnativa/docker-socket-proxy:latest
+    image: ${DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:latest}
     restart: unless-stopped
     environment:
       CONTAINERS: 1
@@ -47,7 +57,7 @@ services:
       DELETE: 1
       # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock:ro
     networks: [proxy]
 
 networks:

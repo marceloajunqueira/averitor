@@ -45,7 +45,7 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, [{ id: 'u1', email: 'maria@acme.com', name: 'Maria', role: 'user', areaIds: ['a1'] }]);
       case p === '/recipes':
         return json(route, [
-          { id: 'r1', name: 'Padrão', version: 1, areaIds: ['a1'], repoConnectionId: 'c1', publisherConnectionId: 'c2', agentsMd: '# regras', initialFiles: [], editorConfig: {}, approvalPolicy: 'safe', approvalLists: {}, resources: {}, image: 'craftero-workspace', startCommand: '' },
+          { id: 'r1', name: 'Padrão', version: 1, areaIds: ['a1'], repoConnectionId: 'c1', publisherConnectionId: 'c2', agentsMd: '# regras', initialFiles: [], editorConfig: {}, approvalPolicy: 'safe', approvalLists: {}, resources: {}, image: '', startCommand: '' },
         ]);
       case p === '/connections':
         return json(route, [

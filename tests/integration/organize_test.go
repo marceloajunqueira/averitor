@@ -193,3 +193,27 @@ func TestDeleteAppRemovesRepoAndPublicationAndCanRetryAfterFailure(t *testing.T)
 	}
 	_ = providers.CodeOf
 }
+
+func TestDeleteAppWhoseCreationStoppedBeforeTheEnvironmentDoesNotNeedDocker(t *testing.T) {
+	e := newOrganizeEnv(t)
+	res, err := e.create(t, "travado") // criado, mas o provisionamento nunca rodou: o ambiente segue "preparando"
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.rem.err = errors.New("docker indisponível")
+	if err := e.deleter.Delete(e.ctx, e.org, "", res.App.ID, apps.DeleteOptions{Confirm: true}); err != nil {
+		t.Fatalf("excluir app sem ambiente: %v", err)
+	}
+	for _, s := range e.rem.stops {
+		if s == res.App.ID+":delete" {
+			t.Fatal("não há contêiner para parar")
+		}
+	}
+	if _, err := e.appsR.Get(e.ctx, e.org, res.App.ID); !errors.Is(err, apps.ErrNotFound) {
+		t.Fatalf("o app deveria ter sido excluído: %v", err)
+	}
+	// com o ambiente pronto, a falha do Docker continua impedindo a exclusão
+	if err := e.deleter.Delete(e.ctx, e.org, "", e.app.App.ID, apps.DeleteOptions{Confirm: true}); err == nil {
+		t.Fatal("app com ambiente precisa do Docker para ser excluído")
+	}
+}

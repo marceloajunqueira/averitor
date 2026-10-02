@@ -71,15 +71,17 @@ type Service struct {
 	Recipes  *recipes.Repo
 	Settings *settings.Service
 	AIKeys   *aikeys.Service
-	Keys     *provisioning.Keys
-	Lock     *Lock
-	Windows  *Windows
-	Runtime  Runtime
-	Alerts   *alerts.Service
-	Disk     DiskGuard
-	Audit    *audit.Recorder
-	DB       *db.DB
-	Now      Clock
+	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria.
+	DefaultImage string
+	Keys         *provisioning.Keys
+	Lock         *Lock
+	Windows      *Windows
+	Runtime      Runtime
+	Alerts       *alerts.Service
+	Disk         DiskGuard
+	Audit        *audit.Recorder
+	DB           *db.DB
+	Now          Clock
 
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
@@ -292,7 +294,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
 	}
 	started, err := s.Runtime.Start(ctx, docker.StartSpec{
-		AppID: app.ID, OrgID: orgID, Image: ver.Image, Env: env, Mounts: mounts,
+		AppID: app.ID, OrgID: orgID, Image: ver.ImageOr(s.DefaultImage), Env: env, Mounts: mounts,
 		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
 	})
 	if err != nil {

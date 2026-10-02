@@ -2,6 +2,7 @@ package integration
 
 import (
 	"errors"
+	"github.com/craftero/craftero/internal/config"
 	"os"
 	"path/filepath"
 	"testing"
@@ -215,7 +216,7 @@ func TestStartMountsAndEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := e.dock.started[e.app.ID]
-	if spec.Image != "craftero-workspace" || spec.MemoryB != 512<<20 || spec.NanoCPUs != 500_000_000 {
+	if spec.Image != config.DefaultWorkspaceImage || spec.MemoryB != 512<<20 || spec.NanoCPUs != 500_000_000 {
 		t.Fatalf("limites da Receita: %+v", spec)
 	}
 	envs := map[string]string{}
@@ -300,5 +301,16 @@ func TestAppAIKeyIsResolvedOnEveryStartSoRegistryChangesReachAllApps(t *testing.
 	}
 	if _, err := os.Stat(filepath.Join(e.dock.LocalRunDir(e.app.ID), "zoo-settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("sem chave não deve haver zoo-settings: %v", err)
+	}
+}
+
+func TestEnvironmentUsesTheInstallationDefaultImageWhenTheRecipeHasNone(t *testing.T) {
+	e := newWSEnv(t)
+	e.svc.DefaultImage = "ghcr.io/acme/craftero-workspace:latest"
+	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.dock.started[e.app.ID].Image; got != "ghcr.io/acme/craftero-workspace:latest" {
+		t.Fatalf("imagem = %q", got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/craftero/craftero/internal/config"
 	"strings"
 
 	"github.com/craftero/craftero/internal/db"
@@ -73,7 +74,7 @@ func (s VersionSpec) withDefaults() VersionSpec {
 	s.ApprovalPolicy = def(s.ApprovalPolicy, ApprovalSafe)
 	s.ApprovalLists = def(s.ApprovalLists, "{}")
 	s.Resources = def(s.Resources, "{}")
-	s.Image = def(s.Image, "craftero-workspace")
+	s.Image = strings.TrimSpace(s.Image) // vazio = imagem padrão do servidor (ImageOr)
 	return s
 }
 
@@ -279,4 +280,18 @@ func (r *Repo) Delete(ctx context.Context, orgID, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// FallbackImage é a imagem usada quando nem a Receita nem a instalação (CRAFTERO_WORKSPACE_IMAGE) definem uma.
+const FallbackImage = config.DefaultWorkspaceImage
+
+// ImageOr devolve a imagem da versão; sem imagem própria, a padrão da instalação (def) ou, na falta dela, FallbackImage.
+func (v *Version) ImageOr(def string) string {
+	switch {
+	case v.Image != "":
+		return v.Image
+	case def != "":
+		return def
+	}
+	return FallbackImage
 }

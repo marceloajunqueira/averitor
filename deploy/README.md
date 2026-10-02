@@ -13,7 +13,10 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 
 ## Passo a passo
 
-1. Copie `deploy/compose.example.yaml` para `compose.yaml` e ajuste os valores.
+1. Use `deploy/compose.example.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
+   `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e `CRAFTERO_OIDC_*`; as demais têm padrão).
+   No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
+   recurso, sem editar o arquivo. Fora dele, defina-as em um `.env` ao lado do compose.
 2. Gere a chave mestra e guarde-a fora do servidor (ela protege as credenciais gravadas):
    ```bash
    openssl rand -base64 32
@@ -50,7 +53,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
 | `CRAFTERO_DATA_HOST_PATH` | sim em contêiner | O mesmo `/data`, visto pelo Docker do **host**. Os ambientes montam subpastas dele; por isso o caminho no host precisa ser informado. |
 | `CRAFTERO_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
-| `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `craftero-workspace`. É a imagem da **Receita padrão** (as Receitas criadas depois escolhem a própria) e também a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
+| `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/craftero-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
 | `CRAFTERO_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `coder` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
 
 ## docker-socket-proxy
@@ -93,9 +96,9 @@ do Craftero.
 O fluxo `.github/workflows/workspace-image.yml` constrói a imagem (amd64 e arm64) e a publica em
 `ghcr.io/DONO/craftero-workspace` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
 primeiro envio, deixe o pacote **público** (GitHub → Packages → craftero-workspace → Package settings → Change visibility),
-senão o servidor precisa de login no registro para baixar. Defina `CRAFTERO_WORKSPACE_IMAGE` com esse nome antes de
-subir o Craftero pela primeira vez: a Receita padrão nasce com ele. Em uma instalação que já tem a Receita, crie uma nova
-versão com o campo **Imagem do ambiente** e troque os apps para ela.
+senão o servidor precisa de login no registro para baixar. Defina `CRAFTERO_WORKSPACE_IMAGE` com esse nome e reinicie o
+Craftero: todo app cujo Receita não define imagem própria passa a usá-la na próxima vez que o ambiente ligar. Receitas que
+tinham só o valor padrão antigo foram migradas para "sem imagem própria".
 
 ## Atualizar a imagem do workspace
 

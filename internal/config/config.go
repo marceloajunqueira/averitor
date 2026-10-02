@@ -11,6 +11,10 @@ import (
 	"strings"
 )
 
+// DefaultWorkspaceImage é a imagem do ambiente de edição quando CRAFTERO_WORKSPACE_IMAGE não é definida
+// (publicada por .github/workflows/workspace-image.yml).
+const DefaultWorkspaceImage = "ghcr.io/marceloajunqueira/craftero-workspace:latest"
+
 // Config reúne tudo que é definido na instalação; o restante fica em org_settings.
 type Config struct {
 	ListenAddr          string
@@ -54,7 +58,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		ListenAddr:     get("CRAFTERO_LISTEN_ADDR", ":8080"),
 		DataDir:        get("CRAFTERO_DATA_DIR", "/data"),
 		DockerHost:     get("CRAFTERO_DOCKER_HOST", "unix:///var/run/docker.sock"),
-		WorkspaceImage: get("CRAFTERO_WORKSPACE_IMAGE", "craftero-workspace"),
+		WorkspaceImage: get("CRAFTERO_WORKSPACE_IMAGE", DefaultWorkspaceImage),
 	}
 	c.DataHostPath = get("CRAFTERO_DATA_HOST_PATH", c.DataDir)
 
