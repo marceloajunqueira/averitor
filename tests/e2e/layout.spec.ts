@@ -17,18 +17,39 @@ test.describe('menu lateral e barra superior', () => {
     await expect(nav.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test('o sino de alertas fica no canto superior direito e mostra a quantidade', async ({ page }) => {
+  test('sem barra no topo: sino, nome da pessoa e Sair ficam embaixo do menu, com o Craftero pequeno', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApi(page, state(admin));
     await page.goto('/admin/apps');
-    const bell = page.getByRole('link', { name: 'Alertas não lidos: 1' });
+    const aside = page.locator('admin-shell aside');
+    await expect(page.locator('admin-shell header')).not.toBeVisible();
+    const bell = aside.getByRole('link', { name: 'Alertas não lidos: 1' });
     await expect(bell).toBeVisible();
     const box = await bell.boundingBox();
-    expect(box!.y).toBeLessThan(64);
-    expect(box!.x).toBeGreaterThan(700);
+    expect(box!.x).toBeLessThan(80);
+    expect(box!.y).toBeGreaterThan(500); // embaixo, e não no topo
+    await expect(aside.getByText('Ana Admin')).toBeVisible();
+    await expect(aside.getByRole('button', { name: 'Sair' })).toBeVisible();
+    const mini = aside.locator('.mini');
+    await expect(mini).toHaveText('Craftero');
+    const outBox = await aside.getByRole('button', { name: 'Sair' }).boundingBox();
+    expect((await mini.boundingBox())!.y).toBeGreaterThan(outBox!.y); // o nome do produto fica abaixo do Sair
     await bell.click();
     await expect(page).toHaveURL(/\/admin\/alerts$/);
     await expect(page.getByRole('heading', { name: 'Alertas' })).toBeVisible();
+  });
+
+  test('o menu é estreito e, com logotipo, o topo mostra só o logotipo', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const s = state(admin);
+    s.brand.logoUrl = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    await mockApi(page, s);
+    await page.goto('/admin/apps');
+    const aside = page.locator('admin-shell aside');
+    expect((await aside.boundingBox())!.width).toBeLessThanOrEqual(240);
+    await expect(aside.locator('.brand img')).toBeVisible();
+    await expect(aside.locator('.brand')).not.toContainText('Craftero');
+    await expect(aside.locator('.mini')).toHaveText('Craftero');
   });
 
   test('em tela estreita o menu abre pelo botão e fecha ao escolher uma página', async ({ page }) => {

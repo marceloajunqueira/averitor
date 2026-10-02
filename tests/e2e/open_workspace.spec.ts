@@ -85,3 +85,20 @@ test('a lista mostra o build em andamento e a posição na fila', async ({ page 
   await expect(page.getByText('Em build', { exact: true })).toBeVisible();
   await expect(page.getByText('Na fila para ligar (posição 2)')).toBeVisible();
 });
+
+test('o editor ocupa a área toda ao lado do menu e tem cabeçalho com o nome e o botão de voltar', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await mockApi(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir' }).first().click();
+  const header = page.locator('editor-frame-page header');
+  await expect(header.getByRole('heading', { name: 'orcamento' })).toBeVisible();
+  await expect(header.getByText('Editor')).toBeVisible();
+  const frame = page.locator('editor-frame-page iframe');
+  await expect(frame).toBeVisible();
+  const box = await frame.boundingBox();
+  expect(box!.width).toBeGreaterThan(1400); // sem a largura máxima do conteúdo
+  expect(box!.x + box!.width).toBeGreaterThan(1590);
+  await header.getByRole('button', { name: 'Voltar' }).click();
+  await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
+});

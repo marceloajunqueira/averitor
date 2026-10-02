@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/craftero/craftero/internal/aikeys"
 	"github.com/craftero/craftero/internal/api/apierr"
@@ -13,6 +14,7 @@ import (
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/settings"
 	"github.com/craftero/craftero/internal/users"
@@ -83,7 +85,7 @@ func domainErr(err error) error {
 	case errors.Is(err, aikeys.ErrKeyRejected):
 		return apierr.BadRequest(apierr.CodeAIKeyInvalid, nil)
 	case errors.Is(err, aikeys.ErrUnreachable):
-		return apierr.New(http.StatusBadGateway, apierr.CodeAIUnreachable, nil)
+		return apierr.New(http.StatusFailedDependency, apierr.CodeAIUnreachable, map[string]any{"detail": unreachableDetail(err)})
 	case errors.Is(err, aikeys.ErrNotFound):
 		return apierr.NotFound()
 	case errors.Is(err, aikeys.ErrNameUsed):
@@ -112,4 +114,17 @@ func domainErr(err error) error {
 		return apierr.Conflict(apierr.CodeUserLastAdmin, nil)
 	}
 	return err
+}
+
+// Falhas de serviços de fora (provedores, modelo de IA) não usam 502/504: o Cloudflare troca essas respostas pela página
+// dele e o motivo se perde. 424 chega ao navegador com o código e os detalhes.
+
+// unreachableDetail diz por que o endereço de IA não respondeu (rede, tempo esgotado ou status), sem segredos.
+func unreachableDetail(err error) string {
+	msg := strings.TrimPrefix(err.Error(), aikeys.ErrUnreachable.Error()+": ")
+	msg = providers.Redact(msg)
+	if r := []rune(msg); len(r) > 300 {
+		msg = string(r[:300]) + "…"
+	}
+	return msg
 }

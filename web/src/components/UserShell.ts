@@ -13,6 +13,8 @@ export class UserShell extends LitElement {
     :host {
       display: block;
       min-height: 100vh;
+      /* altura da barra do topo: as páginas de tela cheia (editor, terminal) descontam isto */
+      --shell-top: 65px;
     }
     header {
       display: flex;

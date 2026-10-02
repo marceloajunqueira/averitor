@@ -83,7 +83,7 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte,
 			"currentApiConfigName": profile,
 			"apiConfigs": map[string]any{profile: map[string]any{
 				"apiProvider": "openai", "openAiBaseUrl": ai.BaseURL, "openAiApiKey": apiKey, "openAiModelId": model,
-				"openAiUseAzure": false, "azureApiVersion": "", "openAiR1FormatEnabled": false, "reasoningEffort": "medium",
+				"openAiUseAzure": aikeys.IsAzure(ai.BaseURL), "azureApiVersion": "", "openAiR1FormatEnabled": false, "reasoningEffort": "medium",
 				"openAiCustomModelInfo": map[string]any{
 					"contextWindow": ai.ContextWindow, "supportsPromptCache": false, "supportsImages": ai.SupportsImages,
 					"inputPrice": 0, "outputPrice": 0, "cacheReadsPrice": 0, "cacheWritesPrice": 0,

@@ -5,6 +5,7 @@ import { LitElement, css, html, unsafeCSS } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
 import type { OpenResult, StartStatus } from '../api/types';
+import { fetchAppName, fullPageStyles, goBack, pageHeader } from '../components/full-page';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { navigate } from '../router';
@@ -14,11 +15,12 @@ import { navigate } from '../router';
 export class TerminalPage extends LitElement {
   static override styles = [
     unsafeCSS(xtermCss),
+    fullPageStyles,
     css`
       :host {
-        display: block;
-        height: calc(100vh - 64px);
-        margin: -24px;
+        background: #000;
+      }
+      .body {
         background: #000;
       }
       #term {
@@ -31,6 +33,7 @@ export class TerminalPage extends LitElement {
         place-items: center;
         height: 100%;
         color: var(--md-sys-color-on-surface-variant);
+        background: var(--md-sys-color-surface);
         text-align: center;
         padding: 24px;
       }
@@ -41,6 +44,7 @@ export class TerminalPage extends LitElement {
   @state() private message = '';
   @state() private connecting = true;
   @state() private position = 0;
+  @state() private appName = '';
   private cancelled = false;
   private term: Terminal | undefined;
   private socket: WebSocket | undefined;
@@ -48,6 +52,7 @@ export class TerminalPage extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    void fetchAppName(this.params.id ?? '').then((n) => (this.appName = n));
     void this.start();
   }
 
@@ -57,6 +62,10 @@ export class TerminalPage extends LitElement {
     this.socket?.close();
     this.term?.dispose();
     super.disconnectedCallback();
+  }
+
+  private back(): void {
+    goBack(() => navigate('/'));
   }
 
   private async start(): Promise<void> {
@@ -140,7 +149,7 @@ export class TerminalPage extends LitElement {
     }
   }
 
-  override render() {
+  private renderBody() {
     if (this.connecting && this.position > 0)
       return html`<div class="notice" role="status">
         ${t('editor.queued', { position: this.position })}
@@ -150,10 +159,15 @@ export class TerminalPage extends LitElement {
       return html`<div class="notice">
         <div>
           <p role="alert">${this.message}</p>
-          <md-text-button @click=${() => navigate('/')}>${t('editor.back')}</md-text-button>
+          <md-text-button @click=${() => this.back()}>${t('editor.back')}</md-text-button>
         </div>
       </div>`;
     }
     return html`<div id="term" role="application" aria-label=${t('terminal.title')}></div>`;
+  }
+
+  override render() {
+    return html`${pageHeader(this.appName, t('terminal.title'), () => this.back())}
+      <div class="body">${this.renderBody()}</div>`;
   }
 }

@@ -27,7 +27,7 @@ func TestDefaultsAndSave(t *testing.T) {
 		t.Fatalf("get após save = %+v", again)
 	}
 	for name, b := range map[string]Brand{
-		"nome vazio":  {Name: " "},
+		"nome longo":  {Name: string(bytes.Repeat([]byte("a"), 200))},
 		"cor ruim":    {Name: "A", PrimaryColor: "vermelho"},
 		"cor curta":   {Name: "A", PrimaryColor: "#fff"},
 		"texto longo": {Name: "A", Welcome: string(bytes.Repeat([]byte("a"), 501))},
@@ -35,6 +35,10 @@ func TestDefaultsAndSave(t *testing.T) {
 		if _, err := s.Save(ctx, org, b); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+	// a tela envia só a cor: o nome volta ao padrão em vez de a gravação ser recusada
+	if v, err := s.Save(ctx, org, Brand{PrimaryColor: "#ffb4ab"}); err != nil || v.PrimaryColor != "#ffb4ab" || v.Name != "Craftero" {
+		t.Fatalf("só a cor: %+v %v", v, err)
 	}
 	if _, err := s.Save(ctx, "outra-org", Brand{Name: "X"}); err == nil {
 		// org inexistente viola a chave estrangeira: nada pode ser gravado em outra organização

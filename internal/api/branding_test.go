@@ -38,6 +38,10 @@ func TestBrandingReadByEveryoneEditedOnlyByAdmin(t *testing.T) {
 	if !strings.Contains(got.Body.String(), `"name":"Acme"`) || !strings.Contains(got.Body.String(), `"primaryColor":"#ffb4ab"`) {
 		t.Fatalf("user vê = %s", got.Body)
 	}
+	// o formulário envia só a cor
+	if only := e.call("PUT", "/api/v1/branding", e.admin, map[string]any{"primaryColor": "#7fd6c9"}); only.Code != 200 || !strings.Contains(only.Body.String(), "#7fd6c9") {
+		t.Fatalf("só a cor = %d %s", only.Code, only.Body)
+	}
 	if bad := e.call("PUT", "/api/v1/branding", e.admin, map[string]any{"name": "Acme", "primaryColor": "azul"}); bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "branding.invalid") {
 		t.Fatalf("cor inválida = %d %s", bad.Code, bad.Body)
 	}

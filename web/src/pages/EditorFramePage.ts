@@ -1,9 +1,10 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
 import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
+import { fetchAppName, fullPageStyles, goBack, pageHeader } from '../components/full-page';
 import { navigate, registerRoute } from '../router';
 
 const HEARTBEAT_MS = 15000;
@@ -18,35 +19,34 @@ type Phase = 'opening' | 'queued' | 'waiting' | 'ready' | 'closed' | 'error';
  */
 @customElement('editor-frame-page')
 export class EditorFramePage extends LitElement {
-  static override styles = css`
-    :host {
-      display: block;
-      height: calc(100vh - 64px);
-      margin: -24px;
-    }
-    iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      background: var(--md-sys-color-surface);
-    }
-    .notice {
-      display: grid;
-      place-items: center;
-      height: 100%;
-      text-align: center;
-      padding: 24px;
-      color: var(--md-sys-color-on-surface-variant);
-    }
-    .notice.error {
-      color: var(--md-sys-color-error);
-    }
-    .notice > div {
-      display: grid;
-      gap: 16px;
-      max-width: 480px;
-    }
-  `;
+  static override styles = [
+    fullPageStyles,
+    css`
+      iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: var(--md-sys-color-surface);
+      }
+      .notice {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        text-align: center;
+        padding: 24px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+      .notice.error {
+        color: var(--md-sys-color-error);
+      }
+      .notice > div {
+        display: grid;
+        gap: 16px;
+        max-width: 480px;
+      }
+    `,
+  ];
 
   @property({ attribute: false }) params: Record<string, string> = {};
 
@@ -54,6 +54,7 @@ export class EditorFramePage extends LitElement {
   @state() private message = '';
   @state() private src = '';
   @state() private position = 0;
+  @state() private appName = '';
   private open: OpenResult | null = null;
   private active = false;
   private timer: number | undefined;
@@ -65,6 +66,7 @@ export class EditorFramePage extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('pagehide', this.onPageHide);
+    void fetchAppName(this.params.id ?? '').then((n) => (this.appName = n));
     void this.start();
   }
 
@@ -202,7 +204,11 @@ export class EditorFramePage extends LitElement {
     }
   }
 
-  override render() {
+  private back(): void {
+    goBack(() => navigate('/'));
+  }
+
+  private renderBody() {
     switch (this.phase) {
       case 'opening':
         return html`<div class="notice">${t('editor.opening')}</div>`;
@@ -220,13 +226,17 @@ export class EditorFramePage extends LitElement {
         ></iframe>`;
       default:
         return html`<div class="notice ${this.phase === 'error' ? 'error' : ''}">
-            <div>
-              <span role="alert">${this.message}</span>
-              <md-text-button @click=${() => navigate('/')}>${t('editor.back')}</md-text-button>
-            </div>
+          <div>
+            <span role="alert">${this.message}</span>
+            <md-text-button @click=${() => this.back()}>${t('editor.back')}</md-text-button>
           </div>
-          ${nothing}`;
+        </div>`;
     }
+  }
+
+  override render() {
+    return html`${pageHeader(this.appName, t('editor.title'), () => this.back())}
+      <div class="body">${this.renderBody()}</div>`;
   }
 }
 

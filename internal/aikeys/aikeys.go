@@ -287,16 +287,54 @@ func boolInt(b bool) int {
 
 // HTTPValidator testa a chave em um endpoint compatível com a API da OpenAI: primeiro GET /models
 // e, se o endpoint não o oferecer, uma conclusão mínima.
-type HTTPValidator struct{ Client *http.Client }
+type HTTPValidator struct {
+	Client *http.Client
+	// AssumeAzure trata qualquer endereço como Azure (usado nos testes, que rodam em 127.0.0.1).
+	AssumeAzure bool
+}
+
+var azureSuffixes = []string{".openai.azure.com", ".cognitiveservices.azure.com", ".services.ai.azure.com"}
+
+// IsAzure diz se o endereço é de um recurso Azure OpenAI ou Azure AI Foundry.
+func IsAzure(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	for _, s := range azureSuffixes {
+		if strings.HasSuffix(host, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// AzureV1URL devolve o endereço da API v1 do Azure a partir do endereço do recurso. O cadastro guarda só o endereço do
+// recurso (o Zoo Code acrescenta o caminho sozinho); quem já informou com /openai ou /openai/v1 também funciona.
+func AzureV1URL(baseURL string) string {
+	b := strings.TrimRight(baseURL, "/")
+	b = strings.TrimSuffix(b, "/openai/v1")
+	b = strings.TrimSuffix(b, "/openai")
+	return b + "/openai/v1"
+}
 
 func (v HTTPValidator) Validate(ctx context.Context, ai AI, key string) error {
-	status, err := v.do(ctx, http.MethodGet, ai.BaseURL+"/models", key, "")
+	base, azure := ai.BaseURL, IsAzure(ai.BaseURL) || v.AssumeAzure
+	if azure {
+		base = AzureV1URL(ai.BaseURL)
+	}
+	status, err := v.do(ctx, http.MethodGet, base+"/models", key, "", azure)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
 	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
-		body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"ping"}],"max_tokens":1}`, ai.Model)
-		if status, err = v.do(ctx, http.MethodPost, ai.BaseURL+"/chat/completions", key, body); err != nil {
+		limit := "max_tokens"
+		if azure {
+			limit = "max_completion_tokens" // os modelos novos do Azure recusam max_tokens
+		}
+		body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"ping"}],%q:16}`, ai.Model, limit)
+		if status, err = v.do(ctx, http.MethodPost, base+"/chat/completions", key, body, azure); err != nil {
 			return fmt.Errorf("%w: %v", ErrUnreachable, err)
 		}
 	}
@@ -310,12 +348,15 @@ func (v HTTPValidator) Validate(ctx context.Context, ai AI, key string) error {
 	}
 }
 
-func (v HTTPValidator) do(ctx context.Context, method, target, key, body string) (int, error) {
+func (v HTTPValidator) do(ctx context.Context, method, target, key, body string, azure bool) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
+	if azure {
+		req.Header.Set("api-key", key) // o Azure autentica a chave por este cabeçalho
+	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

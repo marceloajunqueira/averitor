@@ -94,8 +94,11 @@ func clean(s string, max int) string { return strings.TrimSpace(strings.ReplaceA
 func (s *Service) Save(ctx context.Context, orgID string, b Brand) (*View, error) {
 	b.Name, b.Welcome, b.Footer = clean(b.Name, maxName), clean(b.Welcome, maxText), clean(b.Footer, maxText)
 	b.PrimaryColor = strings.TrimSpace(b.PrimaryColor)
+	if b.Name == "" {
+		b.Name = "Craftero" // a tela só edita a cor e o logotipo: sem nome, vale o padrão
+	}
 	switch {
-	case b.Name == "" || utf8.RuneCountInString(b.Name) > maxName:
+	case utf8.RuneCountInString(b.Name) > maxName:
 		return nil, fmt.Errorf("%w: nome", ErrInvalid)
 	case utf8.RuneCountInString(b.Welcome) > maxText || utf8.RuneCountInString(b.Footer) > maxText:
 		return nil, fmt.Errorf("%w: texto muito longo", ErrInvalid)

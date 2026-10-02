@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,6 +23,7 @@ import (
 	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/db/dbtest"
 	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/provisioning"
 	"github.com/craftero/craftero/internal/recipes"
 	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
@@ -311,5 +313,18 @@ func TestChangeAppRecipeEndpoint(t *testing.T) {
 	}
 	if rr := e.call("POST", "/api/v1/apps/"+app.ID+"/recipe", e.user, map[string]any{"recipeId": a.ID}); rr.Code != http.StatusForbidden {
 		t.Fatalf("user não pode trocar Receita: %d", rr.Code)
+	}
+}
+
+func TestUpstreamFailuresDoNotUse502BecauseCloudflareReplacesThatPage(t *testing.T) {
+	rr := httptest.NewRecorder()
+	writeErr(rr, fmt.Errorf("%w: Get \"https://llm.acme.com/v1/models\": dial tcp: lookup llm.acme.com: no such host", aikeys.ErrUnreachable))
+	if rr.Code != http.StatusFailedDependency || !strings.Contains(rr.Body.String(), "no such host") || !strings.Contains(rr.Body.String(), "settings.ai_unreachable") {
+		t.Fatalf("IA inalcançável = %d %s", rr.Code, rr.Body)
+	}
+	rr = httptest.NewRecorder()
+	writeErr(rr, &providers.Error{Code: providers.CodeUnreachable, Provider: "coolify", Op: "test"})
+	if rr.Code == http.StatusBadGateway || rr.Code == http.StatusGatewayTimeout {
+		t.Fatalf("provedor fora do ar usou %d", rr.Code)
 	}
 }

@@ -10,7 +10,8 @@ import { ALERTS_HREF as ALERTS, NAV, type NavItem } from './nav';
 
 /**
  * Moldura do admin no padrão Material Design: menu de navegação à esquerda (fixo em telas largas, deslizante em
- * telas estreitas), barra superior com o logotipo da empresa, o sino de alertas e a pessoa logada.
+ * telas estreitas) com o logotipo da empresa no topo e, embaixo, o sino de alertas, a pessoa logada e o botão de sair.
+ * Em telas largas não há barra superior; nas estreitas ela só leva o botão do menu.
  */
 @customElement('admin-shell')
 export class AdminShell extends LitElement {
@@ -18,7 +19,11 @@ export class AdminShell extends LitElement {
     :host {
       display: block;
       min-height: 100vh;
-      --drawer-width: 280px;
+      --drawer-width: 232px;
+      /* altura ocupada acima do conteúdo: as páginas de tela cheia (editor, terminal) descontam isto */
+      --shell-top: 0px;
+      /* o menu fixo à esquerda: as páginas de tela cheia começam depois dele */
+      --shell-left: var(--drawer-width);
     }
     *,
     *::before,
@@ -35,8 +40,10 @@ export class AdminShell extends LitElement {
       top: 0;
       align-self: start;
       height: 100vh;
-      overflow-y: auto;
-      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 12px 8px 8px;
       background: var(--md-sys-color-surface-container-low);
       border-right: 1px solid var(--md-sys-color-outline-variant);
       z-index: 20;
@@ -44,10 +51,16 @@ export class AdminShell extends LitElement {
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
-      padding: 12px 16px 20px;
-      font-size: 1.25rem;
+      gap: 10px;
+      padding: 8px 12px 16px;
+      font-size: 1.1rem;
       font-weight: 500;
+    }
+    .brand img {
+      display: block;
+      max-height: 40px;
+      max-width: 100%;
+      object-fit: contain;
     }
     .mark {
       display: inline-grid;
@@ -61,7 +74,11 @@ export class AdminShell extends LitElement {
     }
     nav {
       display: grid;
+      align-content: start;
       gap: 2px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
     }
     nav hr {
       width: 100%;
@@ -70,8 +87,8 @@ export class AdminShell extends LitElement {
       border-top: 1px solid var(--md-sys-color-outline-variant);
     }
     .headline {
-      padding: 8px 16px 4px;
-      font-size: 0.8rem;
+      padding: 8px 12px 4px;
+      font-size: 0.75rem;
       font-weight: 500;
       letter-spacing: 0.04em;
       color: var(--md-sys-color-on-surface-variant);
@@ -79,10 +96,11 @@ export class AdminShell extends LitElement {
     nav a {
       display: flex;
       align-items: center;
-      gap: 12px;
-      height: 56px;
-      padding: 0 16px;
-      border-radius: 28px;
+      gap: 10px;
+      height: 44px;
+      padding: 0 12px;
+      border-radius: 22px;
+      font-size: 0.875rem;
       text-decoration: none;
       color: var(--md-sys-color-on-surface-variant);
     }
@@ -103,20 +121,23 @@ export class AdminShell extends LitElement {
       position: sticky;
       top: 0;
       z-index: 10;
-      display: flex;
+      display: none;
       align-items: center;
       gap: 8px;
-      height: 64px;
+      height: 56px;
       padding: 0 16px 0 8px;
       background: var(--md-sys-color-surface-container);
       border-bottom: 1px solid var(--md-sys-color-outline-variant);
+    }
+    header .title {
+      font-weight: 500;
     }
     .icon-button {
       position: relative;
       display: inline-grid;
       place-items: center;
-      width: 48px;
-      height: 48px;
+      width: 40px;
+      height: 40px;
       border: 0;
       border-radius: 50%;
       background: none;
@@ -128,29 +149,52 @@ export class AdminShell extends LitElement {
     .icon-button[aria-current='page'] {
       background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
     }
-    .menu-button {
-      display: none;
-    }
     .company img {
       display: block;
-      max-height: 36px;
+      max-height: 32px;
       max-width: 160px;
       object-fit: contain;
     }
-    .grow {
-      flex: 1;
+    .account {
+      display: grid;
+      gap: 4px;
+      padding: 8px 4px 0;
+      border-top: 1px solid var(--md-sys-color-outline-variant);
     }
-    .who {
-      color: var(--md-sys-color-on-surface-variant);
+    .person {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .person .text {
+      min-width: 0;
+      flex: 1;
+      display: grid;
+    }
+    .person .name {
+      font-size: 0.85rem;
+      font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 280px;
+    }
+    .person .role {
+      font-size: 0.75rem;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .signout {
+      justify-self: start;
+    }
+    .mini {
+      padding: 0 8px 4px;
+      font-size: 0.65rem;
+      letter-spacing: 0.06em;
+      color: var(--md-sys-color-on-surface-variant);
     }
     .badge {
       position: absolute;
-      top: 4px;
-      right: 2px;
+      top: 2px;
+      right: 0;
       min-width: 18px;
       padding: 0 5px;
       border-radius: 9px;
@@ -184,6 +228,13 @@ export class AdminShell extends LitElement {
       display: none;
     }
     @media (max-width: 839px) {
+      :host {
+        --shell-top: 56px;
+        --shell-left: 0px;
+      }
+      header {
+        display: flex;
+      }
       .layout {
         grid-template-columns: 1fr;
       }
@@ -200,18 +251,12 @@ export class AdminShell extends LitElement {
         transform: none;
         visibility: visible;
       }
-      .menu-button {
-        display: inline-grid;
-      }
       .scrim.open {
         display: block;
         position: fixed;
         inset: 0;
         z-index: 15;
         background: color-mix(in srgb, var(--md-sys-color-scrim) 40%, transparent);
-      }
-      .who {
-        display: none;
       }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -271,8 +316,14 @@ export class AdminShell extends LitElement {
       href=${withBase(item.href)}
       aria-current=${this.active(item.href) ? 'page' : 'false'}
       @click=${(e: MouseEvent) => this.go(e, item.href)}
-      >${icon(item.icon)}<span>${t(item.label)}</span></a
+      >${icon(item.icon, 20)}<span>${t(item.label)}</span></a
     >`;
+  }
+
+  private brandMark() {
+    return this.brand.logoUrl
+      ? html`<img src=${withBase(this.brand.logoUrl)} alt=${t('shell.company')} />`
+      : html`<span class="mark" aria-hidden="true">C</span>${t('app.name')}`;
   }
 
   override render() {
@@ -281,7 +332,7 @@ export class AdminShell extends LitElement {
       <a class="skip" href="#main" @click=${this.focusMain}>${t('a11y.skip')}</a>
       <div class="layout">
         <aside class=${this.drawerOpen ? 'open' : ''} id="drawer">
-          <div class="brand"><span class="mark" aria-hidden="true">C</span>${t('app.name')}</div>
+          <div class="brand">${this.brandMark()}</div>
           <nav aria-label=${t('a11y.main_nav')}>
             ${NAV.map(
               (section, i) => html`
@@ -291,6 +342,30 @@ export class AdminShell extends LitElement {
               `,
             )}
           </nav>
+          <div class="account">
+            <div class="person">
+              <a
+                class="icon-button"
+                href=${withBase(ALERTS)}
+                aria-current=${this.active(ALERTS) ? 'page' : 'false'}
+                aria-label=${this.unread > 0 ? t('alerts.unread', { n: this.unread }) : t('nav.alerts')}
+                @click=${(e: MouseEvent) => this.go(e, ALERTS)}
+              >
+                ${icon('bell', 22)}
+                ${this.unread > 0 ? html`<span class="badge" aria-hidden="true">${this.unread > 99 ? '99+' : this.unread}</span>` : nothing}
+              </a>
+              <span class="text">
+                <span class="name">${user.name || user.email}</span>
+                <span class="role">${t(`role.${user.role}`)}</span>
+              </span>
+            </div>
+            <md-text-button
+              class="signout"
+              @click=${() => this.dispatchEvent(new CustomEvent('logout'))}
+              >${t('nav.logout')}</md-text-button
+            >
+            <span class="mini">${t('app.name')}</span>
+          </div>
         </aside>
         <div
           class="scrim ${this.drawerOpen ? 'open' : ''}"
@@ -309,26 +384,11 @@ export class AdminShell extends LitElement {
             </button>
             ${
               this.brand.logoUrl
-                ? html`<span class="company" title=${t('shell.company')}
+                ? html`<span class="company"
                     ><img src=${withBase(this.brand.logoUrl)} alt=${t('shell.company')}
                   /></span>`
-                : nothing
+                : html`<span class="title">${t('app.name')}</span>`
             }
-            <span class="grow"></span>
-            <a
-              class="icon-button"
-              href=${withBase(ALERTS)}
-              aria-current=${this.active(ALERTS) ? 'page' : 'false'}
-              aria-label=${this.unread > 0 ? t('alerts.unread', { n: this.unread }) : t('nav.alerts')}
-              @click=${(e: MouseEvent) => this.go(e, ALERTS)}
-            >
-              ${icon('bell')}
-              ${this.unread > 0 ? html`<span class="badge" aria-hidden="true">${this.unread > 99 ? '99+' : this.unread}</span>` : nothing}
-            </a>
-            <span class="who">${user.name || user.email} · ${t(`role.${user.role}`)}</span>
-            <md-text-button @click=${() => this.dispatchEvent(new CustomEvent('logout'))}
-              >${t('nav.logout')}</md-text-button
-            >
           </header>
           <main id="main" tabindex="-1"><slot></slot></main>
         </div>

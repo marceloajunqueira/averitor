@@ -183,3 +183,49 @@ func TestHTTPValidatorFallsBackToCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAzureAddressesAreRecognizedAndGetTheV1Path(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://meu-recurso.openai.azure.com":             true,
+		"https://meu-recurso.cognitiveservices.azure.com/": true,
+		"https://meu-hub.services.ai.azure.com":            true,
+		"https://api.openai.com/v1":                        false,
+		"https://llm.acme.com":                             false,
+		"https://openai.azure.com.evil.com":                false,
+	} {
+		if IsAzure(in) != want {
+			t.Errorf("IsAzure(%q) esperava %v", in, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"https://r.openai.azure.com":            "https://r.openai.azure.com/openai/v1",
+		"https://r.openai.azure.com/":           "https://r.openai.azure.com/openai/v1",
+		"https://r.openai.azure.com/openai":     "https://r.openai.azure.com/openai/v1",
+		"https://r.openai.azure.com/openai/v1/": "https://r.openai.azure.com/openai/v1",
+	} {
+		if got := AzureV1URL(in); got != want {
+			t.Errorf("AzureV1URL(%q) = %q, esperava %q", in, got, want)
+		}
+	}
+}
+
+func TestAzureKeysAreCheckedOnTheV1PathWithTheApiKeyHeader(t *testing.T) {
+	var path, apiKey string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, apiKey = r.URL.Path, r.Header.Get("api-key")
+		if apiKey != "boa" {
+			w.WriteHeader(401)
+			return
+		}
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	v := HTTPValidator{AssumeAzure: true}
+	// o cadastro guarda só o endereço do recurso, sem /openai/v1
+	if err := v.Validate(context.Background(), AI{BaseURL: srv.URL}, "boa"); err != nil || path != "/openai/v1/models" || apiKey != "boa" {
+		t.Fatalf("chave boa: %v (caminho %q, api-key %q)", err, path, apiKey)
+	}
+	if err := v.Validate(context.Background(), AI{BaseURL: srv.URL}, "ruim"); !errors.Is(err, ErrKeyRejected) {
+		t.Fatalf("chave ruim: %v", err)
+	}
+}

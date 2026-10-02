@@ -41,13 +41,13 @@ func (e *Error) Unwrap() error { return e.Err }
 func (e *Error) APIError() *apierr.Error {
 	switch e.Code {
 	case CodeCredentialsInvalid:
-		return apierr.New(http.StatusBadGateway, apierr.CodeProviderCreds, map[string]any{"provider": e.Provider})
+		return apierr.New(http.StatusFailedDependency, apierr.CodeProviderCreds, map[string]any{"provider": e.Provider})
 	case CodeUnreachable:
-		return apierr.New(http.StatusBadGateway, apierr.CodeProviderDown, map[string]any{"provider": e.Provider})
+		return apierr.New(http.StatusFailedDependency, apierr.CodeProviderDown, map[string]any{"provider": e.Provider})
 	case CodeNotFound:
-		return apierr.New(http.StatusBadGateway, apierr.CodeStepFailed, map[string]any{"provider": e.Provider, "reason": "not_found"})
+		return apierr.New(http.StatusFailedDependency, apierr.CodeStepFailed, map[string]any{"provider": e.Provider, "reason": "not_found"})
 	default:
-		return apierr.New(http.StatusBadGateway, apierr.CodeStepFailed, map[string]any{"provider": e.Provider, "reason": "conflict"})
+		return apierr.New(http.StatusFailedDependency, apierr.CodeStepFailed, map[string]any{"provider": e.Provider, "reason": "conflict"})
 	}
 }
 
