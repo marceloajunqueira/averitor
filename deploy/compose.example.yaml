@@ -7,10 +7,11 @@
 
 services:
   craftero:
-    # Constrói a imagem a partir do repositório (contexto = raiz). Para usar uma imagem já publicada,
+    # Constrói a imagem a partir do repositório. O contexto é a pasta do projeto: no Coolify é a raiz do repositório; fora
+    # dele rode a partir da raiz com "docker compose --project-directory . -f deploy/compose.example.yaml up -d". Para usar uma imagem já publicada,
     # defina CRAFTERO_IMAGE e remova o bloco build.
     build:
-      context: ${CRAFTERO_BUILD_CONTEXT:-..}
+      context: ${CRAFTERO_BUILD_CONTEXT:-.}
       dockerfile: ${CRAFTERO_DOCKERFILE:-deploy/Dockerfile}
     image: ${CRAFTERO_IMAGE:-craftero:latest}
     restart: unless-stopped

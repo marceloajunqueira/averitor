@@ -16,7 +16,8 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 1. Use `deploy/compose.example.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
    `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e `CRAFTERO_OIDC_*`; as demais têm padrão).
    No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
-   recurso, sem editar o arquivo. Fora dele, defina-as em um `.env` ao lado do compose.
+   recurso, sem editar o arquivo. Fora dele, defina-as em um `.env` na raiz do repositório e suba com
+   `docker compose --project-directory . -f deploy/compose.example.yaml up -d --build`.
 2. Gere a chave mestra e guarde-a fora do servidor (ela protege as credenciais gravadas):
    ```bash
    openssl rand -base64 32
