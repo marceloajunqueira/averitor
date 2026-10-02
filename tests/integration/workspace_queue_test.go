@@ -77,6 +77,9 @@ func TestStartsBeyondTheLimitWaitInTheQueueAndNoneIsLost(t *testing.T) {
 	if e.dock.peak != 1 {
 		t.Fatalf("o limite era 1, mas %d ligações correram juntas", e.dock.peak)
 	}
+	if len(e.dock.workdirs) != 3 || !contains(e.dock.workdirs, ":"+e.app.Name) {
+		t.Fatalf("a pasta de cada app deve ser preparada antes de ligar: %v", e.dock.workdirs)
+	}
 	if !contains(e.dock.execs, "name=Maria Silva") {
 		t.Fatalf("a identidade do commit deve ser gravada depois da ligação: %v", e.dock.execs)
 	}

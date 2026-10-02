@@ -81,6 +81,8 @@ type Runtime interface {
 	Start(ctx context.Context, spec docker.StartSpec) (*docker.Started, error)
 	Stop(ctx context.Context, appID string) error
 	ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error)
+	// PrepareWorkdir deixa a pasta do app (/home/coder/{name}) com o dono do ambiente antes de ligá-lo.
+	PrepareWorkdir(ctx context.Context, appID, name string) error
 	Attach(ctx context.Context, appID string) error
 	Reconcile(ctx context.Context) ([]docker.Running, error)
 }
@@ -464,6 +466,9 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR"}
 	if ver.EditorConfig != "" {
 		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
+	}
+	if err := s.Runtime.PrepareWorkdir(ctx, app.ID, app.Name); err != nil {
+		return fail(fmt.Errorf("preparar a pasta do app: %w", err))
 	}
 	started, err := s.Runtime.Start(ctx, docker.StartSpec{
 		AppID: app.ID, OrgID: orgID, Image: ver.ImageOr(s.DefaultImage), Env: env, Mounts: mounts,

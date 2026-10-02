@@ -12,8 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	cerrdefs "github.com/containerd/errdefs"
@@ -160,6 +162,34 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 	}
 	owner := fmt.Sprintf("%d:%d", c.cfg.UID, c.cfg.UID)
 	return c.reachable(ctx, c.runHelper(ctx, []string{"chown", "-R", owner, "/w/" + appID}, []string{"CHOWN"}))
+}
+
+var workdirRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// PrepareWorkdir garante que /home/coder/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
+// cria essa pasta como root (ela é o ponto de montagem do AGENTS.md) e o editor não consegue criar o .git dentro dela.
+func (c *Client) PrepareWorkdir(ctx context.Context, appID, name string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	if !workdirRe.MatchString(name) {
+		return fmt.Errorf("nome de app inválido: %q", name)
+	}
+	if ownedByWorkspace(filepath.Join(c.LocalDir(appID), "home", name), c.cfg.UID) {
+		return nil
+	}
+	script := `mkdir -p "/w/$1/home/$2" && chown "$3:$3" "/w/$1/home" "/w/$1/home/$2"`
+	return c.reachable(ctx, c.runHelper(ctx, []string{"sh", "-c", script, "_", appID, name, strconv.Itoa(c.cfg.UID)}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}))
+}
+
+// ownedByWorkspace diz se a pasta existe e pertence ao usuário do ambiente (caminho rápido: sem contêiner auxiliar).
+func ownedByWorkspace(dir string, uid int) bool {
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() {
+		return false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	return ok && int(sys.Uid) == uid
 }
 
 // RemoveDataDir apaga o diretório do app; os arquivos pertencem ao uid do workspace, então quem apaga é o auxiliar.
