@@ -1,6 +1,6 @@
 # Instalação do Craftero. Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para funcionar no Coolify
-# e em qualquer lugar onde o arquivo não possa ser editado. Valor em branco (${VAR:-}) = obrigatória: o Craftero
-# não sobe e diz quais faltam.
+# e em qualquer lugar onde o arquivo não possa ser editado. Valor em branco (${VAR:-}) = obrigatória: o Coolify
+# não deixa salvar vazia. Variáveis opcionais não aparecem aqui (ver o final do bloco environment).
 #
 # O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
 # chamadas necessárias (contêineres, redes, imagens e exec).
@@ -31,20 +31,15 @@ services:
       CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:-}
       CRAFTERO_LISTEN_ADDR: ${CRAFTERO_LISTEN_ADDR:-:8080}
       CRAFTERO_DATA_DIR: /data
-      # Opcional: só se os dados ficarem em uma pasta do host. Em branco, é descoberto pelo próprio contêiner.
-      CRAFTERO_DATA_HOST_PATH: ${CRAFTERO_DATA_HOST_PATH:-}
       CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
       CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
       CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
-      # Primeiro acesso (opcional): enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a
-      # sessão do admin para cadastrar o login em Integrações (por exemplo, o GitHub). Some quando um login fica ativo.
+      # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do
+      # admin para cadastrar o login em Integrações (por exemplo, o GitHub). Deixa de valer quando um login fica ativo.
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
-      # Login inicial OIDC (opcional; os três juntos ou nenhum). Vira o provedor "Login padrão" em Integrações.
-      # Sem eles, defina CRAFTERO_BOOTSTRAP_TOKEN.
-      CRAFTERO_OIDC_ISSUER: ${CRAFTERO_OIDC_ISSUER:-}
-      CRAFTERO_OIDC_CLIENT_ID: ${CRAFTERO_OIDC_CLIENT_ID:-}
-      CRAFTERO_OIDC_CLIENT_SECRET: ${CRAFTERO_OIDC_CLIENT_SECRET:-}
+      # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
+      # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
     networks: [craftero, proxy]
     deploy:
       resources:
