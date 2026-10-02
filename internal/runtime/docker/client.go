@@ -334,8 +334,53 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		_, _ = c.cli.ContainerRemove(context.WithoutCancel(ctx), resp.ID, client.ContainerRemoveOptions{Force: true})
 		return nil, err
 	}
+	if err := c.settle(ctx, resp.ID); err != nil {
+		_, _ = c.cli.ContainerRemove(context.WithoutCancel(ctx), resp.ID, client.ContainerRemoveOptions{Force: true})
+		return nil, err
+	}
 	c.connectSelf(ctx, netName)
 	return &Started{ContainerID: resp.ID, Network: netName, Addr: Addr(spec.AppID)}, nil
+}
+
+// StartError indica que o ambiente iniciou e encerrou logo em seguida; Log é o fim da saída dele.
+type StartError struct {
+	ExitCode int
+	Log      string
+}
+
+func (e *StartError) Error() string {
+	return fmt.Sprintf("o ambiente encerrou logo ao iniciar (código %d): %s", e.ExitCode, e.Log)
+}
+
+// startGrace é quanto o Craftero espera para ver se o ambiente se mantém de pé antes de dá-lo como ligado.
+const startGrace = 2 * time.Second
+
+// settle confere que o contêiner continua em execução e, se ele já saiu, devolve o código e o fim do log.
+func (c *Client) settle(ctx context.Context, id string) error {
+	select {
+	case <-time.After(startGrace):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	in, err := c.cli.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if err != nil || in.Container.State == nil || in.Container.State.Running {
+		return nil
+	}
+	return &StartError{ExitCode: in.Container.State.ExitCode, Log: c.logTail(ctx, id, 30)}
+}
+
+// logTail devolve as últimas linhas da saída do contêiner, numa só linha por registro.
+func (c *Client) logTail(ctx context.Context, id string, n int) string {
+	rc, err := c.cli.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Tail: fmt.Sprint(n)})
+	if err != nil {
+		return ""
+	}
+	defer rc.Close()
+	var out, errb bytes.Buffer
+	if _, err := stdcopy.StdCopy(&out, &errb, io.LimitReader(rc, 64<<10)); err != nil {
+		return strings.TrimSpace(out.String() + errb.String())
+	}
+	return strings.Join(strings.Fields(out.String()+"\n"+errb.String()), " ")
 }
 
 func (c *Client) ensureNetwork(ctx context.Context, name, appID, orgID string) error {

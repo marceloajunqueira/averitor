@@ -168,6 +168,12 @@ export const CATALOG: Integration[] = [
         placeholder: 'apps.exemplo.com',
         required: true,
       },
+      {
+        key: 'domainScheme',
+        label: 'integrations.field.domain_scheme',
+        hint: 'integrations.hint.domain_scheme',
+        placeholder: 'https',
+      },
       { key: 'serverUuid', label: 'integrations.field.server_uuid' },
       {
         key: 'credentials',

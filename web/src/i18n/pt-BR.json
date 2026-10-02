@@ -427,7 +427,7 @@
   "error.auth.setup_invalid": "Token de configuração inválido.",
   "error.rate_limited": "Muitas tentativas. Espere um minuto e tente de novo.",
   "editor.queued": "Muitos ambientes estão sendo ligados agora. Você está na fila (posição {position}) e o seu ambiente liga assim que chegar a vez.",
-  "error.workspace.start_failed": "Não foi possível ligar o ambiente. Tente abrir de novo; se persistir, avise um admin.",
+  "error.workspace.start_failed": "Não foi possível ligar o ambiente. {detail}",
   "operations.queue.provision": "Criação de apps",
   "operations.queue.start": "Ligar ambientes",
   "operations.queue.stop": "Desligar ambientes",
@@ -453,5 +453,7 @@
   "alert.app_delete_failed": "Não foi possível excluir {app}: {reason}",
   "workspace.activity.delete.running": "Excluindo",
   "workspace.activity.delete.queued": "Na fila para excluir (posição {position})",
-  "operations.queue.delete": "Excluir apps"
+  "operations.queue.delete": "Excluir apps",
+  "integrations.field.domain_scheme": "Prefixo do endereço (esquema)",
+  "integrations.hint.domain_scheme": "Como o app é cadastrado no destino: https (padrão) ou http. Use http se o tráfego chega ao servidor pela porta 80, por exemplo atrás de um túnel da Cloudflare."
 }

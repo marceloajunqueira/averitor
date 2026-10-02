@@ -2,8 +2,13 @@ package integration
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/runtime/docker"
 
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/jobs"
@@ -122,5 +127,36 @@ func TestStopsGoThroughTheirOwnQueueAndTheSweepDoesNotRepeatThem(t *testing.T) {
 	}
 	if got := e.state(t).State; got != apps.StateStopped {
 		t.Fatalf("estado = %s", got)
+	}
+}
+
+func TestAnEnvironmentThatExitsRightAfterStartingShowsWhyToWhoOpenedIt(t *testing.T) {
+	e := newWSEnv(t)
+	e.dock.startErr = &docker.StartError{ExitCode: 1, Log: "install: cannot open '/run/craftero/deploy-key': Permission denied token=abc123segredo"}
+	e.svc.Queue = &jobs.Queue{DefaultLimit: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.svc.Queue.Start(ctx)
+	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	var statusErr error
+	for i := 0; i < 400; i++ {
+		if _, statusErr = e.svc.Status(e.ctx, e.maria, e.app.ID); statusErr != nil {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	var coded apierr.Coded
+	if !errors.As(statusErr, &coded) {
+		t.Fatalf("o erro deveria ter código de API: %v", statusErr)
+	}
+	ae := coded.APIError()
+	detail, _ := ae.Params["detail"].(string)
+	if ae.Code != "workspace.start_failed" || !strings.Contains(detail, "código 1") || !strings.Contains(detail, "Permission denied") {
+		t.Fatalf("erro = %+v", ae)
+	}
+	if strings.Contains(detail, "abc123segredo") {
+		t.Fatalf("segredo vazou: %s", detail)
 	}
 }

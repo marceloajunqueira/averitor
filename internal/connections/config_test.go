@@ -99,3 +99,24 @@ func TestLastIdentityCannotBeDeleted(t *testing.T) {
 		t.Fatalf("último login: %v", err)
 	}
 }
+
+func TestPublisherDomainSchemeIsNormalizedAndValidated(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	for in, want := range map[string]string{"https://": "https", " HTTP: ": "http", "": "", "wss": "wss"} {
+		c, err := s.Create(ctx, org, Input{Kind: KindPublisher, Provider: "coolify", Name: "c" + in,
+			Config: json.RawMessage(`{"baseUrl":"http://coolify:8080","domainSuffix":"apps.acme.com","domainScheme":"` + in + `"}`)})
+		if err != nil {
+			t.Fatalf("%q: %v", in, err)
+		}
+		if got, _ := cfgOf(t, c)["domainScheme"].(string); got != want {
+			t.Errorf("%q virou %q, esperava %q", in, got, want)
+		}
+	}
+	_, err := s.Create(ctx, org, Input{Kind: KindPublisher, Provider: "coolify", Name: "ruim",
+		Config: json.RawMessage(`{"baseUrl":"http://c","domainSuffix":"apps.acme.com","domainScheme":"ht tp"}`)})
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "domainScheme" {
+		t.Fatalf("esquema inválido: %v", err)
+	}
+}

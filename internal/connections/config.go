@@ -59,6 +59,12 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 			return nil, &FieldError{Field: "domainSuffix"}
 		}
 		cfg["domainSuffix"] = suffix
+		// prefixo do endereço no destino (http, https...): "https://" e "HTTP:" viram "https" e "http"; vazio = padrão do destino
+		scheme := strings.ToLower(strings.TrimRight(strings.TrimSpace(str("domainScheme")), ":/ "))
+		if scheme != "" && !validScheme(scheme) {
+			return nil, &FieldError{Field: "domainScheme"}
+		}
+		cfg["domainScheme"] = scheme
 	case kind == KindIdentity:
 		if provider == "github" {
 			if b := str("baseUrl"); b != "" && !httpURL(b) {
@@ -107,4 +113,17 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 		}
 	}
 	return json.Marshal(cfg)
+}
+
+// validScheme aceita o formato de esquema de URL: letra seguida de letras, números, "+", "-" ou ".".
+func validScheme(s string) bool {
+	for i, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case i > 0 && (r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.'):
+		default:
+			return false
+		}
+	}
+	return s != ""
 }

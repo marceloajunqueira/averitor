@@ -20,6 +20,7 @@ import (
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/jobs"
+	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/provisioning"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/runtime/docker"
@@ -35,8 +36,33 @@ var (
 	ErrNotReady     = &codedError{http.StatusConflict, "workspace.not_ready", "o ambiente ainda está sendo preparado"}
 	ErrNoAccess     = &codedError{http.StatusForbidden, apierr.CodeForbidden, "sem acesso a este ambiente"}
 	ErrNoTerminal   = &codedError{http.StatusForbidden, "workspace.terminal_disabled", "o terminal não está liberado para este app"}
-	ErrStartFailed  = &codedError{http.StatusInternalServerError, "workspace.start_failed", "não foi possível ligar o ambiente"}
+	ErrStartFailed  = &startFailure{err: errors.New("não foi possível ligar o ambiente")}
 )
+
+// startFailure é a falha ao ligar o ambiente; detail (se houver) mostra o motivo, por exemplo o fim do log do ambiente.
+type startFailure struct {
+	err    error
+	detail string
+}
+
+func (e *startFailure) Error() string { return e.err.Error() }
+func (e *startFailure) Unwrap() error { return e.err }
+func (e *startFailure) APIError() *apierr.Error {
+	return apierr.New(http.StatusInternalServerError, "workspace.start_failed", map[string]any{"detail": e.detail})
+}
+
+// startDetail resume por que o ambiente não ligou, sem segredos, para mostrar a quem abriu.
+func startDetail(err error) string {
+	var se *docker.StartError
+	if !errors.As(err, &se) {
+		return ""
+	}
+	d := providers.Redact(fmt.Sprintf("O ambiente encerrou logo ao iniciar (código %d). %s", se.ExitCode, se.Log))
+	if r := []rune(d); len(r) > 600 {
+		d = string(r[:600]) + "…"
+	}
+	return d
+}
 
 type codedError struct {
 	status int
@@ -444,7 +470,8 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
 	})
 	if err != nil {
-		return fail(fmt.Errorf("ligar o ambiente: %w", err))
+		slog.Warn("o ambiente não ficou de pé", "app", app.Name, "err", err)
+		return fail(&startFailure{err: fmt.Errorf("ligar o ambiente: %w", err), detail: startDetail(err)})
 	}
 	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateRunning, started.ContainerID, started.Network); err != nil {
 		return err
