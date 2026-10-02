@@ -10,7 +10,8 @@ LABEL craftero.image="1" \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
+      ca-certificates curl wget git openssh-client ripgrep jq locales procps unzip xz-utils bzip2 \
+      python3 python3-pip python3-venv python3-dev gcc libc6-dev make nodejs npm \
  && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
  && rm -rf /var/lib/apt/lists/*
 
@@ -55,7 +56,10 @@ COPY git-identity-wrapper.sh /usr/local/bin/git
 COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
 RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint
 
-ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/coder
+# O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
+# em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
+ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/coder PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PATH=/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 USER coder
 WORKDIR /home/coder
 EXPOSE 13337
