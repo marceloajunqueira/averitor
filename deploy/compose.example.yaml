@@ -29,7 +29,6 @@ services:
       CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: ${CRAFTERO_BOOTSTRAP_ADMIN_EMAIL:-}
       # 32 bytes em base64 ou hexadecimal; gere com: openssl rand -base64 32. Não perca: sem ela as credenciais gravadas não abrem.
       CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:-}
-      CRAFTERO_LISTEN_ADDR: ${CRAFTERO_LISTEN_ADDR:-:8080}
       CRAFTERO_DATA_DIR: /data
       CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
@@ -40,7 +39,7 @@ services:
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
       # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
       # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
-    networks: [craftero, proxy]
+    networks: [default, proxy]
     deploy:
       resources:
         limits:
@@ -65,6 +64,5 @@ volumes:
   craftero_data: {}
 
 networks:
-  craftero: {}
   proxy:
     internal: true
