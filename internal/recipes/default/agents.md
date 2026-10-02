@@ -55,6 +55,7 @@ Antes de codificar do zero, avalie se há modelos ou bibliotecas de código aber
 
 - Rode e valide o app sempre **dentro deste ambiente** antes de propor publicar.
 - Apps Streamlit: execute na porta 8501 (`streamlit run app.py --server.port=8501`). Encerre instâncias anteriores (`pkill -f streamlit`) para não dar conflito de porta.
+- No `compose.yaml`, nunca publique portas no servidor (`ports:`): isso trava a publicação quando outro app já usa a mesma porta. Use `expose:` com a porta do app.
 - **Nunca** publique em serviços externos por conta própria. Todo teste fica aqui dentro.
 - Confirme que o app abre e que a funcionalidade principal funciona antes de dizer que está "pronto para publicar".
 
