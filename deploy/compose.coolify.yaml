@@ -42,7 +42,8 @@ services:
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
       # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
       # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
-    networks: [default, proxy, coolify]
+    # Só redes que o Traefik alcança: ele escolhe sozinho entre elas e qualquer uma serve.
+    networks: [default, coolify]
     deploy:
       resources:
         limits:
@@ -61,14 +62,13 @@ services:
       # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [proxy]
+    # Fica só na rede deste projeto (com o Craftero): nenhum outro contêiner do servidor alcança o Docker.
+    networks: [default]
 
 volumes:
   craftero_data: {}
 
 networks:
-  proxy:
-    internal: true
   coolify:
     name: coolify
     external: true
