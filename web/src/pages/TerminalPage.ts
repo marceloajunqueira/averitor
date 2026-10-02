@@ -167,7 +167,7 @@ export class TerminalPage extends LitElement {
   }
 
   override render() {
-    return html`${pageHeader(this.appName, t('terminal.title'), () => this.back())}
+    return html`${pageHeader(this.appName, () => this.back())}
       <div class="body">${this.renderBody()}</div>`;
   }
 }

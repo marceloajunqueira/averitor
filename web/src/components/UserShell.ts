@@ -40,6 +40,12 @@ export class UserShell extends LitElement {
     .who {
       color: var(--md-sys-color-on-surface-variant);
     }
+    :host([immersive]) {
+      --shell-top: 0px;
+    }
+    :host([immersive]) header {
+      display: none;
+    }
     .skip {
       position: absolute;
       left: -999px;
@@ -64,6 +70,11 @@ export class UserShell extends LitElement {
   @property({ attribute: false }) brand: Brand = { primaryColor: '' };
   @property({ attribute: false }) me!: Me;
   @property() path = '/';
+
+  override willUpdate(): void {
+    // editor e terminal usam a tela toda: sem a barra do topo, só o cabeçalho discreto da própria página
+    this.toggleAttribute('immersive', /^\/(open|terminal)\//.test(this.path));
+  }
 
   override updated(changed: Map<string, unknown>): void {
     // só depois de uma troca de página: no primeiro carregamento o foco continua no início (link de pular, menu)

@@ -13,6 +13,8 @@ import { ALERTS_HREF as ALERTS, NAV, type NavItem } from './nav';
  * telas estreitas) com o logotipo da empresa no topo e, embaixo, o sino de alertas, a pessoa logada e o botão de sair.
  * Em telas largas não há barra superior; nas estreitas ela só leva o botão do menu.
  */
+const IMMERSIVE = /^\/(open|terminal)\//;
+
 @customElement('admin-shell')
 export class AdminShell extends LitElement {
   static override styles = css`
@@ -259,6 +261,18 @@ export class AdminShell extends LitElement {
         background: color-mix(in srgb, var(--md-sys-color-scrim) 40%, transparent);
       }
     }
+    :host([immersive]) {
+      --shell-top: 0px;
+      --shell-left: 0px;
+    }
+    :host([immersive]) aside,
+    :host([immersive]) header,
+    :host([immersive]) .scrim {
+      display: none;
+    }
+    :host([immersive]) .layout {
+      grid-template-columns: 1fr;
+    }
     @media (prefers-reduced-motion: reduce) {
       aside {
         transition: none;
@@ -271,6 +285,15 @@ export class AdminShell extends LitElement {
   @property({ type: Number }) unread = 0;
   @property() path = '/';
   @state() private drawerOpen = false;
+
+  /** Editor e terminal usam a tela toda: sem menu, só o cabeçalho discreto da própria página. */
+  private get immersive(): boolean {
+    return IMMERSIVE.test(this.path);
+  }
+
+  override willUpdate(): void {
+    this.toggleAttribute('immersive', this.immersive);
+  }
 
   private focusMain(e: Event): void {
     e.preventDefault();

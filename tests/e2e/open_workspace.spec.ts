@@ -93,7 +93,7 @@ test('o editor ocupa a área toda ao lado do menu e tem cabeçalho com o nome e 
   await page.getByRole('button', { name: 'Abrir' }).first().click();
   const header = page.locator('editor-frame-page header');
   await expect(header.getByRole('heading', { name: 'orcamento' })).toBeVisible();
-  await expect(header.getByText('Editor')).toBeVisible();
+  await expect(page.locator('user-shell header').first()).not.toBeVisible(); // a barra do topo some no editor
   const frame = page.locator('editor-frame-page iframe');
   await expect(frame).toBeVisible();
   const box = await frame.boundingBox();

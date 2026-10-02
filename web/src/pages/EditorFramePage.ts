@@ -235,7 +235,7 @@ export class EditorFramePage extends LitElement {
   }
 
   override render() {
-    return html`${pageHeader(this.appName, t('editor.title'), () => this.back())}
+    return html`${pageHeader(this.appName, () => this.back())}
       <div class="body">${this.renderBody()}</div>`;
   }
 }

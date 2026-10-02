@@ -23,24 +23,33 @@ export const fullPageStyles = css`
   header {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
     flex: none;
-    min-height: 48px;
-    padding: 0 16px 0 8px;
-    background: var(--md-sys-color-surface-container);
+    min-height: 32px;
+    padding: 0 12px 0 4px;
+    background: var(--md-sys-color-surface-container-low);
     border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+  header .back {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--md-sys-color-on-surface-variant);
+    cursor: pointer;
+  }
+  header .back:hover,
+  header .back:focus-visible {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
   }
   header h1 {
     margin: 0;
-    font-size: 1rem;
-    font-weight: 500;
-  }
-  header .kind {
+    font-size: 0.8rem;
+    font-weight: 400;
     color: var(--md-sys-color-on-surface-variant);
-    font-size: 0.85rem;
-  }
-  header md-text-button svg {
-    margin-right: 4px;
   }
   .body {
     flex: 1;
@@ -49,12 +58,13 @@ export const fullPageStyles = css`
   }
 `;
 
-/** Cabeçalho com o botão de voltar, o nome do app e o tipo da página ("Editor", "Terminal"). */
-export function pageHeader(appName: string, kind: string, onBack: () => void): TemplateResult {
+/** Cabeçalho discreto: um botão de voltar pequeno e o nome do app. */
+export function pageHeader(appName: string, onBack: () => void): TemplateResult {
   return html`<header>
-    <md-text-button @click=${onBack}>${icon('back', 18)}${t('editor.back')}</md-text-button>
+    <button class="back" aria-label=${t('editor.back')} title=${t('editor.back')} @click=${onBack}>
+      ${icon('back', 16)}
+    </button>
     ${appName ? html`<h1>${appName}</h1>` : ''}
-    <span class="kind">${kind}</span>
   </header>`;
 }
 
