@@ -1,0 +1,99 @@
+// Package auth cuida do login OIDC, das sessões por cookie assinado e dos middlewares de perfil.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"errors"
+	"fmt"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
+
+	"github.com/craftero/craftero/internal/config"
+)
+
+// Identity é o que o Craftero usa do provedor de login.
+type Identity struct {
+	Subject string
+	Email   string
+	Name    string
+}
+
+// IdentityProvider isola o provedor de login (Gitea via OIDC na v1; outros depois).
+type IdentityProvider interface {
+	AuthCodeURL(state, nonce string) string
+	Exchange(ctx context.Context, code, nonce string) (Identity, error)
+}
+
+// OIDC implementa IdentityProvider com um emissor OIDC padrão.
+type OIDC struct {
+	oauth    oauth2.Config
+	verifier *oidc.IDTokenVerifier
+}
+
+// NewOIDC descobre o emissor e monta o cliente OAuth2; redirectURL é a URL de callback do Craftero.
+func NewOIDC(ctx context.Context, cfg config.OIDC, redirectURL string) (*OIDC, error) {
+	provider, err := oidc.NewProvider(ctx, cfg.Issuer)
+	if err != nil {
+		return nil, fmt.Errorf("descobrir emissor OIDC: %w", err)
+	}
+	return &OIDC{
+		oauth: oauth2.Config{
+			ClientID:     cfg.ClientID,
+			ClientSecret: cfg.ClientSecret,
+			Endpoint:     provider.Endpoint(),
+			RedirectURL:  redirectURL,
+			Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
+		},
+		verifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
+	}, nil
+}
+
+func (o *OIDC) AuthCodeURL(state, nonce string) string {
+	return o.oauth.AuthCodeURL(state, oidc.Nonce(nonce))
+}
+
+func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (Identity, error) {
+	tok, err := o.oauth.Exchange(ctx, code)
+	if err != nil {
+		return Identity{}, fmt.Errorf("trocar o código de login: %w", err)
+	}
+	raw, ok := tok.Extra("id_token").(string)
+	if !ok || raw == "" {
+		return Identity{}, errors.New("resposta de login sem id_token")
+	}
+	idt, err := o.verifier.Verify(ctx, raw)
+	if err != nil {
+		return Identity{}, fmt.Errorf("verificar id_token: %w", err)
+	}
+	if idt.Nonce != nonce {
+		return Identity{}, errors.New("nonce do login não confere")
+	}
+	var claims struct {
+		Email             string `json:"email"`
+		Name              string `json:"name"`
+		PreferredUsername string `json:"preferred_username"`
+	}
+	if err := idt.Claims(&claims); err != nil {
+		return Identity{}, err
+	}
+	if claims.Email == "" {
+		return Identity{}, errors.New("o provedor de login não informou o e-mail")
+	}
+	name := claims.Name
+	if name == "" {
+		name = claims.PreferredUsername
+	}
+	return Identity{Subject: idt.Subject, Email: claims.Email, Name: name}, nil
+}
+
+// RandomToken gera um valor aleatório seguro em base64 sem padding (para state e nonce).
+func RandomToken(nBytes int) (string, error) {
+	b := make([]byte, nBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}

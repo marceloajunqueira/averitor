@@ -1,0 +1,21 @@
+<!-- auto-open-zoo-code -->
+<script>
+(function () {
+  function openZooCode() {
+    var el = document.querySelector('[aria-label="Zoo Code"]') ||
+      Array.prototype.find.call(
+        document.querySelectorAll('[aria-label], [title]'),
+        function (e) {
+          return /zoo code/i.test(e.getAttribute('aria-label') || e.getAttribute('title') || '');
+        }
+      );
+    if (el) { el.click(); return true; }
+    return false;
+  }
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    if (openZooCode() || tries > 20) clearInterval(timer);
+  }, 500);
+})();
+</script>

@@ -1,0 +1,195 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CATALOG,
+  buildPayload,
+  githubRegisterPath,
+  usesManifest,
+  initialValues,
+  integrationOf,
+  missingField,
+} from '../src/pages/integrations-catalog';
+import { NAV } from '../src/components/nav';
+import type { Connection } from '../src/api/types';
+
+const byId = (id: string) => CATALOG.find((i) => i.id === id)!;
+
+describe('menu lateral', () => {
+  it('agrupa Operação, Segurança e Auditoria em Governança', () => {
+    const gov = NAV.find((s) => s.title === 'nav.governance');
+    expect(gov?.items.map((i) => i.href)).toEqual([
+      '/admin/operations',
+      '/admin/security',
+      '/admin/audit',
+    ]);
+    const outside = NAV.filter((s) => s !== gov).flatMap((s) => s.items.map((i) => i.href));
+    for (const h of ['/admin/operations', '/admin/security', '/admin/audit'])
+      expect(outside).not.toContain(h);
+  });
+
+  it('não repete o sino de alertas nem a marca no menu', () => {
+    const all = NAV.flatMap((s) => s.items.map((i) => i.href));
+    expect(all).not.toContain('/admin/alerts');
+    expect(all).not.toContain('/admin/branding');
+    expect(all).not.toContain('/admin/connections');
+  });
+});
+
+describe('catálogo de integrações', () => {
+  it('cobre as três categorias e todo item tem logotipo e descrição', () => {
+    expect(new Set(CATALOG.map((i) => i.category))).toEqual(
+      new Set(['repo', 'publisher', 'identity']),
+    );
+    for (const i of CATALOG) {
+      expect(i.logo, i.id).toBeTruthy();
+      expect(i.desc, i.id).toMatch(/^integrations\.desc\./);
+    }
+  });
+
+  it('GitHub registra o App por manifesto: a organização é opcional (vazio = conta pessoal)', () => {
+    const gh = byId('github');
+    const v = initialValues(gh);
+    expect(v.authMode).toBe('manifest');
+    expect(usesManifest(gh, v)).toBe(true);
+    expect(missingField(gh, v, false)).toBe('');
+    expect(usesManifest(gh, { ...v, authMode: 'app' })).toBe(false);
+  });
+
+  it('GitHub App já existente: exige App, organização e chave privada; o token pessoal exige só o token', () => {
+    const gh = byId('github');
+    const v = { authMode: 'app', org: '', appId: '', credentials: '' };
+    expect(missingField(gh, v, false)).toBe('integrations.field.github_org');
+    Object.assign(v, { org: 'acme', appId: '123' });
+    expect(missingField(gh, v, false)).toBe('integrations.field.private_key');
+    v.credentials = '-----BEGIN RSA PRIVATE KEY-----';
+    expect(missingField(gh, v, false)).toBe('');
+    expect(missingField(gh, { org: 'acme', authMode: 'token' }, false)).toBe('integrations.field.token');
+    // a organização é um recurso pago do GitHub: com token, vazio usa a conta do dono do token
+    expect(missingField(gh, { authMode: 'token', credentials: 'ghp' }, false)).toBe('');
+    expect(buildPayload(gh, { authMode: 'token', org: '', credentials: 'ghp' }, { org: 'velha' }).config).toEqual({});
+  });
+
+  it('o modo de registro por manifesto só existe ao criar', () => {
+    const f = byId('github').fields.find((x) => x.key === 'authMode')!;
+    expect(f.createOnly).toEqual(['manifest']);
+  });
+
+  it('login com GitHub: só liga com domínios de e-mail; desligado não exige', () => {
+    const g = byId('login-github');
+    const v = { ...initialValues(g), clientId: 'Iv1.x', credentials: 's' };
+    expect(missingField(g, v, false)).toBe('integrations.field.allowed_domains');
+    expect(missingField(g, { ...v, enabled: 'false' }, false)).toBe('');
+    const p = buildPayload(g, { ...v, allowedEmailDomains: 'acme.com', enabled: 'true' });
+    expect(p.config).toEqual({ clientId: 'Iv1.x', allowedEmailDomains: ['acme.com'], enabled: true, preset: 'github' });
+    const off = buildPayload(g, { ...v, enabled: 'false' }, { baseUrl: 'https://api.github.com' });
+    expect(off.config.enabled).toBe(false);
+  });
+
+  it('o login com GitHub criado pelo manifesto volta desligado ao editar', () => {
+    const conn: Connection = {
+      id: '3',
+      kind: 'identity',
+      provider: 'github',
+      name: 'Login com GitHub (acme)',
+      credentialsSet: true,
+      config: { clientId: 'Iv1.x', preset: 'github', enabled: false, allowedEmailDomains: [] },
+    };
+    const i = integrationOf(conn);
+    expect(i.id).toBe('login-github');
+    expect(initialValues(i, conn).enabled).toBe('false');
+  });
+
+  it('o registro por manifesto passa a organização e o endereço da API ao servidor', () => {
+    expect(githubRegisterPath(' acme ', '')).toBe('/api/v1/github-app/register?org=acme');
+    expect(githubRegisterPath('', '')).toBe('/api/v1/github-app/register?');
+    expect(githubRegisterPath('acme', 'https://ghe.acme.com/api/v3')).toBe(
+      '/api/v1/github-app/register?org=acme&baseUrl=https%3A%2F%2Fghe.acme.com%2Fapi%2Fv3',
+    );
+  });
+
+  it('GitHub App: envia authMode e ids; token pessoal não envia dados de App', () => {
+    const gh = byId('github');
+    const app = buildPayload(gh, {
+      authMode: 'app',
+      org: ' acme ',
+      appId: '123',
+      installationId: '',
+      credentials: 'pem',
+    });
+    expect(app.config).toEqual({ authMode: 'app', org: 'acme', appId: '123' });
+    expect(app.credentials).toBe('pem');
+    const pat = buildPayload(
+      gh,
+      { authMode: 'token', org: 'acme', appId: '123', credentials: 'ghp' },
+      { authMode: 'app', appId: '123', ownerType: 'org' },
+    );
+    expect(pat.config).toEqual({ org: 'acme', ownerType: 'org' });
+    expect(pat.credentials).toBe('ghp');
+  });
+
+  it('o sufixo de domínio é campo obrigatório do destino de publicação', () => {
+    const c = byId('coolify');
+    expect(missingField(c, { baseUrl: 'https://c', credentials: 'x' }, false)).toBe(
+      'integrations.field.domain_suffix',
+    );
+    expect(
+      buildPayload(c, { baseUrl: 'https://c', domainSuffix: 'apps.acme.com', credentials: 'x' })
+        .config,
+    ).toEqual({
+      baseUrl: 'https://c',
+      domainSuffix: 'apps.acme.com',
+    });
+  });
+
+  it('provedor de login guarda a marca e os domínios como lista; editar não exige o segredo de novo', () => {
+    const g = byId('login-google');
+    const v = {
+      ...initialValues(g),
+      clientId: 'cid',
+      allowedEmailDomains: 'acme.com, filial.acme.com',
+    };
+    expect(missingField(g, v, false)).toBe('integrations.field.client_secret');
+    expect(missingField(g, v, true)).toBe('');
+    const p = buildPayload(g, { ...v, credentials: 's' });
+    expect(p.config).toEqual({
+      issuer: 'https://accounts.google.com',
+      clientId: 'cid',
+      allowedEmailDomains: ['acme.com', 'filial.acme.com'],
+      preset: 'google',
+    });
+  });
+
+  it('reconhece a integração de uma conexão cadastrada e volta os valores ao editar', () => {
+    const conn: Connection = {
+      id: '1',
+      kind: 'identity',
+      provider: 'oidc',
+      name: 'Google',
+      credentialsSet: true,
+      config: {
+        issuer: 'https://accounts.google.com',
+        clientId: 'x',
+        preset: 'google',
+        allowedEmailDomains: ['acme.com', 'b.com'],
+      },
+    };
+    const i = integrationOf(conn);
+    expect(i.id).toBe('login-google');
+    expect(initialValues(i, conn).allowedEmailDomains).toBe('acme.com, b.com');
+    const gh: Connection = {
+      id: '2',
+      kind: 'repo',
+      provider: 'github',
+      name: 'g',
+      credentialsSet: true,
+      config: { authMode: 'app', org: 'acme', appId: '9' },
+    };
+    expect(integrationOf(gh).id).toBe('github');
+    expect(initialValues(integrationOf(gh), gh)).toMatchObject({
+      authMode: 'app',
+      org: 'acme',
+      appId: '9',
+    });
+    const legacy: Connection = { ...gh, config: { org: 'acme' } };
+    expect(initialValues(integrationOf(legacy), legacy).authMode).toBe('token');
+  });
+});

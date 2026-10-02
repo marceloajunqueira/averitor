@@ -1,0 +1,182 @@
+export interface Area {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export type ConnectionKind = 'repo' | 'publisher' | 'identity';
+
+export interface Connection {
+  id: string;
+  kind: ConnectionKind;
+  provider: string;
+  name: string;
+  config: Record<string, unknown>;
+  credentialsSet: boolean;
+  lastTestedAt?: string;
+  lastTestOk?: boolean;
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  version: number;
+  areaIds: string[];
+  repoConnectionId: string;
+  publisherConnectionId: string;
+  agentsMd: string;
+  initialFiles: unknown;
+  editorConfig: unknown;
+  approvalPolicy: 'safe' | 'full';
+  approvalLists: unknown;
+  resources: { memoryMB?: number; cpus?: number; diskMB?: number };
+  image: string;
+  startCommand: string;
+}
+
+export interface AIKey {
+  id: string;
+  name: string;
+  baseUrl: string;
+  model: string;
+  contextWindow: number;
+  supportsImages: boolean;
+  /** Quantos apps usam a chave. */
+  apps: number;
+  createdAt: string;
+}
+
+export interface LoginOption {
+  id: string;
+  name: string;
+  preset?: string;
+}
+
+export interface Settings {
+  ttlMinutes: number;
+  windowIdleMinutes: number;
+  graceMinutes: number;
+  maxRunning: number;
+  auditRetentionMonths: number;
+  metricsRetentionDays: number;
+}
+
+export interface AreaInfo extends Area {
+  members: number;
+}
+
+export interface UserInfo {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'user';
+  lastLoginAt?: string;
+  areaIds: string[];
+}
+
+export interface StepView {
+  seq: number;
+  name: string;
+  state: 'pending' | 'running' | 'done' | 'failed';
+  errorCode?: string;
+  params?: Record<string, string | number>;
+  detail?: string;
+  attempts: number;
+}
+
+export interface RunView {
+  id: string;
+  appId: string;
+  kind: string;
+  state: 'pending' | 'running' | 'done' | 'failed';
+  steps: StepView[];
+}
+
+export interface AppInfo {
+  id: string;
+  name: string;
+  areaId: string;
+  areaName: string;
+  folderId?: string;
+  aiKeyId?: string;
+  recipeId: string;
+  publicUrl: string;
+  terminalEnabled: boolean;
+  workspaceState: string;
+  lastPublicationStatus: string;
+  lastPublicationAt?: string;
+  createdAt: string;
+  run?: RunView;
+}
+
+export interface MyApp {
+  id: string;
+  name: string;
+  areaName: string;
+  state: string;
+  publicUrl: string;
+  lastPublicationStatus: string;
+  lastPublicationAt?: string;
+  inUseBy?: string;
+  terminalEnabled: boolean;
+  canTerminal: boolean;
+}
+
+export interface OpenResult {
+  url: string;
+  windowId: string;
+  started: boolean;
+}
+
+export interface Folder {
+  id: string;
+  areaId: string;
+  name: string;
+}
+
+export interface WorkspaceOps {
+  appId: string;
+  appName: string;
+  areaName: string;
+  state: string;
+  inUseBy?: string;
+  ttlStartedAt?: string;
+  ttlEndsAt?: string;
+  memBytes: number;
+  cpuMillis: number;
+  diskBytes: number;
+  diskLimitBytes: number;
+  workspaceId: string;
+}
+
+export interface Operations {
+  running: number;
+  max: number;
+  server: { memBytes: number; cpuMillis: number };
+  workspaces: WorkspaceOps[];
+}
+
+export interface Sample {
+  ts: string;
+  scope: string;
+  workspaceId?: string;
+  memBytes: number;
+  cpuMillis: number;
+  diskBytes: number;
+}
+
+export interface AlertItem {
+  id: string;
+  kind: string;
+  appId?: string;
+  severity: 'low' | 'medium' | 'high';
+  messageKey: string;
+  params?: Record<string, string | number>;
+  createdAt: string;
+  readAt?: string;
+}
+
+export interface Brand {
+  primaryColor: string;
+  logoUrl?: string;
+}

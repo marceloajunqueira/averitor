@@ -1,0 +1,196 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/users"
+)
+
+const (
+	stateCookie    = "craftero_oidc_state"
+	nonceCookie    = "craftero_oidc_nonce"
+	providerCookie = "craftero_oidc_provider"
+)
+
+type handlers struct {
+	Deps
+	secure bool
+}
+
+func (h *handlers) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
+	c := &http.Cookie{
+		Name: name, Value: value, Path: h.BasePath + "/", Expires: expires,
+		HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteLaxMode,
+	}
+	if value == "" {
+		c.MaxAge = -1
+	}
+	http.SetCookie(w, c)
+}
+
+// providers lista as formas de entrar para a tela de login (só nome e marca; nada sigiloso).
+func (h *handlers) providers(w http.ResponseWriter, r *http.Request) {
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	opts, err := h.Logins.Options(r.Context(), orgID)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if opts == nil {
+		opts = []auth.LoginOption{}
+	}
+	apierr.WriteJSON(w, http.StatusOK, opts)
+}
+
+func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	id := r.URL.Query().Get("provider")
+	if id == "" {
+		opts, err := h.Logins.Options(r.Context(), orgID)
+		if err != nil {
+			apierr.Write(w, err)
+			return
+		}
+		if len(opts) != 1 {
+			http.Redirect(w, r, h.BasePath+"/", http.StatusFound) // a tela de login oferece a escolha
+			return
+		}
+		id = opts[0].ID
+	}
+	idp, _, err := h.Logins.Provider(r.Context(), orgID, id)
+	if errors.Is(err, auth.ErrNoLogin) {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	if err != nil {
+		h.Log.Warn("provedor de login indisponível", "err", err)
+		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeProviderDown, http.StatusFound)
+		return
+	}
+	state, err := auth.RandomToken(24)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	nonce, err := auth.RandomToken(24)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	exp := time.Now().Add(10 * time.Minute)
+	h.setCookie(w, stateCookie, state, exp)
+	h.setCookie(w, nonceCookie, nonce, exp)
+	h.setCookie(w, providerCookie, id, exp)
+	http.Redirect(w, r, idp.AuthCodeURL(state, nonce), http.StatusFound)
+}
+
+func (h *handlers) callback(w http.ResponseWriter, r *http.Request) {
+	sc, err1 := r.Cookie(stateCookie)
+	nc, err2 := r.Cookie(nonceCookie)
+	pc, err3 := r.Cookie(providerCookie)
+	h.setCookie(w, stateCookie, "", time.Time{})
+	h.setCookie(w, nonceCookie, "", time.Time{})
+	h.setCookie(w, providerCookie, "", time.Time{})
+	if err1 != nil || err2 != nil || err3 != nil || sc.Value == "" || sc.Value != r.URL.Query().Get("state") {
+		apierr.Write(w, apierr.BadRequest(apierr.CodeBadRequest, nil))
+		return
+	}
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		apierr.Write(w, apierr.BadRequest(apierr.CodeBadRequest, nil))
+		return
+	}
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	idp, allowed, err := h.Logins.Provider(r.Context(), orgID, pc.Value)
+	if err != nil {
+		h.Log.Warn("provedor de login indisponível", "err", err)
+		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeUnauthorized, http.StatusFound)
+		return
+	}
+	id, err := idp.Exchange(r.Context(), code, nc.Value)
+	if err != nil {
+		h.Log.Warn("login recusado pelo provedor", "err", err)
+		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeUnauthorized, http.StatusFound)
+		return
+	}
+	if !strings.EqualFold(id.Email, h.BootstrapMail) && !auth.DomainAllowed(id.Email, allowed) {
+		h.Log.Warn("login recusado: domínio não autorizado")
+		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeDomainNotAllowed, http.StatusFound)
+		return
+	}
+	u, err := h.Users.UpsertLogin(r.Context(), orgID, id.Email, id.Name, h.BootstrapMail)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	cookie, exp, err := h.Sessions.Create(r.Context(), u.ID, r.UserAgent())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	h.setCookie(w, auth.CookieName, cookie, exp)
+	http.Redirect(w, r, h.BasePath+"/", http.StatusFound)
+}
+
+func (h *handlers) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(auth.CookieName); err == nil {
+		if err := h.Sessions.Delete(r.Context(), c.Value); err != nil && !errors.Is(err, auth.ErrNoSession) {
+			h.Log.Warn("falha ao encerrar sessão", "err", err)
+		}
+	}
+	h.setCookie(w, auth.CookieName, "", time.Time{})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type meResponse struct {
+	User struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+		Name  string `json:"name"`
+		Role  string `json:"role"`
+	} `json:"user"`
+	Areas []areaDTO `json:"areas"`
+}
+
+func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
+	u, ok := auth.FromContext(r.Context())
+	if !ok {
+		apierr.Write(w, apierr.Unauthorized())
+		return
+	}
+	var resp meResponse
+	resp.User.ID, resp.User.Email, resp.User.Name, resp.User.Role = u.ID, u.Email, u.Name, u.Role
+	resp.Areas = []areaDTO{}
+	if h.Areas != nil {
+		list, err := h.Areas.ListForUser(r.Context(), u.OrgID, u.ID)
+		if u.Role == users.RoleAdmin && err == nil {
+			list, err = h.Areas.List(r.Context(), u.OrgID)
+		}
+		if err != nil {
+			apierr.Write(w, err)
+			return
+		}
+		for _, a := range list {
+			resp.Areas = append(resp.Areas, areaDTO{ID: a.ID, Name: a.Name, Slug: a.Slug})
+		}
+	}
+	apierr.WriteJSON(w, http.StatusOK, resp)
+}

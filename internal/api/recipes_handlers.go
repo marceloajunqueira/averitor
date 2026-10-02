@@ -1,0 +1,172 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/recipes"
+)
+
+// RecipesAPI expõe as Receitas e a troca de Receita de um app (admin).
+type RecipesAPI struct {
+	Svc     *recipes.Service
+	Updater *apps.RecipeUpdater
+}
+
+type versionBody struct {
+	RepoConnectionID      string          `json:"repoConnectionId"`
+	PublisherConnectionID string          `json:"publisherConnectionId"`
+	AgentsMD              string          `json:"agentsMd"`
+	InitialFiles          json.RawMessage `json:"initialFiles"`
+	EditorConfig          json.RawMessage `json:"editorConfig"`
+	ApprovalPolicy        string          `json:"approvalPolicy"`
+	ApprovalLists         json.RawMessage `json:"approvalLists"`
+	Resources             json.RawMessage `json:"resources"`
+	Image                 string          `json:"image"`
+	StartCommand          string          `json:"startCommand"`
+}
+
+func (b versionBody) spec() recipes.VersionSpec {
+	return recipes.VersionSpec{
+		RepoConnectionID: b.RepoConnectionID, PublisherConnectionID: b.PublisherConnectionID,
+		AgentsMD: b.AgentsMD, InitialFiles: string(b.InitialFiles), EditorConfig: string(b.EditorConfig),
+		ApprovalPolicy: b.ApprovalPolicy, ApprovalLists: string(b.ApprovalLists), Resources: string(b.Resources),
+		Image: b.Image, StartCommand: b.StartCommand,
+	}
+}
+
+type recipeDTO struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Version   int      `json:"version"`
+	AreaIDs   []string `json:"areaIds"`
+	CreatedAt string   `json:"createdAt"`
+	versionDTO
+}
+
+type versionDTO struct {
+	RepoConnectionID      string          `json:"repoConnectionId"`
+	PublisherConnectionID string          `json:"publisherConnectionId"`
+	AgentsMD              string          `json:"agentsMd"`
+	InitialFiles          json.RawMessage `json:"initialFiles"`
+	EditorConfig          json.RawMessage `json:"editorConfig"`
+	ApprovalPolicy        string          `json:"approvalPolicy"`
+	ApprovalLists         json.RawMessage `json:"approvalLists"`
+	Resources             json.RawMessage `json:"resources"`
+	Image                 string          `json:"image"`
+	StartCommand          string          `json:"startCommand"`
+}
+
+func toVersionDTO(v *recipes.Version) versionDTO {
+	return versionDTO{
+		RepoConnectionID: v.RepoConnectionID, PublisherConnectionID: v.PublisherConnectionID, AgentsMD: v.AgentsMD,
+		InitialFiles: json.RawMessage(v.InitialFiles), EditorConfig: json.RawMessage(v.EditorConfig),
+		ApprovalPolicy: v.ApprovalPolicy, ApprovalLists: json.RawMessage(v.ApprovalLists), Resources: json.RawMessage(v.Resources),
+		Image: v.Image, StartCommand: v.StartCommand,
+	}
+}
+
+func toRecipeDTO(r recipes.Recipe, v *recipes.Version, areaIDs []string) recipeDTO {
+	if areaIDs == nil {
+		areaIDs = []string{}
+	}
+	return recipeDTO{ID: r.ID, Name: r.Name, Version: v.Version, AreaIDs: areaIDs, CreatedAt: r.CreatedAt, versionDTO: toVersionDTO(v)}
+}
+
+// Mount registra as rotas.
+func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/recipes", g.Admin(http.HandlerFunc(a.list)))
+	mux.Handle("POST /api/v1/recipes", g.Admin(http.HandlerFunc(a.create)))
+	mux.Handle("POST /api/v1/recipes/{id}/versions", g.Admin(http.HandlerFunc(a.newVersion)))
+	mux.Handle("PUT /api/v1/recipes/{id}/areas", g.Admin(http.HandlerFunc(a.setAreas)))
+	mux.Handle("DELETE /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.remove)))
+	mux.Handle("POST /api/v1/apps/{id}/recipe", g.Admin(http.HandlerFunc(a.changeAppRecipe)))
+}
+
+func (a *RecipesAPI) list(w http.ResponseWriter, r *http.Request) {
+	details, err := a.Svc.Details(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	out := make([]recipeDTO, 0, len(details))
+	for _, d := range details {
+		out = append(out, toRecipeDTO(d.Recipe, d.Latest, d.AreaIDs))
+	}
+	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+func (a *RecipesAPI) create(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name    string   `json:"name"`
+		AreaIDs []string `json:"areaIds"`
+		versionBody
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	rec, v, err := a.Svc.Create(r.Context(), orgOf(r), actorOf(r), in.Name, in.spec(), in.AreaIDs)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusCreated, toRecipeDTO(*rec, v, in.AreaIDs))
+}
+
+func (a *RecipesAPI) newVersion(w http.ResponseWriter, r *http.Request) {
+	var in versionBody
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := a.Svc.NewVersion(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), in.spec())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusCreated, struct {
+		Version int `json:"version"`
+		versionDTO
+	}{v.Version, toVersionDTO(v)})
+}
+
+func (a *RecipesAPI) setAreas(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AreaIDs []string `json:"areaIds"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := a.Svc.SetAreas(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), in.AreaIDs); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *RecipesAPI) remove(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.Delete(r.Context(), orgOf(r), actorOf(r), r.PathValue("id")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *RecipesAPI) changeAppRecipe(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		RecipeID string `json:"recipeId"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	v, err := a.Updater.Apply(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), in.RecipeID)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, struct {
+		Version int `json:"version"`
+		versionDTO
+	}{v.Version, toVersionDTO(v)})
+}

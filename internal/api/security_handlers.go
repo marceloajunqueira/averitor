@@ -1,0 +1,36 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/scan"
+)
+
+// SecurityAPI expõe o resumo da varredura de segredos por app (admin).
+type SecurityAPI struct{ Scan *scan.Service }
+
+// Mount registra as rotas.
+func (a *SecurityAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/security", g.Admin(http.HandlerFunc(a.summary)))
+	mux.Handle("POST /api/v1/security/{appId}/scan", g.Admin(http.HandlerFunc(a.rescan)))
+}
+
+func (a *SecurityAPI) summary(w http.ResponseWriter, r *http.Request) {
+	list, err := a.Scan.Summaries(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, list)
+}
+
+// rescan enfileira uma nova análise do app, sem esperar o próximo ciclo.
+func (a *SecurityAPI) rescan(w http.ResponseWriter, r *http.Request) {
+	if _, err := a.Scan.Apps.Get(r.Context(), orgOf(r), r.PathValue("appId")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.Scan.Enqueue(orgOf(r), r.PathValue("appId"), scan.TriggerPush)
+	w.WriteHeader(http.StatusAccepted)
+}

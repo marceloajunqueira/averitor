@@ -1,0 +1,60 @@
+import { withBase } from '../base';
+import { t } from '../i18n';
+
+/** Erro da API: o servidor só manda `code` e `params`; o texto vem do catálogo i18n. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly params: Record<string, string | number> = {},
+  ) {
+    super(code);
+  }
+}
+
+export interface Me {
+  user: { id: string; email: string; name: string; role: 'admin' | 'user' };
+  areas: { id: string; name: string; slug: string }[];
+}
+
+type Body = unknown;
+
+/** Chamada JSON à API; 401 avisa a aplicação para reabrir o login. */
+export async function api<T>(method: string, path: string, body?: Body): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(withBase(path), {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  const data: unknown = text ? JSON.parse(text) : undefined;
+  if (!res.ok) {
+    const e = (
+      data as { error?: { code?: string; params?: Record<string, string | number> } } | undefined
+    )?.error;
+    const err = new ApiError(res.status, e?.code ?? 'internal', e?.params);
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('craftero:unauthorized'));
+    throw err;
+  }
+  return data as T;
+}
+
+export const get = <T>(path: string) => api<T>('GET', path);
+export const post = <T>(path: string, body?: Body) => api<T>('POST', path, body ?? {});
+export const put = <T>(path: string, body?: Body) => api<T>('PUT', path, body ?? {});
+export const del = <T>(path: string) => api<T>('DELETE', path);
+
+/** Mensagem traduzida para qualquer erro. */
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return t(`error.${e.code}`, e.params);
+  return t('error.internal');
+}
+
+export const fetchMe = () => get<Me>('/api/v1/me');

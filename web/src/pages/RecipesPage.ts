@@ -1,0 +1,261 @@
+import { LitElement, html, nothing } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import { del, errorMessage, get, post, put } from '../api/client';
+import type { Area, Connection, Recipe } from '../api/types';
+import { pageStyles, selectField, textField } from '../components/ui';
+import { t } from '../i18n';
+import { registerRoute } from '../router';
+
+interface Draft {
+  id: string; // vazio ao criar
+  name: string;
+  repoConnectionId: string;
+  publisherConnectionId: string;
+  agentsMd: string;
+  approvalPolicy: 'safe' | 'full';
+  memoryMB: string;
+  cpus: string;
+  diskMB: string;
+  image: string;
+  startCommand: string;
+  areaIds: string[];
+  keep: Pick<Recipe, 'initialFiles' | 'editorConfig' | 'approvalLists'>;
+}
+
+const emptyDraft = (repo = '', pub = ''): Draft => ({
+  id: '',
+  name: '',
+  repoConnectionId: repo,
+  publisherConnectionId: pub,
+  agentsMd: '',
+  approvalPolicy: 'safe',
+  memoryMB: '',
+  cpus: '',
+  diskMB: '',
+  image: '',
+  startCommand: '',
+  areaIds: [],
+  keep: { initialFiles: [], editorConfig: {}, approvalLists: {} },
+});
+
+@customElement('recipes-page')
+export class RecipesPage extends LitElement {
+  static override styles = pageStyles;
+
+  @state() private recipes: Recipe[] = [];
+  @state() private areas: Area[] = [];
+  @state() private repos: Connection[] = [];
+  @state() private pubs: Connection[] = [];
+  @state() private draft: Draft | null = null;
+  @state() private error = '';
+  @state() private loading = true;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const [recipes, conns, areas] = await Promise.all([
+        get<Recipe[]>('/api/v1/recipes'),
+        get<Connection[]>('/api/v1/connections'),
+        get<Area[]>('/api/v1/areas').catch(() => [] as Area[]),
+      ]);
+      this.recipes = recipes;
+      this.repos = conns.filter((c) => c.kind === 'repo');
+      this.pubs = conns.filter((c) => c.kind === 'publisher');
+      this.areas = areas;
+      this.error = '';
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private edit(r: Recipe): void {
+    this.draft = {
+      id: r.id,
+      name: r.name,
+      repoConnectionId: r.repoConnectionId,
+      publisherConnectionId: r.publisherConnectionId,
+      agentsMd: r.agentsMd,
+      approvalPolicy: r.approvalPolicy,
+      memoryMB: String(r.resources.memoryMB ?? ''),
+      cpus: String(r.resources.cpus ?? ''),
+      diskMB: String(r.resources.diskMB ?? ''),
+      image: r.image,
+      startCommand: r.startCommand,
+      areaIds: [...r.areaIds],
+      keep: {
+        initialFiles: r.initialFiles,
+        editorConfig: r.editorConfig,
+        approvalLists: r.approvalLists,
+      },
+    };
+  }
+
+  private set(patch: Partial<Draft>): void {
+    if (this.draft) this.draft = { ...this.draft, ...patch };
+  }
+
+  private async save(): Promise<void> {
+    const d = this.draft;
+    if (!d) return;
+    const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+    const spec = {
+      repoConnectionId: d.repoConnectionId,
+      publisherConnectionId: d.publisherConnectionId,
+      agentsMd: d.agentsMd,
+      approvalPolicy: d.approvalPolicy,
+      image: d.image,
+      startCommand: d.startCommand,
+      resources: { memoryMB: num(d.memoryMB), cpus: num(d.cpus), diskMB: num(d.diskMB) },
+      initialFiles: d.keep.initialFiles,
+      editorConfig: d.keep.editorConfig,
+      approvalLists: d.keep.approvalLists,
+    };
+    try {
+      if (d.id) {
+        await post(`/api/v1/recipes/${d.id}/versions`, spec);
+        await put(`/api/v1/recipes/${d.id}/areas`, { areaIds: d.areaIds });
+      } else {
+        await post('/api/v1/recipes', { name: d.name, areaIds: d.areaIds, ...spec });
+      }
+      this.draft = null;
+      this.error = '';
+      await this.load();
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
+  }
+
+  private async destroy(r: Recipe): Promise<void> {
+    if (!confirm(t('recipes.delete_confirm', { name: r.name }))) return;
+    try {
+      await del(`/api/v1/recipes/${r.id}`);
+      await this.load();
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
+  }
+
+  private connName(list: Connection[], id: string): string {
+    return list.find((c) => c.id === id)?.name ?? '—';
+  }
+
+  override render() {
+    if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
+    return html`
+      <h1>${t('recipes.title')}</h1>
+      <p class="hint">${t('recipes.hint')}</p>
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.draft ? this.renderForm(this.draft) : this.renderList()}
+    `;
+  }
+
+  private renderList() {
+    const blocked = this.repos.length === 0 || this.pubs.length === 0;
+    return html`
+      <div class="toolbar">
+        <md-filled-button
+          ?disabled=${blocked}
+          @click=${() => (this.draft = emptyDraft(this.repos[0]?.id, this.pubs[0]?.id))}
+          >${t('recipes.new')}</md-filled-button
+        >
+        ${blocked ? html`<span class="muted">${t('recipes.need_connections')}</span>` : nothing}
+      </div>
+      ${this.recipes.map(
+        (r) => html`
+          <div class="card">
+            <header>
+              <h2 class="grow">${r.name}</h2>
+              <span class="chip">${t('recipes.version', { n: r.version })}</span>
+              <span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
+                >${t(`recipes.approval.${r.approvalPolicy}`)}</span
+              >
+            </header>
+            <span class="muted"
+              >${t('recipes.origin')}: ${this.connName(this.repos, r.repoConnectionId)} ·
+              ${t('recipes.destination')}:
+              ${this.connName(this.pubs, r.publisherConnectionId)}</span
+            >
+            <span class="muted"
+              >${t('recipes.areas')}:
+              ${r.areaIds.length ? r.areaIds.map((id) => this.areas.find((a) => a.id === id)?.name ?? id).join(', ') : t('recipes.no_areas')}</span
+            >
+            <div class="toolbar">
+              <md-outlined-button @click=${() => this.edit(r)}
+                >${t('recipes.edit')}</md-outlined-button
+              >
+              <md-text-button @click=${() => void this.destroy(r)}
+                >${t('recipes.delete')}</md-text-button
+              >
+            </div>
+          </div>
+        `,
+      )}
+    `;
+  }
+
+  private renderForm(d: Draft) {
+    const conns = (l: Connection[]): [string, string][] => l.map((c) => [c.id, c.name]);
+    return html`
+      <div class="form">
+        <h2>${d.id ? t('recipes.new_version') : t('recipes.new')}</h2>
+        ${d.id ? nothing : textField(t('recipes.name'), d.name, (v) => this.set({ name: v }))}
+        <div class="row">
+          ${selectField(t('recipes.origin'), d.repoConnectionId, conns(this.repos), (v) => this.set({ repoConnectionId: v }))}
+          ${selectField(t('recipes.destination'), d.publisherConnectionId, conns(this.pubs), (v) => this.set({ publisherConnectionId: v }))}
+        </div>
+        ${textField(t('recipes.agents'), d.agentsMd, (v) => this.set({ agentsMd: v }), { type: 'textarea', rows: 10, supporting: t('recipes.agents_hint') })}
+        ${selectField(
+          t('recipes.approval'),
+          d.approvalPolicy,
+          [
+            ['safe', t('recipes.approval.safe')],
+            ['full', t('recipes.approval.full')],
+          ],
+          (v) => this.set({ approvalPolicy: v as 'safe' | 'full' }),
+        )}
+        ${d.approvalPolicy === 'full' ? html`<div class="warning" role="alert">${t('recipes.approval.full_warning')}</div>` : nothing}
+        <div class="row">
+          ${textField(t('recipes.memory'), d.memoryMB, (v) => this.set({ memoryMB: v }), { type: 'number' })}
+          ${textField(t('recipes.cpus'), d.cpus, (v) => this.set({ cpus: v }), { type: 'number' })}
+          ${textField(t('recipes.disk'), d.diskMB, (v) => this.set({ diskMB: v }), { type: 'number' })}
+        </div>
+        <div class="row">
+          ${textField(t('recipes.image'), d.image, (v) => this.set({ image: v }), { placeholder: 'craftero-workspace' })}
+          ${textField(t('recipes.start_command'), d.startCommand, (v) => this.set({ startCommand: v }))}
+        </div>
+        <div>
+          <strong>${t('recipes.available_in')}</strong>
+          ${this.areas.length === 0 ? html`<p class="muted">${t('recipes.no_areas_yet')}</p>` : nothing}
+          ${this.areas.map(
+            (a) =>
+              html`<label class="check"
+                ><md-checkbox
+                  ?checked=${d.areaIds.includes(a.id)}
+                  @change=${(e: Event) => {
+                    const on = (e.target as HTMLInputElement).checked;
+                    this.set({
+                      areaIds: on ? [...d.areaIds, a.id] : d.areaIds.filter((x) => x !== a.id),
+                    });
+                  }}
+                ></md-checkbox
+                >${a.name}</label
+              >`,
+          )}
+        </div>
+        ${d.id ? html`<p class="muted">${t('recipes.version_note')}</p>` : nothing}
+        <div class="toolbar">
+          <md-filled-button @click=${() => void this.save()}>${t('common.save')}</md-filled-button>
+          <md-text-button @click=${() => (this.draft = null)}>${t('common.cancel')}</md-text-button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+registerRoute({ pattern: '/admin/recipes', tag: 'recipes-page', adminOnly: true });

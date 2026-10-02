@@ -1,0 +1,94 @@
+#!/bin/bash
+# Entrypoint do ambiente de edição. Só prepara o diretório do app, renderiza configuração e inicia o
+# code-server: não instala nada e não baixa nada além do repositório (contracts/workspace-runtime.md).
+set -euo pipefail
+
+APP="${CRAFTERO_APP:?CRAFTERO_APP não definido}"
+REPO_URL="${CRAFTERO_REPO_URL:?CRAFTERO_REPO_URL não definido}"
+LOCALE="${CRAFTERO_LOCALE:-pt-BR}"
+HOME_DIR="${HOME:-/home/coder}"
+WORKDIR="$HOME_DIR/$APP"
+DATA_DIR="$HOME_DIR/.local/share/code-server"
+GIT=/usr/bin/git
+
+# 1. diretórios necessários (idempotente)
+mkdir -p "$HOME_DIR/.craftero" "$HOME_DIR/.ssh" "$DATA_DIR/User" "$DATA_DIR/extensions" "$WORKDIR"
+chmod 700 "$HOME_DIR/.ssh"
+
+# 2. chave de implantação de escrita do repositório, se ainda não existir
+if [ ! -f "$HOME_DIR/.ssh/id_ed25519" ] && [ -f /run/craftero/deploy-key ]; then
+  install -m 600 /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519"
+fi
+if [ ! -f "$HOME_DIR/.ssh/config" ]; then
+  cat > "$HOME_DIR/.ssh/config" <<'SSHCFG'
+Host *
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
+SSHCFG
+  chmod 600 "$HOME_DIR/.ssh/config"
+fi
+
+# 3. repositório na primeira vez: init + fetch + checkout (não usa "git clone", que falharia porque o
+#    AGENTS.md montado já existe na pasta)
+if [ ! -d "$WORKDIR/.git" ]; then
+  $GIT -C "$WORKDIR" init -q -b main
+  $GIT -C "$WORKDIR" remote add origin "$REPO_URL"
+fi
+if ! $GIT -C "$WORKDIR" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+  if $GIT -C "$WORKDIR" fetch -q origin main; then
+    $GIT -C "$WORKDIR" reset -q --mixed origin/main
+    # se o repositório rastreia AGENTS.md, o arquivo montado não pode ser sobrescrito
+    if $GIT -C "$WORKDIR" ls-files --error-unmatch AGENTS.md >/dev/null 2>&1; then
+      $GIT -C "$WORKDIR" update-index --skip-worktree AGENTS.md
+    fi
+    $GIT -C "$WORKDIR" checkout-index -a -f -q
+    $GIT -C "$WORKDIR" branch -q --set-upstream-to=origin/main main || true
+  else
+    echo "aviso: não foi possível obter o repositório agora; tente reiniciar o ambiente" >&2
+  fi
+fi
+# o AGENTS.md vem da Receita e nunca é commitado
+mkdir -p "$WORKDIR/.git/info"
+grep -qxF 'AGENTS.md' "$WORKDIR/.git/info/exclude" 2>/dev/null || echo 'AGENTS.md' >> "$WORKDIR/.git/info/exclude"
+
+# 4. configuração do code-server: padrões + o que a Receita definiu (CRAFTERO_EDITOR_CONFIG)
+BASE_SETTINGS=$(cat <<'JSON'
+{
+  "files.autoSave": "afterDelay",
+  "editor.fontSize": 14,
+  "zoo-code.autoImportSettingsPath": "/run/craftero/zoo-settings.json",
+  "files.readonlyFromPermissions": true,
+  "files.readonlyInclude": { "**/AGENTS.md": true },
+  "git.openRepositoryInParentFolders": "always",
+  "workbench.startupEditor": "none",
+  "workbench.colorTheme": "Default Dark Modern",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "security.workspace.trust.enabled": false,
+  "chat.commandCenter.enabled": false,
+  "chat.disableAIFeatures": true,
+  "telemetry.telemetryLevel": "off",
+  "update.mode": "none"
+}
+JSON
+)
+EDITOR_SETTINGS='{}'
+if [ -n "${CRAFTERO_EDITOR_CONFIG:-}" ]; then
+  EDITOR_SETTINGS=$(printf '%s' "$CRAFTERO_EDITOR_CONFIG" | jq -c '(.settings // {})' 2>/dev/null || echo '{}')
+fi
+jq -s '.[0] * .[1]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$EDITOR_SETTINGS") > "$DATA_DIR/User/settings.json"
+
+LOCALE_LC=$(printf '%s' "$LOCALE" | tr 'A-Z_' 'a-z-')
+printf '{ "locale": "%s" }\n' "$LOCALE_LC" > "$DATA_DIR/argv.json"
+
+# 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
+exec code-server \
+  --auth none \
+  --bind-addr 0.0.0.0:13337 \
+  --locale "$LOCALE_LC" \
+  --user-data-dir "$DATA_DIR" \
+  --extensions-dir "$DATA_DIR/extensions" \
+  --extra-extensions-dir /opt/extensions \
+  --disable-telemetry \
+  --disable-update-check \
+  "$WORKDIR"

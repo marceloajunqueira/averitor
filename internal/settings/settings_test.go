@@ -1,0 +1,69 @@
+package settings
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/craftero/craftero/internal/db/dbtest"
+)
+
+func newSvc(t *testing.T) (*Service, string) {
+	t.Helper()
+	d := dbtest.Open(t)
+	return New(d), dbtest.SeedOrg(t, d)
+}
+
+func TestDefaultsFromSpec(t *testing.T) {
+	s, org := newSvc(t)
+	v, err := s.Get(context.Background(), org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.TTLMinutes != 240 || v.WindowIdleMinutes != 60 || v.GraceMinutes != 5 || v.MaxRunning != 20 ||
+		v.AuditRetentionMonths != 12 || v.MetricsRetentionDays != 7 {
+		t.Fatalf("padrões incorretos: %+v", v)
+	}
+}
+
+func TestSaveFillsZeroWithDefaults(t *testing.T) {
+	s, org := newSvc(t)
+	v, err := s.Save(context.Background(), org, Settings{MaxRunning: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.MaxRunning != 5 || v.TTLMinutes != 240 {
+		t.Fatalf("view = %+v", v)
+	}
+	got, _ := s.Get(context.Background(), org)
+	if got.MaxRunning != 5 {
+		t.Fatalf("não gravou: %+v", got)
+	}
+}
+
+func TestRejectsNegativeValuesAndReportsTheField(t *testing.T) {
+	s, org := newSvc(t)
+	_, err := s.Save(context.Background(), org, Settings{TTLMinutes: -1})
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "ttlMinutes" || !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLegacyAllowedDomains(t *testing.T) {
+	s, org := newSvc(t)
+	ctx := context.Background()
+	if got, err := s.LegacyAllowedDomains(ctx, org); err != nil || got != nil {
+		t.Fatalf("sem registro: %v %v", got, err)
+	}
+	if err := s.store(ctx, org, keyGeneral, []byte(`{"allowedEmailDomains":["acme.com"],"maxRunning":3}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LegacyAllowedDomains(ctx, org)
+	if err != nil || len(got) != 1 || got[0] != "acme.com" {
+		t.Fatalf("legado: %v %v", got, err)
+	}
+	if v, _ := s.Get(ctx, org); v.MaxRunning != 3 {
+		t.Fatalf("campos antigos desconhecidos devem ser ignorados: %+v", v)
+	}
+}

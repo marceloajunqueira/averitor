@@ -1,0 +1,246 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/users"
+)
+
+type fakeIDP struct {
+	id  auth.Identity
+	err error
+}
+
+func (f *fakeIDP) AuthCodeURL(state, nonce string) string {
+	return "https://gitea.test/authorize?state=" + state + "&nonce=" + nonce
+}
+func (f *fakeIDP) Exchange(_ context.Context, code, nonce string) (auth.Identity, error) {
+	if code != "ok" || nonce == "" {
+		return auth.Identity{}, errors.New("código inválido")
+	}
+	return f.id, f.err
+}
+
+func newRouter(t *testing.T, idp auth.IdentityProvider) (http.Handler, *users.Store, string) {
+	t.Helper()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	us := users.New(d)
+	web := fstest.MapFS{
+		"index.html":      {Data: []byte("<html>app</html>")},
+		"assets/app-1.js": {Data: []byte("console.log(1)")},
+	}
+	return Router(Deps{
+		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com",
+		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp},
+		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour),
+		Users:    us, Web: web,
+	}), us, org
+}
+
+func cookieByName(rr *httptest.ResponseRecorder, name string) *http.Cookie {
+	for _, c := range rr.Result().Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+func do(h http.Handler, method, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	return rr
+}
+
+func loginFlow(t *testing.T, h http.Handler) *http.Cookie {
+	t.Helper()
+	rr := do(h, "GET", "/auth/login")
+	if rr.Code != http.StatusFound {
+		t.Fatalf("login = %d", rr.Code)
+	}
+	state, nonce := cookieByName(rr, stateCookie), cookieByName(rr, nonceCookie)
+	if state == nil || nonce == nil || !state.HttpOnly || !state.Secure {
+		t.Fatalf("cookies de estado ausentes ou inseguros: %v %v", state, nonce)
+	}
+	if !strings.Contains(rr.Header().Get("Location"), "state="+state.Value) {
+		t.Fatal("redirect sem state")
+	}
+	cb := do(h, "GET", "/auth/callback?code=ok&state="+state.Value, state, nonce, cookieByName(rr, providerCookie))
+	if cb.Code != http.StatusFound || cb.Header().Get("Location") != "/" {
+		t.Fatalf("callback = %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	sess := cookieByName(cb, auth.CookieName)
+	if sess == nil || !sess.HttpOnly || !sess.Secure || sess.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("cookie de sessão ausente ou inseguro: %v", sess)
+	}
+	return sess
+}
+
+func TestLoginCreatesUserAndMeWorks(t *testing.T) {
+	h, us, org := newRouter(t, &fakeIDP{id: auth.Identity{Subject: "1", Email: "Maria@Acme.com", Name: "Maria"}})
+	sess := loginFlow(t, h)
+
+	u, err := us.GetByEmail(context.Background(), org, "maria@acme.com")
+	if err != nil || u.Role != users.RoleUser {
+		t.Fatalf("usuário criado = %+v, %v", u, err)
+	}
+	rr := do(h, "GET", "/api/v1/me", sess)
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"role":"user"`) || !strings.Contains(rr.Body.String(), "maria@acme.com") {
+		t.Fatalf("/me = %d %s", rr.Code, rr.Body)
+	}
+}
+
+func TestBootstrapAdminBecomesAdmin(t *testing.T) {
+	h, _, _ := newRouter(t, &fakeIDP{id: auth.Identity{Email: "admin@acme.com", Name: "Admin"}})
+	sess := loginFlow(t, h)
+	if rr := do(h, "GET", "/api/v1/me", sess); !strings.Contains(rr.Body.String(), `"role":"admin"`) {
+		t.Fatalf("/me = %s", rr.Body)
+	}
+}
+
+func TestCallbackRejectsStateMismatchAndMissingCookies(t *testing.T) {
+	h, _, _ := newRouter(t, &fakeIDP{id: auth.Identity{Email: "a@b.c"}})
+	rr := do(h, "GET", "/auth/login")
+	state, nonce := cookieByName(rr, stateCookie), cookieByName(rr, nonceCookie)
+	prov := cookieByName(rr, providerCookie)
+	if cb := do(h, "GET", "/auth/callback?code=ok&state=outro", state, nonce, prov); cb.Code != http.StatusBadRequest {
+		t.Fatalf("state divergente = %d", cb.Code)
+	}
+	if cb := do(h, "GET", "/auth/callback?code=ok&state="+state.Value); cb.Code != http.StatusBadRequest {
+		t.Fatalf("sem cookies = %d", cb.Code)
+	}
+}
+
+func TestCallbackProviderFailureRedirectsWithoutSession(t *testing.T) {
+	h, _, _ := newRouter(t, &fakeIDP{})
+	rr := do(h, "GET", "/auth/login")
+	state, nonce := cookieByName(rr, stateCookie), cookieByName(rr, nonceCookie)
+	cb := do(h, "GET", "/auth/callback?code=ruim&state="+state.Value, state, nonce, cookieByName(rr, providerCookie))
+	if cb.Code != http.StatusFound || !strings.Contains(cb.Header().Get("Location"), "login_error") || cookieByName(cb, auth.CookieName) != nil {
+		t.Fatalf("falha do provedor = %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+}
+
+func TestMeRequiresAuthAndLogoutEndsSession(t *testing.T) {
+	h, _, _ := newRouter(t, &fakeIDP{id: auth.Identity{Email: "m@acme.com"}})
+	if rr := do(h, "GET", "/api/v1/me"); rr.Code != http.StatusUnauthorized || !strings.Contains(rr.Body.String(), `"code":"unauthorized"`) {
+		t.Fatalf("/me anônimo = %d %s", rr.Code, rr.Body)
+	}
+	sess := loginFlow(t, h)
+	if rr := do(h, "POST", "/auth/logout", sess); rr.Code != http.StatusNoContent {
+		t.Fatalf("logout = %d", rr.Code)
+	}
+	if rr := do(h, "GET", "/api/v1/me", sess); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("sessão encerrada ainda vale: %d", rr.Code)
+	}
+}
+
+func TestHealthzUnknownAPIAndSPA(t *testing.T) {
+	h, _, _ := newRouter(t, &fakeIDP{})
+	if rr := do(h, "GET", "/healthz"); rr.Code != 200 || rr.Body.String() != "ok" {
+		t.Fatalf("healthz = %d %s", rr.Code, rr.Body)
+	}
+	if rr := do(h, "GET", "/api/v1/nada"); rr.Code != http.StatusNotFound || !strings.Contains(rr.Body.String(), `"code":"not_found"`) {
+		t.Fatalf("api desconhecida = %d %s", rr.Code, rr.Body)
+	}
+	if rr := do(h, "GET", "/apps/x/detalhe"); rr.Code != 200 || !strings.Contains(rr.Body.String(), "app") {
+		t.Fatalf("SPA fallback = %d %s", rr.Code, rr.Body)
+	}
+	rr := do(h, "GET", "/assets/app-1.js")
+	if rr.Code != 200 || !strings.Contains(rr.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("asset = %d %v", rr.Code, rr.Header())
+	}
+	if rr.Header().Get("X-Frame-Options") != "DENY" || rr.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("cabeçalhos de segurança ausentes")
+	}
+}
+
+func TestBasePathPrefixesIndexAndRedirects(t *testing.T) {
+	web := fstest.MapFS{"index.html": {Data: []byte(`<html><head></head><script src="/assets/a.js"></script></html>`)}}
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	h := Router(Deps{
+		PublicURL: "https://x.test/proxy/8081", BasePath: "/proxy/8081", BootstrapMail: "admin@acme.com",
+		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour),
+		Users: users.New(d), Web: web,
+	})
+	for _, target := range []string{"/", "/admin/apps"} {
+		body := do(h, "GET", target).Body.String()
+		if !strings.Contains(body, `src="/proxy/8081/assets/a.js"`) || !strings.Contains(body, `<meta name="craftero-base" content="/proxy/8081">`) {
+			t.Fatalf("%s sem prefixo: %s", target, body)
+		}
+	}
+	if c := cookieByName(do(h, "GET", "/auth/login"), stateCookie); c == nil || c.Path != "/proxy/8081/" {
+		t.Fatalf("cookie sem o caminho do prefixo: %+v", c)
+	}
+	if loc := do(h, "GET", "/auth/callback?code=x&state=y").Header().Get("Location"); loc != "" && !strings.HasPrefix(loc, "/proxy/8081/") {
+		t.Fatalf("redirecionamento sem prefixo: %s", loc)
+	}
+}
+
+// twoLogins oferece dois provedores; só o segundo restringe domínios.
+type twoLogins struct{ idp auth.IdentityProvider }
+
+func (twoLogins) Options(context.Context, string) ([]auth.LoginOption, error) {
+	return []auth.LoginOption{{ID: "a", Name: "Gitea"}, {ID: "b", Name: "Google", Preset: "google"}}, nil
+}
+
+func (l twoLogins) Provider(_ context.Context, _, id string) (auth.IdentityProvider, []string, error) {
+	switch id {
+	case "a":
+		return l.idp, nil, nil
+	case "b":
+		return l.idp, []string{"acme.com"}, nil
+	}
+	return nil, nil, auth.ErrNoLogin
+}
+
+func TestLoginWithSeveralProvidersAsksForChoiceAndAppliesPerProviderDomains(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	h := Router(Deps{
+		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
+		Logins:   twoLogins{idp: &fakeIDP{id: auth.Identity{Email: "eve@evil.com", Name: "Eve"}}},
+		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: users.New(d),
+	})
+	list := do(h, "GET", "/auth/providers")
+	if list.Code != 200 || !strings.Contains(list.Body.String(), `"preset":"google"`) || !strings.Contains(list.Body.String(), `"name":"Gitea"`) {
+		t.Fatalf("providers = %d %s", list.Code, list.Body)
+	}
+	if rr := do(h, "GET", "/auth/login"); rr.Code != http.StatusFound || rr.Header().Get("Location") != "/" || cookieByName(rr, stateCookie) != nil {
+		t.Fatalf("sem escolha deveria voltar à tela de login: %d %s", rr.Code, rr.Header().Get("Location"))
+	}
+	if rr := do(h, "GET", "/auth/login?provider=x"); rr.Code != http.StatusNotFound {
+		t.Fatalf("provedor inexistente = %d", rr.Code)
+	}
+	callback := func(provider string) *httptest.ResponseRecorder {
+		rr := do(h, "GET", "/auth/login?provider="+provider)
+		state, nonce, prov := cookieByName(rr, stateCookie), cookieByName(rr, nonceCookie), cookieByName(rr, providerCookie)
+		if state == nil || prov == nil || prov.Value != provider {
+			t.Fatalf("login %s = %d", provider, rr.Code)
+		}
+		return do(h, "GET", "/auth/callback?code=ok&state="+state.Value, state, nonce, prov)
+	}
+	if cb := callback("a"); cb.Code != http.StatusFound || cookieByName(cb, auth.CookieName) == nil {
+		t.Fatalf("provedor sem restrição deveria aceitar: %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if cb := callback("b"); !strings.Contains(cb.Header().Get("Location"), "auth.domain_not_allowed") || cookieByName(cb, auth.CookieName) != nil {
+		t.Fatalf("domínio fora da lista do provedor deveria ser recusado: %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+}

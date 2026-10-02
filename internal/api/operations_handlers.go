@@ -1,0 +1,164 @@
+package api
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/craftero/craftero/internal/alerts"
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/metrics"
+	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/settings"
+	"github.com/craftero/craftero/internal/workspaces"
+)
+
+// OperationsAPI expõe o painel de operação e os alertas (admin).
+type OperationsAPI struct {
+	DB       *db.DB
+	Apps     *apps.Repo
+	Areas    *areas.Repo
+	Recipes  *recipes.Repo
+	Settings *settings.Service
+	Lock     *workspaces.Lock
+	Alerts   *alerts.Service
+	Now      func() time.Time
+}
+
+// Mount registra as rotas.
+func (a *OperationsAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/operations", g.Admin(http.HandlerFunc(a.operations)))
+	mux.Handle("GET /api/v1/operations/history", g.Admin(http.HandlerFunc(a.history)))
+	mux.Handle("GET /api/v1/alerts", g.Admin(http.HandlerFunc(a.listAlerts)))
+	mux.Handle("POST /api/v1/alerts/{id}/read", g.Admin(http.HandlerFunc(a.readAlert)))
+}
+
+type workspaceOps struct {
+	AppID          string `json:"appId"`
+	AppName        string `json:"appName"`
+	AreaName       string `json:"areaName"`
+	State          string `json:"state"`
+	InUseBy        string `json:"inUseBy,omitempty"`
+	TTLStartedAt   string `json:"ttlStartedAt,omitempty"`
+	TTLEndsAt      string `json:"ttlEndsAt,omitempty"`
+	MemBytes       int64  `json:"memBytes"`
+	CPUMillis      int64  `json:"cpuMillis"`
+	DiskBytes      int64  `json:"diskBytes"`
+	DiskLimitBytes int64  `json:"diskLimitBytes"`
+	WorkspaceID    string `json:"workspaceId"`
+}
+
+type operationsResponse struct {
+	Running    int            `json:"running"`
+	Max        int            `json:"max"`
+	Server     serverOps      `json:"server"`
+	Workspaces []workspaceOps `json:"workspaces"`
+}
+
+type serverOps struct {
+	MemBytes  int64 `json:"memBytes"`
+	CPUMillis int64 `json:"cpuMillis"`
+}
+
+func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
+	ctx, org := r.Context(), orgOf(r)
+	st, err := a.Settings.Get(ctx, org)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	wss, err := a.Apps.Workspaces(ctx, org)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	names := map[string]string{}
+	if list, err := a.Areas.List(ctx, org); err == nil {
+		for _, ar := range list {
+			names[ar.ID] = ar.Name
+		}
+	}
+	resp := operationsResponse{Max: st.MaxRunning, Workspaces: []workspaceOps{}}
+	resp.Server.MemBytes, resp.Server.CPUMillis, _, err = metrics.Latest(ctx, a.DB, "server", "")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	for _, ws := range wss {
+		app, err := a.Apps.Get(ctx, org, ws.AppID)
+		if err != nil {
+			continue
+		}
+		row := workspaceOps{AppID: app.ID, AppName: app.Name, AreaName: names[app.AreaID], State: ws.State, TTLStartedAt: ws.TTLStartedAt, WorkspaceID: ws.ID}
+		if ws.State == apps.StateRunning || ws.State == apps.StateStarting {
+			resp.Running++
+		}
+		if ws.TTLStartedAt != "" {
+			if t, err := time.Parse(time.RFC3339Nano, ws.TTLStartedAt); err == nil {
+				row.TTLEndsAt = t.Add(time.Duration(st.TTLMinutes) * time.Minute).UTC().Format(time.RFC3339)
+			}
+		}
+		if h, err := a.Lock.Current(ctx, ws.ID); err == nil && h != nil {
+			row.InUseBy = h.Name
+		}
+		row.MemBytes, row.CPUMillis, row.DiskBytes, err = metrics.Latest(ctx, a.DB, "workspace", ws.ID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if ver, err := a.Recipes.GetVersion(ctx, app.RecipeVersionID); err == nil {
+			if res, err := recipes.ParseResources(ver.Resources); err == nil {
+				row.DiskLimitBytes = int64(res.DiskMB) << 20
+			}
+		}
+		resp.Workspaces = append(resp.Workspaces, row)
+	}
+	apierr.WriteJSON(w, http.StatusOK, resp)
+}
+
+func (a *OperationsAPI) history(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	for _, k := range []string{"from", "to"} {
+		if v := q.Get(k); v != "" {
+			if _, err := time.Parse(time.RFC3339, v); err != nil {
+				apierr.Write(w, apierr.BadRequest("", nil))
+				return
+			}
+		}
+	}
+	if s := q.Get("scope"); s != "" && s != "server" && s != "workspace" {
+		apierr.Write(w, apierr.BadRequest("", nil))
+		return
+	}
+	list, err := metrics.History(r.Context(), a.DB, orgOf(r), q.Get("scope"), q.Get("workspaceId"), q.Get("from"), q.Get("to"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, list)
+}
+
+func (a *OperationsAPI) listAlerts(w http.ResponseWriter, r *http.Request) {
+	unreadOnly := r.URL.Query().Get("unread") == "1"
+	list, err := a.Alerts.List(r.Context(), orgOf(r), unreadOnly, 100)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	n, err := a.Alerts.UnreadCount(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"alerts": list, "unread": n})
+}
+
+func (a *OperationsAPI) readAlert(w http.ResponseWriter, r *http.Request) {
+	if err := a.Alerts.MarkRead(r.Context(), orgOf(r), r.PathValue("id"), actorOf(r)); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

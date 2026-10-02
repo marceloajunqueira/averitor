@@ -1,0 +1,22 @@
+# dados de execução
+/data/
+/bin/
+*.db
+*.db-wal
+*.db-shm
+
+# frontend
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# ferramentas locais
+.env
+.env.*
+*.log
+.DS_Store
+/.data/
+.env.local
+
+# binário gerado na raiz
+/craftero

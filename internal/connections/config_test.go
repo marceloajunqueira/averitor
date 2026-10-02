@@ -1,0 +1,101 @@
+package connections
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+)
+
+func cfgOf(t *testing.T, c *Connection) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(c.Config, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestPublisherDomainSuffixIsNormalizedAndValidated(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	c, err := s.Create(ctx, org, Input{Kind: KindPublisher, Provider: "coolify", Name: "c", Config: json.RawMessage(`{"baseUrl":"https://c","domainSuffix":" .Apps.Acme.com. "}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfgOf(t, c)["domainSuffix"]; got != "apps.acme.com" {
+		t.Fatalf("sufixo = %v", got)
+	}
+	var fe *FieldError
+	_, err = s.Update(ctx, org, c.ID, Input{Config: json.RawMessage(`{"domainSuffix":"apps..acme"}`)})
+	if !errors.As(err, &fe) || fe.Field != "domainSuffix" || !errors.Is(err, ErrInvalid) {
+		t.Fatalf("sufixo inválido: %v", err)
+	}
+}
+
+func TestIdentityConfigIsValidatedAndDomainsNormalized(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	var fe *FieldError
+	for field, cfg := range map[string]string{
+		"issuer":              `{"issuer":"gitea","clientId":"x"}`,
+		"clientId":            `{"issuer":"https://id.acme.com"}`,
+		"allowedEmailDomains": `{"issuer":"https://id.acme.com","clientId":"x","allowedEmailDomains":["sem ponto"]}`,
+	} {
+		_, err := s.Create(ctx, org, Input{Kind: KindIdentity, Provider: "oidc", Name: field, Config: json.RawMessage(cfg)})
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Errorf("%s: err = %v", field, err)
+		}
+	}
+	c, err := s.Create(ctx, org, Input{Kind: KindIdentity, Provider: "oidc", Name: "ok", Credentials: "segredo",
+		Config: json.RawMessage(`{"issuer":"https://id.acme.com/","clientId":"x","allowedEmailDomains":["@ACME.com"," ","filial.acme.com"]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doms, _ := cfgOf(t, c)["allowedEmailDomains"].([]any)
+	if len(doms) != 2 || doms[0] != "acme.com" || doms[1] != "filial.acme.com" {
+		t.Fatalf("domínios = %v", doms)
+	}
+}
+
+func TestGitHubAppConfigIsValidated(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	var fe *FieldError
+	for field, cfg := range map[string]string{
+		"appId":          `{"authMode":"app","org":"acme"}`,
+		"installationId": `{"authMode":"app","appId":"12","installationId":"x","org":"acme"}`,
+		"ownerType":      `{"authMode":"app","appId":"12","org":"acme","ownerType":"user"}`,
+	} {
+		_, err := s.Create(ctx, org, Input{Kind: KindRepo, Provider: "github", Name: field, Config: json.RawMessage(cfg)})
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Errorf("%s: err = %v", field, err)
+		}
+	}
+	if _, err := s.Create(ctx, org, Input{Kind: KindRepo, Provider: "github", Name: "app", Config: json.RawMessage(`{"authMode":"app","appId":"12","org":"acme"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	// token pessoal continua valendo sem authMode
+	if _, err := s.Create(ctx, org, Input{Kind: KindRepo, Provider: "github", Name: "pat", Config: json.RawMessage(`{"org":"acme"}`), Credentials: "ghp_x"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLastIdentityCannotBeDeleted(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	mk := func(name string) *Connection {
+		c, err := s.Create(ctx, org, Input{Kind: KindIdentity, Provider: "oidc", Name: name, Config: json.RawMessage(`{"issuer":"https://id.acme.com","clientId":"x"}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	a, b := mk("a"), mk("b")
+	if err := s.Delete(ctx, org, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, org, b.ID); !errors.Is(err, ErrLastIdentity) {
+		t.Fatalf("último login: %v", err)
+	}
+}

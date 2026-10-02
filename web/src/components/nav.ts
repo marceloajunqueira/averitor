@@ -1,0 +1,43 @@
+import type { IconName } from './icons';
+
+export interface NavItem {
+  href: string;
+  /** Chave i18n do rótulo. */
+  label: string;
+  icon: IconName;
+}
+
+export interface NavSection {
+  /** Chave i18n do título da seção (vazio = itens soltos, sem cabeçalho). */
+  title: string;
+  items: NavItem[];
+}
+
+/** Menu lateral do admin: Operação, Segurança e Auditoria ficam agrupadas em Governança. */
+export const NAV: NavSection[] = [
+  {
+    title: '',
+    items: [
+      { href: '/admin/apps', label: 'nav.apps', icon: 'apps' },
+      { href: '/admin/areas', label: 'nav.areas', icon: 'group' },
+      { href: '/admin/recipes', label: 'nav.recipes', icon: 'recipe' },
+      { href: '/admin/integrations', label: 'nav.integrations', icon: 'integrations' },
+      { href: '/admin/ai-keys', label: 'nav.ai_keys', icon: 'key' },
+    ],
+  },
+  {
+    title: 'nav.governance',
+    items: [
+      { href: '/admin/operations', label: 'nav.operations', icon: 'speed' },
+      { href: '/admin/security', label: 'nav.security', icon: 'shield' },
+      { href: '/admin/audit', label: 'nav.audit', icon: 'history' },
+    ],
+  },
+  {
+    title: '',
+    items: [{ href: '/admin/settings', label: 'nav.settings', icon: 'settings' }],
+  },
+];
+
+/** O sino do topo leva aos alertas (a página não está no menu lateral). */
+export const ALERTS_HREF = '/admin/alerts';

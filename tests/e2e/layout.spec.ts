@@ -1,0 +1,120 @@
+import { expect, test } from '@playwright/test';
+import { admin, mockApi, state } from './support';
+
+test.describe('menu lateral e barra superior', () => {
+  test('o menu fica à esquerda e agrupa Operação, Segurança e Auditoria em Governança', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page, state(admin));
+    await page.goto('/admin/apps');
+    const nav = page.locator('admin-shell nav');
+    const box = await nav.boundingBox();
+    expect(box!.x).toBeLessThan(40);
+    expect(box!.width).toBeLessThan(320);
+    await expect(nav.getByText('Governança')).toBeVisible();
+    for (const name of ['Operação', 'Segurança', 'Auditoria']) await expect(nav.getByRole('link', { name })).toBeVisible();
+    // Alertas não está no menu: fica no sino do topo
+    await expect(nav.getByRole('link', { name: 'Alertas' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Apps' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('o sino de alertas fica no canto superior direito e mostra a quantidade', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await mockApi(page, state(admin));
+    await page.goto('/admin/apps');
+    const bell = page.getByRole('link', { name: 'Alertas não lidos: 1' });
+    await expect(bell).toBeVisible();
+    const box = await bell.boundingBox();
+    expect(box!.y).toBeLessThan(64);
+    expect(box!.x).toBeGreaterThan(700);
+    await bell.click();
+    await expect(page).toHaveURL(/\/admin\/alerts$/);
+    await expect(page.getByRole('heading', { name: 'Alertas' })).toBeVisible();
+  });
+
+  test('em tela estreita o menu abre pelo botão e fecha ao escolher uma página', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await mockApi(page, state(admin));
+    await page.goto('/admin/apps');
+    const apps = page.locator('admin-shell nav').getByRole('link', { name: 'Integrações' });
+    await expect(apps).not.toBeVisible();
+    await page.getByRole('button', { name: 'Abrir o menu' }).click();
+    await expect(apps).toBeVisible();
+    await apps.click();
+    await expect(page).toHaveURL(/\/admin\/integrations$/);
+    await expect(apps).not.toBeVisible();
+  });
+});
+
+test.describe('integrações', () => {
+  test('o catálogo mostra os serviços com logotipo, separados por categoria', async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto('/admin/integrations');
+    await expect(page.getByRole('tab', { name: 'Origem do código' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Destino de publicação' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Provedores de login' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'GitHub' }).first()).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Gitea' }).first()).toBeVisible();
+    await page.getByRole('tab', { name: 'Provedores de login' }).click();
+    for (const name of ['Google', 'Microsoft Entra ID', 'Keycloak', 'Okta']) await expect(page.getByRole('img', { name }).first()).toBeVisible();
+  });
+
+  test('GitHub: registrar o App é o caminho padrão e só pede a organização', async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto('/admin/integrations');
+    await page.locator('button.tile', { hasText: 'GitHub' }).click();
+    await expect(page.getByRole('heading', { name: 'Conectar GitHub' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Como autenticar' })).toBeVisible();
+    const register = page.getByRole('button', { name: 'Registrar App no GitHub' });
+    // a organização é opcional: sem ela o App fica na conta pessoal
+    await expect(register).toBeEnabled();
+    await expect(page.getByLabel('ID do App')).toHaveCount(0);
+    await page.getByLabel('Organização do GitHub').fill('acme');
+    const nav = page.waitForRequest((r) => r.url().includes('/api/v1/github-app/register?org=acme'));
+    await register.click();
+    await nav;
+  });
+
+  test('GitHub: quem já tem um App informa o ID e a chave privada', async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto('/admin/integrations');
+    await page.locator('button.tile', { hasText: 'GitHub' }).click();
+    await page.getByRole('combobox', { name: 'Como autenticar' }).click();
+    await page.getByRole('option', { name: 'Já tenho um GitHub App' }).click();
+    await expect(page.getByLabel('ID do App')).toBeVisible();
+    await expect(page.getByLabel('Chave privada do App')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Salvar' })).toBeVisible();
+  });
+
+  test('login com GitHub aparece no catálogo de login e exige domínios', async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto('/admin/integrations');
+    await page.getByRole('tab', { name: 'Provedores de login' }).click();
+    await page.locator('button.tile', { hasText: 'GitHub' }).click();
+    await expect(page.getByLabel('Domínios de e-mail autorizados')).toBeVisible();
+    await expect(page.getByText('Falta preencher: Client ID')).toBeVisible();
+  });
+
+  test('o destino de publicação pede o sufixo de domínio', async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto('/admin/integrations');
+    await page.getByRole('tab', { name: 'Destino de publicação' }).click();
+    await page.locator('button.tile', { hasText: 'Coolify' }).click();
+    await expect(page.getByLabel('Sufixo de domínio dos apps')).toBeVisible();
+  });
+});
+
+test('configurações trazem a personalização e não têm mais a chave de IA', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/settings');
+  await expect(page.getByRole('heading', { name: 'Personalização' })).toBeVisible();
+  await expect(page.getByText('Logotipo', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Nome da empresa')).toHaveCount(0);
+  await expect(page.getByLabel('Chave de acesso')).toHaveCount(0);
+});
+
+test('chaves de IA: lista os cadastros e quantos apps usam cada um', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/ai-keys');
+  await expect(page.getByRole('heading', { name: 'Principal' })).toBeVisible();
+  await expect(page.getByText('Apps usando: 1')).toBeVisible();
+});

@@ -1,0 +1,110 @@
+package connections
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+var (
+	labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	emailRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+)
+
+// FieldError diz qual campo da configuração da conexão está inválido; a API devolve o campo para a tela apontar.
+type FieldError struct{ Field string }
+
+func (e *FieldError) Error() string { return fmt.Sprintf("%v: campo %s", ErrInvalid, e.Field) }
+func (e *FieldError) Unwrap() error { return ErrInvalid }
+
+// validDomain confere um nome de domínio: rótulos de letras minúsculas, números e hífen, até 253 caracteres.
+func validDomain(d string) bool {
+	if d == "" || len(d) > 253 {
+		return false
+	}
+	for _, p := range strings.Split(d, ".") {
+		if !labelRe.MatchString(p) {
+			return false
+		}
+	}
+	return true
+}
+
+func httpURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+// normalizeConfig confere e padroniza os campos da configuração que o Craftero entende, conforme o tipo e o provedor:
+// sufixo de domínio (publicação), domínios de e-mail e emissor (login) e dados do GitHub App (origem).
+func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 {
+		return raw, nil
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(raw, &cfg); err != nil || cfg == nil {
+		return nil, fmt.Errorf("%w: configuração não é um objeto", ErrInvalid)
+	}
+	str := func(k string) string {
+		s, _ := cfg[k].(string)
+		return strings.TrimSpace(s)
+	}
+	switch {
+	case kind == KindPublisher:
+		suffix := strings.ToLower(strings.Trim(str("domainSuffix"), "."))
+		if suffix != "" && !validDomain(suffix) {
+			return nil, &FieldError{Field: "domainSuffix"}
+		}
+		cfg["domainSuffix"] = suffix
+	case kind == KindIdentity:
+		if provider == "github" {
+			if b := str("baseUrl"); b != "" && !httpURL(b) {
+				return nil, &FieldError{Field: "baseUrl"}
+			}
+		} else if iss := strings.TrimRight(str("issuer"), "/"); !httpURL(iss) {
+			return nil, &FieldError{Field: "issuer"}
+		}
+		if str("clientId") == "" {
+			return nil, &FieldError{Field: "clientId"}
+		}
+		domains := []string{}
+		list, _ := cfg["allowedEmailDomains"].([]any)
+		for _, v := range list {
+			s, _ := v.(string)
+			d := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
+			if d == "" {
+				continue
+			}
+			if len(d) > 253 || !emailRe.MatchString(d) {
+				return nil, &FieldError{Field: "allowedEmailDomains"}
+			}
+			domains = append(domains, d)
+		}
+		cfg["allowedEmailDomains"] = domains
+		enabled, set := cfg["enabled"].(bool)
+		if !set {
+			enabled = true
+			cfg["enabled"] = true
+		}
+		// qualquer pessoa do mundo tem conta no GitHub: o login por ele só liga com domínios definidos
+		if provider == "github" && enabled && len(domains) == 0 {
+			return nil, &FieldError{Field: "allowedEmailDomains"}
+		}
+	case kind == KindRepo && provider == "github" && str("authMode") == "app":
+		if n, err := strconv.ParseInt(str("appId"), 10, 64); err != nil || n <= 0 {
+			return nil, &FieldError{Field: "appId"}
+		}
+		if id := str("installationId"); id != "" {
+			if n, err := strconv.ParseInt(id, 10, 64); err != nil || n <= 0 {
+				return nil, &FieldError{Field: "installationId"}
+			}
+		}
+		if str("ownerType") == "user" && str("org") != "" {
+			return nil, &FieldError{Field: "ownerType"}
+		}
+	}
+	return json.Marshal(cfg)
+}

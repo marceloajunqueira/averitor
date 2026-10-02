@@ -1,0 +1,33 @@
+import { expect, test } from '@playwright/test';
+import { mockApi, state, user } from './support';
+
+// SC-012: a mudança de marca chega à tela do user em menos de 1 minuto, sem ação técnica.
+test('a mudança de cor aparece na tela do user em menos de 1 minuto', async ({ page }) => {
+  const s = state(user);
+  await page.clock.install();
+  await mockApi(page, s);
+  await page.goto('/');
+  const before = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary').trim());
+
+  // o admin muda a marca
+  s.brand = { ...s.brand, primaryColor: '#ffb4ab' };
+  await page.clock.fastForward(31_000); // a SPA consulta a marca a cada 30 s
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary').trim()))
+    .not.toBe(before);
+});
+
+test('a tela do user mostra só o logotipo da empresa, sem o nome do Craftero', async ({ page }) => {
+  const s = state(user);
+  s.brand.logoUrl = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  await mockApi(page, s);
+  await page.goto('/');
+  await expect(page.locator('user-shell header img').first()).toBeVisible();
+  await expect(page.locator('user-shell header').first()).not.toContainText('Craftero');
+});
+
+test('sem logotipo, a tela do user mostra o nome do Craftero', async ({ page }) => {
+  await mockApi(page, state(user));
+  await page.goto('/');
+  await expect(page.locator('user-shell header').first()).toContainText('Craftero');
+});

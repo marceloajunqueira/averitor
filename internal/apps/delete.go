@@ -1,0 +1,106 @@
+package apps
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/recipes"
+)
+
+// ErrNotConfirmed indica exclusão sem a confirmação explícita do admin.
+var ErrNotConfirmed = &confirmError{}
+
+type confirmError struct{}
+
+func (*confirmError) Error() string { return "a exclusão precisa de confirmação" }
+func (*confirmError) APIError() *apierr.Error {
+	return apierr.BadRequest("app.delete_not_confirmed", nil)
+}
+
+// DeleteOptions são as escolhas do admin ao excluir um app.
+type DeleteOptions struct {
+	KeepRepo        bool
+	KeepPublication bool
+	Confirm         bool
+}
+
+// WorkspaceRemover desliga o ambiente e apaga o diretório do app (workspaces.Service e docker.Client).
+type WorkspaceRemover interface {
+	Stop(ctx context.Context, orgID, actorID, appID, reason string) error
+	RemoveDataDir(ctx context.Context, appID string) error
+}
+
+// Deleter exclui apps.
+type Deleter struct {
+	Apps      *Repo
+	Recipes   *recipes.Repo
+	Repos     RepoResolver
+	Publisher PublisherResolver
+	Workspace WorkspaceRemover
+	Audit     *audit.Recorder
+}
+
+// Delete exclui o app: desliga o ambiente, remove a publicação e o repositório (a menos que o admin escolha manter),
+// apaga o diretório do app e, por fim, o registro. Cada etapa é idempotente: se algo falhar, o app permanece e o
+// admin pode repetir a exclusão sem duplicar nem perder nada.
+func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt DeleteOptions) error {
+	if !opt.Confirm {
+		return ErrNotConfirmed
+	}
+	app, err := d.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	ver, err := d.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return err
+	}
+	if err := d.Workspace.Stop(ctx, orgID, actorID, app.ID, "delete"); err != nil {
+		return err
+	}
+	if !opt.KeepPublication {
+		var ref struct {
+			UUID string `json:"appUuid"`
+			Name string `json:"appName"`
+		}
+		if json.Unmarshal([]byte(app.PublisherRef), &ref) == nil && ref.UUID != "" {
+			pub, err := d.Publisher.Publisher(ctx, orgID, ver.PublisherConnectionID)
+			if err != nil {
+				return err
+			}
+			if err := pub.DeleteApp(ctx, providers.RemoteApp{UUID: ref.UUID, Name: ref.Name}); err != nil {
+				return err
+			}
+		}
+	}
+	if !opt.KeepRepo {
+		var ref struct {
+			Owner string `json:"owner"`
+			Repo  string `json:"repo"`
+		}
+		if json.Unmarshal([]byte(app.RepoRef), &ref) == nil && ref.Repo != "" {
+			repo, err := d.Repos.Repo(ctx, orgID, ver.RepoConnectionID)
+			if err != nil {
+				return err
+			}
+			if err := repo.DeleteRepo(ctx, providers.RemoteRepo{Owner: ref.Owner, Name: ref.Repo}); err != nil {
+				return err
+			}
+		}
+	}
+	if err := d.Workspace.RemoveDataDir(ctx, app.ID); err != nil {
+		return err
+	}
+	if err := d.Apps.Delete(ctx, orgID, app.ID); err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if d.Audit != nil {
+		_ = d.Audit.Record(ctx, audit.Entry{OrgID: orgID, ActorID: actorID, Action: "app.delete", TargetType: "app", TargetID: app.ID,
+			Details: map[string]any{"name": app.Name, "keepRepo": opt.KeepRepo, "keepPublication": opt.KeepPublication}})
+	}
+	return nil
+}

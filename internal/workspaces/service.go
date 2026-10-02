@@ -1,0 +1,639 @@
+package workspaces
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/craftero/craftero/internal/alerts"
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/craftero/craftero/internal/scheduler"
+	"github.com/craftero/craftero/internal/settings"
+	"github.com/craftero/craftero/internal/users"
+)
+
+// Erros de abertura (todos viram códigos estáveis da API).
+var (
+	ErrCapacityFull = &codedError{http.StatusServiceUnavailable, apierr.CodeCapacityFull, "limite de ambientes ligados atingido"}
+	ErrDiskLimit    = &codedError{http.StatusConflict, "workspace.disk_limit", "o ambiente passou do limite de disco"}
+	ErrNotReady     = &codedError{http.StatusConflict, "workspace.not_ready", "o ambiente ainda está sendo preparado"}
+	ErrNoAccess     = &codedError{http.StatusForbidden, apierr.CodeForbidden, "sem acesso a este ambiente"}
+	ErrNoTerminal   = &codedError{http.StatusForbidden, "workspace.terminal_disabled", "o terminal não está liberado para este app"}
+)
+
+type codedError struct {
+	status int
+	code   string
+	msg    string
+}
+
+func (e *codedError) Error() string { return e.msg }
+func (e *codedError) APIError() *apierr.Error {
+	return apierr.New(e.status, e.code, nil)
+}
+
+// Runtime é a parte do cliente Docker que o serviço usa (docker.Client a implementa).
+type Runtime interface {
+	RunDirs
+	Start(ctx context.Context, spec docker.StartSpec) (*docker.Started, error)
+	Stop(ctx context.Context, appID string) error
+	ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error)
+	Attach(ctx context.Context, appID string) error
+	Reconcile(ctx context.Context) ([]docker.Running, error)
+}
+
+// DiskGuard mede o disco e recusa novo start acima do limite (scheduler.DiskDeps).
+type DiskGuard interface {
+	Over(ctx context.Context, app *apps.App, ws *apps.Workspace) error
+	MeasureApp(ctx context.Context, app *apps.App, ws *apps.Workspace) error
+}
+
+var _ DiskGuard = (*scheduler.DiskDeps)(nil)
+
+// Service abre, inicia e para os ambientes, respeitando acesso, capacidade, disco e bloqueio.
+type Service struct {
+	Apps     *apps.Repo
+	Areas    *areas.Repo
+	Recipes  *recipes.Repo
+	Settings *settings.Service
+	AIKeys   *aikeys.Service
+	Keys     *provisioning.Keys
+	Lock     *Lock
+	Windows  *Windows
+	Runtime  Runtime
+	Alerts   *alerts.Service
+	Disk     DiskGuard
+	Audit    *audit.Recorder
+	DB       *db.DB
+	Now      Clock
+
+	mu    sync.Mutex
+	perID map[string]*sync.Mutex
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// appLock serializa abrir/parar do mesmo app.
+func (s *Service) appLock(appID string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.perID == nil {
+		s.perID = map[string]*sync.Mutex{}
+	}
+	m, ok := s.perID[appID]
+	if !ok {
+		m = &sync.Mutex{}
+		s.perID[appID] = m
+	}
+	return m
+}
+
+func (s *Service) record(ctx context.Context, orgID, actor, action, appID string, details map[string]any) {
+	if s.Audit != nil {
+		_ = s.Audit.Record(ctx, audit.Entry{OrgID: orgID, ActorID: actor, Action: action, TargetType: "app", TargetID: appID, Details: details})
+	}
+}
+
+// CanAccess diz se a pessoa pode abrir o ambiente: admin ou membro da área do app.
+func (s *Service) CanAccess(ctx context.Context, u *users.User, app *apps.App) (bool, error) {
+	if u.Role == users.RoleAdmin {
+		return true, nil
+	}
+	return s.Areas.IsMember(ctx, app.AreaID, u.ID)
+}
+
+// OpenResult é o que a SPA precisa para abrir o editor.
+type OpenResult struct {
+	URL      string `json:"url"`
+	WindowID string `json:"windowId"`
+	Started  bool   `json:"started"`
+}
+
+// Open abre o editor para a pessoa: liga o ambiente se estiver em pausa e adquire o bloqueio.
+func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenResult, error) {
+	return s.open(ctx, u, appID, false)
+}
+
+// Takeover é o Open do admin que assume o editor de quem o detém (o antigo detentor recebe o aviso).
+func (s *Service) Takeover(ctx context.Context, admin *users.User, appID string) (*OpenResult, error) {
+	if admin.Role != users.RoleAdmin {
+		return nil, ErrNoAccess
+	}
+	return s.open(ctx, admin, appID, true)
+}
+
+func (s *Service) open(ctx context.Context, u *users.User, appID string, takeover bool) (*OpenResult, error) {
+	app, err := s.Apps.Get(ctx, u.OrgID, appID)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.CanAccess(ctx, u, app)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNoAccess
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ws.State == apps.StatePreparing {
+		return nil, ErrNotReady
+	}
+	st, err := s.Settings.Get(ctx, u.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	starting := ws.State != apps.StateRunning
+	if starting {
+		if err := s.Disk.Over(ctx, app, ws); err != nil {
+			if errors.Is(err, scheduler.ErrDiskLimit) {
+				return nil, ErrDiskLimit
+			}
+			return nil, err
+		}
+		if err := s.checkCapacity(ctx, u.OrgID, app, st); err != nil {
+			return nil, err
+		}
+	}
+
+	var prev *Holder
+	if takeover {
+		if prev, err = s.Lock.Takeover(ctx, ws.ID, u.ID); err != nil {
+			return nil, err
+		}
+		if prev != nil && prev.UserID != u.ID {
+			if err := s.Windows.CloseAll(ctx, ws.ID, prev.UserID, ReasonTakeover); err != nil {
+				return nil, err
+			}
+		}
+	} else if err := s.Lock.Acquire(ctx, ws.ID, u.ID); err != nil {
+		return nil, err
+	}
+
+	if starting {
+		if err := s.start(ctx, u.OrgID, app, ws); err != nil {
+			_ = s.Lock.ReleaseIfHeldBy(ctx, ws.ID, u.ID)
+			return nil, err
+		}
+	}
+	if err := s.writeIdentity(ctx, app.ID, u); err != nil {
+		return nil, fmt.Errorf("gravar identidade do commit: %w", err)
+	}
+	wid, err := s.Windows.Open(ctx, ws.ID, u.ID, KindEditor)
+	if err != nil {
+		return nil, err
+	}
+	if takeover {
+		details := map[string]any{}
+		if prev != nil {
+			details["from"] = prev.UserID
+		}
+		s.record(ctx, u.OrgID, u.ID, "lock.takeover", app.ID, details)
+	}
+	return &OpenResult{URL: "/w/" + app.Name + "/", WindowID: wid, Started: starting}, nil
+}
+
+func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, st *settings.Settings) error {
+	if st.MaxRunning <= 0 {
+		return nil
+	}
+	n, err := s.Apps.CountRunning(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if n < st.MaxRunning {
+		return nil
+	}
+	if s.Alerts != nil {
+		_ = s.Alerts.Create(ctx, alerts.Alert{
+			OrgID: orgID, Kind: alerts.KindCapacityFull, AppID: app.ID, Severity: alerts.SeverityMedium,
+			MessageKey: "alert.capacity_full", Params: map[string]any{"app": app.Name, "running": n, "max": st.MaxRunning},
+		})
+	}
+	return ErrCapacityFull
+}
+
+func repoURL(app *apps.App) string {
+	var ref struct {
+		SSHURL string `json:"sshUrl"`
+	}
+	_ = json.Unmarshal([]byte(app.RepoRef), &ref)
+	return ref.SSHURL
+}
+
+func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace) error {
+	fail := func(err error) error {
+		_ = CleanupRunDir(s.Runtime, app.ID)
+		_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateError, "", "")
+		return err
+	}
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStarting, "", ""); err != nil {
+		return err
+	}
+	ver, err := s.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return fail(err)
+	}
+	res, err := recipes.ParseResources(ver.Resources)
+	if err != nil {
+		return fail(err)
+	}
+	var zoo []byte
+	if app.AIKeyID != "" && s.AIKeys != nil {
+		// resolvida a cada ligação: alterar o cadastro da chave vale para todos os apps que a usam
+		ai, key, err := s.AIKeys.Resolve(ctx, orgID, app.AIKeyID)
+		switch {
+		case errors.Is(err, aikeys.ErrNotFound):
+		case err != nil:
+			return fail(err)
+		default:
+			if zoo, err = ZooSettings(ai, key, ver.ApprovalPolicy, ver.ApprovalLists); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	var keyPEM string
+	if pair, err := s.Keys.Get(ctx, app.ID, provisioning.KeyWrite); err == nil {
+		keyPEM = pair.PrivatePEM
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fail(err)
+	}
+	mounts, err := PrepareMounts(s.Runtime, app, ver, zoo, keyPEM)
+	if err != nil {
+		return fail(err)
+	}
+	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR"}
+	if ver.EditorConfig != "" {
+		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
+	}
+	started, err := s.Runtime.Start(ctx, docker.StartSpec{
+		AppID: app.ID, OrgID: orgID, Image: ver.Image, Env: env, Mounts: mounts,
+		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
+	})
+	if err != nil {
+		return fail(fmt.Errorf("ligar o ambiente: %w", err))
+	}
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateRunning, started.ContainerID, started.Network); err != nil {
+		return err
+	}
+	if err := s.Apps.SetTTLStart(ctx, ws.ID, ""); err != nil {
+		return err
+	}
+	_ = s.Apps.TouchActivity(ctx, ws.ID)
+	s.record(ctx, orgID, "", "workspace.start", app.ID, nil)
+	return nil
+}
+
+func clean(v string) string {
+	return strings.NewReplacer("\n", " ", "\r", " ").Replace(strings.TrimSpace(v))
+}
+
+// writeIdentity grava a identidade de quem detém o bloqueio; o wrapper de git a usa nos commits (FR-016).
+func (s *Service) writeIdentity(ctx context.Context, appID string, u *users.User) error {
+	name := clean(u.Name)
+	if name == "" {
+		name = clean(u.Email)
+	}
+	content := "name=" + name + "\nemail=" + clean(u.Email) + "\n"
+	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `mkdir -p "$HOME/.craftero" && cat > "$HOME/.craftero/identity"`}, []byte(content))
+	return err
+}
+
+// Stop desliga o ambiente (contêiner e rede) e preserva o diretório do app.
+func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
+	app, err := s.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	if ws.State != apps.StateRunning && ws.State != apps.StateStarting && ws.State != apps.StateError {
+		return nil
+	}
+	_ = s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopping, ws.ContainerID, ws.NetworkName)
+	if ws.State == apps.StateRunning && s.Disk != nil {
+		_ = s.Disk.MeasureApp(ctx, app, ws) // medição ao parar (T050); falha não impede de parar
+	}
+	if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
+		return err
+	}
+	if err := s.Runtime.Stop(ctx, app.ID); err != nil {
+		_ = s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateError, ws.ContainerID, ws.NetworkName)
+		return err
+	}
+	_ = CleanupRunDir(s.Runtime, app.ID)
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
+		return err
+	}
+	if err := s.Apps.SetTTLStart(ctx, ws.ID, ""); err != nil {
+		return err
+	}
+	_ = s.Lock.Release(ctx, ws.ID)
+	s.record(ctx, orgID, actorID, "workspace.stop", app.ID, map[string]any{"reason": reason})
+	return nil
+}
+
+// ReleaseLock libera o bloqueio na hora (ação do admin).
+func (s *Service) ReleaseLock(ctx context.Context, orgID, actorID, appID string) error {
+	app, err := s.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	prev, err := s.Lock.Current(ctx, ws.ID)
+	if err != nil {
+		return err
+	}
+	if prev != nil {
+		if err := s.Windows.CloseAll(ctx, ws.ID, prev.UserID, ReasonTakeover); err != nil {
+			return err
+		}
+	}
+	if err := s.Lock.Release(ctx, ws.ID); err != nil {
+		return err
+	}
+	s.record(ctx, orgID, actorID, "lock.release", app.ID, nil)
+	return nil
+}
+
+func (s *Service) orgs(ctx context.Context) ([]string, error) {
+	rows, err := s.DB.Read.QueryContext(ctx, `SELECT id FROM orgs`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// Sweep é a tarefa do agendador (a cada 15 s): fecha janelas mortas ou inativas e desliga ambientes cujo TTL venceu.
+func (s *Service) Sweep(ctx context.Context) error {
+	if err := s.Windows.Sweep(ctx); err != nil {
+		return err
+	}
+	if err := s.SweepRevoked(ctx); err != nil {
+		return err
+	}
+	orgs, err := s.orgs(ctx)
+	if err != nil {
+		return err
+	}
+	var firstErr error
+	for _, org := range orgs {
+		st, err := s.Settings.Get(ctx, org)
+		if err != nil {
+			return err
+		}
+		wss, err := s.Apps.Workspaces(ctx, org)
+		if err != nil {
+			return err
+		}
+		for _, ws := range wss {
+			if ws.State != apps.StateRunning || ws.TTLStartedAt == "" {
+				continue
+			}
+			if s.now().Sub(parseTS(ws.TTLStartedAt)) < time.Duration(st.TTLMinutes)*time.Minute {
+				continue
+			}
+			if n, err := s.Windows.OpenCount(ctx, ws.ID); err != nil || n > 0 {
+				continue
+			}
+			if err := s.Stop(ctx, org, "", ws.AppID, "ttl"); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	}
+	return firstErr
+}
+
+// Reconcile alinha o banco com os contêineres existentes (após reiniciar o Craftero ou o servidor).
+func (s *Service) Reconcile(ctx context.Context) error {
+	running, err := s.Runtime.Reconcile(ctx)
+	if err != nil {
+		return err
+	}
+	byApp := map[string]docker.Running{}
+	for _, r := range running {
+		byApp[r.AppID] = r
+	}
+	orgs, err := s.orgs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, org := range orgs {
+		wss, err := s.Apps.Workspaces(ctx, org)
+		if err != nil {
+			return err
+		}
+		for _, ws := range wss {
+			r, has := byApp[ws.AppID]
+			alive := has && r.Running
+			switch {
+			case alive:
+				_ = s.Runtime.Attach(ctx, ws.AppID)
+				if ws.State != apps.StateRunning {
+					if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateRunning, r.ContainerID, docker.NetworkName(ws.AppID)); err != nil {
+						return err
+					}
+				}
+			case ws.State == apps.StateRunning || ws.State == apps.StateStarting || ws.State == apps.StateStopping:
+				if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
+					return err
+				}
+				if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
+					return err
+				}
+				_ = s.Apps.SetTTLStart(ctx, ws.ID, "")
+				_ = s.Lock.Release(ctx, ws.ID)
+			}
+		}
+	}
+	return nil
+}
+
+// MyApp é uma linha da tela do user.
+type MyApp struct {
+	ID                    string `json:"id"`
+	Name                  string `json:"name"`
+	AreaName              string `json:"areaName"`
+	State                 string `json:"state"`
+	PublicURL             string `json:"publicUrl"`
+	LastPublicationStatus string `json:"lastPublicationStatus"`
+	LastPublicationAt     string `json:"lastPublicationAt,omitempty"`
+	InUseBy               string `json:"inUseBy,omitempty"`
+	TerminalEnabled       bool   `json:"terminalEnabled"`
+	CanTerminal           bool   `json:"canTerminal"`
+}
+
+// MyApps lista os ambientes que a pessoa pode abrir (todos, para o admin; os das suas áreas, para o user).
+func (s *Service) MyApps(ctx context.Context, u *users.User) ([]MyApp, error) {
+	var list []apps.App
+	var err error
+	if u.Role == users.RoleAdmin {
+		list, err = s.Apps.List(ctx, u.OrgID)
+	} else {
+		list, err = s.Apps.ListForUser(ctx, u.OrgID, u.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	if all, err := s.Areas.List(ctx, u.OrgID); err == nil {
+		for _, a := range all {
+			names[a.ID] = a.Name
+		}
+	}
+	out := make([]MyApp, 0, len(list))
+	for _, a := range list {
+		ws, err := s.Apps.WorkspaceByApp(ctx, a.ID)
+		if err != nil {
+			continue
+		}
+		row := MyApp{
+			ID: a.ID, Name: a.Name, AreaName: names[a.AreaID], State: ws.State, PublicURL: a.PublicURL,
+			LastPublicationStatus: a.LastPublicationStatus, LastPublicationAt: a.LastPublicationAt,
+			TerminalEnabled: a.TerminalEnabled, CanTerminal: a.TerminalEnabled || u.Role == users.RoleAdmin,
+		}
+		if h, err := s.Lock.Current(ctx, ws.ID); err == nil && h != nil && h.UserID != u.ID {
+			row.InUseBy = h.Name
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// Resume liga o ambiente em pausa sem abrir janela nem tomar o bloqueio (retomada manual do admin).
+func (s *Service) Resume(ctx context.Context, admin *users.User, appID string) error {
+	if admin.Role != users.RoleAdmin {
+		return ErrNoAccess
+	}
+	app, err := s.Apps.Get(ctx, admin.OrgID, appID)
+	if err != nil {
+		return err
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	switch ws.State {
+	case apps.StateRunning:
+		return nil
+	case apps.StatePreparing:
+		return ErrNotReady
+	}
+	if err := s.Disk.Over(ctx, app, ws); err != nil {
+		if errors.Is(err, scheduler.ErrDiskLimit) {
+			return ErrDiskLimit
+		}
+		return err
+	}
+	st, err := s.Settings.Get(ctx, admin.OrgID)
+	if err != nil {
+		return err
+	}
+	if err := s.checkCapacity(ctx, admin.OrgID, app, st); err != nil {
+		return err
+	}
+	if err := s.start(ctx, admin.OrgID, app, ws); err != nil {
+		return err
+	}
+	// sem janela aberta, a contagem do TTL começa já: um ambiente ligado à mão não fica para sempre
+	return s.Apps.SetTTLStart(ctx, ws.ID, ts(s.now()))
+}
+
+// OpenTerminal abre uma janela de terminal: o admin sempre pode; os membros da área só nos apps em que o admin
+// liberou o terminal. Liga o ambiente se estiver em pausa. O terminal não usa o bloqueio do editor, mas conta
+// como janela para o TTL.
+func (s *Service) OpenTerminal(ctx context.Context, u *users.User, appID string) (*OpenResult, error) {
+	app, err := s.Apps.Get(ctx, u.OrgID, appID)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := s.CanAccess(ctx, u, app)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrNoAccess
+	}
+	if u.Role != users.RoleAdmin && !app.TerminalEnabled {
+		return nil, ErrNoTerminal
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ws.State == apps.StatePreparing {
+		return nil, ErrNotReady
+	}
+	starting := ws.State != apps.StateRunning
+	if starting {
+		if err := s.Disk.Over(ctx, app, ws); err != nil {
+			if errors.Is(err, scheduler.ErrDiskLimit) {
+				return nil, ErrDiskLimit
+			}
+			return nil, err
+		}
+		st, err := s.Settings.Get(ctx, u.OrgID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.checkCapacity(ctx, u.OrgID, app, st); err != nil {
+			return nil, err
+		}
+		if err := s.start(ctx, u.OrgID, app, ws); err != nil {
+			return nil, err
+		}
+	}
+	wid, err := s.Windows.Open(ctx, ws.ID, u.ID, KindTerminal)
+	if err != nil {
+		return nil, err
+	}
+	return &OpenResult{URL: "/t/" + app.Name, WindowID: wid, Started: starting}, nil
+}

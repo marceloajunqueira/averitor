@@ -1,0 +1,56 @@
+# Exemplo de instalação do Craftero. Copie para compose.yaml e ajuste os valores.
+#
+# O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
+# chamadas necessárias (contêineres, redes, imagens e exec).
+
+services:
+  craftero:
+    image: craftero:latest
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    ports:
+      - "8080:8080"
+    volumes:
+      # Pode ser um volume nomeado ou um diretório do host; os ambientes de trabalho
+      # montam subpastas deste mesmo local, por isso o caminho precisa ser conhecido no host.
+      - /srv/craftero/data:/data
+    environment:
+      CRAFTERO_PUBLIC_URL: "https://craftero.intranet.exemplo"
+      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: "admin@exemplo.com"
+      # 32 bytes em base64 ou hexadecimal: openssl rand -base64 32
+      CRAFTERO_SECRET_KEY: "${CRAFTERO_SECRET_KEY:?defina CRAFTERO_SECRET_KEY}"
+      # Mesmo caminho do volume /data acima, visto pelo host do Docker.
+      CRAFTERO_DATA_HOST_PATH: "/srv/craftero/data"
+      CRAFTERO_DOCKER_HOST: "tcp://docker-proxy:2375"
+      # Imagem do ambiente de edição: o Docker baixa sozinha na primeira vez (publicada por
+      # .github/workflows/workspace-image.yml). Sem esta variável vale "craftero-workspace", que precisa ser construída.
+      CRAFTERO_WORKSPACE_IMAGE: "ghcr.io/marceloajunqueira/craftero-workspace:latest"
+      # Login único pelo Gitea (OIDC); os demais valores são configurados na interface.
+      CRAFTERO_OIDC_ISSUER: "https://gitea.intranet.exemplo"
+      CRAFTERO_OIDC_CLIENT_ID: "${CRAFTERO_OIDC_CLIENT_ID:?defina CRAFTERO_OIDC_CLIENT_ID}"
+      CRAFTERO_OIDC_CLIENT_SECRET: "${CRAFTERO_OIDC_CLIENT_SECRET:?defina CRAFTERO_OIDC_CLIENT_SECRET}"
+    networks: [craftero, proxy]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      IMAGES: 1
+      EXEC: 1
+      POST: 1
+      DELETE: 1
+      # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [proxy]
+
+networks:
+  craftero: {}
+  proxy:
+    internal: true

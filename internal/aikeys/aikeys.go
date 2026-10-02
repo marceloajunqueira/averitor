@@ -1,0 +1,332 @@
+// Package aikeys guarda o cadastro de chaves de IA da organização: cada chave junta o endereço do modelo
+// (compatível com a API da OpenAI), o modelo e o segredo, que é gravado criptografado e nunca devolvido.
+// Os apps apontam para uma chave; alterar o cadastro vale para todos os apps que a usam.
+package aikeys
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/secrets"
+)
+
+var (
+	ErrNotFound    = errors.New("chave de IA não encontrada")
+	ErrInvalid     = errors.New("chave de IA inválida")
+	ErrNameUsed    = errors.New("já existe uma chave de IA com esse nome")
+	ErrInUse       = errors.New("a chave de IA é usada por apps")
+	ErrKeyRejected = errors.New("a chave de IA foi recusada pelo endpoint")
+	ErrUnreachable = errors.New("o endpoint de IA não respondeu")
+)
+
+// AI descreve o modelo de uma chave (endpoint compatível com a API da OpenAI).
+type AI struct {
+	BaseURL        string `json:"baseUrl"`
+	Model          string `json:"model"`
+	ContextWindow  int    `json:"contextWindow"`
+	SupportsImages bool   `json:"supportsImages"`
+}
+
+// Key é o que a API mostra; o segredo nunca aparece.
+type Key struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	AI
+	Apps      int    `json:"apps"` // quantos apps usam a chave
+	CreatedAt string `json:"createdAt"`
+}
+
+// Input cria ou altera uma chave; APIKey vazio mantém o segredo atual na alteração.
+type Input struct {
+	Name string `json:"name"`
+	AI
+	APIKey string `json:"apiKey"`
+}
+
+// Validator verifica a chave com uma chamada de teste.
+type Validator interface {
+	Validate(ctx context.Context, ai AI, key string) error
+}
+
+// Service acessa a tabela ai_keys.
+type Service struct {
+	db     *db.DB
+	sealer *secrets.Sealer
+	val    Validator
+}
+
+// New cria o serviço; val nil usa a validação HTTP padrão.
+func New(d *db.DB, s *secrets.Sealer, val Validator) *Service {
+	if val == nil {
+		val = HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}
+	}
+	return &Service{db: d, sealer: s, val: val}
+}
+
+const defaultContextWindow = 128000
+
+func normalize(in *Input) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
+	in.Model = strings.TrimSpace(in.Model)
+	if in.Name == "" {
+		return fmt.Errorf("%w: nome vazio", ErrInvalid)
+	}
+	u, err := url.Parse(in.BaseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%w: endereço da IA", ErrInvalid)
+	}
+	if in.ContextWindow < 0 {
+		return fmt.Errorf("%w: janela de contexto", ErrInvalid)
+	}
+	if in.ContextWindow == 0 {
+		in.ContextWindow = defaultContextWindow
+	}
+	return nil
+}
+
+func isUnique(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
+}
+
+const selectCols = `k.id, k.name, k.base_url, k.model, k.context_window, k.supports_images, k.created_at,
+	(SELECT COUNT(1) FROM apps a WHERE a.ai_key_id = k.id)`
+
+func scan(row interface{ Scan(...any) error }) (*Key, error) {
+	var k Key
+	var images int
+	if err := row.Scan(&k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt, &k.Apps); err != nil {
+		return nil, err
+	}
+	k.SupportsImages = images != 0
+	return &k, nil
+}
+
+// List devolve as chaves da organização por nome.
+func (s *Service) List(ctx context.Context, orgID string) ([]Key, error) {
+	rows, err := s.db.Read.QueryContext(ctx, `SELECT `+selectCols+` FROM ai_keys k WHERE k.org_id = ? ORDER BY k.name`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Key{}
+	for rows.Next() {
+		k, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *k)
+	}
+	return out, rows.Err()
+}
+
+// Get devolve uma chave sem o segredo.
+func (s *Service) Get(ctx context.Context, orgID, id string) (*Key, error) {
+	k, err := scan(s.db.Read.QueryRowContext(ctx, `SELECT `+selectCols+` FROM ai_keys k WHERE k.org_id = ? AND k.id = ?`, orgID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return k, err
+}
+
+func (s *Service) secret(ctx context.Context, orgID, id string) (string, error) {
+	var enc []byte
+	err := s.db.Read.QueryRowContext(ctx, `SELECT api_key_enc FROM ai_keys WHERE org_id = ? AND id = ?`, orgID, id).Scan(&enc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	plain, err := s.sealer.Open(enc)
+	return string(plain), err
+}
+
+// Resolve devolve o modelo e o segredo em claro, só para uso interno (montagem do ambiente e verificação).
+func (s *Service) Resolve(ctx context.Context, orgID, id string) (AI, string, error) {
+	k, err := s.Get(ctx, orgID, id)
+	if err != nil {
+		return AI{}, "", err
+	}
+	secret, err := s.secret(ctx, orgID, id)
+	return k.AI, secret, err
+}
+
+// Create valida a chave com o endpoint e a grava.
+func (s *Service) Create(ctx context.Context, orgID string, in Input) (*Key, error) {
+	if err := normalize(&in); err != nil {
+		return nil, err
+	}
+	if in.APIKey == "" {
+		return nil, fmt.Errorf("%w: chave de acesso vazia", ErrInvalid)
+	}
+	if err := s.val.Validate(ctx, in.AI, in.APIKey); err != nil {
+		return nil, err
+	}
+	enc, err := s.sealer.Seal([]byte(in.APIKey))
+	if err != nil {
+		return nil, err
+	}
+	id := db.NewID()
+	_, err = s.db.Write.ExecContext(ctx,
+		`INSERT INTO ai_keys (id, org_id, name, base_url, model, context_window, supports_images, api_key_enc, created_at)
+		 VALUES (?,?,?,?,?,?,?,?,?)`,
+		id, orgID, in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages), enc, db.Now())
+	if isUnique(err) {
+		return nil, ErrNameUsed
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, orgID, id)
+}
+
+// Update altera a chave; ao trocar o endereço, o modelo ou o segredo, valida de novo com o endpoint.
+func (s *Service) Update(ctx context.Context, orgID, id string, in Input) (*Key, error) {
+	cur, err := s.Get(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := normalize(&in); err != nil {
+		return nil, err
+	}
+	secret := in.APIKey
+	changed := secret != "" || in.BaseURL != cur.BaseURL || in.Model != cur.Model
+	if secret == "" {
+		if secret, err = s.secret(ctx, orgID, id); err != nil {
+			return nil, err
+		}
+	}
+	if changed {
+		if err := s.val.Validate(ctx, in.AI, secret); err != nil {
+			return nil, err
+		}
+	}
+	_, err = s.db.Write.ExecContext(ctx,
+		`UPDATE ai_keys SET name=?, base_url=?, model=?, context_window=?, supports_images=? WHERE org_id=? AND id=?`,
+		in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages), orgID, id)
+	if isUnique(err) {
+		return nil, ErrNameUsed
+	}
+	if err != nil {
+		return nil, err
+	}
+	if in.APIKey != "" {
+		enc, err := s.sealer.Seal([]byte(in.APIKey))
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.db.Write.ExecContext(ctx, `UPDATE ai_keys SET api_key_enc=? WHERE org_id=? AND id=?`, enc, orgID, id); err != nil {
+			return nil, err
+		}
+	}
+	return s.Get(ctx, orgID, id)
+}
+
+// Delete remove a chave se nenhum app a usa.
+func (s *Service) Delete(ctx context.Context, orgID, id string) error {
+	k, err := s.Get(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	if k.Apps > 0 {
+		return ErrInUse
+	}
+	_, err = s.db.Write.ExecContext(ctx, `DELETE FROM ai_keys WHERE org_id=? AND id=?`, orgID, id)
+	return err
+}
+
+// Probe é uma chave com o segredo em claro, para a verificação periódica.
+type Probe struct {
+	OrgID  string
+	Key    Key
+	Secret string
+}
+
+// InUse devolve as chaves usadas por ao menos um app, de todas as organizações, com o segredo em claro.
+func (s *Service) InUse(ctx context.Context) ([]Probe, error) {
+	rows, err := s.db.Read.QueryContext(ctx, `SELECT k.org_id, `+selectCols+`, k.api_key_enc FROM ai_keys k
+		WHERE EXISTS (SELECT 1 FROM apps a WHERE a.ai_key_id = k.id)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Probe
+	for rows.Next() {
+		var p Probe
+		var images int
+		var enc []byte
+		k := &p.Key
+		if err := rows.Scan(&p.OrgID, &k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt, &k.Apps, &enc); err != nil {
+			return nil, err
+		}
+		k.SupportsImages = images != 0
+		plain, err := s.sealer.Open(enc)
+		if err != nil {
+			return nil, err
+		}
+		p.Secret = string(plain)
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// HTTPValidator testa a chave em um endpoint compatível com a API da OpenAI: primeiro GET /models
+// e, se o endpoint não o oferecer, uma conclusão mínima.
+type HTTPValidator struct{ Client *http.Client }
+
+func (v HTTPValidator) Validate(ctx context.Context, ai AI, key string) error {
+	status, err := v.do(ctx, http.MethodGet, ai.BaseURL+"/models", key, "")
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
+		body := fmt.Sprintf(`{"model":%q,"messages":[{"role":"user","content":"ping"}],"max_tokens":1}`, ai.Model)
+		if status, err = v.do(ctx, http.MethodPost, ai.BaseURL+"/chat/completions", key, body); err != nil {
+			return fmt.Errorf("%w: %v", ErrUnreachable, err)
+		}
+	}
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return ErrKeyRejected
+	case status >= 200 && status < 300:
+		return nil
+	default:
+		return fmt.Errorf("%w: status %d", ErrUnreachable, status)
+	}
+}
+
+func (v HTTPValidator) do(ctx context.Context, method, target, key, body string) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	c := v.Client
+	if c == nil {
+		c = http.DefaultClient
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode, nil
+}

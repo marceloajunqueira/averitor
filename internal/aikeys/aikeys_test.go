@@ -1,0 +1,185 @@
+package aikeys
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/secrets"
+)
+
+type fakeValidator struct {
+	calls int
+	err   error
+}
+
+func (f *fakeValidator) Validate(context.Context, AI, string) error { f.calls++; return f.err }
+
+func newSvc(t *testing.T, v Validator) (*Service, *db.DB, string) {
+	t.Helper()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	sl, err := secrets.New(bytes.Repeat([]byte{3}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(d, sl, v), d, org
+}
+
+func input(name, key string) Input {
+	return Input{Name: name, AI: AI{BaseURL: "https://llm.acme.com/v1/", Model: "gpt-x", SupportsImages: true}, APIKey: key}
+}
+
+func TestCreateNormalizesValidatesAndNeverStoresPlainKey(t *testing.T) {
+	val := &fakeValidator{}
+	s, d, org := newSvc(t, val)
+	ctx := context.Background()
+	k, err := s.Create(ctx, org, input(" Principal ", "sk-segredo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.Name != "Principal" || k.BaseURL != "https://llm.acme.com/v1" || k.ContextWindow != 128000 || !k.SupportsImages || val.calls != 1 {
+		t.Fatalf("key = %+v calls=%d", k, val.calls)
+	}
+	ai, secret, err := s.Resolve(ctx, org, k.ID)
+	if err != nil || secret != "sk-segredo" || ai.Model != "gpt-x" {
+		t.Fatalf("resolve = %+v %q %v", ai, secret, err)
+	}
+	var stored []byte
+	_ = d.Read.QueryRow(`SELECT api_key_enc FROM ai_keys WHERE id=?`, k.ID).Scan(&stored)
+	if bytes.Contains(stored, []byte("sk-segredo")) {
+		t.Fatal("a chave está em claro no banco")
+	}
+}
+
+func TestCreateRejectsBadInputAndRefusedKey(t *testing.T) {
+	s, _, org := newSvc(t, &fakeValidator{})
+	ctx := context.Background()
+	for name, in := range map[string]Input{
+		"sem nome":  {AI: AI{BaseURL: "https://x.io"}, APIKey: "k"},
+		"url ruim":  {Name: "a", AI: AI{BaseURL: "ftp://x"}, APIKey: "k"},
+		"sem chave": {Name: "a", AI: AI{BaseURL: "https://x.io"}},
+	} {
+		if _, err := s.Create(ctx, org, in); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	s2, _, org2 := newSvc(t, &fakeValidator{err: ErrKeyRejected})
+	if _, err := s2.Create(ctx, org2, input("a", "ruim")); !errors.Is(err, ErrKeyRejected) {
+		t.Fatalf("err = %v", err)
+	}
+	if list, _ := s2.List(ctx, org2); len(list) != 0 {
+		t.Fatalf("nada deveria ter sido gravado: %+v", list)
+	}
+}
+
+func TestUpdateKeepsSecretAndRevalidatesOnlyWhenNeeded(t *testing.T) {
+	val := &fakeValidator{}
+	s, _, org := newSvc(t, val)
+	ctx := context.Background()
+	k, _ := s.Create(ctx, org, input("a", "k1"))
+	in := input("renomeada", "")
+	if _, err := s.Update(ctx, org, k.ID, in); err != nil || val.calls != 1 {
+		t.Fatalf("renomear não revalida: %v %d", err, val.calls)
+	}
+	if _, secret, _ := s.Resolve(ctx, org, k.ID); secret != "k1" {
+		t.Fatalf("segredo = %q", secret)
+	}
+	in.Model = "outro"
+	if _, err := s.Update(ctx, org, k.ID, in); err != nil || val.calls != 2 {
+		t.Fatalf("trocar o modelo revalida: %v %d", err, val.calls)
+	}
+	in.APIKey = "k2"
+	if _, err := s.Update(ctx, org, k.ID, in); err != nil || val.calls != 3 {
+		t.Fatalf("trocar o segredo revalida: %v %d", err, val.calls)
+	}
+	if _, secret, _ := s.Resolve(ctx, org, k.ID); secret != "k2" {
+		t.Fatalf("segredo = %q", secret)
+	}
+}
+
+func TestNameIsUniqueAndDeleteBlockedWhileInUse(t *testing.T) {
+	s, d, org := newSvc(t, &fakeValidator{})
+	ctx := context.Background()
+	k, _ := s.Create(ctx, org, input("a", "k"))
+	if _, err := s.Create(ctx, org, input("a", "k")); !errors.Is(err, ErrNameUsed) {
+		t.Fatalf("duplicada: %v", err)
+	}
+	conn := db.NewID()
+	if _, err := d.Write.Exec(`INSERT INTO connections (id, org_id, kind, provider, name) VALUES (?, ?, 'repo', 'gitea', 'g')`, conn, org); err != nil {
+		t.Fatal(err)
+	}
+	area, _ := areas.NewRepo(d).Create(ctx, org, "Financeiro")
+	rec, ver, err := recipes.NewRepo(d).Create(ctx, org, "R", recipes.VersionSpec{RepoConnectionID: conn, PublisherConnectionID: conn})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Write.Exec(`INSERT INTO apps (id, org_id, area_id, recipe_id, recipe_version_id, name, created_at, ai_key_id) VALUES ('app1',?,?,?,?,'x',?,?)`,
+		org, area.ID, rec.ID, ver.ID, db.Now(), k.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Get(ctx, org, k.ID); got.Apps != 1 {
+		t.Fatalf("apps = %d", got.Apps)
+	}
+	if err := s.Delete(ctx, org, k.ID); !errors.Is(err, ErrInUse) {
+		t.Fatalf("em uso: %v", err)
+	}
+	if probes, err := s.InUse(ctx); err != nil || len(probes) != 1 || probes[0].Secret != "k" {
+		t.Fatalf("InUse = %+v %v", probes, err)
+	}
+	_, _ = d.Write.Exec(`DELETE FROM apps`)
+	if err := s.Delete(ctx, org, k.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, org, k.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("após excluir: %v", err)
+	}
+}
+
+func TestHTTPValidator(t *testing.T) {
+	var lastAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lastAuth = r.Header.Get("Authorization")
+		switch {
+		case r.URL.Path == "/v1/models" && lastAuth == "Bearer boa":
+			w.WriteHeader(200)
+		case r.URL.Path == "/v1/models":
+			w.WriteHeader(401)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	v := HTTPValidator{}
+	ctx := context.Background()
+	if err := v.Validate(ctx, AI{BaseURL: srv.URL + "/v1"}, "boa"); err != nil || lastAuth != "Bearer boa" {
+		t.Fatalf("chave boa: %v", err)
+	}
+	if err := v.Validate(ctx, AI{BaseURL: srv.URL + "/v1"}, "ruim"); !errors.Is(err, ErrKeyRejected) {
+		t.Fatalf("chave ruim: %v", err)
+	}
+	if err := v.Validate(ctx, AI{BaseURL: "http://127.0.0.1:1/v1"}, "x"); !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("inalcançável: %v", err)
+	}
+}
+
+func TestHTTPValidatorFallsBackToCompletion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/chat/completions" && r.Method == http.MethodPost {
+			w.WriteHeader(200)
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	if err := (HTTPValidator{}).Validate(context.Background(), AI{BaseURL: srv.URL, Model: "m"}, "k"); err != nil {
+		t.Fatal(err)
+	}
+}

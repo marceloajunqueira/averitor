@@ -1,0 +1,117 @@
+# Instalação do Craftero
+
+O Craftero é um único contêiner (binário Go com o frontend embutido) mais um contêiner `docker-socket-proxy` que o
+separa do Docker do host. Cabe em menos de 512 MB de memória.
+
+## O que você precisa
+
+- Um host com Docker Engine (Linux).
+- Um Gitea (login único por OIDC e repositórios) e um Coolify (publicação). O GitHub também funciona como origem de
+  repositório (veja `docs/providers.md`).
+- Um modelo de IA com API compatível com a da OpenAI (endereço, nome do modelo e chave).
+- Um nome de domínio para os apps (por exemplo, `apps.exemplo.com`, com registro curinga apontando para o Coolify).
+
+## Passo a passo
+
+1. Copie `deploy/compose.example.yaml` para `compose.yaml` e ajuste os valores.
+2. Gere a chave mestra e guarde-a fora do servidor (ela protege as credenciais gravadas):
+   ```bash
+   openssl rand -base64 32
+   ```
+3. No Gitea, crie um aplicativo OAuth2 com o endereço de retorno `https://SEU_CRAFTERO/auth/callback` e anote o
+   identificador e o segredo.
+4. Construa as duas imagens e suba:
+   ```bash
+   docker build -f deploy/Dockerfile -t craftero:latest .
+   docker build -t craftero-workspace:latest workspace-image/   # ou use a imagem publicada (veja abaixo)
+   docker compose up -d
+   ```
+5. Abra o Craftero e entre com a conta do e-mail definido em `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`: ela vira o primeiro
+   admin.
+6. Em **Integrações**, escolha no catálogo a origem do código (Gitea ou GitHub) e o destino de publicação (Coolify) e use
+   **Testar conexão**. No GitHub, prefira o **GitHub App** (o formulário abre o cadastro do App já com as permissões);
+   o token pessoal continua disponível. O **sufixo de domínio dos apps** é informado no destino de publicação.
+   A **Receita padrão** aparece sozinha quando existirem a origem e o destino.
+7. Ainda em **Integrações**, na aba **Provedores de login**, ajuste os domínios de e-mail autorizados do login criado a
+   partir das variáveis `CRAFTERO_OIDC_*` ou adicione outros provedores (Google, Microsoft Entra ID, Keycloak, Okta,
+   qualquer OpenID Connect). Cadastre o modelo de IA em **Chaves de IA**: cada app escolhe uma chave ao ser criado.
+   Em **Configurações** ficam os tempos e limites e a **Personalização** (logotipo e cor).
+8. Crie uma área, adicione pessoas a ela, libere a Receita para a área e crie o primeiro app.
+
+## Variáveis de ambiente
+
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `CRAFTERO_PUBLIC_URL` | sim | Endereço público do Craftero (usado no login e nos webhooks). |
+| `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
+| `CRAFTERO_SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
+| `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | sim | Login inicial (OIDC). Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois disso a configuração do banco vale. |
+| `CRAFTERO_LISTEN_ADDR` | não | Padrão `:8080`. |
+| `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
+| `CRAFTERO_DATA_HOST_PATH` | sim em contêiner | O mesmo `/data`, visto pelo Docker do **host**. Os ambientes montam subpastas dele; por isso o caminho no host precisa ser informado. |
+| `CRAFTERO_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
+| `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `craftero-workspace`. É a imagem da **Receita padrão** (as Receitas criadas depois escolhem a própria) e também a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
+| `CRAFTERO_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `coder` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
+
+## docker-socket-proxy
+
+O Craftero **não** recebe o socket do Docker diretamente. O `docker-socket-proxy` expõe só o necessário:
+contêineres, redes, imagens e exec (`CONTAINERS`, `NETWORKS`, `IMAGES`, `EXEC`, `POST`, `DELETE`). Volumes, swarm,
+serviços, segredos e sistema ficam negados. A rede do proxy é interna (sem saída para a internet).
+
+## Onde ficam os dados (backup)
+
+Tudo o que precisa de backup está em **um lugar só: `/data`** (o diretório indicado em `CRAFTERO_DATA_HOST_PATH`):
+
+- `craftero.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
+- `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
+
+Para um backup consistente do banco, use `sqlite3 craftero.db ".backup 'copia.db'"` (ou pare o Craftero por um instante).
+Guarde também a `CRAFTERO_SECRET_KEY`. Os apps já publicados **não** dependem do Craftero para continuar no ar.
+
+## Rede por ambiente
+
+Ao ligar um ambiente, o Craftero cria uma rede própria (`craftero-net-{appId}`) e a remove ao desligar; assim nenhum
+ambiente alcança outro. Cada rede usa um bloco de endereços do Docker. Com o padrão do Docker, há poucos blocos
+disponíveis; amplie o intervalo em `/etc/docker/daemon.json`:
+
+```json
+{ "default-address-pools": [{ "base": "10.200.0.0/16", "size": 24 }] }
+```
+
+O limite de ambientes ligados ao mesmo tempo (padrão 20, configurável em Configurações) deve caber nesse intervalo.
+
+## Limite de disco por ambiente
+
+O limite da Receita é aplicado por **medição**: o Craftero mede o diretório do ambiente a cada 5 minutos (e ao
+parar), gera um alerta e recusa novo início acima do limite, sem derrubar quem está usando. Se quiser um limite duro,
+aplique uma quota de projeto do sistema de arquivos (XFS/ext4 `prjquota`) em `/data/workspaces`; isso fica **fora**
+do Craftero.
+
+## Imagem do workspace publicada (sem build no servidor)
+
+O fluxo `.github/workflows/workspace-image.yml` constrói a imagem (amd64 e arm64) e a publica em
+`ghcr.io/DONO/craftero-workspace` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
+primeiro envio, deixe o pacote **público** (GitHub → Packages → craftero-workspace → Package settings → Change visibility),
+senão o servidor precisa de login no registro para baixar. Defina `CRAFTERO_WORKSPACE_IMAGE` com esse nome antes de
+subir o Craftero pela primeira vez: a Receita padrão nasce com ele. Em uma instalação que já tem a Receita, crie uma nova
+versão com o campo **Imagem do ambiente** e troque os apps para ela.
+
+## Atualizar a imagem do workspace
+
+1. Construa a nova imagem com outra etiqueta: `docker build -t craftero-workspace:2 workspace-image/`.
+2. Crie uma nova versão da Receita apontando para a imagem nova (campo **Imagem do ambiente**).
+3. Aplique a versão aos apps (troca de Receita). O ambiente usa a imagem nova na próxima vez que for ligado; o
+   diretório do app (arquivos, conversa, extensões) não muda.
+
+## Atrás de um proxy reverso
+
+Só é preciso repassar TCP/HTTP, incluindo WebSocket (`Upgrade`) em `/w/` e `/t/`. Nada de recursos específicos do
+proxy. Com HTTPS no proxy, defina `CRAFTERO_PUBLIC_URL` com `https://`: os cookies passam a ser `Secure`.
+
+## Segurança
+
+- Executa sem privilégios (uid 10001) e sem acesso ao socket do Docker.
+- Credenciais (tokens de conexão, chave de IA) ficam criptografadas (AES-256-GCM) e nunca voltam pela API.
+- Cada ambiente roda sem privilégios, sem capacidades extras e com rede própria.
+- O acesso ao editor exige sessão, pertencimento à área e o bloqueio do editor.

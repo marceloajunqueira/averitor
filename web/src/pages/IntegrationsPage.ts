@@ -1,0 +1,504 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import { ApiError, api, del, errorMessage, get, post } from '../api/client';
+import type { Connection, ConnectionKind } from '../api/types';
+import { withBase } from '../base';
+import { brandLogo, brandName } from '../components/BrandLogo';
+import { pageStyles, selectField, textField } from '../components/ui';
+import { t } from '../i18n';
+import { registerRoute } from '../router';
+import {
+  CATALOG,
+  CATEGORIES,
+  buildPayload,
+  githubRegisterPath,
+  initialValues,
+  integrationOf,
+  isVisible,
+  missingField,
+  usesManifest,
+  type Field,
+  type Integration,
+  type Values,
+} from './integrations-catalog';
+
+interface Draft {
+  integration: Integration;
+  /** Id da conexão que está sendo editada; vazio ao criar. */
+  id: string;
+  name: string;
+  values: Values;
+  /** Configuração atual da conexão (preservada ao salvar). */
+  current: Record<string, unknown>;
+}
+
+/** Campos que o servidor aponta como inválidos, com o rótulo de cada um. */
+const FIELD_LABELS: Record<string, string> = {
+  domainSuffix: 'integrations.field.domain_suffix',
+  issuer: 'integrations.field.issuer',
+  clientId: 'integrations.field.client_id',
+  allowedEmailDomains: 'integrations.field.allowed_domains',
+  appId: 'integrations.field.app_id',
+  installationId: 'integrations.field.installation_id',
+  ownerType: 'integrations.field.github_org',
+  org: 'integrations.field.github_org',
+  baseUrl: 'integrations.field.github_url',
+};
+
+/** Integrações: catálogo de serviços por categoria (origem do código, destino de publicação e provedores de login). */
+@customElement('integrations-page')
+export class IntegrationsPage extends LitElement {
+  static override styles = [
+    pageStyles,
+    css`
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+        overflow-x: auto;
+        border-bottom: 1px solid var(--md-sys-color-outline-variant);
+      }
+      .tabs button {
+        padding: 14px 20px;
+        border: 0;
+        border-bottom: 3px solid transparent;
+        background: none;
+        color: var(--md-sys-color-on-surface-variant);
+        font: inherit;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .tabs button:hover {
+        background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+      }
+      .tabs button[aria-selected='true'] {
+        border-bottom-color: var(--md-sys-color-primary);
+        color: var(--md-sys-color-primary);
+        font-weight: 500;
+      }
+      h2.section {
+        margin: 24px 0 12px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .tile {
+        display: grid;
+        justify-items: start;
+        gap: 8px;
+        padding: 20px;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        border-radius: var(--craftero-radius);
+        background: var(--md-sys-color-surface-container);
+        transition:
+          background 120ms ease,
+          border-color 120ms ease;
+      }
+      .tile:hover {
+        background: var(--md-sys-color-surface-container-high);
+        border-color: var(--md-sys-color-primary);
+      }
+      .tile-name {
+        font-size: 1.1rem;
+        font-weight: 500;
+      }
+      .tile-desc {
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 0.9rem;
+      }
+      .card header h2 {
+        font-size: 1.1rem;
+      }
+      .formhead {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .formhead h2 {
+        font-size: 1.4rem;
+      }
+      .info {
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 0.9rem;
+        overflow-wrap: anywhere;
+      }
+      .info code {
+        color: var(--md-sys-color-on-surface);
+        user-select: all;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tile {
+          transition: none;
+        }
+      }
+    `,
+  ];
+
+  @state() private list: Connection[] = [];
+  @state() private tab = 0;
+  @state() private draft: Draft | null = null;
+  @state() private error = '';
+  @state() private notice = '';
+  @state() private testing = '';
+  @state() private busy = false;
+  @state() private loading = true;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.readReturnFromGitHub();
+    void this.load();
+  }
+
+  /** O GitHub volta para esta tela depois de instalar o App, e o servidor volta com erro se o registro falhar. */
+  private readReturnFromGitHub(): void {
+    const q = new URLSearchParams(location.search);
+    if (q.get('github_installed')) this.notice = t('integrations.github_installed');
+    if (q.get('github_app') === 'error') this.error = t('integrations.github_app_error');
+    if (q.has('github_installed') || q.has('github_app'))
+      history.replaceState(null, '', location.pathname);
+  }
+
+  private async load(): Promise<void> {
+    try {
+      this.list = await get<Connection[]>('/api/v1/connections');
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private category(): ConnectionKind {
+    return CATEGORIES[this.tab]!;
+  }
+
+  private startNew(i: Integration): void {
+    this.error = '';
+    this.notice = '';
+    this.draft = {
+      integration: i,
+      id: '',
+      name: brandName(i.logo),
+      values: initialValues(i),
+      current: {},
+    };
+  }
+
+  private startEdit(c: Connection): void {
+    const i = integrationOf(c);
+    this.error = '';
+    this.notice = '';
+    this.draft = {
+      integration: i,
+      id: c.id,
+      name: c.name,
+      values: initialValues(i, c),
+      current: { ...c.config },
+    };
+  }
+
+  private setValue(key: string, value: string): void {
+    const d = this.draft;
+    if (!d) return;
+    const values = { ...d.values, [key]: value };
+    if (key === 'authMode') values.credentials = ''; // o segredo de um modo não serve ao outro
+    this.draft = { ...d, values };
+  }
+
+  private fieldError(e: unknown): string {
+    if (
+      e instanceof ApiError &&
+      e.code === 'connection.invalid' &&
+      typeof e.params.field === 'string'
+    ) {
+      const label = FIELD_LABELS[e.params.field];
+      if (label) return t('error.connection.invalid_field', { field: t(label) });
+    }
+    return errorMessage(e);
+  }
+
+  private async save(): Promise<void> {
+    const d = this.draft;
+    if (!d) return;
+    const { config, credentials } = buildPayload(d.integration, d.values, d.current);
+    this.busy = true;
+    try {
+      if (d.id) {
+        await api('PATCH', `/api/v1/connections/${d.id}`, { name: d.name, config, credentials });
+      } else {
+        await post('/api/v1/connections', {
+          kind: d.integration.category,
+          provider: d.integration.provider,
+          name: d.name,
+          config,
+          credentials,
+        });
+      }
+      this.draft = null;
+      this.error = '';
+      await this.load();
+    } catch (e) {
+      this.error = this.fieldError(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async test(c: Connection): Promise<void> {
+    this.testing = c.id;
+    try {
+      await post(`/api/v1/connections/${c.id}/test`);
+      this.error = '';
+    } catch (e) {
+      this.error = e instanceof ApiError ? errorMessage(e) : t('error.internal');
+    } finally {
+      this.testing = '';
+      await this.load();
+    }
+  }
+
+  private async destroy(c: Connection): Promise<void> {
+    if (!confirm(t('integrations.delete_confirm', { name: c.name }))) return;
+    try {
+      await del(`/api/v1/connections/${c.id}`);
+      await this.load();
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
+  }
+
+  override render() {
+    if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
+    return html`
+      <h1>${t('integrations.title')}</h1>
+      <p class="hint">${t('integrations.hint')}</p>
+      ${this.notice ? html`<p class="ok" role="status">${this.notice}</p>` : nothing}
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.draft ? this.renderForm(this.draft) : this.renderCatalog()}
+    `;
+  }
+
+  /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
+  private readonly tabKey = (e: KeyboardEvent): void => {
+    const last = CATEGORIES.length - 1;
+    const next = { ArrowRight: this.tab + 1, ArrowLeft: this.tab - 1, Home: 0, End: last }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    this.tab = (next + CATEGORIES.length) % CATEGORIES.length;
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector<HTMLElement>(`#tab-${this.category()}`)?.focus(),
+    );
+  };
+
+  private renderCatalog() {
+    const kind = this.category();
+    const connected = this.list.filter((c) => c.kind === kind);
+    return html`
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label=${t('integrations.title')}
+        @keydown=${this.tabKey}
+      >
+        ${CATEGORIES.map(
+          (k, i) =>
+            html`<button
+              role="tab"
+              id=${`tab-${k}`}
+              aria-selected=${this.tab === i ? 'true' : 'false'}
+              aria-controls="panel"
+              tabindex=${this.tab === i ? '0' : '-1'}
+              @click=${() => (this.tab = i)}
+            >
+              ${t(`integrations.category.${k}`)}
+            </button>`,
+        )}
+      </div>
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${kind}`}>
+        <p class="hint">${t(`integrations.category_hint.${kind}`)}</p>
+        ${
+          connected.length > 0
+            ? html`<h2 class="section">${t('integrations.connected')}</h2>
+                ${connected.map((c) => this.renderConnection(c))}`
+            : nothing
+        }
+        <h2 class="section">${t('integrations.available')}</h2>
+        <div class="grid">
+          ${CATALOG.filter((i) => i.category === kind).map(
+            (i) =>
+              html`<button class="tile" @click=${() => this.startNew(i)}>
+                ${brandLogo(i.logo, 48)}
+                <span class="tile-name">${brandName(i.logo)}</span>
+                <span class="tile-desc">${t(i.desc)}</span>
+              </button>`,
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderConnection(c: Connection) {
+    const i = integrationOf(c);
+    const cfg = c.config as {
+      baseUrl?: string;
+      issuer?: string;
+      org?: string;
+      domainSuffix?: string;
+      allowedEmailDomains?: string[];
+      authMode?: string;
+      enabled?: boolean;
+    };
+    const where = cfg.issuer ?? cfg.baseUrl ?? '';
+    const domains = cfg.allowedEmailDomains ?? [];
+    return html`
+      <div class="card">
+        <header>
+          ${brandLogo(i.logo, 40)}
+          <h2 class="grow">${c.name}</h2>
+          ${
+            c.kind === 'repo' && c.provider === 'github'
+              ? html`<span class="chip"
+                  >${t(cfg.authMode === 'app' ? 'integrations.auth.app_short' : 'integrations.auth.token_short')}</span
+                >`
+              : nothing
+          }
+          ${
+            c.kind === 'identity' && cfg.enabled === false
+              ? html`<span class="chip warn">${t('integrations.enabled.off')}</span>`
+              : nothing
+          }
+          <span class="chip ${c.credentialsSet ? '' : 'warn'}"
+            >${c.credentialsSet ? t('integrations.credentials_set') : t('integrations.credentials_missing')}</span
+          >
+        </header>
+        ${where ? html`<span class="muted">${where}</span>` : nothing}
+        ${cfg.org ? html`<span class="muted">${t('integrations.field.github_org')}: ${cfg.org}</span>` : nothing}
+        ${cfg.domainSuffix ? html`<span class="muted">${t('integrations.apps_at', { suffix: cfg.domainSuffix })}</span>` : nothing}
+        ${
+          c.kind === 'identity'
+            ? html`<span class="muted"
+                >${domains.length > 0 ? t('integrations.only_domains', { domains: domains.join(', ') }) : t('integrations.any_domain')}</span
+              >`
+            : nothing
+        }
+        ${
+          c.lastTestedAt
+            ? html`<span class=${c.lastTestOk ? 'ok' : 'error'}
+                >${c.lastTestOk ? t('integrations.test_ok') : t('integrations.test_failed')}</span
+              >`
+            : nothing
+        }
+        <div class="toolbar">
+          <md-outlined-button ?disabled=${this.testing === c.id} @click=${() => void this.test(c)}
+            >${t('integrations.test')}</md-outlined-button
+          >
+          <md-outlined-button @click=${() => this.startEdit(c)}
+            >${t('common.edit')}</md-outlined-button
+          >
+          <md-text-button @click=${() => void this.destroy(c)}
+            >${t('common.delete')}</md-text-button
+          >
+        </div>
+      </div>
+    `;
+  }
+
+  private renderField(d: Draft, f: Field) {
+    const v = d.values[f.key] ?? '';
+    const editing = d.id !== '';
+    const label = t(f.label);
+    if (f.type === 'select') {
+      return selectField(
+        label,
+        v,
+        (f.options ?? [])
+          .filter(([val]) => !editing || !f.createOnly?.includes(val))
+          .map(([val, key]) => [val, t(key)] as [string, string]),
+        (nv) => this.setValue(f.key, nv),
+      );
+    }
+    const secret = f.key === 'credentials';
+    const hint = [f.hint ? t(f.hint) : '', secret && editing ? t('integrations.secret_keep') : '']
+      .filter(Boolean)
+      .join(' ');
+    return textField(label, v, (nv) => this.setValue(f.key, nv), {
+      type: f.type ?? 'text',
+      rows: f.type === 'textarea' ? 6 : 1,
+      placeholder: f.placeholder ?? '',
+      supporting: hint,
+    });
+  }
+
+  private renderGuide(d: Draft) {
+    const { integration: i, values: v } = d;
+    if (usesManifest(i, v)) {
+      return html`<div class="info">
+        <p>${t('integrations.github_manifest_intro')}</p>
+        <ol>
+          <li>${t('integrations.github_manifest_step1')}</li>
+          <li>${t('integrations.github_manifest_step2')}</li>
+          <li>${t('integrations.github_manifest_step3')}</li>
+        </ol>
+      </div>`;
+    }
+    if (i.id === 'github' && v.authMode === 'app') {
+      return html`<div class="info">${t('integrations.github_app_intro')}</div>`;
+    }
+    if (i.category === 'identity') {
+      return html`<div class="info">
+        ${t('integrations.redirect_uri')}:
+        <code>${location.origin}${withBase('/auth/callback')}</code>
+      </div>`;
+    }
+    return nothing;
+  }
+
+  private renderForm(d: Draft) {
+    const i = d.integration;
+    const missing = missingField(i, d.values, d.id !== '');
+    const manifest = usesManifest(i, d.values);
+    const ready = (manifest || d.name.trim() !== '') && missing === '' && !this.busy;
+    return html`
+      <div class="form">
+        <div class="formhead">
+          ${brandLogo(i.logo, 56)}
+          <h2>
+            ${d.id ? t('integrations.edit_title', { name: brandName(i.logo) }) : t('integrations.connect_title', { name: brandName(i.logo) })}
+          </h2>
+        </div>
+        ${this.renderGuide(d)}
+        ${manifest ? nothing : textField(t('integrations.field.name'), d.name, (v) => (this.draft = { ...d, name: v }), { supporting: t('integrations.hint.name') })}
+        ${i.fields.filter((f) => isVisible(f, d.values)).map((f) => this.renderField(d, f))}
+        <div class="toolbar">
+          ${
+            manifest
+              ? html`<md-filled-button
+                  ?disabled=${!ready}
+                  @click=${() => location.assign(withBase(githubRegisterPath(d.values.org ?? '', d.values.baseUrl ?? '')))}
+                  >${t('integrations.github_register')}</md-filled-button
+                >`
+              : html`<md-filled-button ?disabled=${!ready} @click=${() => void this.save()}
+                  >${t('common.save')}</md-filled-button
+                >`
+          }
+          <md-text-button @click=${() => ((this.draft = null), (this.error = ''))}
+            >${t('common.cancel')}</md-text-button
+          >
+          ${missing ? html`<span class="muted">${t('integrations.missing', { field: t(missing) })}</span>` : nothing}
+        </div>
+      </div>
+    `;
+  }
+}
+
+registerRoute({ pattern: '/admin/integrations', tag: 'integrations-page', adminOnly: true });

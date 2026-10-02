@@ -1,0 +1,133 @@
+// Package api monta o roteador HTTP do Craftero: healthz, login, API REST /api/v1 e o SPA embutido.
+package api
+
+import (
+	"html"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/users"
+)
+
+// Deps reúne o que os handlers precisam; cada fatia de funcionalidade acrescenta suas rotas via Mount.
+type Deps struct {
+	Log           *slog.Logger
+	PublicURL     string
+	BasePath      string // prefixo sob o qual o navegador acessa o Craftero (vazio na raiz)
+	BootstrapMail string
+	Org           orgctx.Resolver
+	Logins        auth.Logins // provedores de login e domínios de e-mail autorizados em cada um
+	Sessions      *auth.Sessions
+	Users         *users.Store
+	Areas         *areas.Repo // opcional: alimenta a lista de áreas do /me
+	Web           fs.FS
+	Proxy         http.Handler // proxy do editor em /w/ (opcional)
+	Terminal      http.Handler // terminal por WebSocket em /t/ (opcional)
+	// Public registra rotas sem sessão (webhooks recebidos).
+	Public     []func(mux *http.ServeMux)
+	SessionTTL time.Duration
+
+	// Mounts registram rotas adicionais em /api/v1 (a organização já está no contexto).
+	Mounts []func(mux *http.ServeMux, g Guards)
+}
+
+// Guards são os middlewares de acesso que as rotas montadas usam.
+type Guards struct {
+	Auth  func(http.Handler) http.Handler // qualquer pessoa logada
+	Admin func(http.Handler) http.Handler // só admin
+}
+
+// Router é o http.Handler completo do Craftero.
+func Router(d Deps) http.Handler {
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	h := &handlers{Deps: d, secure: strings.HasPrefix(strings.ToLower(d.PublicURL), "https://")}
+	authn := &auth.Authenticator{Sessions: d.Sessions, Users: d.Users}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("GET /auth/providers", h.providers)
+	mux.HandleFunc("GET /auth/login", h.login)
+	mux.HandleFunc("GET /auth/callback", h.callback)
+	mux.HandleFunc("POST /auth/logout", h.logout)
+
+	api := http.NewServeMux()
+	api.Handle("GET /api/v1/me", auth.RequireAuth(http.HandlerFunc(h.me)))
+	for _, m := range d.Mounts {
+		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin)})
+	}
+	api.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.NotFound()) })
+	mux.Handle("/api/v1/", api)
+
+	for _, m := range d.Public {
+		m(mux)
+	}
+	if d.Terminal != nil {
+		mux.Handle("/t/", d.Terminal)
+	}
+	if d.Proxy != nil {
+		mux.Handle("/w/", d.Proxy)
+	}
+	mux.Handle("/", spa(d.Web, d.BasePath))
+
+	return harden(h.secure, d.Log, orgctx.Middleware(d.Org)(authn.Middleware(mux)))
+}
+
+// spa serve os arquivos do frontend e cai em index.html para rotas do cliente.
+func spa(webFS fs.FS, base string) http.Handler {
+	if webFS == nil {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "frontend indisponível", http.StatusServiceUnavailable)
+		})
+	}
+	files := http.FileServerFS(webFS)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p == "" {
+			p = "index.html"
+		}
+		if st, err := fs.Stat(webFS, p); err == nil && !st.IsDir() && !(base != "" && p == "index.html") {
+			if strings.HasPrefix(p, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+			files.ServeHTTP(w, r)
+			return
+		}
+		if _, err := fs.Stat(webFS, "index.html"); err != nil {
+			http.Error(w, "frontend não construído", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		if base != "" {
+			serveIndexWithBase(w, webFS, base)
+			return
+		}
+		r2 := r.Clone(r.Context())
+		r2.URL.Path = "/"
+		files.ServeHTTP(w, r2)
+	})
+}
+
+// serveIndexWithBase entrega o index.html com o prefixo público nos endereços absolutos e na meta craftero-base (a CSP não permite script embutido).
+func serveIndexWithBase(w http.ResponseWriter, webFS fs.FS, base string) {
+	raw, err := fs.ReadFile(webFS, "index.html")
+	if err != nil {
+		http.Error(w, "frontend não construído", http.StatusServiceUnavailable)
+		return
+	}
+	page := strings.NewReplacer(`src="/`, `src="`+base+`/`, `href="/`, `href="`+base+`/`).Replace(string(raw))
+	page = strings.Replace(page, "<head>", `<head><meta name="craftero-base" content="`+html.EscapeString(base)+`">`, 1)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write([]byte(page))
+}

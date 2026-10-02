@@ -1,0 +1,146 @@
+// Package users guarda os usuários (perfis admin e user) e as regras sobre o último admin.
+package users
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+
+	"github.com/craftero/craftero/internal/db"
+)
+
+const (
+	RoleAdmin = "admin"
+	RoleUser  = "user"
+)
+
+var (
+	ErrNotFound  = errors.New("usuário não encontrado")
+	ErrLastAdmin = errors.New("o último admin não pode ser rebaixado")
+	ErrBadRole   = errors.New("perfil inválido")
+)
+
+// User é uma pessoa autenticada por login único.
+type User struct {
+	ID          string
+	OrgID       string
+	Email       string
+	Name        string
+	Role        string
+	CreatedAt   string
+	LastLoginAt string
+}
+
+// Store acessa a tabela users.
+type Store struct{ db *db.DB }
+
+func New(d *db.DB) *Store { return &Store{db: d} }
+
+const cols = `id, org_id, email, name, role, created_at, COALESCE(last_login_at, '')`
+
+func scan(row interface{ Scan(...any) error }) (*User, error) {
+	var u User
+	if err := row.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.LastLoginAt); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &u, nil
+}
+
+// NormalizeEmail deixa o e-mail em minúsculas e sem espaços.
+func NormalizeEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
+
+func (s *Store) GetByID(ctx context.Context, orgID, id string) (*User, error) {
+	return scan(s.db.Read.QueryRowContext(ctx, `SELECT `+cols+` FROM users WHERE org_id = ? AND id = ?`, orgID, id))
+}
+
+func (s *Store) GetByEmail(ctx context.Context, orgID, email string) (*User, error) {
+	return scan(s.db.Read.QueryRowContext(ctx, `SELECT `+cols+` FROM users WHERE org_id = ? AND email = ?`, orgID, NormalizeEmail(email)))
+}
+
+// List devolve todos os usuários da organização, os mais antigos primeiro.
+func (s *Store) List(ctx context.Context, orgID string) ([]User, error) {
+	rows, err := s.db.Read.QueryContext(ctx, `SELECT `+cols+` FROM users WHERE org_id = ? ORDER BY created_at, email`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		u, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *u)
+	}
+	return out, rows.Err()
+}
+
+// Create insere um usuário; role deve ser admin ou user.
+func (s *Store) Create(ctx context.Context, orgID, email, name, role string) (*User, error) {
+	if role != RoleAdmin && role != RoleUser {
+		return nil, ErrBadRole
+	}
+	id := db.NewID()
+	now := db.Now()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO users (id, org_id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		id, orgID, NormalizeEmail(email), name, role, now); err != nil {
+		return nil, err
+	}
+	return &User{ID: id, OrgID: orgID, Email: NormalizeEmail(email), Name: name, Role: role, CreatedAt: now}, nil
+}
+
+// EnsureBootstrapAdmin garante o primeiro admin indicado na instalação (FR-015c).
+func (s *Store) EnsureBootstrapAdmin(ctx context.Context, orgID, email string) (*User, error) {
+	u, err := s.GetByEmail(ctx, orgID, email)
+	if err == nil {
+		if u.Role != RoleAdmin {
+			if _, err := s.db.Write.ExecContext(ctx, `UPDATE users SET role = 'admin' WHERE id = ?`, u.ID); err != nil {
+				return nil, err
+			}
+			u.Role = RoleAdmin
+		}
+		return u, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	return s.Create(ctx, orgID, email, "", RoleAdmin)
+}
+
+// SetRole promove ou rebaixa um usuário; o último admin não pode ser rebaixado.
+func (s *Store) SetRole(ctx context.Context, orgID, userID, role string) error {
+	if role != RoleAdmin && role != RoleUser {
+		return ErrBadRole
+	}
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var current string
+	if err := tx.QueryRowContext(ctx, `SELECT role FROM users WHERE org_id = ? AND id = ?`, orgID, userID).Scan(&current); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if current == RoleAdmin && role != RoleAdmin {
+		var admins int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE org_id = ? AND role = 'admin'`, orgID).Scan(&admins); err != nil {
+			return err
+		}
+		if admins <= 1 {
+			return ErrLastAdmin
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET role = ? WHERE org_id = ? AND id = ?`, role, orgID, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

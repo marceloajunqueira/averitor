@@ -1,0 +1,282 @@
+// Comando craftero: servidor da plataforma e utilitários (craftero scan).
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"syscall"
+	"time"
+
+	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/craftero/craftero/internal/alerts"
+	"github.com/craftero/craftero/internal/api"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/branding"
+	"github.com/craftero/craftero/internal/config"
+	"github.com/craftero/craftero/internal/connections"
+	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/metrics"
+	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/providers/publisher/coolify"
+	"github.com/craftero/craftero/internal/providers/repo/gitea"
+	"github.com/craftero/craftero/internal/providers/repo/github"
+	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/proxy"
+	"github.com/craftero/craftero/internal/recipes"
+	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
+	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/craftero/craftero/internal/scan"
+	"github.com/craftero/craftero/internal/scheduler"
+	"github.com/craftero/craftero/internal/secrets"
+	"github.com/craftero/craftero/internal/settings"
+	"github.com/craftero/craftero/internal/users"
+	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/craftero/craftero/web"
+)
+
+const sessionTTL = 7 * 24 * time.Hour
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(ctx, os.Args[1:], log); err != nil {
+		log.Error("craftero encerrou com erro", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, args []string, log *slog.Logger) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "scan":
+			return scan.RunCLI(ctx, args[1:], os.Stdout)
+		default:
+			return fmt.Errorf("comando desconhecido: %s", args[0])
+		}
+	}
+	return serve(ctx, log)
+}
+
+func serve(ctx context.Context, log *slog.Logger) error {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(400 << 20) // orçamento total de 512 MB (constituição, princípio I)
+	}
+
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
+		return fmt.Errorf("criar diretório de dados: %w", err)
+	}
+	d, err := db.Open(ctx, filepath.Join(cfg.DataDir, "craftero.db"))
+	if err != nil {
+		return fmt.Errorf("abrir banco: %w", err)
+	}
+	defer d.Close()
+
+	org, err := orgctx.EnsureDefault(ctx, d, "Craftero")
+	if err != nil {
+		return err
+	}
+	sealer, err := secrets.New(cfg.SecretKey)
+	if err != nil {
+		return err
+	}
+	us := users.New(d)
+	if cfg.BootstrapAdminEmail != "" {
+		if _, err := us.EnsureBootstrapAdmin(ctx, org.OrgID, cfg.BootstrapAdminEmail); err != nil {
+			return err
+		}
+	}
+
+	sessions := auth.NewSessions(d, cfg.SecretKey, sessionTTL)
+	webFS, err := web.Dist()
+	if err != nil {
+		return err
+	}
+
+	auditRec := audit.New(d)
+	registry := providers.NewRegistry(nil)
+	connSvc := connections.New(d, sealer, registry)
+	registry.SetSource(connSvc)
+	registry.RegisterRepo("gitea", gitea.New)
+	registry.RegisterRepo("github", github.New)
+	registry.RegisterPublisher("coolify", coolify.New)
+	registry.SetIdentityTester(auth.TestIdentity)
+	alertSvc := alerts.New(d)
+	settingsSvc := settings.New(d)
+	aiKeySvc := aikeys.New(d, sealer, nil)
+	logins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/auth/callback"}
+	legacyDomains, err := settingsSvc.LegacyAllowedDomains(ctx, org.OrgID)
+	if err != nil {
+		return err
+	}
+	if err := logins.EnsureDefault(ctx, org.OrgID, cfg.OIDC, legacyDomains); err != nil {
+		return fmt.Errorf("criar o login padrão: %w", err)
+	}
+	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
+	recipeSvc := &recipes.Service{Repo: recipeRepo, Areas: areaRepo, Conns: connSvc, Audit: auditRec}
+	seeder := &defaultrecipe.Seeder{Recipes: recipeSvc, Conns: connSvc, Flags: settingsSvc, Image: cfg.WorkspaceImage}
+	seedDefault := func(ctx context.Context, orgID string) {
+		if _, err := seeder.EnsureDefault(ctx, orgID); err != nil {
+			log.Error("não foi possível semear a Receita padrão", "err", err)
+		}
+	}
+	seedDefault(ctx, org.OrgID)
+	dockerClient, err := docker.New(docker.Config{
+		Host: cfg.DockerHost, DataDir: cfg.DataDir, HostPath: cfg.DataHostPath, HelperImage: cfg.WorkspaceImage, UID: cfg.WorkspaceUID,
+	})
+	if err != nil {
+		return fmt.Errorf("configurar cliente Docker: %w", err)
+	}
+	defer dockerClient.Close()
+	if err := dockerClient.Ping(ctx); err != nil {
+		log.Warn("Docker indisponível; criar e abrir ambientes vai falhar até ele voltar", "err", err)
+	}
+
+	stepDeps := &provisioning.StepDeps{
+		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer},
+		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
+	}
+	engine := &provisioning.Engine{
+		DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
+		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
+	}
+	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, Starter: engine, Audit: auditRec}
+	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
+	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
+	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
+	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine}
+	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
+
+	lock := &workspaces.Lock{DB: d}
+	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
+	wsSvc := &workspaces.Service{
+		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
+		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d,
+	}
+	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
+	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
+		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
+			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
+		}}
+	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient}}
+	organizeAPI := &api.OrganizeAPI{Areas: areaSvc, Mover: mover, Deleter: deleter}
+	areaSvc.OnMembersChanged = func(ctx context.Context, orgID, areaID string) {
+		go func() {
+			if err := syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID); err != nil {
+				log.Warn("sincronização da área com o provedor falhou; o reconciliador tenta de novo", "err", err)
+			}
+		}()
+	}
+	areaSvc.OnMemberRemoved = func(ctx context.Context, orgID, areaID, userID string) {
+		if err := wsSvc.RevokeUser(ctx, orgID, areaID, userID); err != nil {
+			log.Warn("não foi possível encerrar as janelas de quem saiu da área", "err", err)
+		}
+	}
+	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Addr: docker.Addr, Base: cfg.BasePath}
+	tracker := &apps.PublicationTracker{Apps: appRepo, Recipes: recipeRepo, Providers: registry, Alerts: alertSvc, Log: log}
+	terminal := &workspaces.TerminalHandler{Apps: appRepo, Windows: windows,
+		Open: func(ctx context.Context, appID string, cols, rows uint) (workspaces.TTYSession, error) {
+			return dockerClient.OpenTTY(ctx, appID, []string{"/bin/bash", "-l"}, cols, rows)
+		}}
+	auditAPI := &api.AuditAPI{DB: d}
+	retention := &scheduler.RetentionJob{DB: d, Settings: settingsSvc}
+	brandingAPI := &api.BrandingAPI{Svc: &branding.Service{DB: d}, Audit: auditRec}
+	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc}
+	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
+	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
+	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}
+	scanSvc := &scan.Service{
+		DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Alerts: alertSvc,
+		TmpDir: filepath.Join(cfg.DataDir, "tmp", "scan"), Runner: scan.SubprocessRunner{}.Run,
+	}
+	securityAPI := &api.SecurityAPI{Scan: scanSvc}
+	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, Tracker: tracker, Ctx: ctx, Log: log,
+		OnPush: func(_ context.Context, orgID, appID string) { scanSvc.Enqueue(orgID, appID, scan.TriggerPush) }}
+	if err := wsSvc.Reconcile(ctx); err != nil {
+		log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
+	}
+
+	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
+	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
+		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
+	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
+
+	sched := scheduler.New(15*time.Second, log)
+	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
+	sched.Register("disco", 5*time.Minute, scheduler.DiskJob(diskDeps))
+	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
+	sched.Register("metricas", 30*time.Second, collector.Collect)
+	sched.Register("chave-ia", time.Hour, aiProbe.Run)
+	sched.Register("varredura-diaria", time.Hour, scanSvc.Daily)
+	sched.Register("retencao-auditoria", 24*time.Hour, retention.Run)
+	sched.Register("sincronizar-areas", 5*time.Minute, func(ctx context.Context) error {
+		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{org.OrgID}, nil })
+	})
+
+	srv := &http.Server{
+		Addr: cfg.ListenAddr,
+		Handler: api.Router(api.Deps{
+			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
+			Org: org, Logins: logins, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
+			SessionTTL: sessionTTL,
+			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount},
+			Public:     []func(*http.ServeMux){hooksAPI.MountPublic},
+			Proxy:      editorProxy,
+			Terminal:   terminal,
+		}),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	go sched.Run(ctx)
+	go engine.Run(ctx)
+	go scanSvc.Run(ctx, func(app string, err error) { log.Warn("varredura de segredos falhou", "app", app, "err", err) })
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("craftero ouvindo", "addr", cfg.ListenAddr)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancelShutdown()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	log.Info("craftero encerrado")
+	return nil
+}
+
+// workspaceRemover junta o desligamento (serviço de ambientes) e a remoção do diretório (cliente Docker).
+type workspaceRemover struct {
+	svc *workspaces.Service
+	rt  *docker.Client
+}
+
+func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
+	return w.svc.Stop(ctx, orgID, actorID, appID, reason)
+}
+
+func (w workspaceRemover) RemoveDataDir(ctx context.Context, appID string) error {
+	return w.rt.RemoveDataDir(ctx, appID)
+}

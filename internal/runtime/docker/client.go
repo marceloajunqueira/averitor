@@ -1,0 +1,375 @@
+// Package docker isola o Docker Engine: rede, contêiner e diretório de cada ambiente.
+// O contêiner e a rede existem só com o ambiente ligado; os dados ficam em /data/workspaces/{appId}.
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	cerrdefs "github.com/containerd/errdefs"
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
+)
+
+// EditorPort é a porta do code-server dentro do contêiner.
+const EditorPort = 13337
+
+// Rótulos usados na reconciliação após reiniciar o servidor.
+const (
+	LabelApp   = "craftero.app"
+	LabelOrg   = "craftero.org"
+	LabelImage = "craftero.image"
+)
+
+var idPattern = regexp.MustCompile(`^[a-z0-9]{8,64}$`)
+
+// ErrBadID indica um id de app que poderia escapar do diretório de dados.
+var ErrBadID = errors.New("id de app inválido")
+
+// Config reúne o que o cliente precisa saber da instalação.
+type Config struct {
+	Host        string // ex.: unix:///var/run/docker.sock ou tcp://docker-socket-proxy:2375
+	DataDir     string // /data visto pelo Craftero
+	HostPath    string // o mesmo /data visto pelo Docker do host (usado nos bind mounts)
+	HelperImage string // imagem do contêiner auxiliar (a do workspace)
+	UID         int    // uid/gid do usuário do workspace
+}
+
+// Client fala com o Docker Engine.
+type Client struct {
+	cli    *client.Client
+	cfg    Config
+	selfID string
+}
+
+// New cria o cliente; o id do próprio Craftero (hostname do contêiner) é usado para conectá-lo às redes dos ambientes.
+func New(cfg Config) (*Client, error) {
+	if cfg.UID < 1 {
+		cfg.UID = 1000
+	}
+	if cfg.HostPath == "" {
+		cfg.HostPath = cfg.DataDir
+	}
+	var opts []client.Opt
+	if cfg.Host != "" {
+		opts = append(opts, client.WithHost(cfg.Host))
+	}
+	cli, err := client.New(opts...)
+	if err != nil {
+		return nil, err
+	}
+	self, _ := os.Hostname()
+	return &Client{cli: cli, cfg: cfg, selfID: self}, nil
+}
+
+func (c *Client) Close() error { return c.cli.Close() }
+
+func (c *Client) Ping(ctx context.Context) error {
+	_, err := c.cli.Ping(ctx, client.PingOptions{NegotiateAPIVersion: true})
+	return err
+}
+
+// ContainerName e NetworkName seguem o contrato de runtime.
+func ContainerName(appID string) string { return "craftero-ws-" + appID }
+func NetworkName(appID string) string   { return "craftero-net-" + appID }
+
+// Addr é o endereço do editor visto pelo Craftero (DNS da rede do ambiente).
+func Addr(appID string) string { return fmt.Sprintf("%s:%d", ContainerName(appID), EditorPort) }
+
+// LocalDir e HostDir devolvem o diretório do app visto pelo Craftero e pelo Docker do host.
+func (c *Client) LocalDir(appID string) string {
+	return filepath.Join(c.cfg.DataDir, "workspaces", appID)
+}
+func (c *Client) HostDir(appID string) string {
+	return filepath.Join(c.cfg.HostPath, "workspaces", appID)
+}
+
+// LocalRunDir e HostRunDir são a pasta temporária de arquivos entregues ao ambiente (AGENTS.md, configuração
+// do Zoo Code, chave de implantação). Fica em /data/run/{appId}, com permissão 0700 do Craftero, e é apagada ao parar.
+func (c *Client) LocalRunDir(appID string) string { return filepath.Join(c.cfg.DataDir, "run", appID) }
+func (c *Client) HostRunDir(appID string) string  { return filepath.Join(c.cfg.HostPath, "run", appID) }
+
+func checkID(appID string) error {
+	if !idPattern.MatchString(appID) {
+		return ErrBadID
+	}
+	return nil
+}
+
+// ---------- diretório do app (contêiner auxiliar de vida curta) ----------
+
+// EnsureDataDir cria /data/workspaces/{appId}/home com o dono do workspace.
+// O Craftero cria as pastas (roda sem privilégios) e um contêiner auxiliar só com CAP_CHOWN ajusta o dono.
+func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(c.LocalDir(appID), "home"), 0o755); err != nil {
+		return err
+	}
+	owner := fmt.Sprintf("%d:%d", c.cfg.UID, c.cfg.UID)
+	return c.runHelper(ctx, []string{"chown", "-R", owner, "/w/" + appID}, []string{"CHOWN"})
+}
+
+// RemoveDataDir apaga o diretório do app; os arquivos pertencem ao uid do workspace, então quem apaga é o auxiliar.
+func (c *Client) RemoveDataDir(ctx context.Context, appID string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	if err := c.runHelper(ctx, []string{"rm", "-rf", "/w/" + appID}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}); err != nil {
+		return err
+	}
+	_ = os.Remove(c.LocalDir(appID))
+	return nil
+}
+
+func (c *Client) runHelper(ctx context.Context, cmd []string, caps []string) error {
+	if c.cfg.HelperImage == "" {
+		return errors.New("imagem do contêiner auxiliar não configurada")
+	}
+	if err := c.ensureImage(ctx, c.cfg.HelperImage); err != nil {
+		return err
+	}
+	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: map[string]string{"craftero.helper": "1"}},
+		HostConfig: &container.HostConfig{
+			Binds:          []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"},
+			CapDrop:        []string{"ALL"},
+			CapAdd:         caps,
+			ReadonlyRootfs: true,
+			SecurityOpt:    []string{"no-new-privileges"},
+		},
+	})
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = c.cli.ContainerRemove(context.WithoutCancel(ctx), resp.ID, client.ContainerRemoveOptions{Force: true})
+	}()
+	if _, err := c.cli.ContainerStart(ctx, resp.ID, client.ContainerStartOptions{}); err != nil {
+		return err
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	wait := c.cli.ContainerWait(waitCtx, resp.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	select {
+	case err := <-wait.Error:
+		return err
+	case st := <-wait.Result:
+		if st.StatusCode != 0 {
+			return fmt.Errorf("contêiner auxiliar terminou com código %d", st.StatusCode)
+		}
+	}
+	return nil
+}
+
+func (c *Client) ensureImage(ctx context.Context, ref string) error {
+	if _, err := c.cli.ImageInspect(ctx, ref); err == nil {
+		return nil
+	}
+	rc, err := c.cli.ImagePull(ctx, ref, client.ImagePullOptions{})
+	if err != nil {
+		return fmt.Errorf("imagem %s indisponível: %w", ref, err)
+	}
+	defer rc.Close()
+	_, err = io.Copy(io.Discard, rc)
+	return err
+}
+
+// ---------- ambiente ligado ----------
+
+// Mount é um arquivo ou pasta do host montado no contêiner, sempre somente leitura.
+type Mount struct {
+	HostPath      string
+	ContainerPath string
+}
+
+// StartSpec descreve o ambiente a ligar.
+type StartSpec struct {
+	AppID    string
+	OrgID    string
+	Image    string
+	Env      []string
+	Mounts   []Mount // somente leitura (AGENTS.md, configuração do Zoo Code)
+	MemoryB  int64
+	NanoCPUs int64
+	Cmd      []string
+}
+
+// Started devolve o que o Craftero precisa guardar e usar no proxy.
+type Started struct {
+	ContainerID string
+	Network     string
+	Addr        string
+}
+
+// Start cria a rede e o contêiner do ambiente, inicia-o e conecta o Craftero à rede. É idempotente.
+func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
+	if err := checkID(spec.AppID); err != nil {
+		return nil, err
+	}
+	if err := c.ensureImage(ctx, spec.Image); err != nil {
+		return nil, err
+	}
+	netName := NetworkName(spec.AppID)
+	if err := c.ensureNetwork(ctx, netName, spec.AppID, spec.OrgID); err != nil {
+		return nil, err
+	}
+
+	name := ContainerName(spec.AppID)
+	if existing, err := c.cli.ContainerInspect(ctx, name, client.ContainerInspectOptions{}); err == nil {
+		if existing.Container.State != nil && existing.Container.State.Running {
+			c.connectSelf(ctx, netName)
+			return &Started{ContainerID: existing.Container.ID, Network: netName, Addr: Addr(spec.AppID)}, nil
+		}
+		_, _ = c.cli.ContainerRemove(ctx, existing.Container.ID, client.ContainerRemoveOptions{Force: true})
+	}
+
+	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/coder"}
+	for _, m := range spec.Mounts {
+		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
+	}
+	labels := map[string]string{LabelApp: spec.AppID, LabelOrg: spec.OrgID, LabelImage: spec.Image}
+	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config: &container.Config{Image: spec.Image, Env: spec.Env, Labels: labels, Cmd: spec.Cmd},
+		HostConfig: &container.HostConfig{
+			Binds:       binds,
+			Resources:   container.Resources{Memory: spec.MemoryB, NanoCPUs: spec.NanoCPUs},
+			CapDrop:     []string{"ALL"},
+			SecurityOpt: []string{"no-new-privileges"},
+		},
+		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{netName: {}}},
+		Name:             name,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.cli.ContainerStart(ctx, resp.ID, client.ContainerStartOptions{}); err != nil {
+		_, _ = c.cli.ContainerRemove(context.WithoutCancel(ctx), resp.ID, client.ContainerRemoveOptions{Force: true})
+		return nil, err
+	}
+	c.connectSelf(ctx, netName)
+	return &Started{ContainerID: resp.ID, Network: netName, Addr: Addr(spec.AppID)}, nil
+}
+
+func (c *Client) ensureNetwork(ctx context.Context, name, appID, orgID string) error {
+	if _, err := c.cli.NetworkInspect(ctx, name, client.NetworkInspectOptions{}); err == nil {
+		return nil
+	}
+	_, err := c.cli.NetworkCreate(ctx, name, client.NetworkCreateOptions{
+		Driver: "bridge",
+		Labels: map[string]string{LabelApp: appID, LabelOrg: orgID},
+	})
+	return err
+}
+
+// connectSelf liga o Craftero à rede do ambiente para alcançar o editor pelo DNS do Docker.
+func (c *Client) connectSelf(ctx context.Context, netName string) {
+	if c.selfID == "" {
+		return
+	}
+	_, _ = c.cli.NetworkConnect(ctx, netName, client.NetworkConnectOptions{Container: c.selfID, EndpointConfig: &network.EndpointSettings{}})
+}
+
+// Stop desconecta o Craftero, remove o contêiner e a rede; o diretório do app permanece. É idempotente.
+func (c *Client) Stop(ctx context.Context, appID string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	netName := NetworkName(appID)
+	if c.selfID != "" {
+		_, _ = c.cli.NetworkDisconnect(ctx, netName, client.NetworkDisconnectOptions{Container: c.selfID, Force: true})
+	}
+	if _, err := c.cli.ContainerRemove(ctx, ContainerName(appID), client.ContainerRemoveOptions{Force: true}); err != nil && !cerrdefs.IsNotFound(err) {
+		return err
+	}
+	if _, err := c.cli.NetworkRemove(ctx, netName, client.NetworkRemoveOptions{}); err != nil && !cerrdefs.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+// ---------- exec e estatísticas ----------
+
+// ExecOutput roda um comando não interativo no ambiente (ex.: gravar a identidade do commit) e devolve stdout.
+func (c *Client) ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error) {
+	if err := checkID(appID); err != nil {
+		return "", err
+	}
+	created, err := c.cli.ExecCreate(ctx, ContainerName(appID), client.ExecCreateOptions{
+		User: user, Cmd: cmd, AttachStdout: true, AttachStderr: true, AttachStdin: len(stdin) > 0,
+	})
+	if err != nil {
+		return "", err
+	}
+	att, err := c.cli.ExecAttach(ctx, created.ID, client.ExecAttachOptions{})
+	if err != nil {
+		return "", err
+	}
+	defer att.Close()
+	if len(stdin) > 0 {
+		_, _ = att.Conn.Write(stdin)
+		_ = att.CloseWrite()
+	}
+	var out, errb bytes.Buffer
+	if _, err := stdcopy.StdCopy(&out, &errb, att.Reader); err != nil {
+		return "", err
+	}
+	insp, err := c.cli.ExecInspect(ctx, created.ID, client.ExecInspectOptions{})
+	if err != nil {
+		return "", err
+	}
+	if insp.ExitCode != 0 {
+		return out.String(), fmt.Errorf("comando terminou com código %d: %s", insp.ExitCode, strings.TrimSpace(errb.String()))
+	}
+	return out.String(), nil
+}
+
+// Stats é o consumo instantâneo de um ambiente.
+type Stats struct {
+	MemBytes uint64
+	CPUNanos uint64 // uso acumulado de CPU; o coletor calcula a diferença entre amostras
+}
+
+func (c *Client) Stats(ctx context.Context, appID string) (*Stats, error) {
+	if err := checkID(appID); err != nil {
+		return nil, err
+	}
+	resp, err := c.cli.ContainerStats(ctx, ContainerName(appID), client.ContainerStatsOptions{Stream: false})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var raw struct {
+		MemoryStats struct {
+			Usage uint64            `json:"usage"`
+			Stats map[string]uint64 `json:"stats"`
+		} `json:"memory_stats"`
+		CPUStats struct {
+			CPUUsage struct {
+				Total uint64 `json:"total_usage"`
+			} `json:"cpu_usage"`
+		} `json:"cpu_stats"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, err
+	}
+	mem := raw.MemoryStats.Usage
+	if cache, ok := raw.MemoryStats.Stats["inactive_file"]; ok && cache < mem {
+		mem -= cache
+	}
+	return &Stats{MemBytes: mem, CPUNanos: raw.CPUStats.CPUUsage.Total}, nil
+}
+
+// ---------- reconciliação ----------

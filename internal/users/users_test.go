@@ -1,0 +1,80 @@
+package users
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/craftero/craftero/internal/db/dbtest"
+)
+
+func setup(t *testing.T) (*Store, string) {
+	t.Helper()
+	d := dbtest.Open(t)
+	return New(d), dbtest.SeedOrg(t, d)
+}
+
+func TestLastAdminCannotBeDemoted(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	a, _ := s.EnsureBootstrapAdmin(ctx, org, "Admin@Acme.com")
+	if err := s.SetRole(ctx, org, a.ID, RoleUser); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("esperava ErrLastAdmin, veio %v", err)
+	}
+	b, _ := s.Create(ctx, org, "b@acme.com", "B", RoleUser)
+	if err := s.SetRole(ctx, org, b.ID, RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetRole(ctx, org, a.ID, RoleUser); err != nil {
+		t.Fatalf("com dois admins o rebaixamento deve funcionar: %v", err)
+	}
+	if err := s.SetRole(ctx, org, b.ID, RoleUser); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("o último admin voltou a ser protegido: %v", err)
+	}
+}
+
+func TestSetRoleValidation(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	u, _ := s.Create(ctx, org, "u@acme.com", "", RoleUser)
+	if err := s.SetRole(ctx, org, u.ID, "root"); !errors.Is(err, ErrBadRole) {
+		t.Fatalf("perfil inválido deve falhar: %v", err)
+	}
+	if err := s.SetRole(ctx, org, "nao-existe", RoleAdmin); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("usuário inexistente: %v", err)
+	}
+}
+
+func TestBootstrapAdminIsIdempotent(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	a, err := s.EnsureBootstrapAdmin(ctx, org, "admin@acme.com")
+	if err != nil || a.Role != RoleAdmin {
+		t.Fatalf("EnsureBootstrapAdmin: %v %+v", err, a)
+	}
+	b, _ := s.EnsureBootstrapAdmin(ctx, org, "ADMIN@acme.com")
+	if b.ID != a.ID {
+		t.Fatal("deve reutilizar o mesmo usuário")
+	}
+	list, _ := s.List(ctx, org)
+	if len(list) != 1 {
+		t.Fatalf("esperava 1 usuário, tem %d", len(list))
+	}
+}
+
+func TestUpsertLoginCreatesUserWithoutAreasAndPromotesBootstrap(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	u, err := s.UpsertLogin(ctx, org, "Maria@Acme.com", "Maria", "admin@acme.com")
+	if err != nil || u.Role != RoleUser || u.Email != "maria@acme.com" || u.LastLoginAt == "" {
+		t.Fatalf("primeiro login: %v %+v", err, u)
+	}
+	again, _ := s.UpsertLogin(ctx, org, "maria@acme.com", "", "admin@acme.com")
+	if again.ID != u.ID || again.Name != "Maria" {
+		t.Fatalf("segundo login deve reutilizar e manter o nome: %+v", again)
+	}
+	adm, _ := s.UpsertLogin(ctx, org, "admin@acme.com", "Chefe", "admin@acme.com")
+	if adm.Role != RoleAdmin {
+		t.Fatalf("e-mail da instalação deve entrar como admin: %+v", adm)
+	}
+}

@@ -1,0 +1,277 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import '@material/web/button/filled-button.js';
+import { ApiError, errorMessage, fetchMe, get, post, type Me } from './api/client';
+import type { Brand, LoginOption } from './api/types';
+import { brandLogo } from './components/BrandLogo';
+import { logoStyles } from './components/BrandLogo';
+import { t } from './i18n';
+import { stripBase, withBase } from './base';
+import { matchRoute, navigate, type Match } from './router';
+import { applyBrand } from './theme/brand';
+import './components/AdminShell';
+import './components/UserShell';
+import './pages/AIKeysPage';
+import './pages/AlertsPage';
+import './pages/AppsPage';
+import './pages/AuditPage';
+import './pages/AreasUsersPage';
+import './pages/IntegrationsPage';
+import './pages/CreateAppPage';
+import './pages/EditorFramePage';
+import './pages/MyAppsPage';
+import './pages/NoAreaPage';
+import './pages/OperationsPage';
+import './pages/lazy';
+import './pages/RecipesPage';
+import './pages/SecurityPage';
+import './pages/SettingsPage';
+
+const BRAND_REFRESH_MS = 30000; // a mudança de marca chega ao user em menos de 1 minuto (SC-012)
+const ALERTS_REFRESH_MS = 30000;
+
+@customElement('craftero-app')
+export class CrafteroApp extends LitElement {
+  @state() private me: Me | null = null;
+  @state() private loading = true;
+  @state() private error = '';
+  @state() private match: Match | undefined;
+  @state() private path = stripBase(location.pathname);
+  @state() private unread = 0;
+  @state() private brand: Brand = { primaryColor: '' };
+  @state() private logins: LoginOption[] = [];
+  private brandTimer: number | undefined;
+  private alertsTimer: number | undefined;
+  private pageEl: HTMLElement | undefined;
+  private pageKey = '';
+  private readonly loaded = new Set<string>();
+
+  static override styles = css`
+    :host {
+      display: block;
+      min-height: 100vh;
+    }
+    .center {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .card {
+      background: var(--md-sys-color-surface-container-high);
+      border-radius: var(--craftero-radius);
+      padding: 32px;
+      max-width: 420px;
+      display: grid;
+      gap: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-weight: 400;
+      font-size: 1.75rem;
+    }
+    p {
+      margin: 0;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .error {
+      color: var(--md-sys-color-error);
+    }
+    .logo {
+      max-height: 48px;
+      max-width: 200px;
+      object-fit: contain;
+    }
+    .logins {
+      display: grid;
+      gap: 12px;
+    }
+    .logins md-filled-button {
+      --md-filled-button-container-shape: 12px;
+    }
+    ${logoStyles}
+  `;
+
+  private readonly onNavigate = () => {
+    this.match = matchRoute(stripBase(location.pathname));
+    this.path = stripBase(location.pathname);
+  };
+  private readonly onUnauthorized = () => {
+    this.me = null;
+  };
+  private readonly onAlerts = (e: Event) => {
+    this.unread = (e as CustomEvent<number>).detail;
+  };
+  private readonly onBrand = (e: Event) => this.setBrand((e as CustomEvent<Brand>).detail);
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener('popstate', this.onNavigate);
+    window.addEventListener('craftero:unauthorized', this.onUnauthorized);
+    window.addEventListener('craftero:alerts', this.onAlerts);
+    window.addEventListener('craftero:brand', this.onBrand);
+    this.onNavigate();
+    void this.loadMe();
+  }
+
+  override disconnectedCallback(): void {
+    window.removeEventListener('popstate', this.onNavigate);
+    window.removeEventListener('craftero:unauthorized', this.onUnauthorized);
+    window.removeEventListener('craftero:alerts', this.onAlerts);
+    window.removeEventListener('craftero:brand', this.onBrand);
+    window.clearInterval(this.alertsTimer);
+    window.clearInterval(this.brandTimer);
+    super.disconnectedCallback();
+  }
+
+  private setBrand(b: Brand): void {
+    this.brand = b;
+    applyBrand(b.primaryColor);
+    document.title = t('app.name');
+  }
+
+  private async refreshBrand(): Promise<void> {
+    try {
+      this.setBrand(await get<Brand>('/api/v1/branding'));
+    } catch {
+      /* mantém a marca atual */
+    }
+  }
+
+  private async loadMe(): Promise<void> {
+    try {
+      this.me = await fetchMe();
+      await this.refreshBrand();
+      window.clearInterval(this.brandTimer);
+      this.brandTimer = window.setInterval(() => void this.refreshBrand(), BRAND_REFRESH_MS);
+      if (this.me.user.role === 'admin') this.watchAlerts();
+    } catch (e) {
+      this.me = null;
+      if (!(e instanceof ApiError && e.status === 401)) this.error = errorMessage(e);
+      void this.loadLogins();
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** Formas de entrar oferecidas na tela de login. */
+  private async loadLogins(): Promise<void> {
+    try {
+      this.logins = await get<LoginOption[]>('/auth/providers');
+    } catch {
+      this.logins = [];
+    }
+  }
+
+  /** Contador de alertas não lidos na barra do admin. */
+  private watchAlerts(): void {
+    const poll = () => {
+      get<{ unread: number }>('/api/v1/alerts?unread=1')
+        .then((r) => (this.unread = r.unread))
+        .catch(() => undefined);
+    };
+    poll();
+    window.clearInterval(this.alertsTimer);
+    this.alertsTimer = window.setInterval(poll, ALERTS_REFRESH_MS);
+  }
+
+  private async logout(): Promise<void> {
+    await post('/auth/logout');
+    this.me = null;
+    void this.loadLogins();
+  }
+
+  override render() {
+    if (this.loading) {
+      return html`<div class="center" role="status"><p>${t('app.loading')}</p></div>`;
+    }
+    if (!this.me) return this.renderLogin();
+    const page = this.renderPage();
+    if (this.me.user.role === 'admin') {
+      return html`<admin-shell
+        .brand=${this.brand}
+        .me=${this.me}
+        .unread=${this.unread}
+        .path=${this.path}
+        @go=${(e: CustomEvent<string>) => navigate(e.detail)}
+        @logout=${() => void this.logout()}
+        >${page}</admin-shell
+      >`;
+    }
+    return html`<user-shell
+      .brand=${this.brand}
+      .me=${this.me}
+      .path=${this.path}
+      @logout=${() => void this.logout()}
+      >${page}</user-shell
+    >`;
+  }
+
+  private renderPage() {
+    const me = this.me!;
+    if (this.match?.route.adminOnly && me.user.role !== 'admin') {
+      return html`<p class="error" role="alert">${t('error.forbidden')}</p>`;
+    }
+    if (this.match?.route.load && !this.loaded.has(this.match.route.tag)) {
+      const tag = this.match.route.tag;
+      void this.match.route.load().then(() => {
+        this.loaded.add(tag);
+        this.requestUpdate();
+      });
+      return html`<p class="muted" role="status">${t('app.loading')}</p>`;
+    }
+    if (this.match) {
+      // o elemento da página é reaproveitado entre renderizações; senão ela perderia o estado a cada mudança da barra
+      const key = `${this.match.route.tag}|${JSON.stringify(this.match.params)}`;
+      if (key !== this.pageKey || !this.pageEl) {
+        this.pageEl = document.createElement(this.match.route.tag);
+        this.pageKey = key;
+      }
+      Object.assign(this.pageEl, { params: this.match.params, me });
+      return this.pageEl;
+    }
+    this.pageKey = '';
+    if (me.user.role === 'admin') return html`<apps-page></apps-page>`;
+    if (me.areas.length === 0) return html`<no-area-page></no-area-page>`;
+    return html`<my-apps-page></my-apps-page>`;
+  }
+
+  private renderLogin() {
+    const code = new URLSearchParams(location.search).get('login_error');
+    const failed = code !== null;
+    const key = `login.error.${code}`;
+    const reason = failed && t(key) !== key ? t(key) : t('login.error');
+    return html`
+      <div class="center">
+        <main class="card">
+          ${this.brand.logoUrl ? html`<img class="logo" src=${withBase(this.brand.logoUrl)} alt=${t('shell.company')} />` : nothing}
+          <h1>${t('login.title')}</h1>
+          <p>${t('app.tagline')}</p>
+          ${failed ? html`<p class="error" role="alert">${reason}</p>` : nothing}
+          ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+          <div class="logins">
+            ${
+              this.logins.length > 1
+                ? this.logins.map(
+                    (o) =>
+                      html`<md-filled-button
+                        href=${withBase(`/auth/login?provider=${encodeURIComponent(o.id)}`)}
+                        >${brandLogo(o.preset || 'openid', 24)}${t('login.with', { name: o.name })}</md-filled-button
+                      >`,
+                  )
+                : html`<md-filled-button href=${withBase('/auth/login')}
+                    >${t('login.action')}</md-filled-button
+                  >`
+            }
+          </div>
+        </main>
+      </div>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'craftero-app': CrafteroApp;
+  }
+}

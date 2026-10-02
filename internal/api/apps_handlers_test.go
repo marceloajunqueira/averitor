@@ -1,0 +1,189 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type idJSON struct {
+	ID    string `json:"id"`
+	RunID string `json:"runId"`
+}
+
+func setupAppEnv(t *testing.T) (*adminEnv, string, string) {
+	t.Helper()
+	e := newAdminEnv(t, fakeValidator{})
+	repo := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "g"}))
+	pub := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
+	area := decodeJSON[idJSON](t, e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "Financeiro"}))
+	rec := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, map[string]any{
+		"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID,
+	}))
+	return e, area.ID, rec.ID
+}
+
+func TestAreasMembersAndUsersEndpoints(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	if rr := e.call("POST", "/api/v1/areas", e.user, map[string]any{"name": "X"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("user criando área = %d", rr.Code)
+	}
+	rr := e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "Financeiro"})
+	if rr.Code != http.StatusCreated || !strings.Contains(rr.Body.String(), `"slug":"financeiro"`) {
+		t.Fatalf("create = %d %s", rr.Code, rr.Body)
+	}
+	area := decodeJSON[idJSON](t, rr)
+	if dup := e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "financeiro"}); dup.Code != http.StatusConflict || !strings.Contains(dup.Body.String(), "area.name_taken") {
+		t.Fatalf("duplicada = %d %s", dup.Code, dup.Body)
+	}
+	if bad := e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "  "}); bad.Code != http.StatusBadRequest {
+		t.Fatalf("nome vazio = %d", bad.Code)
+	}
+
+	users := decodeJSON[[]struct {
+		ID      string   `json:"id"`
+		Email   string   `json:"email"`
+		AreaIDs []string `json:"areaIds"`
+	}](t, e.call("GET", "/api/v1/users", e.admin, nil))
+	var maria string
+	for _, u := range users {
+		if u.Email == "maria@acme.com" {
+			maria = u.ID
+		}
+	}
+	if maria == "" || len(users) != 2 {
+		t.Fatalf("users = %+v", users)
+	}
+
+	// antes de entrar em uma área, o user vê "nenhuma área"
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), `"areas":[]`) {
+		t.Fatalf("/me sem áreas = %s", me.Body)
+	}
+	if rr := e.call("PUT", "/api/v1/areas/"+area.ID+"/members/"+maria, e.admin, nil); rr.Code != http.StatusNoContent {
+		t.Fatalf("add member = %d %s", rr.Code, rr.Body)
+	}
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), "Financeiro") {
+		t.Fatalf("/me com área = %s", me.Body)
+	}
+	if rr := e.call("PUT", "/api/v1/areas/"+area.ID+"/members/naoexiste", e.admin, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("membro inexistente = %d", rr.Code)
+	}
+	list := e.call("GET", "/api/v1/areas", e.admin, nil)
+	if !strings.Contains(list.Body.String(), `"members":1`) {
+		t.Fatalf("areas = %s", list.Body)
+	}
+	if rr := e.call("DELETE", "/api/v1/areas/"+area.ID+"/members/"+maria, e.admin, nil); rr.Code != http.StatusNoContent {
+		t.Fatalf("remove = %d", rr.Code)
+	}
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), `"areas":[]`) {
+		t.Fatalf("/me após remover = %s", me.Body)
+	}
+}
+
+func TestCreateAppReturns202AndRunProgresses(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	rr := e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "orcamento", "areaId": areaID, "recipeId": recipeID})
+	if rr.Code != http.StatusAccepted {
+		t.Fatalf("create = %d %s", rr.Code, rr.Body)
+	}
+	res := decodeJSON[idJSON](t, rr)
+	if res.ID == "" || res.RunID == "" {
+		t.Fatalf("resposta = %s", rr.Body)
+	}
+
+	run := e.call("GET", "/api/v1/runs/"+res.RunID, e.admin, nil)
+	if !strings.Contains(run.Body.String(), `"state":"pending"`) || !strings.Contains(run.Body.String(), `"name":"repositorio"`) {
+		t.Fatalf("run antes = %s", run.Body)
+	}
+	if err := e.eng.Process(context.Background(), res.RunID); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.call("GET", "/api/v1/runs/"+res.RunID, e.admin, nil); !strings.Contains(run.Body.String(), `"state":"done"`) {
+		t.Fatalf("run depois = %s", run.Body)
+	}
+
+	detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil)
+	if detail.Code != 200 || !strings.Contains(detail.Body.String(), `"areaName":"Financeiro"`) || !strings.Contains(detail.Body.String(), `"workspaceState":"preparing"`) {
+		t.Fatalf("detalhe = %d %s", detail.Code, detail.Body)
+	}
+	if list := e.call("GET", "/api/v1/apps", e.admin, nil); !strings.Contains(list.Body.String(), `"name":"orcamento"`) {
+		t.Fatalf("lista = %s", list.Body)
+	}
+	if rr := e.call("GET", "/api/v1/apps", e.user, nil); rr.Code != http.StatusForbidden {
+		t.Fatalf("user listando apps = %d", rr.Code)
+	}
+}
+
+func TestCreateAppValidationErrors(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	post := func(name string) *httptest.ResponseRecorder {
+		return e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": name, "areaId": areaID, "recipeId": recipeID})
+	}
+	if rr := post("Nome Inválido"); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "app.name_invalid") || !strings.Contains(rr.Body.String(), `"suggestion":"nome-invalido"`) {
+		t.Fatalf("nome inválido = %d %s", rr.Code, rr.Body)
+	}
+	if rr := post("orcamento"); rr.Code != http.StatusAccepted {
+		t.Fatalf("primeiro = %d %s", rr.Code, rr.Body)
+	}
+	if rr := post("orcamento"); rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "app.name_taken") || !strings.Contains(rr.Body.String(), `"suggestion":"orcamento-2"`) {
+		t.Fatalf("nome repetido = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "outro", "areaId": areaID, "recipeId": "nao-existe"}); rr.Code != http.StatusNotFound {
+		t.Fatalf("receita inexistente = %d", rr.Code)
+	}
+}
+
+func TestRetryEndpointResumesFailedRun(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	e.fail = true
+	res := decodeJSON[idJSON](t, e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "orcamento", "areaId": areaID, "recipeId": recipeID}))
+	_ = e.eng.Process(context.Background(), res.RunID)
+	run := e.call("GET", "/api/v1/runs/"+res.RunID, e.admin, nil)
+	if !strings.Contains(run.Body.String(), `"state":"failed"`) || !strings.Contains(run.Body.String(), "provisioning.step_failed") {
+		t.Fatalf("run falhou = %s", run.Body)
+	}
+	e.fail = false
+	rr := e.call("POST", "/api/v1/apps/"+res.ID+"/retry", e.admin, nil)
+	if rr.Code != http.StatusAccepted || !strings.Contains(rr.Body.String(), res.RunID) {
+		t.Fatalf("retry = %d %s", rr.Code, rr.Body)
+	}
+	_ = e.eng.Process(context.Background(), res.RunID)
+	if run := e.call("GET", "/api/v1/runs/"+res.RunID, e.admin, nil); !strings.Contains(run.Body.String(), `"state":"done"`) {
+		t.Fatalf("após retry = %s", run.Body)
+	}
+	if rr := e.call("POST", "/api/v1/apps/naoexiste/retry", e.admin, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("retry inexistente = %d", rr.Code)
+	}
+}
+
+func TestUserRoleChangeAndLastAdminProtection(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	users := decodeJSON[[]struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+	}](t, e.call("GET", "/api/v1/users", e.admin, nil))
+	ids := map[string]string{}
+	for _, u := range users {
+		ids[u.Email] = u.ID
+	}
+	// o último admin não pode ser rebaixado
+	rr := e.call("PATCH", "/api/v1/users/"+ids["admin@acme.com"], e.admin, map[string]any{"role": "user"})
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "user.last_admin") {
+		t.Fatalf("último admin = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PATCH", "/api/v1/users/"+ids["maria@acme.com"], e.user, map[string]any{"role": "user"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("user não muda perfis = %d", rr.Code)
+	}
+	if rr := e.call("PATCH", "/api/v1/users/"+ids["maria@acme.com"], e.admin, map[string]any{"role": "dono"}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("perfil inválido = %d", rr.Code)
+	}
+	// promover Maria permite rebaixar o primeiro
+	if rr := e.call("PATCH", "/api/v1/users/"+ids["maria@acme.com"], e.admin, map[string]any{"role": "admin"}); rr.Code != http.StatusNoContent {
+		t.Fatalf("promover = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PATCH", "/api/v1/users/"+ids["admin@acme.com"], e.admin, map[string]any{"role": "user"}); rr.Code != http.StatusNoContent {
+		t.Fatalf("rebaixar com outro admin = %d %s", rr.Code, rr.Body)
+	}
+}

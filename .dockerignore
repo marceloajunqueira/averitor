@@ -1,0 +1,13 @@
+.git
+.github
+.specify
+specs
+bin
+data
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+web/node_modules
+web/dist

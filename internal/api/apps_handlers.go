@@ -1,0 +1,202 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/areas"
+	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/provisioning"
+)
+
+// AppsAPI expõe a criação e a consulta de apps e do provisionamento (admin).
+type AppsAPI struct {
+	Svc    *apps.Service
+	Areas  *areas.Repo
+	Engine *provisioning.Engine
+}
+
+type appDTO struct {
+	ID                    string                `json:"id"`
+	Name                  string                `json:"name"`
+	AreaID                string                `json:"areaId"`
+	AreaName              string                `json:"areaName"`
+	FolderID              string                `json:"folderId,omitempty"`
+	AIKeyID               string                `json:"aiKeyId,omitempty"`
+	RecipeID              string                `json:"recipeId"`
+	PublicURL             string                `json:"publicUrl"`
+	TerminalEnabled       bool                  `json:"terminalEnabled"`
+	WorkspaceState        string                `json:"workspaceState"`
+	LastPublicationStatus string                `json:"lastPublicationStatus"`
+	LastPublicationAt     string                `json:"lastPublicationAt,omitempty"`
+	CreatedAt             string                `json:"createdAt"`
+	Run                   *provisioning.RunView `json:"run,omitempty"`
+}
+
+// Mount registra as rotas.
+func (a *AppsAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/apps", g.Admin(http.HandlerFunc(a.list)))
+	mux.Handle("POST /api/v1/apps", g.Admin(http.HandlerFunc(a.create)))
+	mux.Handle("GET /api/v1/apps/{id}", g.Admin(http.HandlerFunc(a.get)))
+	mux.Handle("PATCH /api/v1/apps/{id}", g.Admin(http.HandlerFunc(a.patch)))
+	mux.Handle("POST /api/v1/apps/{id}/retry", g.Admin(http.HandlerFunc(a.retry)))
+	mux.Handle("GET /api/v1/runs/{runId}", g.Admin(http.HandlerFunc(a.run)))
+}
+
+func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string, withRun bool) (appDTO, error) {
+	d := appDTO{
+		ID: app.ID, Name: app.Name, AreaID: app.AreaID, AreaName: areaNames[app.AreaID], FolderID: app.FolderID, AIKeyID: app.AIKeyID, RecipeID: app.RecipeID,
+		PublicURL: app.PublicURL, TerminalEnabled: app.TerminalEnabled, LastPublicationStatus: app.LastPublicationStatus,
+		LastPublicationAt: app.LastPublicationAt, CreatedAt: app.CreatedAt,
+	}
+	ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID)
+	if err == nil {
+		d.WorkspaceState = ws.State
+	}
+	if withRun {
+		run, err := a.Engine.LatestForApp(r.Context(), app.OrgID, app.ID)
+		if err == nil {
+			d.Run = run
+		} else if !errors.Is(err, provisioning.ErrRunNotFound) {
+			return d, err
+		}
+	}
+	return d, nil
+}
+
+func (a *AppsAPI) areaNames(r *http.Request) (map[string]string, error) {
+	list, err := a.Areas.List(r.Context(), orgOf(r))
+	if err != nil {
+		return nil, err
+	}
+	m := make(map[string]string, len(list))
+	for _, ar := range list {
+		m[ar.ID] = ar.Name
+	}
+	return m, nil
+}
+
+func (a *AppsAPI) list(w http.ResponseWriter, r *http.Request) {
+	list, err := a.Svc.Repo.List(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	names, err := a.areaNames(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	out := make([]appDTO, 0, len(list))
+	for _, app := range list {
+		d, err := a.dto(r, app, names, true)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		out = append(out, d)
+	}
+	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+func (a *AppsAPI) get(w http.ResponseWriter, r *http.Request) {
+	app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	names, err := a.areaNames(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	d, err := a.dto(r, *app, names, true)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, d)
+}
+
+func (a *AppsAPI) create(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name     string `json:"name"`
+		AreaID   string `json:"areaId"`
+		RecipeID string `json:"recipeId"`
+		FolderID string `json:"folderId"`
+		AIKeyID  string `json:"aiKeyId"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := a.Svc.Create(r.Context(), orgOf(r), actorOf(r), apps.CreateInput{Name: in.Name, AreaID: in.AreaID, RecipeID: in.RecipeID, FolderID: in.FolderID, AIKeyID: in.AIKeyID})
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, map[string]string{"id": res.App.ID, "runId": res.RunID})
+}
+
+func (a *AppsAPI) retry(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := a.Svc.Repo.Get(r.Context(), orgOf(r), id); err != nil {
+		writeErr(w, err)
+		return
+	}
+	runID, err := a.Engine.Retry(r.Context(), orgOf(r), id)
+	if errors.Is(err, provisioning.ErrRunNotFound) {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, map[string]string{"runId": runID})
+}
+
+func (a *AppsAPI) run(w http.ResponseWriter, r *http.Request) {
+	v, err := a.Engine.Get(r.Context(), orgOf(r), r.PathValue("runId"))
+	if errors.Is(err, provisioning.ErrRunNotFound) {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, v)
+}
+
+func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		TerminalEnabled *bool   `json:"terminalEnabled"`
+		AIKeyID         *string `json:"aiKeyId"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if in.TerminalEnabled != nil {
+		if err := a.Svc.Repo.SetTerminalEnabled(r.Context(), app.ID, *in.TerminalEnabled); err != nil {
+			writeErr(w, err)
+			return
+		}
+		if a.Svc.Audit != nil {
+			_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "app.terminal", TargetType: "app", TargetID: app.ID, Details: map[string]any{"enabled": *in.TerminalEnabled}})
+		}
+	}
+	if in.AIKeyID != nil {
+		if err := a.Svc.SetAIKey(r.Context(), orgOf(r), actorOf(r), app.ID, *in.AIKeyID); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
