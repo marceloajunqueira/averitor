@@ -42,8 +42,11 @@ services:
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
       # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
       # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
-    # Só redes que o Traefik alcança: ele escolhe sozinho entre elas e qualquer uma serve.
+    # O Craftero precisa de duas redes (a do projeto, com o docker-proxy, e a "coolify"). O Traefik escolhe o IP de uma delas
+    # ao acaso e, se pegar a do projeto, que ele não alcança, o domínio dá timeout até reiniciar. A etiqueta fixa a "coolify".
     networks: [default, coolify]
+    labels:
+      - traefik.docker.network=coolify
     deploy:
       resources:
         limits:

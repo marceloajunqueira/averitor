@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -254,9 +255,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{org.OrgID}, nil })
 	})
 
+	inflight := &diag.Inflight{Log: log}
 	srv := &http.Server{
 		Addr: cfg.ListenAddr,
-		Handler: api.Router(api.Deps{
+		Handler: inflight.Wrap(api.Router(api.Deps{
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 			Org: org, Logins: logins, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
 			SessionTTL: sessionTTL,
@@ -264,7 +266,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic},
 			Proxy:      editorProxy,
 			Terminal:   terminal,
-		}),
+		})),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -276,9 +278,11 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			{Name: "banco-leitura", Run: func(ctx context.Context) error { var n int; return d.Read.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
 			{Name: "banco-escrita", Run: func(ctx context.Context) error { var n int; return d.Write.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
 			{Name: "docker", Run: dockerClient.Ping},
+			{Name: "http-local", Run: localProbe(cfg.ListenAddr)},
 		},
 		Overview: func() map[string]any {
-			out := map[string]any{}
+			n, oldest, path := inflight.Snapshot()
+			out := map[string]any{"requisicoes_em_andamento": n, "requisicao_mais_antiga_ms": oldest.Milliseconds(), "requisicao_mais_antiga": path}
 			for _, s := range queue.Stats() {
 				out["fila_"+s.Class+"_rodando"], out["fila_"+s.Class+"_esperando"] = s.Running, s.Queued
 			}
@@ -321,4 +325,28 @@ func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reaso
 
 func (w workspaceRemover) RemoveDataDir(ctx context.Context, appID string) error {
 	return w.rt.RemoveDataDir(ctx, appID)
+}
+
+// localProbe pede /healthz ao próprio servidor pelo endereço local: se falhar enquanto o resto responde, o travamento
+// está no servidor HTTP; se passar, o problema está fora do processo (rede, proxy, túnel).
+func localProbe(listenAddr string) func(ctx context.Context) error {
+	_, port, err := net.SplitHostPort(listenAddr)
+	if err != nil || port == "" {
+		port = "8080"
+	}
+	return func(ctx context.Context) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("status %d", resp.StatusCode)
+		}
+		return nil
+	}
 }
