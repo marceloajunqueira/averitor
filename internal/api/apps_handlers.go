@@ -45,6 +45,7 @@ func (a *AppsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("PATCH /api/v1/apps/{id}", g.Admin(http.HandlerFunc(a.patch)))
 	mux.Handle("POST /api/v1/apps/{id}/retry", g.Admin(http.HandlerFunc(a.retry)))
 	mux.Handle("GET /api/v1/runs/{runId}", g.Admin(http.HandlerFunc(a.run)))
+	mux.Handle("GET /api/v1/apps/{id}/log", g.Admin(http.HandlerFunc(a.log)))
 }
 
 func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string, withRun bool) (appDTO, error) {
@@ -202,4 +203,36 @@ func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type appLogResponse struct {
+	App    appDTO                   `json:"app"`
+	Events []provisioning.EventView `json:"events"`
+}
+
+// log devolve o app com a execução mais recente e o registro detalhado dela (página de depuração).
+func (a *AppsAPI) log(w http.ResponseWriter, r *http.Request) {
+	app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	names, err := a.areaNames(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	d, err := a.dto(r, *app, names, true)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	events := []provisioning.EventView{}
+	if d.Run != nil {
+		if events, err = a.Engine.Events(r.Context(), d.Run.ID); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
+	apierr.WriteJSON(w, http.StatusOK, appLogResponse{App: d, Events: events})
 }

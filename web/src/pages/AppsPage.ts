@@ -1,8 +1,11 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import '@material/web/iconbutton/icon-button.js';
 import { api, del, errorMessage, get, post } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
 import { pageStyles, selectField, textField } from '../components/ui';
+import { icon } from '../components/icons';
+import { stepError, stepIcon } from '../components/steps';
 import { workspaceStateLabel } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -149,18 +152,6 @@ export class AppsPage extends LitElement {
     if (!this.error) this.removal = null;
   }
 
-  private stepIcon(s: StepView): string {
-    return { done: '✔', running: '…', failed: '✖', pending: '○' }[s.state];
-  }
-
-  private stepError(s: StepView): string {
-    if (s.state !== 'failed' || !s.errorCode) return '';
-    const reason = s.params?.reason;
-    const key = `error.provisioning.reason.${reason}`;
-    const specific = reason ? t(key) : '';
-    return specific && specific !== key ? specific : t(`error.${s.errorCode}`, s.params ?? {});
-  }
-
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
     return html`
@@ -230,6 +221,12 @@ export class AppsPage extends LitElement {
           <span class="chip"
             >${workspaceStateLabel(a.workspaceState || 'preparing', a.activity)}</span
           >
+          <md-icon-button
+            aria-label=${t('apps.debug')}
+            title=${t('apps.debug')}
+            @click=${() => navigate(`/admin/apps/${a.id}/log`)}
+            >${icon('bug')}</md-icon-button
+          >
         </header>
         ${a.publicUrl ? html`<a href=${a.publicUrl} target="_blank" rel="noopener noreferrer">${a.publicUrl}</a>` : nothing}
         ${
@@ -286,8 +283,8 @@ export class AppsPage extends LitElement {
         ${steps.map(
           (s) =>
             html`<li class=${s.state === 'failed' ? 'error' : s.state === 'done' ? 'ok' : 'muted'}>
-              ${this.stepIcon(s)} ${t(`step.${s.name}`)}
-              ${s.state === 'failed' ? html`<div class="error">${this.stepError(s)}</div>` : nothing}
+              ${stepIcon(s)} ${t(`step.${s.name}`)}
+              ${s.state === 'failed' ? html`<div class="error">${stepError(s)}</div>` : nothing}
               ${
                 s.state === 'failed'
                   ? html`<div class="muted">

@@ -251,9 +251,12 @@ func (d *StepDeps) environment(ctx context.Context, env *Env) (map[string]any, e
 	if err != nil {
 		return nil, Fail("recipe_resources", err)
 	}
-	if err := d.Runtime.CheckImage(ctx, env.Version.ImageOr(d.DefaultImage)); err != nil {
+	image := env.Version.ImageOr(d.DefaultImage)
+	providers.Tracef(ctx, providers.TraceInfo, "conferindo a imagem do ambiente %s (baixa se não existir no servidor)", image)
+	if err := d.Runtime.CheckImage(ctx, image); err != nil {
 		return nil, Fail(runtimeReason(err, "image_unavailable"), err)
 	}
+	providers.Tracef(ctx, providers.TraceInfo, "criando a pasta de dados do app")
 	if err := d.Runtime.EnsureDataDir(ctx, env.App.ID); err != nil {
 		return nil, Fail(runtimeReason(err, "data_dir"), err)
 	}

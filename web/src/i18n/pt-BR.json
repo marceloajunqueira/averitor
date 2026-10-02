@@ -438,5 +438,16 @@
   "workspace.activity.start.running": "Ligando",
   "workspace.activity.start.queued": "Na fila para ligar (posição {position})",
   "workspace.activity.stop.running": "Pausando",
-  "workspace.activity.stop.queued": "Na fila para pausar (posição {position})"
+  "workspace.activity.stop.queued": "Na fila para pausar (posição {position})",
+  "apps.debug": "Depurar: ver o registro detalhado",
+  "log.title": "Registro de {name}",
+  "log.back": "Voltar aos apps",
+  "log.events": "Registro detalhado",
+  "log.copy": "Copiar o registro",
+  "log.copied": "Copiado",
+  "log.refresh": "Atualizar",
+  "log.no_events": "Ainda não há linhas no registro. Apps criados antes desta versão não têm registro detalhado.",
+  "log.no_run": "Este app não tem execução de criação registrada.",
+  "log.run_done": "Criação concluída",
+  "log.not_found": "App não encontrado."
 }

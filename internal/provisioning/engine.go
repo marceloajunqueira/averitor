@@ -157,6 +157,7 @@ func (e *Engine) Start(ctx context.Context, orgID, appID, kind string) (string, 
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
+	e.event(ctx, runID, providers.TraceInfo, "", "execução criada e na fila")
 	e.enqueue(appID, runID)
 	return runID, nil
 }
@@ -202,6 +203,7 @@ func (e *Engine) Retry(ctx context.Context, orgID, appID string) (string, error)
 	if err := tx.Commit(); err != nil {
 		return "", err
 	}
+	e.event(ctx, runID, providers.TraceInfo, "", "nova tentativa pedida: retomando a partir da etapa que falhou")
 	e.enqueue(appID, runID)
 	return runID, nil
 }
@@ -253,6 +255,7 @@ func (e *Engine) Process(ctx context.Context, runID string) error {
 		return err
 	}
 
+	e.event(ctx, runID, providers.TraceInfo, "", "execução iniciada")
 	app, err := e.Apps.Get(ctx, orgID, appID)
 	if err != nil {
 		return e.finish(ctx, runID, StateFailed)
@@ -299,7 +302,10 @@ func (e *Engine) Process(ctx context.Context, runID string) error {
 			return err
 		}
 		e.Log.Info("etapa iniciada", "run", runID, "app", app.Name, "step", r.name)
+		e.event(ctx, runID, providers.TraceInfo, r.name, "etapa iniciada")
 		stepCtx, cancel := context.WithTimeout(ctx, e.stepTimeout())
+		stepCtx = providers.WithTrace(stepCtx, func(level, msg string) { e.event(ctx, runID, level, r.name, msg) })
+		began := time.Now()
 		out, err := step.Run(stepCtx, env)
 		timedOut := errors.Is(stepCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 		cancel()
@@ -308,10 +314,12 @@ func (e *Engine) Process(ctx context.Context, runID string) error {
 				err = Fail("step_timeout", fmt.Errorf("a etapa passou de %s: %w", e.stepTimeout(), err))
 			}
 			e.Log.Warn("etapa falhou", "run", runID, "app", app.Name, "step", r.name, "err", err)
+			e.event(ctx, runID, providers.TraceError, r.name, "etapa falhou: "+failureText(err))
 			e.recordFailure(ctx, env, r, err)
 			return e.finish(ctx, runID, StateFailed)
 		}
 		e.Log.Info("etapa concluída", "run", runID, "app", app.Name, "step", r.name)
+		e.event(ctx, runID, providers.TraceInfo, r.name, fmt.Sprintf("etapa concluída em %d ms", time.Since(began).Milliseconds()))
 		raw, _ := json.Marshal(out)
 		if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state=?, output=?, error_code='', error_message='', updated_at=? WHERE id=?`,
 			StateDone, string(raw), db.Now(), r.id); err != nil {
@@ -330,6 +338,11 @@ func (e *Engine) stepTimeout() time.Duration {
 }
 
 func (e *Engine) finish(ctx context.Context, runID, state string) error {
+	if state == StateDone {
+		e.event(ctx, runID, providers.TraceInfo, "", "execução concluída")
+	} else {
+		e.event(ctx, runID, providers.TraceError, "", "execução parou; corrija a causa e peça nova tentativa")
+	}
 	_, err := e.DB.Write.ExecContext(context.WithoutCancel(ctx), `UPDATE provisioning_runs SET state=?, finished_at=? WHERE id=?`, state, db.Now(), runID)
 	return err
 }
@@ -397,4 +410,57 @@ func (e *Engine) view(ctx context.Context, q string, args ...any) (*RunView, err
 		v.Steps = append(v.Steps, s)
 	}
 	return &v, rows.Err()
+}
+
+const maxEventText = 4000
+
+// failureText descreve o erro para o registro: o texto completo e, se houver, o motivo e os parâmetros da etapa.
+func failureText(err error) string {
+	var se *StepError
+	text := err.Error()
+	if errors.As(err, &se) && se.Reason != "" {
+		text += " [motivo: " + se.Reason + "]"
+	}
+	return text
+}
+
+// event grava uma linha no registro detalhado da execução; falha ao gravar não interrompe o provisionamento.
+func (e *Engine) event(ctx context.Context, runID, level, step, msg string) {
+	msg = providers.Redact(msg)
+	if len(msg) > maxEventText {
+		msg = msg[:maxEventText] + "…"
+	}
+	_, _ = e.DB.Write.ExecContext(context.WithoutCancel(ctx),
+		`INSERT INTO provisioning_events (id, run_id, at, level, step, message) VALUES (?,?,?,?,?,?)`,
+		db.NewID(), runID, db.Now(), level, step, msg)
+}
+
+// EventView é uma linha do registro detalhado.
+type EventView struct {
+	At      string `json:"at"`
+	Level   string `json:"level"`
+	Step    string `json:"step,omitempty"`
+	Message string `json:"message"`
+}
+
+// maxEventsShown limita o que a API devolve de uma execução.
+const maxEventsShown = 5000
+
+// Events devolve o registro detalhado da execução, em ordem.
+func (e *Engine) Events(ctx context.Context, runID string) ([]EventView, error) {
+	rows, err := e.DB.Read.QueryContext(ctx,
+		`SELECT at, level, step, message FROM provisioning_events WHERE run_id=? ORDER BY rowid LIMIT ?`, runID, maxEventsShown)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []EventView{}
+	for rows.Next() {
+		var v EventView
+		if err := rows.Scan(&v.At, &v.Level, &v.Step, &v.Message); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }

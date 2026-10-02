@@ -117,6 +117,20 @@ export interface AppInfo {
   run?: RunView;
 }
 
+/** Linha do registro detalhado de uma execução. */
+export interface RunEvent {
+  at: string;
+  level: 'debug' | 'info' | 'warn' | 'error';
+  step?: string;
+  message: string;
+}
+
+/** Página de depuração: o app com a execução mais recente e o registro detalhado dela. */
+export interface AppLog {
+  app: AppInfo;
+  events: RunEvent[];
+}
+
 export interface MyApp {
   id: string;
   name: string;

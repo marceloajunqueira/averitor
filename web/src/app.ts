@@ -14,6 +14,7 @@ import './components/AdminShell';
 import './components/UserShell';
 import './pages/AIKeysPage';
 import './pages/AlertsPage';
+import './pages/AppLogPage';
 import './pages/AppsPage';
 import './pages/AuditPage';
 import './pages/AreasUsersPage';

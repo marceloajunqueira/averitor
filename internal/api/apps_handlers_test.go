@@ -187,3 +187,27 @@ func TestUserRoleChangeAndLastAdminProtection(t *testing.T) {
 		t.Fatalf("rebaixar com outro admin = %d %s", rr.Code, rr.Body)
 	}
 }
+
+func TestAppLogEndpointShowsTheRunAndTheDetailedEvents(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	e.fail = true
+	res := decodeJSON[idJSON](t, e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "orcamento", "areaId": areaID, "recipeId": recipeID}))
+	_ = e.eng.Process(context.Background(), res.RunID)
+
+	rr := e.call("GET", "/api/v1/apps/"+res.ID+"/log", e.admin, nil)
+	body := rr.Body.String()
+	if rr.Code != http.StatusOK {
+		t.Fatalf("log = %d %s", rr.Code, body)
+	}
+	for _, want := range []string{`"state":"failed"`, "etapa falhou: ", "falhou de propósito", "execução parou"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("o log deveria ter %q: %s", want, body)
+		}
+	}
+	if rr := e.call("GET", "/api/v1/apps/"+res.ID+"/log", e.user, nil); rr.Code != http.StatusForbidden {
+		t.Fatalf("user comum = %d", rr.Code)
+	}
+	if rr := e.call("GET", "/api/v1/apps/naoexiste/log", e.admin, nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("app inexistente = %d", rr.Code)
+	}
+}

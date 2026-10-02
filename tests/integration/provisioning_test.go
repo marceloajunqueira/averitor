@@ -603,3 +603,30 @@ func TestAStuckStepIsInterruptedAndCanBeRetried(t *testing.T) {
 		t.Fatalf("retomada: %s", run.State)
 	}
 }
+
+func TestTheDetailedLogShowsEveryStepAndTheFullFailure(t *testing.T) {
+	e := newProvEnv(t)
+	e.pub.fail["EnsureProject"] = errors.New("coolify ensure_project: provider.conflict: resposta inesperada (text/html)")
+	res, _ := e.create(t, "orcamento")
+	_ = e.engine.Process(e.ctx, res.RunID)
+	events, err := e.engine.Events(e.ctx, res.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []string
+	for _, ev := range events {
+		all = append(all, ev.Level+" "+ev.Step+" "+ev.Message)
+	}
+	text := strings.Join(all, "\n")
+	for _, want := range []string{
+		"etapa iniciada", "validar", "repositorio", "publicacao",
+		"error publicacao etapa falhou: ", "resposta inesperada (text/html)", "execução parou",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("o registro deveria ter %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "primeira_publicacao etapa iniciada") {
+		t.Errorf("etapas depois da falha não podem aparecer como iniciadas:\n%s", text)
+	}
+}

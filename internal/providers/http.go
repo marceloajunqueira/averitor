@@ -74,23 +74,47 @@ func (h *HTTP) Do(ctx context.Context, op, method, path string, in, out any) (in
 		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
+	started := time.Now()
 	resp, err := h.Client.Do(req)
 	if err != nil {
+		Tracef(ctx, TraceError, "%s %s%s falhou: %v", method, h.BaseURL, path, scrub(err))
 		return 0, &Error{Code: CodeUnreachable, Provider: h.Provider, Op: op, Err: scrub(err)}
 	}
 	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	level := TraceDebug
+	if resp.StatusCode >= 400 {
+		level = TraceWarn
+	}
+	Tracef(ctx, level, "%s %s%s → %d (%d ms)", method, h.BaseURL, path, resp.StatusCode, time.Since(started).Milliseconds())
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		Tracef(ctx, TraceWarn, "resposta (%s): %s", resp.Header.Get("Content-Type"), Snippet(raw, 600))
 		return resp.StatusCode, &Error{Code: CodeCredentialsInvalid, Provider: h.Provider, Op: op}
 	}
 	if resp.StatusCode >= 500 {
+		Tracef(ctx, TraceWarn, "resposta (%s): %s", resp.Header.Get("Content-Type"), Snippet(raw, 600))
 		return resp.StatusCode, &Error{Code: CodeUnreachable, Provider: h.Provider, Op: op, Err: fmt.Errorf("status %d", resp.StatusCode)}
 	}
+	if resp.StatusCode >= 400 {
+		Tracef(ctx, TraceWarn, "resposta (%s): %s", resp.Header.Get("Content-Type"), Snippet(raw, 600))
+	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && out != nil {
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(out); err != nil && err != io.EOF {
-			return resp.StatusCode, &Error{Code: CodeConflict, Provider: h.Provider, Op: op, Err: fmt.Errorf("resposta inesperada")}
+		if err := json.Unmarshal(raw, out); err != nil && len(bytes.TrimSpace(raw)) > 0 {
+			ct := resp.Header.Get("Content-Type")
+			Tracef(ctx, TraceError, "a resposta não tem o formato esperado (%s): %s", ct, Snippet(raw, 600))
+			return resp.StatusCode, &Error{Code: CodeConflict, Provider: h.Provider, Op: op, Err: fmt.Errorf("resposta inesperada (%s)", mediaType(ct))}
 		}
 	}
 	return resp.StatusCode, nil
+}
+
+// mediaType tira os parâmetros do Content-Type ("text/html; charset=utf-8" vira "text/html").
+func mediaType(ct string) string {
+	t, _, _ := strings.Cut(ct, ";")
+	if t = strings.TrimSpace(t); t != "" {
+		return t
+	}
+	return "sem Content-Type"
 }
 
 // Expect executa Do e transforma qualquer status fora de ok em *Error (404 vira not_found; o resto, conflict).

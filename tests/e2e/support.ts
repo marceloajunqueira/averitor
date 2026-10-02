@@ -37,6 +37,19 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             run: { id: 'run1', appId: 'app1', kind: 'create', state: 'failed', steps: [step('validar'), { ...step('repositorio', 'failed'), errorCode: 'provider.unreachable' }] },
           },
         ]);
+      case p === '/apps/app1/log':
+        return json(route, {
+          app: {
+            id: 'app1', name: 'orcamento', areaId: 'a1', areaName: 'Financeiro', recipeId: 'r1', publicUrl: '', terminalEnabled: false,
+            workspaceState: 'preparing', lastPublicationStatus: '', createdAt: '2026-01-01T00:00:00Z',
+            run: { id: 'run1', appId: 'app1', kind: 'create', state: 'failed', steps: [step('validar'), { ...step('publicacao', 'failed'), errorCode: 'provisioning.step_failed', params: { reason: 'conflict' } }] },
+          },
+          events: [
+            { at: '2026-01-01T10:00:00Z', level: 'info', step: 'publicacao', message: 'etapa iniciada' },
+            { at: '2026-01-01T10:00:01Z', level: 'warn', step: 'publicacao', message: 'GET https://coolify.acme.com/api/v1/projects → 200 (84 ms)' },
+            { at: '2026-01-01T10:00:01Z', level: 'error', step: 'publicacao', message: 'etapa falhou: coolify ensure_project: provider.conflict: resposta inesperada (text/html)' },
+          ],
+        });
       case p === '/areas':
         return json(route, [{ id: 'a1', name: 'Financeiro', slug: 'financeiro', members: 1 }]);
       case p === '/folders':
@@ -77,7 +90,7 @@ export async function mockApi(page: Page, s: State): Promise<void> {
   });
 }
 
-export const adminRoutes = ['/admin/apps', '/admin/apps/new', '/admin/areas', '/admin/recipes', '/admin/operations', '/admin/alerts', '/admin/integrations', '/admin/ai-keys', '/admin/settings', '/admin/audit', '/admin/security'];
+export const adminRoutes = ['/admin/apps', '/admin/apps/new', '/admin/apps/app1/log', '/admin/areas', '/admin/recipes', '/admin/operations', '/admin/alerts', '/admin/integrations', '/admin/ai-keys', '/admin/settings', '/admin/audit', '/admin/security'];
 export const userRoutes = ['/'];
 
 /** Todo o texto visível, inclusive dentro de shadow roots. */
