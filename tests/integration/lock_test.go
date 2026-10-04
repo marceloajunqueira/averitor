@@ -88,34 +88,6 @@ func TestLockGraceUsesConfiguredMinutes(t *testing.T) {
 	}
 }
 
-func TestTakeoverDisconnectsCurrentUserWithNotice(t *testing.T) {
-	e := newWSEnv(t)
-	res, _ := e.svc.Open(e.ctx, e.maria, e.app.ID)
-	if _, err := e.svc.Takeover(e.ctx, e.maria, e.app.ID); !errors.Is(err, workspaces.ErrNoAccess) {
-		t.Fatalf("só admin assume: %v", err)
-	}
-	take, err := e.svc.Takeover(e.ctx, e.admin, e.app.ID)
-	if err != nil || take.Started {
-		t.Fatalf("takeover: %+v %v", take, err)
-	}
-	st, err := e.win.Heartbeat(e.ctx, res.WindowID, e.maria.ID, true)
-	if err != nil || st.Open || st.Reason != workspaces.ReasonTakeover {
-		t.Fatalf("a janela da Maria deve receber o aviso de takeover: %+v %v", st, err)
-	}
-	if h, _ := e.lock.Current(e.ctx, e.ws.ID); h.UserID != e.admin.ID {
-		t.Fatalf("detentor = %+v", h)
-	}
-	// a identidade do commit passou para o admin
-	if !contains(e.dock.execs, "name=Admin\nemail=admin@acme.com") {
-		t.Fatalf("identidade gravada = %q", e.dock.execs)
-	}
-	// e Maria não consegue retomar por cima
-	var inUse *workspaces.ErrInUse
-	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); !errors.As(err, &inUse) {
-		t.Fatalf("Maria não pode voltar por cima do admin: %v", err)
-	}
-}
-
 func TestManualReleaseFreesLockAndNotifiesHolder(t *testing.T) {
 	e := newWSEnv(t)
 	res, _ := e.svc.Open(e.ctx, e.maria, e.app.ID)
@@ -238,7 +210,7 @@ func TestStartMountsAndEnvironment(t *testing.T) {
 	for _, m := range spec.Mounts {
 		targets[m.ContainerPath] = m.HostPath
 	}
-	for _, want := range []string{"/home/coder/orcamento/AGENTS.md", "/run/craftero/zoo-settings.json", "/run/craftero/deploy-key"} {
+	for _, want := range []string{"/home/craftero/orcamento/AGENTS.md", "/run/craftero/zoo-settings.json", "/run/craftero/deploy-key"} {
 		if targets[want] == "" {
 			t.Errorf("montagem %s ausente: %v", want, targets)
 		}

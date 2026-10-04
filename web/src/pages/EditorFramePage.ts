@@ -110,7 +110,7 @@ export class EditorFramePage extends LitElement {
       return;
     }
     const name = base.split('/').filter(Boolean)[1] ?? '';
-    this.src = `${base}?folder=/home/coder/${encodeURIComponent(name)}&lang=pt-br`;
+    this.src = `${base}?folder=/home/craftero/${encodeURIComponent(name)}&lang=pt-br`;
     this.phase = 'ready';
     await this.updateComplete;
     this.trackActivity();

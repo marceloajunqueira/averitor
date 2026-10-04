@@ -32,7 +32,7 @@ func writeFile(path string, data []byte) error {
 }
 
 // PrepareMounts grava os arquivos entregues ao ambiente e devolve as montagens somente leitura:
-//   - AGENTS.md da Receita em /home/coder/{app}/AGENTS.md (reaplicado a cada start, nunca commitado);
+//   - AGENTS.md da Receita em /home/craftero/{app}/AGENTS.md (reaplicado a cada start, nunca commitado);
 //   - configuração do Zoo Code (com a chave de IA) em /run/craftero/zoo-settings.json;
 //   - chave de implantação de escrita em /run/craftero/deploy-key.
 func PrepareMounts(rd RunDirs, app *apps.App, v *recipes.Version, zoo []byte, deployKeyPEM string) ([]docker.Mount, error) {
@@ -49,7 +49,7 @@ func PrepareMounts(rd RunDirs, app *apps.App, v *recipes.Version, zoo []byte, de
 		return nil
 	}
 	if v.AgentsMD != "" {
-		if err := add("AGENTS.md", []byte(v.AgentsMD), "/home/coder/"+app.Name+"/AGENTS.md"); err != nil {
+		if err := add("AGENTS.md", []byte(v.AgentsMD), "/home/craftero/"+app.Name+"/AGENTS.md"); err != nil {
 			return nil, err
 		}
 	}

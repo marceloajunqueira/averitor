@@ -50,13 +50,13 @@ test('abrir o ambiente mostra o editor', async ({ page }) => {
   await expect(frame.getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
 });
 
-test('o admin assumir o ambiente mostra o aviso na janela de quem estava usando', async ({ page }) => {
+test('o admin liberar o bloqueio mostra o aviso na janela de quem estava usando', async ({ page }) => {
   await page.clock.install();
   await mockApi(page, { open: false, reason: 'takeover' });
   await page.goto('/open/app1');
   await expect(page.frameLocator('iframe[title="Editor"]').getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
   await page.clock.fastForward(16_000);
-  await expect(page.getByText('O administrador assumiu este ambiente.')).toBeVisible();
+  await expect(page.getByText('O administrador liberou este ambiente.')).toBeVisible();
 });
 
 test('com o ambiente na fila, a pessoa vê a posição e o editor abre quando chega a vez', async ({ page }) => {

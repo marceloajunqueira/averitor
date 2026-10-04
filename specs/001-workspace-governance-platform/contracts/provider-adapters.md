@@ -47,7 +47,7 @@ type Publisher interface {
 
 - `PublishSpec` inclui a chave de implantação **somente leitura** e a origem (URL SSH) do repositório; o Craftero não fica
   no caminho de acesso ao app (FR-034b).
-- O primeiro deploy acontece ao criar o app (instant deploy), como no easy-coder.
+- O primeiro deploy acontece ao criar o app (instant deploy), como no sistema anterior.
 - Alcance: o endereço do Coolify é configurável e pode estar em outro servidor (FR-034c).
 
 ## IdentityProvider (OIDC)

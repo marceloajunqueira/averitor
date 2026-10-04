@@ -3,7 +3,7 @@
 # Opções via ambiente ou .env.local: ADMIN_EMAIL, PORT (8081), IDP_PORT (9090), PUBLIC_URL, IDP_PUBLIC_URL,
 # CRAFTERO_OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET (com OIDC real o login de teste não sobe),
 # CRAFTERO_WORKSPACE_IMAGE, CRAFTERO_DOCKER_HOST.
-# Dentro do code-server/Coder, PUBLIC_URL sai de VSCODE_PROXY_URI (o navegador acessa por um proxy com prefixo).
+# Dentro do code-server, PUBLIC_URL sai de VSCODE_PROXY_URI (o navegador acessa por um proxy com prefixo).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -34,7 +34,7 @@ CGO_ENABLED=0 go build -o bin/craftero ./cmd/craftero
 # a chave que criptografa as credenciais fica guardada; perdê-la torna as conexões salvas ilegíveis
 [ -f "$DATA/secret.key" ] || { head -c 32 /dev/urandom | base64 > "$DATA/secret.key"; chmod 600 "$DATA/secret.key"; }
 
-# endereço que o navegador usa; com proxy de prefixo (code-server/Coder) vem de VSCODE_PROXY_URI
+# endereço que o navegador usa; com proxy de prefixo (code-server) vem de VSCODE_PROXY_URI
 proxied() { [ -n "${VSCODE_PROXY_URI:-}" ] && { local u="${VSCODE_PROXY_URI//\{\{port\}\}/$1}"; echo "${u%/}"; }; }
 PUBLIC_URL="${PUBLIC_URL:-$(proxied "$PORT" || true)}"
 PUBLIC_URL="${PUBLIC_URL:-http://localhost:$PORT}"

@@ -156,7 +156,7 @@ separada nem segundo serviço, para preservar a leveza (Princípio I).
 | Acesso ao socket do Docker (equivale a root no host) | Criar, iniciar, parar contêineres/redes e abrir `exec` para o terminal | Kubernetes ou um agente externo aumentam memória e operação; mitigado com `docker-socket-proxy` restrito, contêineres sem privilégio e sem `sudo` |
 | Toolchain de frontend (Node/Vite) | Componentes Material Design oficiais, acessíveis e traduzíveis | HTML puro com CSS manual não entrega Material Design nem WCAG AA com custo razoável; a toolchain só existe em build, não em execução |
 | Segundo caminho de webhook (Craftero recebe `push`) | Varredura de segredos por evento e resultado da publicação | Só varredura diária deixaria o prazo de 24 h no limite e sem status de publicação imediato |
-| Imagem própria do workspace | Evitar reinstalação a cada start (Princípio VI) | Instalar no start repete os problemas do easy-coder (lento, fora do volume) |
+| Imagem própria do workspace | Evitar reinstalação a cada start (Princípio VI) | Instalar no start repete os problemas do sistema anterior (lento, fora do volume) |
 | Dependência `github.com/moby/moby/client` (cliente Docker; sucessor do módulo `docker/docker`) | Criar redes/contêineres, `exec` e estatísticas; é a integração central do runtime | Chamar o socket à mão duplicaria o protocolo. Estimativa: até 15 MB de heap; medir na T127 |
 | Dependência `modernc.org/sqlite` | Banco embutido sem CGO e sem serviço residente | Postgres residente custaria centenas de MB. Estimativa: cache de 16 MB configurado; medir na T127 |
 | Dependências `coreos/go-oidc` e `golang.org/x/oauth2` | Login OIDC seguro sem escrever protocolo criptográfico próprio | Implementação manual seria insegura. Estimativa: menos de 5 MB |

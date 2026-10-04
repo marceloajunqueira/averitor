@@ -47,7 +47,7 @@ func parseDU(out string) (int64, error) {
 // DiskUsage mede, em bytes, o diretório do usuário dentro do ambiente em execução.
 // O disco é limitado por medição e não por quota do sistema de arquivos (contracts/workspace-runtime.md).
 func (c *Client) DiskUsage(ctx context.Context, appID string) (int64, error) {
-	out, err := c.ExecOutput(ctx, appID, "", []string{"du", "-sb", "/home/coder"}, nil)
+	out, err := c.ExecOutput(ctx, appID, "", []string{"du", "-sb", "/home/craftero"}, nil)
 	if err != nil && out == "" {
 		return 0, err
 	}

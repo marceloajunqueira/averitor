@@ -81,7 +81,7 @@ type Runtime interface {
 	Start(ctx context.Context, spec docker.StartSpec) (*docker.Started, error)
 	Stop(ctx context.Context, appID string) error
 	ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error)
-	// PrepareWorkdir deixa a pasta do app (/home/coder/{name}) com o dono do ambiente antes de ligá-lo.
+	// PrepareWorkdir deixa a pasta do app (/home/craftero/{name}) com o dono do ambiente antes de ligá-lo.
 	PrepareWorkdir(ctx context.Context, appID, name string) error
 	Attach(ctx context.Context, appID string) error
 	Reconcile(ctx context.Context) ([]docker.Running, error)
@@ -166,18 +166,6 @@ type OpenResult struct {
 
 // Open abre o editor para a pessoa: liga o ambiente se estiver em pausa e adquire o bloqueio.
 func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenResult, error) {
-	return s.open(ctx, u, appID, false)
-}
-
-// Takeover é o Open do admin que assume o editor de quem o detém (o antigo detentor recebe o aviso).
-func (s *Service) Takeover(ctx context.Context, admin *users.User, appID string) (*OpenResult, error) {
-	if admin.Role != users.RoleAdmin {
-		return nil, ErrNoAccess
-	}
-	return s.open(ctx, admin, appID, true)
-}
-
-func (s *Service) open(ctx context.Context, u *users.User, appID string, takeover bool) (*OpenResult, error) {
 	app, err := s.Apps.Get(ctx, u.OrgID, appID)
 	if err != nil {
 		return nil, err
@@ -217,17 +205,7 @@ func (s *Service) open(ctx context.Context, u *users.User, appID string, takeove
 		}
 	}
 
-	var prev *Holder
-	if takeover {
-		if prev, err = s.Lock.Takeover(ctx, ws.ID, u.ID); err != nil {
-			return nil, err
-		}
-		if prev != nil && prev.UserID != u.ID {
-			if err := s.Windows.CloseAll(ctx, ws.ID, prev.UserID, ReasonTakeover); err != nil {
-				return nil, err
-			}
-		}
-	} else if err := s.Lock.Acquire(ctx, ws.ID, u.ID); err != nil {
+	if err := s.Lock.Acquire(ctx, ws.ID, u.ID); err != nil {
 		return nil, err
 	}
 
@@ -248,13 +226,6 @@ func (s *Service) open(ctx context.Context, u *users.User, appID string, takeove
 	wid, err := s.Windows.Open(ctx, ws.ID, u.ID, KindEditor)
 	if err != nil {
 		return nil, err
-	}
-	if takeover {
-		details := map[string]any{}
-		if prev != nil {
-			details["from"] = prev.UserID
-		}
-		s.record(ctx, u.OrgID, u.ID, "lock.takeover", app.ID, details)
 	}
 	return &OpenResult{URL: "/w/" + app.Name + "/", WindowID: wid, Started: starting}, nil
 }

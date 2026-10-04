@@ -166,7 +166,7 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 
 var workdirRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// PrepareWorkdir garante que /home/coder/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
+// PrepareWorkdir garante que /home/craftero/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
 // cria essa pasta como root (ela é o ponto de montagem do AGENTS.md) e o editor não consegue criar o .git dentro dela.
 func (c *Client) PrepareWorkdir(ctx context.Context, appID, name string) error {
 	if err := checkID(appID); err != nil {
@@ -341,7 +341,7 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		_, _ = c.cli.ContainerRemove(ctx, existing.Container.ID, client.ContainerRemoveOptions{Force: true})
 	}
 
-	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/coder"}
+	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/craftero"}
 	for _, m := range spec.Mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
 	}

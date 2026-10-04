@@ -23,9 +23,6 @@ func TestAuditCoversWorkspaceActions(t *testing.T) {
 	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Takeover(e.ctx, e.admin, e.app.ID); err != nil {
-		t.Fatal(err)
-	}
 	if err := e.svc.ReleaseLock(e.ctx, e.org, e.admin.ID, e.app.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +31,7 @@ func TestAuditCoversWorkspaceActions(t *testing.T) {
 	}
 	list, _ := audit.Query(e.ctx, e.d, e.org, audit.Filter{Limit: 100})
 	got := countActions(t, list)
-	for _, want := range []string{"workspace.start", "lock.takeover", "lock.release", "workspace.stop"} {
+	for _, want := range []string{"workspace.start", "lock.release", "workspace.stop"} {
 		if got[want] == 0 {
 			t.Errorf("ação %s sem auditoria: %v", want, got)
 		}
@@ -43,8 +40,8 @@ func TestAuditCoversWorkspaceActions(t *testing.T) {
 		if ev.Action == "workspace.stop" && (ev.ActorID != e.admin.ID || ev.Details["reason"] != "manual") {
 			t.Errorf("stop sem autor ou motivo: %+v", ev)
 		}
-		if ev.Action == "lock.takeover" && ev.ActorID != e.admin.ID {
-			t.Errorf("takeover sem autor: %+v", ev)
+		if ev.Action == "lock.release" && ev.ActorID != e.admin.ID {
+			t.Errorf("liberação sem autor: %+v", ev)
 		}
 	}
 }

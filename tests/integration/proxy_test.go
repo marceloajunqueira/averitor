@@ -34,7 +34,7 @@ func newProxyEnv(t *testing.T) *proxyEnv {
 		e.seen = r.Clone(context.Background())
 		switch r.URL.Path {
 		case "/redir":
-			http.Redirect(w, r, "/login?folder=/home/coder/orcamento", http.StatusFound)
+			http.Redirect(w, r, "/login?folder=/home/craftero/orcamento", http.StatusFound)
 		case "/ws":
 			hj, ok := w.(http.Hijacker)
 			if !ok {
@@ -96,7 +96,7 @@ func TestProxyServesOnlyTheLockHolderAndStripsPrefix(t *testing.T) {
 	if rr := e.do(e.maria, "GET", "/w/orcamento", ""); rr.Code != http.StatusMovedPermanently || rr.Header().Get("Location") != "/w/orcamento/" {
 		t.Fatalf("barra final = %d %s", rr.Code, rr.Header().Get("Location"))
 	}
-	if rr := e.do(e.maria, "GET", "/w/orcamento/redir", ""); rr.Header().Get("Location") != "/w/orcamento/login?folder=/home/coder/orcamento" {
+	if rr := e.do(e.maria, "GET", "/w/orcamento/redir", ""); rr.Header().Get("Location") != "/w/orcamento/login?folder=/home/craftero/orcamento" {
 		t.Fatalf("Location reescrito = %q", rr.Header().Get("Location"))
 	}
 	if rr := e.do(e.maria, "GET", "/w/orcamento/", ""); rr.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
@@ -132,7 +132,7 @@ func TestProxyRequiresOpenEditorAndRunningWorkspace(t *testing.T) {
 	}
 }
 
-func TestProxyHeartbeatReportsTakeoverAndCloseStartsGrace(t *testing.T) {
+func TestProxyHeartbeatReportsReleaseAndCloseStartsGrace(t *testing.T) {
 	e := newProxyEnv(t)
 	res, _ := e.svc.Open(e.ctx, e.maria, e.app.ID)
 	body, _ := json.Marshal(map[string]any{"windowId": res.WindowID, "active": true})
@@ -148,15 +148,15 @@ func TestProxyHeartbeatReportsTakeoverAndCloseStartsGrace(t *testing.T) {
 		t.Fatalf("GET no heartbeat = %d", rr.Code)
 	}
 
-	if _, err := e.svc.Takeover(e.ctx, e.admin, e.app.ID); err != nil {
+	if err := e.svc.ReleaseLock(e.ctx, e.org, e.admin.ID, e.app.ID); err != nil {
 		t.Fatal(err)
 	}
 	rr = e.do(e.maria, "POST", "/w/orcamento/_heartbeat", string(body))
 	if !strings.Contains(rr.Body.String(), `"open":false`) || !strings.Contains(rr.Body.String(), workspaces.ReasonTakeover) {
-		t.Fatalf("aviso de takeover = %s", rr.Body)
+		t.Fatalf("aviso de liberação = %s", rr.Body)
 	}
 
-	// fechar a janela pelo _close (beacon) inicia a carência do novo detentor
+	// fechar a janela pelo _close (beacon) inicia a carência de quem abriu
 	res2, _ := e.svc.Open(e.ctx, e.admin, e.app.ID)
 	cb, _ := json.Marshal(map[string]any{"windowId": res2.WindowID})
 	if rr := e.do(e.admin, "POST", "/w/orcamento/_close", string(cb)); rr.Code != http.StatusNoContent {

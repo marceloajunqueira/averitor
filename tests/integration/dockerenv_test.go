@@ -65,7 +65,7 @@ func TestPersistenceAcrossStopAndRestart(t *testing.T) {
 	}
 
 	startSleeper(t, c, id, img)
-	if _, err := c.ExecOutput(ctx, id, "1000", []string{"sh", "-c", "echo conversa > /home/coder/memoria.txt"}, nil); err != nil {
+	if _, err := c.ExecOutput(ctx, id, "1000", []string{"sh", "-c", "echo conversa > /home/craftero/memoria.txt"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	first := runningID(t, c, id)
@@ -77,7 +77,7 @@ func TestPersistenceAcrossStopAndRestart(t *testing.T) {
 		t.Fatal("o contêiner deve ser removido ao parar")
 	}
 	startSleeper(t, c, id, img)
-	out, err := c.ExecOutput(ctx, id, "1000", []string{"cat", "/home/coder/memoria.txt"}, nil)
+	out, err := c.ExecOutput(ctx, id, "1000", []string{"cat", "/home/craftero/memoria.txt"}, nil)
 	if err != nil || strings.TrimSpace(out) != "conversa" {
 		t.Fatalf("o estado deve persistir: %q %v", out, err)
 	}

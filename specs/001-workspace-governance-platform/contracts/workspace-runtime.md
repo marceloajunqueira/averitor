@@ -9,15 +9,15 @@ o start seja rápido e que nada seja instalado ou baixado (FR-026d, Princípio V
 - Nome: `craftero-ws-{appId}`; **rede própria** `craftero-net-{appId}` (bridge com saída para a internet), criada ao iniciar e
   removida ao parar, na qual só esse contêiner e o Craftero estão conectados; sem portas publicadas no host; o proxy acessa
   `:13337` por essa rede. Nenhum outro contêiner alcança o editor.
-- Usuário não root (`coder`), sem `sudo`, sem `--privileged`, sem capacidades extras.
-- O usuário `coder` tem uid/gid 1000 (`CRAFTERO_WORKSPACE_UID`). O diretório do app precisa pertencer a esse uid: o Craftero,
+- Usuário não root (`craftero`), sem `sudo`, sem `--privileged`, sem capacidades extras.
+- O usuário `craftero` tem uid/gid 1000 (`CRAFTERO_WORKSPACE_UID`). O diretório do app precisa pertencer a esse uid: o Craftero,
   que roda sem privilégios, cria e remove o diretório por um contêiner auxiliar de vida curta (usuário root, só com
   `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER`, sem rede, com a mesma imagem do workspace). Os bind mounts usam o caminho do host informado em
   `CRAFTERO_DATA_HOST_PATH` (o `/data` visto do host), não o caminho de dentro do contêiner do Craftero.
 - Limites da Receita: `Memory`, `NanoCPUs` e limite de disco. O disco é verificado por medição de uso feita pelo agendador
   (ambientes ligados a cada 5 minutos e ao parar); acima do limite há o alerta `disk_limit` e o start é recusado, sem
   derrubar um ambiente em uso. Quota de projeto do sistema de arquivos é opcional, aplicada fora do Craftero e documentada.
-- Dados do app em `/data/workspaces/{appId}/home` (bind mount em `/home/coder`, todo o estado persistente do usuário), no mesmo
+- Dados do app em `/data/workspaces/{appId}/home` (bind mount em `/home/craftero`, todo o estado persistente do usuário), no mesmo
   `/data` do banco do Craftero.
 - Rótulos `craftero.app`, `craftero.org`, `craftero.image` (para reconciliação após reinício do servidor).
 
@@ -25,11 +25,11 @@ o start seja rápido e que nada seja instalado ou baixado (FR-026d, Princípio V
 
 | Destino no contêiner | Origem | Modo | Conteúdo |
 |---|---|---|---|
-| `/home/coder` | diretório do app | leitura e escrita | repositório clonado, dados do code-server, extensões do usuário, conversa com a IA, chaves de implantação |
-| `/home/coder/{app}/AGENTS.md` | arquivo renderizado da Receita | **somente leitura** (`:ro`) | instruções da IA reaplicadas a cada start |
+| `/home/craftero` | diretório do app | leitura e escrita | repositório clonado, dados do code-server, extensões do usuário, conversa com a IA, chaves de implantação |
+| `/home/craftero/{app}/AGENTS.md` | arquivo renderizado da Receita | **somente leitura** (`:ro`) | instruções da IA reaplicadas a cada start |
 | `/run/craftero/zoo-settings.json` | arquivo temporário do Craftero | somente leitura (0644 dentro de `/data/run/{appId}`, pasta 0700 do Craftero, apagada ao parar; 0600 não serviria, pois o dono é o uid do Craftero e o editor roda como uid 1000) | configuração do Zoo Code (modelo da organização + política de aprovação da Receita) |
 
-O AGENTS.md não é commitado: o entrypoint o adiciona a `.git/info/exclude` (comportamento igual ao do easy-coder). A Receita e os
+O AGENTS.md não é commitado: o entrypoint o adiciona a `.git/info/exclude` (comportamento igual ao do sistema anterior). A Receita e os
 arquivos iniciais nunca incluem `AGENTS.md`; se o repositório já o rastrear, o entrypoint usa
 `git update-index --skip-worktree` para evitar conflito.
 
@@ -47,13 +47,13 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
 4. Renderiza `settings.json` do code-server a partir de `CRAFTERO_EDITOR_CONFIG` e aponta o Zoo Code para
    `/run/craftero/zoo-settings.json` (`zoo-code.autoImportSettingsPath`).
 5. Inicia `code-server --auth none --bind-addr 0.0.0.0:13337 --locale pt-br` com
-   `--extensions-dir /home/coder/.local/share/code-server/extensions` (extensões do usuário, no diretório do app),
+   `--extensions-dir /home/craftero/.local/share/code-server/extensions` (extensões do usuário, no diretório do app),
    as extensões baseline da imagem (`/opt/extensions`, registradas em `extensions.json`) e
-   `--user-data-dir /home/coder/.local/share/code-server`. **Não** executa `apt`, `curl | sh`, nem instala extensões.
+   `--user-data-dir /home/craftero/.local/share/code-server`. **Não** executa `apt`, `curl | sh`, nem instala extensões.
 
 ## Identidade do commit
 
-- Ao adquirir o bloqueio, o Craftero executa no contêiner (via `exec`) a gravação de `/home/coder/.craftero/identity`
+- Ao adquirir o bloqueio, o Craftero executa no contêiner (via `exec`) a gravação de `/home/craftero/.craftero/identity`
   com `name` e `email` da pessoa que detém o bloqueio.
 - `/usr/local/bin/git` (wrapper da imagem) lê esse arquivo nos comandos que gravam autoria (`commit`, `merge`, `rebase`,
   `cherry-pick`, `revert`, `am`, `pull`, `tag`, `stash`) e exporta `GIT_AUTHOR_*` e `GIT_COMMITTER_*`; sem o arquivo,
@@ -80,5 +80,5 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
 
 ## Terminal
 
-- Aberto via `docker exec` interativo com TTY no contêiner do app (`bash` como `coder`), transportado por WebSocket.
+- Aberto via `docker exec` interativo com TTY no contêiner do app (`bash` como `craftero`), transportado por WebSocket.
 - Só admin, ou membros da área quando `terminal_enabled` for verdadeiro; não usa o bloqueio, mas conta como janela ativa para o TTL.

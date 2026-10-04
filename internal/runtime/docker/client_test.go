@@ -57,7 +57,7 @@ func TestHelperRequiresImage(t *testing.T) {
 }
 
 func TestParseDU(t *testing.T) {
-	if n, err := parseDU("12345\t/home/coder\n"); err != nil || n != 12345 {
+	if n, err := parseDU("12345\t/home/craftero\n"); err != nil || n != 12345 {
 		t.Fatalf("parseDU = %d, %v", n, err)
 	}
 	for _, bad := range []string{"", "abc /x", "-5 /x"} {

@@ -19,7 +19,7 @@ RUN apt-get update \
 RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "${CODE_SERVER_VERSION}"
 
 # usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
-RUN groupadd -g 1000 coder && useradd -m -u 1000 -g 1000 -s /bin/bash coder
+RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
 
 # extensões baseline, somente leitura, fora do diretório persistente do usuário
 RUN mkdir -p /opt/extensions \
@@ -58,9 +58,9 @@ RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint
 
 # O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
 # em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
-ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/coder PIP_BREAK_SYSTEM_PACKAGES=1 \
-    PATH=/home/coder/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-USER coder
-WORKDIR /home/coder
+ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+USER craftero
+WORKDIR /home/craftero
 EXPOSE 13337
 ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]

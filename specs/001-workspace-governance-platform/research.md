@@ -1,7 +1,7 @@
 # Pesquisa (Fase 0): Plataforma de Governança de Workspaces (Craftero)
 
 Não restou nenhum ponto pendente de esclarecimento na spec. Esta pesquisa fixa as decisões técnicas, que a spec deliberadamente
-não tomou. Fonte de evidências: a spec, a constituição e a leitura do repositório `easy-coder` (templates
+não tomou. Fonte de evidências: a spec, a constituição e a leitura do repositório do sistema anterior (templates
 `roo-code-dev-env`, `compose.coolify.yaml`, `Dockerfile.coolify`).
 
 ## D1. Linguagem e forma de entrega
@@ -16,7 +16,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 - **Decisão**: SQLite em modo WAL (driver `modernc.org/sqlite`, sem CGO), migrações embutidas. Toda tabela de negócio tem
   `org_id`.
-- **Justificativa**: elimina um Postgres residente (o easy-coder mantém um), reduz memória, simplifica o self-hosted e o
+- **Justificativa**: elimina um Postgres residente (o sistema anterior mantém um), reduz memória, simplifica o self-hosted e o
   backup (Princípio VI: dados em local único e documentado). `org_id` mantém o multi-tenant habilitável (Princípio VII).
 - **Alternativas**: PostgreSQL (mais memória e operação; adiado para quando houver multi-tenant real e alta concorrência);
   arquivos JSON (sem transações nem consultas).
@@ -40,7 +40,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   (`craftero-net-{appId}`), criada ao iniciar e removida ao parar, à qual só o contêiner do app e o Craftero se conectam.
   No máximo 20 redes existem ao mesmo tempo, o que evita esgotar os pools de endereços padrão do Docker (a instalação
   documenta `default-address-pools`). Os dados ficam em um **diretório por app em `/data/workspaces/{appId}`** (bind mount
-  em `/home/coder`), dentro do mesmo `/data` do SQLite. Ambientes nascem sem contêiner ("Em pausa") e são iniciados na
+  em `/home/craftero`), dentro do mesmo `/data` do SQLite. Ambientes nascem sem contêiner ("Em pausa") e são iniciados na
   primeira abertura.
 - **Isolamento**: sem rede compartilhada, nenhum outro contêiner (outros workspaces ou apps do Coolify) alcança o
   code-server (`--auth none`) de um app; o Craftero é o único caminho e exige sessão e área (FR-019, Princípio V).
@@ -50,7 +50,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   do sistema de arquivos (XFS/ext4) fica como opção documentada, aplicada fora do Craftero.
 - **Propriedade do diretório**: o Craftero não roda como root; o diretório de cada app (uid/gid 1000) é criado e removido por
   um contêiner auxiliar de vida curta com apenas `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER` (necessárias para trocar o dono e remover arquivos de outro uid), e os bind mounts usam `CRAFTERO_DATA_HOST_PATH`.
-- **Justificativa**: é o que o easy-coder usa e o Coolify já roda no mesmo Docker; ambientes isolados (FR-019).
+- **Justificativa**: é o que o sistema anterior usa e o Coolify já roda no mesmo Docker; ambientes isolados (FR-019).
 - **Risco**: o socket do Docker equivale a root no host. Mitigação: o Craftero deve usar um `docker-socket-proxy`
   restrito às chamadas de contêiner/rede/exec necessárias (documentado no quickstart); contêineres de workspace sem
   `--privileged`, sem `sudo`, usuário não root, limites de memória/CPU/disco vindos da Receita.
@@ -61,11 +61,11 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 - **Decisão**: imagem pré-construída `craftero-workspace` com code-server, extensão Zoo Code, pacote de idioma pt-BR,
   `git`, `ripgrep`, `jq`, locale pt_BR, e os ajustes de `workbench.html`/`ripgrep` já aplicados no build. O entrypoint apenas
   renderiza arquivos de configuração e inicia o code-server; nada é baixado ou instalado no start.
-- **Justificativa**: elimina os pontos de dor do easy-coder (`apt-get`, `curl | sh`, instalação de extensões e hacks fora
+- **Justificativa**: elimina os pontos de dor do sistema anterior (`apt-get`, `curl | sh`, instalação de extensões e hacks fora
   do volume a cada start). Atende FR-026d, SC-006 e SC-014.
 - **Pasta de extensões**: as extensões baseline ficam na imagem (somente leitura, em `/opt/extensions`) e entram na lista do usuário (`extensions.json`) pelo caminho absoluto, porque o code-server não tem opção para um segundo diretório de extensões;
   as extensões instaladas pelo usuário e os dados do editor ficam no diretório do app (`--extensions-dir` e
-  `--user-data-dir` em `/home/coder/.local/share/code-server`). Como o contêiner é removido ao parar, nada que o usuário
+  `--user-data-dir` em `/home/craftero/.local/share/code-server`). Como o contêiner é removido ao parar, nada que o usuário
   instale pode depender da camada do contêiner (FR-026d, Princípio VI).
 - **Atualizações**: nova versão da imagem é adotada no próximo start; o diretório do app não é tocado.
 
@@ -74,10 +74,10 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 - **Decisão**: proxy reverso no próprio Craftero, por caminho (`/w/{slug}/…`), com remoção de prefixo, suporte a
   WebSocket, e autenticação por cookie de sessão. O terminal usa `docker exec` com TTY exposto por WebSocket e `xterm.js`,
   independente do editor.
-- **Justificativa**: só tráfego TCP/HTTP(S) (FR-033), funciona atrás do túnel do Cloudflare; o easy-coder já usa acesso
+- **Justificativa**: só tráfego TCP/HTTP(S) (FR-033), funciona atrás do túnel do Cloudflare; o sistema anterior já usa acesso
   por caminho. Sem subdomínio curinga extra para ambientes (o curinga fica para os apps).
 - **Alternativas**: subdomínio por workspace (exige curinga DNS/túnel adicional; opção futura); agente dentro do contêiner
-  estilo Coder (mais processos e memória).
+  de terceiros (mais processos e memória).
 - **Risco**: code-server atrás de subcaminho. Mitigado por remoção de prefixo e cabeçalhos `X-Forwarded-*`; validado no
   quickstart (cenário do editor).
 
@@ -103,7 +103,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   → `webhooks` → `primeira_publicacao`. Cada etapa implementa `Ensure` (idempotente) e grava suas saídas.
   A nova tentativa recomeça da etapa que falhou.
 - **Justificativa**: substitui os scripts `coolify_provision.sh`/`gitea_*.sh` chamados por `local-exec` (Princípio III),
-  sem duplicar lógica por Receita e sem criar recursos fantasmas (o easy-coder precisou evitar `data external` por causa do
+  sem duplicar lógica por Receita e sem criar recursos fantasmas (o sistema anterior precisou evitar `data external` por causa do
   `terraform plan`).
 - **Nomes**: repositório e app usam o nome do app; a aplicação no destino usa `{area}-{app}`; o subdomínio usa só o
   nome do app (FR-034).
@@ -127,10 +127,10 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 - **Decisão**: cada repositório recebe, na criação, um par de chaves de implantação de **escrita** exclusivo do ambiente,
   guardado no diretório do app; o Coolify usa uma chave separada **somente leitura**. A identidade do commit (nome e e-mail
-  de quem detém o bloqueio) é gravada em `/home/coder/.craftero/identity` ao adquirir o bloqueio, e um wrapper de `git`
+  de quem detém o bloqueio) é gravada em `/home/craftero/.craftero/identity` ao adquirir o bloqueio, e um wrapper de `git`
   a aplica em `commit`, `merge`, `rebase` etc.
 - **Justificativa**: nenhum token amplo da organização entra no contêiner (a IA tem terminal); a autoria continua sendo da
-  pessoa real (FR-016), como no `git-identity-wrapper.sh` do easy-coder, mas sem consultar um servidor Coder.
+  pessoa real (FR-016), como no `git-identity-wrapper.sh` do sistema anterior, mas sem consultar um servidor externo.
 - **Alternativas**: token OAuth por usuário renovado sob demanda (mais complexo, exige armazenar refresh tokens de cada
   pessoa); token da organização no contêiner (rejeitado: escopo amplo).
 
@@ -140,7 +140,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   iniciar o ambiente, o Craftero renderiza o arquivo de importação do Zoo Code a partir dela e da política de aprovação da
   Receita e o monta no contêiner em um caminho somente leitura com permissão 0600. O AGENTS.md renderizado da Receita é
   montado **somente leitura** por cima do caminho do repositório (bind mount `:ro`), reaplicado a cada start.
-- **Justificativa**: uma montagem `:ro` é mais forte que `chmod 444` (o easy-coder precisava de `chown root`); sem `sudo`
+- **Justificativa**: uma montagem `:ro` é mais forte que `chmod 444` (o sistema anterior precisava de `chown root`); sem `sudo`
   no contêiner, nem o usuário nem a IA conseguem alterar o arquivo (FR-010, Princípio V).
 - **Política de aprovação**: perfis de aprovação da Receita (padrão seguro; "total" opcional) traduzidos para
   `autoApprovalEnabled`, `alwaysAllow*`, `allowedCommands`, `deniedCommands` e `destructiveCommandGuardEnabled`.
@@ -200,7 +200,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 ## D19. Receita padrão
 
-- **Decisão**: a instalação semeia uma Receita padrão (`internal/recipes/default/`) com o AGENTS.md (baseado no do easy-coder:
+- **Decisão**: a instalação semeia uma Receita padrão (`internal/recipes/default/`) com o AGENTS.md (baseado no do sistema anterior:
   linguagem simples, testar antes de publicar, SQLite em `data/`, `compose.yaml` sem `ports`, MEMORY.md, docs), os arquivos
   iniciais (Dockerfile, compose, `app.py`, `requirements.txt` placeholder), política de aprovação `safe` e a imagem padrão do
   workspace. É apenas um ponto de partida editável pelo admin.
@@ -212,7 +212,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 ## D21. Análise competitiva (referência, sem pesquisa web; confirmar antes de uso comercial)
 
-- **Workspace como serviço**: Coder (base substituída), Gitpod/Ona, GitHub Codespaces, Eclipse Che/OpenShift Dev Spaces,
+- **Workspace como serviço**: Gitpod/Ona, GitHub Codespaces, Eclipse Che/OpenShift Dev Spaces,
   Daytona, DevPod, code-server. Cobrem a camada de IDE, não a governança por área nem o fluxo para não técnicos.
 - **Não técnicos criando apps com IA (maior risco)**: Replit Teams/Enterprise (mais próximo ponta a ponta), Lovable, Bolt.new,
   v0; open source: Bolt.diy, Dyad, OpenHands. São SaaS e com governança limitada.
@@ -221,7 +221,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 - **Destinos de publicação** (Coolify, Dokploy, CapRover) são parceiros, não concorrentes.
 - **Diferenciais**: self-hosted leve sem Kubernetes, governança por área com admin como único criador, Receita única com
   AGENTS.md protegido, bloqueio/TTL/persistência do ambiente, i18n e branding próprios, publicação desacoplada.
-- **Riscos**: Replit/Lovable Enterprise para quem aceita SaaS; Coder incorporando agentes de IA; IA deixa de ser diferencial;
+- **Riscos**: Replit/Lovable Enterprise para quem aceita SaaS; IA deixa de ser diferencial;
   custo de manter integrações e a imagem do workspace.
 
 ## D22. Alternativas ao Coolify como destino de publicação

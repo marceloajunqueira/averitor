@@ -218,15 +218,6 @@ export class AppsPage extends LitElement {
     void this.run(() => post(`/api/v1/apps/${a.id}/workspace/${path}`));
   }
 
-  private async takeover(a: AppInfo): Promise<void> {
-    try {
-      await post(`/api/v1/apps/${a.id}/workspace/takeover`);
-      navigate(`/open/${a.id}`);
-    } catch (e) {
-      this.error = errorMessage(e);
-    }
-  }
-
   private startEdit(a: AppInfo): void {
     this.removal = null;
     this.edit =
@@ -471,6 +462,10 @@ export class AppsPage extends LitElement {
                               disabled: a.workspaceState === 'preparing',
                             })
                       }
+                      ${iconButton('unlock', t('apps.release'), () => this.act(a, 'lock/release'), {
+                        caption: t('apps.release'),
+                        disabled: !a.inUseBy,
+                      })}
                       ${iconButton('edit', t('apps.edit'), () => this.startEdit(a), { caption: t('apps.edit') })}
                     `
             }
@@ -579,17 +574,6 @@ export class AppsPage extends LitElement {
           >${t('common.save')}</md-filled-button
         >
         <md-text-button @click=${() => (this.edit = null)}>${t('common.cancel')}</md-text-button>
-        ${
-          a.workspaceState === 'running'
-            ? html`<span class="grow"></span>
-                <md-outlined-button @click=${() => void this.takeover(a)}
-                  >${t('apps.takeover')}</md-outlined-button
-                >
-                <md-text-button @click=${() => this.act(a, 'lock/release')}
-                  >${t('apps.release')}</md-text-button
-                >`
-            : nothing
-        }
       </div>
     </div>`;
   }

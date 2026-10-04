@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Plataforma leve de 'workspace como serviço' para colaboradores não técnicos criarem apps com apoio de IA. Substitui o fork privado do Coder (easy-coder). Repositório Git, container/app publicado, IDE web e assistente de IA devem ser etapas nativas e genéricas do processo de provisionamento, com i18n e branding próprios, foco em simplicidade, baixo consumo de recursos e possibilidade de virar produto multi-tenant e self-hosted."
+**Input**: User description: "Plataforma leve de 'workspace como serviço' para colaboradores não técnicos criarem apps com apoio de IA. Substitui o sistema anterior (um fork privado de outra plataforma). Repositório Git, container/app publicado, IDE web e assistente de IA devem ser etapas nativas e genéricas do processo de provisionamento, com i18n e branding próprios, foco em simplicidade, baixo consumo de recursos e possibilidade de virar produto multi-tenant e self-hosted."
 
 ## Clarifications
 
@@ -20,7 +20,7 @@
 - Q: Como o admin é definido? → A: O primeiro admin é indicado na instalação (pelo e-mail do login corporativo); depois, qualquer admin pode promover ou rebaixar outros usuários na própria plataforma.
 - Q: Como o endereço público de cada app é definido? → A: É gerado automaticamente como nome do app + sufixo de domínio da empresa (ex.: `controle-despesas.<sufixo>`). O sufixo é configurável pelo admin (não fixo em Receita ou script), e o nome do app é único em toda a organização.
 - Q: A plataforma deve limitar o uso da chave de IA? → A: Não na v1. A chave configurada apenas é repassada ao ambiente, sem controle de consumo; o consumo é acompanhado no provedor do modelo.
-- Q: A migração dos apps do easy-coder faz parte da v1? → A: Não. A migração será feita manualmente pelo responsável, fora da plataforma; a v1 não tem função de importação ou adoção de apps existentes.
+- Q: A migração dos apps do sistema anterior faz parte da v1? → A: Não. A migração será feita manualmente pelo responsável, fora da plataforma; a v1 não tem função de importação ou adoção de apps existentes.
 - Q: Como o admin é avisado de problemas? → A: Somente por um painel de alertas dentro da plataforma, com contador de alertas não lidos na tela do admin; e-mail e canais externos ficam fora da v1.
 - Q: Quem pode acessar o endereço de um app publicado? → A: (Revisado) Os apps publicados são desacoplados da plataforma: o Craftero apenas cria e prepara o app no destino de publicação, que passa a gerenciá-lo. A proteção de login dos apps publicados (intranet, nunca pública) é feita pela infraestrutura de publicação (hoje, o túnel do Cloudflare), fora do Craftero. O acesso ao ambiente de edição continua sendo controlado pelo Craftero pelos membros da área.
 - Q: O que acontece ao excluir uma área que ainda tem apps? → A: A plataforma bloqueia a exclusão até que todos os apps da área sejam movidos ou excluídos pelo admin.
@@ -47,8 +47,8 @@
 - Q: Qual nível de acessibilidade as telas do Craftero devem atender? → A: WCAG 2.1 nível AA nas telas do Craftero (não se aplica ao editor nem aos apps publicados).
 - Q: Quais integrações precisam funcionar de fato na v1? → A: Gitea e GitHub como origens de repositório e Coolify como destino de publicação. Publicação via SSH e outras integrações ficam para depois, com a plataforma preparada para recebê-las.
 - Q: Colaboradores precisam de conta própria no GitHub quando o repositório fica lá? → A: Não. No GitHub, a plataforma usa uma credencial da organização para ler e enviar o código; a autoria de cada alteração continua sendo de quem a fez; as áreas não são espelhadas em equipes do GitHub. O espelhamento de áreas vale apenas para o Gitea.
-- Q: O auto-approve total da IA (como no easy-coder) deve ser mantido? → A: Configurável por Receita. O padrão aprova automaticamente ler, editar e testar, e exige aprovação para comandos destrutivos ou de rede fora da lista permitida; o admin pode liberar aprovação automática total por Receita.
-- Q: Deve haver carência antes de liberar o bloqueio do editor depois que a pessoa fecha a janela? → A: Sim. Carência global configurável pelo admin, com padrão de 5 minutos (como no easy-coder); durante a carência só a mesma pessoa pode reabrir o editor.
+- Q: O auto-approve total da IA (como no sistema anterior) deve ser mantido? → A: Configurável por Receita. O padrão aprova automaticamente ler, editar e testar, e exige aprovação para comandos destrutivos ou de rede fora da lista permitida; o admin pode liberar aprovação automática total por Receita.
+- Q: Deve haver carência antes de liberar o bloqueio do editor depois que a pessoa fecha a janela? → A: Sim. Carência global configurável pelo admin, com padrão de 5 minutos (como no sistema anterior); durante a carência só a mesma pessoa pode reabrir o editor.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -250,13 +250,13 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - **FR-011**: As chaves de acesso a modelos de IA DEVEM ser definidas por administradores (uma única configuração por organização, com endereço, nome do modelo, chave e características do modelo (como janela de contexto e suporte a imagens); a Receita não a sobrescreve), armazenadas de forma protegida, repassadas ao ambiente de edição sem controle de consumo pela plataforma na v1, e nunca exibidas na interface ao usuário final nem registradas em logs.
 - **FR-012**: O sistema DEVE suportar modelos de IA acessados por endereço e chave compatíveis com o padrão de API OpenAI.
 - **FR-013**: O ambiente de edição (IDE web e assistente de IA) DEVE ser substituível por outro, alterando apenas a configuração da Receita.
-- **FR-013a**: A Receita DEVE definir a política de aprovação de ações da IA. O padrão DEVE aprovar automaticamente ler, editar e testar, e DEVE exigir aprovação do usuário para comandos destrutivos ou de rede fora de uma lista permitida; o admin PODE, por Receita, liberar aprovação automática total (como no easy-coder), ciente do risco.
+- **FR-013a**: A Receita DEVE definir a política de aprovação de ações da IA. O padrão DEVE aprovar automaticamente ler, editar e testar, e DEVE exigir aprovação do usuário para comandos destrutivos ou de rede fora de uma lista permitida; o admin PODE, por Receita, liberar aprovação automática total (como no sistema anterior), ciente do risco.
 
 **Acesso, identidade e propriedade**
 
 - **FR-014**: A plataforma DEVE autenticar usuários por login único via provedor OIDC configurável, com Gitea como primeiro provedor.
 - **FR-014a**: No primeiro login, a plataforma DEVE criar automaticamente o usuário com perfil user e sem áreas; enquanto não pertencer a uma área, o usuário DEVE ver apenas uma tela vazia com a mensagem "Nenhuma área de trabalho". O admin DEVE poder ver todos os usuários que já entraram e adicioná-los a áreas.
-- **FR-014b**: O admin DEVE poder configurar os domínios de e-mail autorizados a entrar na plataforma; logins de outros domínios DEVEM ser recusados antes de qualquer criação de usuário (comportamento já existente no easy-coder, que restringe o login ao domínio da empresa).
+- **FR-014b**: O admin DEVE poder configurar os domínios de e-mail autorizados a entrar na plataforma; logins de outros domínios DEVEM ser recusados antes de qualquer criação de usuário (comportamento já existente no sistema anterior, que restringe o login ao domínio da empresa).
 - **FR-015**: O acesso a apps DEVE ser concedido por área/organização e por grupos de pessoas, e não pelo criador do workspace; o criador é apenas registrado como informação histórica.
 - **FR-015a**: A plataforma DEVE ter exatamente dois perfis nesta versão: **admin** e **user**; perfis adicionais estão fora do escopo da v1. Toda criação e manutenção de apps, áreas, Receitas e conexões é exclusiva do admin; o user apenas vê e abre os seus ambientes (e o terminal, quando liberado pelo admin).
 - **FR-015b**: As áreas e seus membros DEVEM ser cadastrados e mantidos no Craftero; a plataforma DEVE criar a organização e a equipe correspondentes no Gitea somente quando o primeiro app da área for criado nele, e a partir daí DEVE mantê-las sincronizadas, incluindo adicionar e remover membros. No GitHub, as áreas NÃO DEVEM ser espelhadas: a plataforma DEVE acessar os repositórios com uma credencial da organização, sem exigir conta pessoal dos colaboradores, e o controle de acesso fica no Craftero.
@@ -349,10 +349,10 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 
 - O público principal são colaboradores não técnicos, falantes de português brasileiro; administradores têm perfil técnico.
 - O primeiro lançamento entrega o fluxo completo com Gitea (repositório e login), GitHub (repositório), Coolify (publicação) e um ambiente de edição web com assistente de IA compatível com API OpenAI; publicação via SSH e outras integrações entram depois.
-- O ambiente de edição inicial da Receita padrão é o code-server (VS Code no navegador) com a extensão Zoo Code apontando para o endpoint compatível com API OpenAI da organização, como no easy-coder; ele pode ser trocado por outro editor alterando a Receita (FR-013).
-- No easy-coder, cada app publicado usa o nome do app como subdomínio (por isso o nome precisa ser único na organização), a publicação é disparada por webhook do Gitea ao Coolify a cada push e a chave de implantação é somente leitura; a spec preserva esses comportamentos.
-- O modelo conceitual de referência (plano de controle + agente no ambiente + IDE web + apps expostos por proxy) é mantido, mas a plataforma é construída do zero, sem herdar o código do Coder.
-- Migração dos apps atuais do easy-coder fica fora do escopo da v1 e será feita manualmente pelo responsável, sem função de importação na plataforma.
+- O ambiente de edição inicial da Receita padrão é o code-server (VS Code no navegador) com a extensão Zoo Code apontando para o endpoint compatível com API OpenAI da organização, como no sistema anterior; ele pode ser trocado por outro editor alterando a Receita (FR-013).
+- No sistema anterior, cada app publicado usa o nome do app como subdomínio (por isso o nome precisa ser único na organização), a publicação é disparada por webhook do Gitea ao Coolify a cada push e a chave de implantação é somente leitura; a spec preserva esses comportamentos.
+- O modelo conceitual de referência (plano de controle + agente no ambiente + IDE web + apps expostos por proxy) é mantido, mas a plataforma é construída do zero, sem herdar código de terceiros.
+- Migração dos apps atuais do sistema anterior fica fora do escopo da v1 e será feita manualmente pelo responsável, sem função de importação na plataforma.
 - A organização usa um túnel Cloudflare com domínio curinga; a plataforma não gerencia DNS nem o túnel.
 - Suporte a dispositivos móveis está fora do escopo da v1 (uso em navegador de desktop).
 - A v1 inclui apenas a detecção básica de segredos expostos (User Story 9); análise de dependências vulneráveis e revisão por agente de IA ficam para versões posteriores.

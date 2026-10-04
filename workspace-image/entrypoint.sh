@@ -6,7 +6,7 @@ set -euo pipefail
 APP="${CRAFTERO_APP:?CRAFTERO_APP não definido}"
 REPO_URL="${CRAFTERO_REPO_URL:?CRAFTERO_REPO_URL não definido}"
 LOCALE="${CRAFTERO_LOCALE:-pt-BR}"
-HOME_DIR="${HOME:-/home/coder}"
+HOME_DIR="${HOME:-/home/craftero}"
 WORKDIR="$HOME_DIR/$APP"
 DATA_DIR="$HOME_DIR/.local/share/code-server"
 GIT=/usr/bin/git

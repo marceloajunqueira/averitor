@@ -42,7 +42,7 @@ type Lock struct {
 	DB  *db.DB
 	Now Clock
 
-	mu sync.Mutex // serializa Acquire e Takeover: ler e gravar não é uma única operação
+	mu sync.Mutex // serializa Acquire: ler e gravar não é uma única operação
 }
 
 func (l *Lock) now() time.Time {
@@ -148,17 +148,6 @@ func (l *Lock) BeginGrace(ctx context.Context, wsID, userID string, grace time.D
 func (l *Lock) Release(ctx context.Context, wsID string) error {
 	_, err := l.DB.Write.ExecContext(ctx, `UPDATE workspace_locks SET released_at=? WHERE workspace_id=? AND released_at IS NULL`, ts(l.now()), wsID)
 	return err
-}
-
-// Takeover passa o editor ao admin e devolve quem o detinha antes (nil se estava livre).
-func (l *Lock) Takeover(ctx context.Context, wsID, adminID string) (*Holder, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	prev, err := l.Current(ctx, wsID)
-	if err != nil {
-		return nil, err
-	}
-	return prev, l.put(ctx, wsID, adminID, l.now())
 }
 
 // ReleaseIfHeldBy libera o bloqueio de uma pessoa (acesso revogado ou ambiente parado).
