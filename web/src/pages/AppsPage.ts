@@ -1,19 +1,21 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import '@material/web/iconbutton/icon-button.js';
 import { api, del, errorMessage, get, post } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
-import { pageStyles, selectField, textField } from '../components/ui';
 import { icon } from '../components/icons';
 import { stepError, stepIcon } from '../components/steps';
-import { workspaceStateLabel } from '../components/workspace-state';
+import { filterSelect, iconButton, pageStyles, selectField, textField } from '../components/ui';
+import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
-interface MoveDraft {
+interface EditDraft {
   appId: string;
   areaId: string;
   folderId: string;
+  aiKeyId: string;
+  recipeId: string;
+  terminalEnabled: boolean;
 }
 
 interface DeleteDraft {
@@ -23,6 +25,8 @@ interface DeleteDraft {
   typed: string;
 }
 
+const NO_FOLDER = '__none';
+
 @customElement('apps-page')
 export class AppsPage extends LitElement {
   static override styles = [
@@ -31,19 +35,104 @@ export class AppsPage extends LitElement {
       ul.steps {
         list-style: none;
         padding: 0;
-        margin: 8px 0 12px;
+        margin: 8px 0 4px;
         display: grid;
         gap: 4px;
       }
-      h3 {
-        margin: 24px 0 8px;
-        font-weight: 500;
-        font-size: 1.1rem;
+      .group-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 18px 0 6px;
       }
-      h4 {
-        margin: 12px 0 4px;
-        font-weight: 400;
+      .group-head h2 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 500;
+      }
+      .group-head .count {
+        font-size: 0.8rem;
+      }
+      .group-head .grow {
+        flex: 1;
+      }
+      .folder-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 10px 0 4px 4px;
+        font-size: 0.85rem;
         color: var(--md-sys-color-on-surface-variant);
+      }
+      .app {
+        margin-bottom: 6px;
+        padding: 6px 10px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+      .line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 40px;
+      }
+      .appico {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+      .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+      }
+      .title strong {
+        font-weight: 500;
+      }
+      .sub {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        font-size: 0.78rem;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+      .sub .m {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .sub a {
+        color: inherit;
+      }
+      .pub.ok {
+        color: #a5e3a9;
+      }
+      .pub.bad {
+        color: var(--md-sys-color-error);
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        flex: none;
+      }
+      .extra {
+        display: grid;
+        gap: 12px;
+        padding: 8px 4px 6px;
+      }
+      .filters select.filter {
+        min-width: 150px;
       }
     `,
   ];
@@ -53,9 +142,11 @@ export class AppsPage extends LitElement {
   @state() private folders: Folder[] = [];
   @state() private aiKeys: AIKey[] = [];
   @state() private recipes: Recipe[] = [];
-  @state() private move: MoveDraft | null = null;
+  @state() private edit: EditDraft | null = null;
   @state() private removal: DeleteDraft | null = null;
   @state() private newFolder: { areaId: string; name: string } | null = null;
+  @state() private areaFilter = '';
+  @state() private folderFilter = '';
   @state() private error = '';
   @state() private retrying = '';
   @state() private loading = true;
@@ -130,13 +221,35 @@ export class AppsPage extends LitElement {
     }
   }
 
-  private async submitMove(): Promise<void> {
-    const m = this.move;
-    if (!m) return;
-    await this.run(() =>
-      post(`/api/v1/apps/${m.appId}/move`, { areaId: m.areaId, folderId: m.folderId }),
-    );
-    if (!this.error) this.move = null;
+  private startEdit(a: AppInfo): void {
+    this.removal = null;
+    this.edit =
+      this.edit?.appId === a.id
+        ? null
+        : {
+            appId: a.id,
+            areaId: a.areaId,
+            folderId: a.folderId ?? '',
+            aiKeyId: a.aiKeyId ?? '',
+            recipeId: a.recipeId,
+            terminalEnabled: a.terminalEnabled,
+          };
+  }
+
+  private async submitEdit(a: AppInfo): Promise<void> {
+    const d = this.edit;
+    if (!d) return;
+    await this.run(async () => {
+      if (d.areaId !== a.areaId || d.folderId !== (a.folderId ?? ''))
+        await post(`/api/v1/apps/${a.id}/move`, { areaId: d.areaId, folderId: d.folderId });
+      if (d.aiKeyId !== (a.aiKeyId ?? ''))
+        await api('PATCH', `/api/v1/apps/${a.id}`, { aiKeyId: d.aiKeyId });
+      if (d.recipeId !== a.recipeId)
+        await post(`/api/v1/apps/${a.id}/recipe`, { recipeId: d.recipeId });
+      if (d.terminalEnabled !== a.terminalEnabled)
+        await api('PATCH', `/api/v1/apps/${a.id}`, { terminalEnabled: d.terminalEnabled });
+    });
+    if (!this.error) this.edit = null;
   }
 
   private async submitDelete(a: AppInfo): Promise<void> {
@@ -152,41 +265,73 @@ export class AppsPage extends LitElement {
     if (!this.error) this.removal = null;
   }
 
+  private startDelete(a: AppInfo): void {
+    this.edit = null;
+    this.removal = { appId: a.id, keepRepo: false, keepPublication: false, typed: '' };
+  }
+
+  private passesFilter(a: AppInfo): boolean {
+    if (this.areaFilter && a.areaId !== this.areaFilter) return false;
+    if (this.folderFilter === NO_FOLDER) return !a.folderId;
+    return !this.folderFilter || a.folderId === this.folderFilter;
+  }
+
+  private setArea(v: string): void {
+    this.areaFilter = v;
+    const f = this.folders.find((x) => x.id === this.folderFilter);
+    if (f && v && f.areaId !== v) this.folderFilter = '';
+  }
+
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
+    const folderOptions: [string, string][] = [
+      ['', t('apps.all_folders')],
+      [NO_FOLDER, t('apps.no_folder')],
+      ...this.folders
+        .filter((f) => !this.areaFilter || f.areaId === this.areaFilter)
+        .map(
+          (f) =>
+            [
+              f.id,
+              this.areaFilter
+                ? f.name
+                : `${this.areas.find((a) => a.id === f.areaId)?.name ?? ''} / ${f.name}`,
+            ] as [string, string],
+        ),
+    ];
+    const shown = this.apps.filter((a) => this.passesFilter(a));
+    const filtering = this.areaFilter !== '' || this.folderFilter !== '';
     return html`
-      <h1>${t('apps.title')}</h1>
+      <div class="page-head">
+        <h1>${t('apps.title')}</h1>
+        ${iconButton('add', t('apps.new'), () => navigate('/admin/apps/new'), { cls: 'primary' })}
+      </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <div class="toolbar">
-        <md-filled-button @click=${() => navigate('/admin/apps/new')}
-          >${t('apps.new')}</md-filled-button
-        >
+      <div class="filters">
+        ${filterSelect(t('apps.filter_area'), this.areaFilter, [['', t('apps.all_areas')], ...this.areas.map((a) => [a.id, a.name] as [string, string])], (v) => this.setArea(v))}
+        ${filterSelect(t('apps.filter_folder'), this.folderFilter, folderOptions, (v) => (this.folderFilter = v))}
+        <span class="count muted" role="status">${t('apps.count', { n: shown.length })}</span>
       </div>
       ${this.apps.length === 0 ? html`<p class="muted">${t('apps.empty')}</p>` : nothing}
-      ${this.areas.map((area) => this.renderArea(area))}
+      ${this.apps.length > 0 && shown.length === 0 ? html`<p class="muted">${t('apps.no_match')}</p>` : nothing}
+      ${this.areas.map((area) => this.renderArea(area, shown, filtering))}
     `;
   }
 
-  private renderArea(area: Area) {
-    const inArea = this.apps.filter((a) => a.areaId === area.id);
+  private renderArea(area: Area, shown: AppInfo[], filtering: boolean) {
+    const inArea = shown.filter((a) => a.areaId === area.id);
     const folders = this.folders.filter((f) => f.areaId === area.id);
-    if (inArea.length === 0 && folders.length === 0) return nothing;
+    if (inArea.length === 0 && (filtering || folders.length === 0)) return nothing;
     const loose = inArea.filter((a) => !a.folderId || !folders.some((f) => f.id === a.folderId));
     const creating = this.newFolder?.areaId === area.id ? this.newFolder : null;
     return html`
-      <h3>${area.name}</h3>
-      ${loose.map((a) => this.renderApp(a))}
-      ${folders.map(
-        (f) => html`
-          <h4>
-            ${t('apps.folder')}: ${f.name}
-            <md-text-button @click=${() => void this.run(() => del(`/api/v1/folders/${f.id}`))}
-              >${t('apps.folder_delete')}</md-text-button
-            >
-          </h4>
-          ${inArea.filter((a) => a.folderId === f.id).map((a) => this.renderApp(a))}
-        `,
-      )}
+      <div class="group-head">
+        ${icon('person', 18)}
+        <h2>${area.name}</h2>
+        <span class="count muted">${inArea.length}</span>
+        <span class="grow"></span>
+        ${iconButton('folder', t('apps.folder_new'), () => (this.newFolder = { areaId: area.id, name: '' }))}
+      </div>
       ${
         creating
           ? html`<div class="toolbar">
@@ -204,74 +349,102 @@ export class AppsPage extends LitElement {
                 >${t('common.cancel')}</md-text-button
               >
             </div>`
-          : html`<md-text-button @click=${() => (this.newFolder = { areaId: area.id, name: '' })}
-              >${t('apps.folder_new')}</md-text-button
-            >`
+          : nothing
       }
+      ${loose.map((a) => this.renderApp(a))}
+      ${folders.map((f) => {
+        const inFolder = inArea.filter((a) => a.folderId === f.id);
+        if (filtering && inFolder.length === 0) return nothing;
+        return html`
+          <div class="folder-head">
+            ${icon('folder', 16)}<span>${f.name}</span>
+            ${iconButton('trash', t('apps.folder_delete'), () => void this.run(() => del(`/api/v1/folders/${f.id}`)), { cls: 'danger' })}
+          </div>
+          ${inFolder.map((a) => this.renderApp(a))}
+        `;
+      })}
     `;
+  }
+
+  private host(url: string): string {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
   }
 
   private renderApp(a: AppInfo) {
     const run = a.run;
     const inProgress = run && run.state !== 'done';
+    const failed = run?.state === 'failed';
+    const tone = workspaceStateTone(a.workspaceState || 'preparing', a.activity, failed);
+    const label = failed
+      ? t('apps.status_failed')
+      : workspaceStateLabel(a.workspaceState || 'preparing', a.activity);
+    const deleting = a.activity?.kind === 'delete';
+    const running = a.workspaceState === 'running';
+    const folder = this.folders.find((f) => f.id === a.folderId);
+    const pub = a.lastPublicationStatus;
     return html`
-      <div class="card">
-        <header>
-          <h2 class="grow">${a.name}</h2>
-          <span class="chip"
-            >${workspaceStateLabel(a.workspaceState || 'preparing', a.activity)}</span
-          >
-          <md-icon-button
-            aria-label=${t('apps.debug')}
-            title=${t('apps.debug')}
-            @click=${() => navigate(`/admin/apps/${a.id}/log`)}
-            >${icon('bug')}</md-icon-button
-          >
-        </header>
-        ${a.publicUrl ? html`<a href=${a.publicUrl} target="_blank" rel="noopener noreferrer">${a.publicUrl}</a>` : nothing}
-        ${
-          a.lastPublicationStatus
-            ? html`<span class="muted"
-                >${t('apps.last_publication')}: ${t(`publication.${a.lastPublicationStatus}`)}</span
-              >`
-            : nothing
-        }
-        ${this.renderAIKey(a)}
-        ${a.activity?.kind === 'delete' ? nothing : inProgress && run ? this.renderRun(a, run.state, run.steps) : this.renderActions(a)}
-        ${this.move?.appId === a.id ? this.renderMove(this.move) : nothing}
-        ${this.removal?.appId === a.id ? this.renderDelete(a, this.removal) : nothing}
+      <div class="app">
+        <div class="line">
+          <span class="appico">${icon('code', 18)}</span>
+          <div class="main">
+            <div class="title">
+              <strong>${a.name}</strong>
+              <span class="chip ${tone}">${label}</span>
+            </div>
+            <div class="sub">
+              ${folder ? html`<span class="m">${icon('folder', 14)}${folder.name}</span>` : nothing}
+              ${
+                a.publicUrl
+                  ? html`<a class="m" href=${a.publicUrl} target="_blank" rel="noopener noreferrer"
+                      >${icon('external', 14)}${this.host(a.publicUrl)}</a
+                    >`
+                  : nothing
+              }
+              ${
+                pub
+                  ? html`<span
+                      class="m pub ${pub === 'success' ? 'ok' : pub === 'failed' ? 'bad' : ''}"
+                      title="${t('apps.last_publication')}: ${t(`publication.${pub}`)}"
+                      >${icon(pub === 'failed' ? 'error' : 'check', 14)}<span class="sr"
+                        >${t('apps.last_publication')}: ${t(`publication.${pub}`)}</span
+                      ></span
+                    >`
+                  : nothing
+              }
+            </div>
+          </div>
+          <div class="actions">
+            ${
+              deleting
+                ? nothing
+                : inProgress
+                  ? nothing
+                  : html`
+                      ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { disabled: a.workspaceState === 'preparing' })}
+                      ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { disabled: a.workspaceState === 'preparing' })}
+                      ${
+                        running
+                          ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'))
+                          : iconButton('play', t('apps.start'), () => this.act(a, 'start'), {
+                              disabled: a.workspaceState === 'preparing',
+                            })
+                      }
+                      ${iconButton('edit', t('apps.edit'), () => this.startEdit(a))}
+                    `
+            }
+            ${iconButton('bug', t('apps.debug'), () => navigate(`/admin/apps/${a.id}/log`))}
+            ${deleting ? nothing : iconButton('trash', t('common.delete'), () => this.startDelete(a), { cls: 'danger' })}
+          </div>
+        </div>
+        ${!deleting && inProgress && run ? html`<div class="extra">${this.renderRun(a, run.state, run.steps)}</div>` : nothing}
+        ${this.edit?.appId === a.id ? html`<div class="extra">${this.renderEdit(a, this.edit)}</div>` : nothing}
+        ${this.removal?.appId === a.id ? html`<div class="extra">${this.renderDelete(a, this.removal)}</div>` : nothing}
       </div>
     `;
-  }
-
-  private renderAIKey(a: AppInfo) {
-    const recipes = this.recipes.filter((r) => r.areaIds.includes(a.areaId));
-    const recipePicker =
-      recipes.length > 1
-        ? html`<div>
-            ${selectField(
-              t('create_app.recipe'),
-              a.recipeId,
-              recipes.map((r) => [r.id, r.name] as [string, string]),
-              (v) => void this.run(() => post(`/api/v1/apps/${a.id}/recipe`, { recipeId: v })),
-            )}
-            <span class="muted">${t('apps.recipe_hint')}</span>
-          </div>`
-        : nothing;
-    if (this.aiKeys.length === 0 && !a.aiKeyId) return recipePicker;
-    return html`${recipePicker}
-      <div>
-        ${selectField(
-          t('apps.ai_key'),
-          a.aiKeyId ?? '',
-          [
-            ['', t('create_app.no_ai')],
-            ...this.aiKeys.map((k) => [k.id, k.name] as [string, string]),
-          ],
-          (v) => void this.run(() => api('PATCH', `/api/v1/apps/${a.id}`, { aiKeyId: v })),
-        )}
-        <span class="muted">${t('apps.ai_key_hint')}</span>
-      </div>`;
   }
 
   private renderRun(a: AppInfo, state: string, steps: StepView[]) {
@@ -303,10 +476,6 @@ export class AppsPage extends LitElement {
                 @click=${() => void this.retry(a)}
                 >${t('apps.retry')}</md-filled-button
               >
-              <md-text-button
-                @click=${() => (this.removal = { appId: a.id, keepRepo: false, keepPublication: false, typed: '' })}
-                >${t('common.delete')}</md-text-button
-              >
               ${this.retrying === a.id ? html`<span class="muted" role="status">${t('apps.retrying')}</span>` : nothing}
             </div>`
           : nothing
@@ -314,62 +483,75 @@ export class AppsPage extends LitElement {
     </div>`;
   }
 
-  private renderActions(a: AppInfo) {
-    return html`<div class="toolbar">
-      <md-filled-button @click=${() => navigate(`/open/${a.id}`)}
-        >${t('apps.open')}</md-filled-button
-      >
-      ${
-        a.workspaceState === 'running'
-          ? html`<md-outlined-button @click=${() => this.act(a, 'stop')}
-                >${t('apps.stop')}</md-outlined-button
-              >
-              <md-outlined-button @click=${() => void this.takeover(a)}
-                >${t('apps.takeover')}</md-outlined-button
-              >
-              <md-text-button @click=${() => this.act(a, 'lock/release')}
-                >${t('apps.release')}</md-text-button
-              >`
-          : html`<md-outlined-button
-              ?disabled=${a.workspaceState === 'preparing'}
-              @click=${() => this.act(a, 'start')}
-              >${t('apps.start')}</md-outlined-button
-            >`
-      }
-      <md-text-button @click=${() => navigate(`/terminal/${a.id}`)}
-        >${t('apps.terminal')}</md-text-button
-      >
-      <md-text-button
-        @click=${() => void this.run(() => api('PATCH', `/api/v1/apps/${a.id}`, { terminalEnabled: !a.terminalEnabled }))}
-        >${a.terminalEnabled ? t('apps.terminal_disable') : t('apps.terminal_enable')}</md-text-button
-      >
-      <md-text-button
-        @click=${() => (this.move = { appId: a.id, areaId: a.areaId, folderId: a.folderId ?? '' })}
-        >${t('apps.move')}</md-text-button
-      >
-      <md-text-button
-        @click=${() => (this.removal = { appId: a.id, keepRepo: false, keepPublication: false, typed: '' })}
-        >${t('common.delete')}</md-text-button
-      >
-    </div>`;
-  }
-
-  private renderMove(m: MoveDraft) {
-    const folders = this.folders.filter((f) => f.areaId === m.areaId);
+  private renderEdit(a: AppInfo, d: EditDraft) {
+    const folders = this.folders.filter((f) => f.areaId === d.areaId);
+    const recipes = this.recipes.filter((r) => r.areaIds.includes(d.areaId));
     return html`<div class="form">
-      <strong>${t('apps.move')}</strong>
-      ${selectField(
-        t('create_app.area'),
-        m.areaId,
-        this.areas.map((a) => [a.id, a.name]),
-        (v) => (this.move = { ...m, areaId: v, folderId: '' }),
-      )}
-      ${selectField(t('apps.folder'), m.folderId, [['', t('apps.no_folder')], ...folders.map((f) => [f.id, f.name] as [string, string])], (v) => (this.move = { ...m, folderId: v }))}
+      <strong>${t('apps.edit')}</strong>
+      <div class="row">
+        ${selectField(
+          t('create_app.area'),
+          d.areaId,
+          this.areas.map((x) => [x.id, x.name] as [string, string]),
+          (v) => (this.edit = { ...d, areaId: v, folderId: '' }),
+        )}
+        ${selectField(
+          t('apps.folder'),
+          d.folderId,
+          [['', t('apps.no_folder')], ...folders.map((f) => [f.id, f.name] as [string, string])],
+          (v) => (this.edit = { ...d, folderId: v }),
+        )}
+      </div>
+      <div class="row">
+        <div>
+          ${selectField(
+            t('apps.ai_key'),
+            d.aiKeyId,
+            [
+              ['', t('create_app.no_ai')],
+              ...this.aiKeys.map((k) => [k.id, k.name] as [string, string]),
+            ],
+            (v) => (this.edit = { ...d, aiKeyId: v }),
+          )}
+          <span class="muted">${t('apps.ai_key_hint')}</span>
+        </div>
+        ${
+          recipes.length > 1
+            ? html`<div>
+                ${selectField(
+                  t('create_app.recipe'),
+                  d.recipeId,
+                  recipes.map((r) => [r.id, r.name] as [string, string]),
+                  (v) => (this.edit = { ...d, recipeId: v }),
+                )}
+                <span class="muted">${t('apps.recipe_hint')}</span>
+              </div>`
+            : nothing
+        }
+      </div>
+      <label class="check"
+        ><md-checkbox
+          ?checked=${d.terminalEnabled}
+          @change=${(e: Event) => (this.edit = { ...d, terminalEnabled: (e.target as HTMLInputElement).checked })}
+        ></md-checkbox
+        >${t('apps.terminal_allowed')}</label
+      >
       <div class="toolbar">
-        <md-filled-button @click=${() => void this.submitMove()}
-          >${t('apps.move')}</md-filled-button
+        <md-filled-button @click=${() => void this.submitEdit(a)}
+          >${t('common.save')}</md-filled-button
         >
-        <md-text-button @click=${() => (this.move = null)}>${t('common.cancel')}</md-text-button>
+        <md-text-button @click=${() => (this.edit = null)}>${t('common.cancel')}</md-text-button>
+        ${
+          a.workspaceState === 'running'
+            ? html`<span class="grow"></span>
+                <md-outlined-button @click=${() => void this.takeover(a)}
+                  >${t('apps.takeover')}</md-outlined-button
+                >
+                <md-text-button @click=${() => this.act(a, 'lock/release')}
+                  >${t('apps.release')}</md-text-button
+                >`
+            : nothing
+        }
       </div>
     </div>`;
   }

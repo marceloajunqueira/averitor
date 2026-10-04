@@ -21,14 +21,14 @@ test('nenhuma chave de tradução crua aparece nas telas', async ({ page }) => {
   for (const route of adminRoutes) {
     await page.goto(route);
     await page.waitForLoadState('networkidle');
-    const raw = (await visibleText(page)).filter((t) => RAW_KEY.test(t));
+    const raw = (await visibleText(page)).filter((t) => RAW_KEY.test(t) && !t.endsWith('.apps.acme.com'));
     expect(raw, `${route}: ${raw.join(', ')}`).toEqual([]);
   }
   await mockApi(page, state(user));
   for (const route of userRoutes) {
     await page.goto(route);
     await page.waitForLoadState('networkidle');
-    const raw = (await visibleText(page)).filter((t) => RAW_KEY.test(t));
+    const raw = (await visibleText(page)).filter((t) => RAW_KEY.test(t) && !t.endsWith('.apps.acme.com'));
     expect(raw, `${route}: ${raw.join(', ')}`).toEqual([]);
   }
 });

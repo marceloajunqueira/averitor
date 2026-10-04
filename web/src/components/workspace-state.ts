@@ -9,3 +9,13 @@ export function workspaceStateLabel(state: string, activity?: Activity): string 
   }
   return t(`workspace.state.${state}`);
 }
+
+export type Tone = 'ok' | 'busy' | 'bad' | 'idle';
+
+/** Cor do estado: verde ligado, âmbar em andamento, vermelho com erro, neutro em pausa. */
+export function workspaceStateTone(state: string, activity?: Activity, failed = false): Tone {
+  if (failed || state === 'error') return 'bad';
+  if (activity || state === 'preparing' || state === 'starting' || state === 'stopping')
+    return 'busy';
+  return state === 'running' ? 'ok' : 'idle';
+}

@@ -1,9 +1,10 @@
-import { LitElement, html, nothing, svg } from 'lit';
+import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
-import { pageStyles } from '../components/ui';
-import { workspaceStateLabel } from '../components/workspace-state';
+import { icon, type IconName } from '../components/icons';
+import { iconButton, pageStyles } from '../components/ui';
+import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -12,7 +13,79 @@ const mb = (b: number) => `${Math.round(b / (1024 * 1024))} MB`;
 /** Painel de operação: estado, quem usa, ligados/máximo, início do TTL e consumo de cada ambiente. */
 @customElement('operations-page')
 export class OperationsPage extends LitElement {
-  static override styles = pageStyles;
+  static override styles = [
+    pageStyles,
+    css`
+      .ws-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 10px;
+      }
+      .ws {
+        display: grid;
+        gap: 8px;
+        align-content: start;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+      .ws-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .appico {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+      .ws-title {
+        display: grid;
+        flex: 1;
+        min-width: 0;
+      }
+      .ws-title strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .small {
+        font-size: 0.75rem;
+      }
+      .ws-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        font-size: 0.8rem;
+      }
+      .m {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+      .bar {
+        height: 4px;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+        overflow: hidden;
+      }
+      .bar span {
+        display: block;
+        height: 100%;
+        background: var(--md-sys-color-primary);
+      }
+      .ws-foot {
+        display: flex;
+        justify-content: flex-end;
+      }
+    `,
+  ];
 
   @state() private ops: Operations | null = null;
   @state() private history: Sample[] = [];
@@ -81,51 +154,83 @@ export class OperationsPage extends LitElement {
     </div>`;
   }
 
+  private stat(ico: IconName, label: string, value: string, sub = '') {
+    return html`<div class="stat">
+      <span class="ico">${icon(ico, 22)}</span>
+      <div>
+        <div class="label">${label}</div>
+        <div class="value">${value}</div>
+        ${sub ? html`<div class="sub">${sub}</div>` : nothing}
+      </div>
+    </div>`;
+  }
+
+  private workspace(w: WorkspaceOps) {
+    const pct =
+      w.diskLimitBytes > 0 ? Math.min(100, Math.round((w.diskBytes / w.diskLimitBytes) * 100)) : 0;
+    return html`<div class="ws">
+      <div class="ws-head">
+        <span class="appico">${icon('code', 18)}</span>
+        <div class="ws-title">
+          <strong>${w.appName}</strong>
+          <span class="muted small">${w.areaName}</span>
+        </div>
+        <span class="chip ${workspaceStateTone(w.state, w.activity)}"
+          >${workspaceStateLabel(w.state, w.activity)}</span
+        >
+      </div>
+      <div class="ws-meta">
+        <span class="m"
+          ><span class="sr">${t('operations.ws.mem')}</span
+          >${icon('memory', 16)}${mb(w.memBytes)}</span
+        >
+        <span class="m"
+          ><span class="sr">${t('operations.ws.cpu')}</span>${icon('speed', 16)}${w.cpuMillis}
+          m</span
+        >
+        <span class="m"
+          ><span class="sr">${t('operations.ws.disk')}</span>${icon('disk', 16)}${mb(w.diskBytes)} /
+          ${mb(w.diskLimitBytes)}</span
+        >
+      </div>
+      <div class="bar" role="presentation"><span style="width:${pct}%"></span></div>
+      ${w.inUseBy ? html`<span class="m small">${icon('person', 16)}${t('my_apps.in_use_by', { name: w.inUseBy })}</span>` : nothing}
+      ${w.ttlEndsAt ? html`<span class="m small muted">${icon('clock', 16)}${t('operations.ttl_ends', { when: new Date(w.ttlEndsAt).toLocaleString() })}</span>` : nothing}
+      <div class="ws-foot">
+        ${iconButton('history', t('operations.history'), () => void this.select(w))}
+      </div>
+      ${this.selected === w.workspaceId ? this.spark() : nothing}
+    </div>`;
+  }
+
   override render() {
     const o = this.ops;
     if (!o)
       return html`${this.error ? html`<p class="error" role="alert">${this.error}</p>` : html`<p class="muted">${t('app.loading')}</p>`}`;
+    const queueIcons: Record<string, IconName> = {
+      provision: 'build',
+      start: 'play',
+      stop: 'stop',
+      delete: 'trash',
+    };
     return html`
-      <h1>${t('operations.title')}</h1>
+      <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <div class="toolbar">
-        <span class="chip">${t('operations.running', { running: o.running, max: o.max })}</span>
-        <span class="muted"
-          >${t('operations.server')}: ${mb(o.server.memBytes)} · ${o.server.cpuMillis} m</span
-        >
-      </div>
-      <div class="toolbar">
-        ${this.queue.map(
-          (q) =>
-            html`<span class="chip" title=${t('operations.queue_hint')}
-              >${t(`operations.queue.${q.class}`)}:
-              ${t('operations.queue_state', { running: q.running, limit: q.limit, queued: q.queued })}</span
-            >`,
+      <div class="stats">
+        ${this.stat('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
+        ${this.stat('memory', t('operations.stat.memory'), mb(o.server.memBytes))}
+        ${this.stat('speed', t('operations.stat.cpu'), `${o.server.cpuMillis} m`)}
+        ${this.queue.map((q) =>
+          this.stat(
+            queueIcons[q.class] ?? 'build',
+            t(`operations.queue.${q.class}`),
+            `${q.running}/${q.limit}`,
+            t('operations.stat.queued', { n: q.queued }),
+          ),
         )}
       </div>
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
-      ${o.workspaces.map(
-        (w) => html`
-          <div class="card">
-            <header>
-              <h2 class="grow">${w.appName}</h2>
-              <span class="chip">${w.areaName}</span>
-              <span class="chip">${workspaceStateLabel(w.state, w.activity)}</span>
-            </header>
-            ${w.inUseBy ? html`<span>${t('my_apps.in_use_by', { name: w.inUseBy })}</span>` : nothing}
-            ${w.ttlEndsAt ? html`<span class="muted">${t('operations.ttl_ends', { when: new Date(w.ttlEndsAt).toLocaleString() })}</span>` : nothing}
-            <span class="muted"
-              >${t('operations.usage', { mem: mb(w.memBytes), cpu: w.cpuMillis, disk: mb(w.diskBytes), limit: mb(w.diskLimitBytes) })}</span
-            >
-            <div class="toolbar">
-              <md-text-button @click=${() => void this.select(w)}
-                >${t('operations.history')}</md-text-button
-              >
-            </div>
-            ${this.selected === w.workspaceId ? this.spark() : nothing}
-          </div>
-        `,
-      )}
+      <div class="ws-grid">${o.workspaces.map((w) => this.workspace(w))}</div>
     `;
   }
 }

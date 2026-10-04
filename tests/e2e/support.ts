@@ -80,8 +80,17 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, { running: 1, max: 20, server: { memBytes: 90 << 20, cpuMillis: 40 }, workspaces: [{ appId: 'app1', appName: 'orcamento', areaName: 'Financeiro', state: 'running', memBytes: 300 << 20, cpuMillis: 100, diskBytes: 50 << 20, diskLimitBytes: 2048 << 20, workspaceId: 'w1' }] });
       case p === '/alerts':
         return json(route, { alerts: [{ id: 'al1', kind: 'ai_key_invalid', severity: 'high', messageKey: 'alert.ai_key_invalid', createdAt: '2026-01-01T00:00:00Z' }], unread: 1 });
+      case p === '/queue':
+        return json(route, [
+          { class: 'provision', limit: 2, running: 1, queued: 0 },
+          { class: 'start', limit: 3, running: 0, queued: 2 },
+        ]);
       case p === '/audit':
-        return json(route, []);
+        return json(route, [
+          { id: 'e1', ts: '2026-01-02T10:00:00Z', actorEmail: 'ana@acme.com', action: 'app.create', targetType: 'app', targetId: 'app1-aaaa', details: { name: 'orcamento' } },
+          { id: 'e2', ts: '2026-01-03T10:00:00Z', actorEmail: 'maria@acme.com', action: 'workspace.start', targetType: 'app', targetId: 'app1-aaaa' },
+          { id: 'e3', ts: '2026-01-01T10:00:00Z', actorEmail: 'ana@acme.com', action: 'app.create', targetType: 'app', targetId: 'app2-bbbb' },
+        ]);
       case p === '/security':
         return json(route, []);
       default:

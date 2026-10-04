@@ -8,6 +8,7 @@ import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
 import '@material/web/textfield/outlined-text-field.js';
 import { logoStyles } from './BrandLogo';
+import { icon, type IconName } from './icons';
 
 /** Estilos comuns das páginas do admin. */
 export const pageStyles = css`
@@ -75,9 +76,138 @@ export const pageStyles = css`
     color: var(--md-sys-color-on-secondary-container);
     font-size: 0.8rem;
   }
-  .chip.warn {
+  .chip.warn,
+  .chip.bad {
     background: var(--md-sys-color-error-container);
     color: var(--md-sys-color-on-error-container);
+  }
+  .chip.ok {
+    background: color-mix(in srgb, #4caf50 26%, transparent);
+    color: #a5e3a9;
+  }
+  .chip.busy {
+    background: color-mix(in srgb, #ffb300 24%, transparent);
+    color: #ffd98a;
+  }
+  .chip.idle {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .page-head h1 {
+    flex: 1;
+    margin: 0;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+  .filters .count {
+    margin-left: auto;
+    font-size: 0.8rem;
+  }
+  select.filter,
+  input.filter {
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 18px;
+    background: var(--md-sys-color-surface-container-high);
+    color: var(--md-sys-color-on-surface);
+    font: inherit;
+    font-size: 0.85rem;
+  }
+  select.filter:focus-visible,
+  input.filter:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 1px;
+  }
+  .ibtn {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--md-sys-color-on-surface-variant);
+    cursor: pointer;
+  }
+  .ibtn:hover:not(:disabled),
+  .ibtn:focus-visible {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+    color: var(--md-sys-color-on-surface);
+  }
+  .ibtn:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+  .ibtn.danger:hover:not(:disabled) {
+    color: var(--md-sys-color-error);
+  }
+  .ibtn.primary {
+    width: 40px;
+    height: 40px;
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+  }
+  .ibtn.primary:hover:not(:disabled),
+  .ibtn.primary:focus-visible {
+    background: color-mix(in srgb, var(--md-sys-color-primary) 88%, white);
+    color: var(--md-sys-color-on-primary);
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: var(--md-sys-color-surface-container-high);
+  }
+  .stat .ico {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+  .stat .label {
+    font-size: 0.75rem;
+    color: var(--md-sys-color-on-surface-variant);
+  }
+  .stat .value {
+    font-size: 1.6rem;
+    font-weight: 500;
+    line-height: 1.1;
+  }
+  .stat .sub {
+    font-size: 0.72rem;
+    color: var(--md-sys-color-on-surface-variant);
   }
   .muted {
     color: var(--md-sys-color-on-surface-variant);
@@ -104,6 +234,41 @@ export const pageStyles = css`
     width: 100%;
   }
 `;
+
+/** Botão só com ícone (compacto); o rótulo vira dica e nome acessível. */
+export function iconButton(
+  name: IconName,
+  label: string,
+  onClick: () => void,
+  opts: { cls?: string; disabled?: boolean } = {},
+): TemplateResult {
+  return html`<button
+    class="ibtn ${opts.cls ?? ''}"
+    aria-label=${label}
+    title=${label}
+    ?disabled=${opts.disabled ?? false}
+    @click=${onClick}
+  >
+    ${icon(name, 18)}
+  </button>`;
+}
+
+/** Lista de seleção compacta para filtros; options são [valor, rótulo]. */
+export function filterSelect(
+  label: string,
+  value: string,
+  options: [string, string][],
+  onChange: (v: string) => void,
+): TemplateResult {
+  return html`<select
+    class="filter"
+    aria-label=${label}
+    .value=${value}
+    @change=${(e: Event) => onChange((e.target as HTMLSelectElement).value)}
+  >
+    ${options.map(([v, l]) => html`<option value=${v} ?selected=${v === value}>${l}</option>`)}
+  </select>`;
+}
 
 /** Campo de texto Material ligado a um callback. */
 export function textField(
