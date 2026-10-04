@@ -227,6 +227,10 @@ func (a *Adapter) DeployHookURL(_ context.Context, app providers.RemoteApp) (str
 		providers.HeaderAuth{Name: "Authorization", Value: "Bearer " + a.token}, nil
 }
 
+func (a *Adapter) Deploy(ctx context.Context, app providers.RemoteApp) error {
+	return a.http.Expect(ctx, "deploy", http.MethodGet, "/api/v1/deploy?uuid="+url.QueryEscape(app.UUID)+"&force=false", nil, nil)
+}
+
 func (a *Adapter) LatestDeployment(ctx context.Context, app providers.RemoteApp) (providers.DeployStatus, error) {
 	var res struct {
 		Deployments []struct {

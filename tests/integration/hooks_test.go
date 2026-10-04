@@ -98,6 +98,41 @@ func TestPushWebhookVerifiesSignatureAndTracksPublication(t *testing.T) {
 	}
 }
 
+func TestPushFromGitHubTriggersDeployOnlyForGitHub(t *testing.T) {
+	e := newProvEnv(t)
+	res, _ := e.create(t, "orcamento")
+	if err := e.engine.Process(e.ctx, res.RunID); err != nil {
+		t.Fatal(err)
+	}
+	h := &api.HooksAPI{
+		Apps: e.appsR, MasterKey: e.key, Ctx: e.ctx,
+		Tracker: &apps.PublicationTracker{Apps: e.appsR, Recipes: e.engine.Recipes, Providers: fakeProviders{e.repo, e.pub}, Alerts: e.alerts, Poll: time.Millisecond, Timeout: time.Second},
+	}
+	mux := http.NewServeMux()
+	h.MountPublic(mux)
+	push := func(provider string) {
+		body := `{"ref":"refs/heads/main"}`
+		req := httptest.NewRequest("POST", "/hooks/repo/"+provider+"/"+res.App.ID, strings.NewReader(body))
+		req = req.WithContext(orgctx.With(req.Context(), e.org))
+		req.Header.Set("X-Hub-Signature-256", "sha256="+sign(provisioning.HookSecret(e.key, res.App.ID), body))
+		req.Header.Set("X-GitHub-Event", "push")
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusAccepted {
+			t.Fatalf("push %s = %d", provider, rr.Code)
+		}
+	}
+	e.pub.status = providers.DeployStatus{State: "success", FinishedAt: time.Now().Add(time.Hour)}
+
+	push("gitea") // o Gitea chama o gancho de deploy sozinho
+	time.Sleep(50 * time.Millisecond)
+	if n := e.pub.deploys.Load(); n != 0 {
+		t.Fatalf("gitea não deve pedir deploy, pediu %d", n)
+	}
+	push("github")
+	waitUntil(t, func() bool { return e.pub.deploys.Load() == 1 })
+}
+
 func waitUntil(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)

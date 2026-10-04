@@ -162,6 +162,8 @@ type Publisher interface {
 	EnsureApp(ctx context.Context, spec PublishSpec) (RemoteApp, error)
 	SetDomain(ctx context.Context, app RemoteApp, host string) error
 	DeployHookURL(ctx context.Context, app RemoteApp) (string, HeaderAuth, error)
+	// Deploy pede uma nova publicação (usado quando o provedor do repositório não chama o gancho de deploy).
+	Deploy(ctx context.Context, app RemoteApp) error
 	LatestDeployment(ctx context.Context, app RemoteApp) (DeployStatus, error)
 	DeleteApp(ctx context.Context, app RemoteApp) error
 }

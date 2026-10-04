@@ -29,29 +29,46 @@ type PublicationTracker struct {
 	Log       *slog.Logger
 }
 
-// Track espera o resultado da publicação disparada por um push feito em since e atualiza o status do app
-// (running, success ou failed). Falha gera o alerta publication_failed. Bloqueia até terminar: chame em goroutine.
-func (t *PublicationTracker) Track(ctx context.Context, orgID, appID string, since time.Time) error {
+func (t *PublicationTracker) target(ctx context.Context, orgID, appID string) (*App, providers.Publisher, providers.RemoteApp, error) {
 	app, err := t.Apps.Get(ctx, orgID, appID)
 	if err != nil {
-		return err
+		return nil, nil, providers.RemoteApp{}, err
 	}
 	ver, err := t.Recipes.GetVersion(ctx, app.RecipeVersionID)
 	if err != nil {
-		return err
+		return nil, nil, providers.RemoteApp{}, err
 	}
 	pub, err := t.Providers.Publisher(ctx, orgID, ver.PublisherConnectionID)
 	if err != nil {
-		return err
+		return nil, nil, providers.RemoteApp{}, err
 	}
 	var ref struct {
 		UUID string `json:"appUuid"`
 		Name string `json:"appName"`
 	}
 	if err := json.Unmarshal([]byte(app.PublisherRef), &ref); err != nil || ref.UUID == "" {
-		return errors.New("o app ainda não tem publicação criada")
+		return nil, nil, providers.RemoteApp{}, errors.New("o app ainda não tem publicação criada")
 	}
-	remote := providers.RemoteApp{UUID: ref.UUID, Name: ref.Name}
+	return app, pub, providers.RemoteApp{UUID: ref.UUID, Name: ref.Name}, nil
+}
+
+// Deploy pede ao destino uma nova publicação do app. O GitHub não chama o gancho de deploy do Coolify (ele não
+// aceita o cabeçalho de autorização), então o Craftero o aciona ao receber o push.
+func (t *PublicationTracker) Deploy(ctx context.Context, orgID, appID string) error {
+	_, pub, remote, err := t.target(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	return pub.Deploy(ctx, remote)
+}
+
+// Track espera o resultado da publicação disparada por um push feito em since e atualiza o status do app
+// (running, success ou failed). Falha gera o alerta publication_failed. Bloqueia até terminar: chame em goroutine.
+func (t *PublicationTracker) Track(ctx context.Context, orgID, appID string, since time.Time) error {
+	app, pub, remote, err := t.target(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
 
 	poll, timeout := t.Poll, t.Timeout
 	if poll <= 0 {

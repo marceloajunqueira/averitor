@@ -92,7 +92,17 @@ func (h *HooksAPI) repoHook(w http.ResponseWriter, r *http.Request) {
 		if ctx == nil {
 			ctx = context.Background()
 		}
+		// o GitHub não chama o gancho de deploy do Coolify (exige cabeçalho Authorization): o Craftero pede a publicação
+		deploy := r.PathValue("provider") == "github"
 		go func() {
+			if deploy {
+				if err := h.Tracker.Deploy(ctx, orgID, appID); err != nil {
+					if ctx.Err() == nil && h.Log != nil {
+						h.Log.Warn("não foi possível pedir a publicação ao destino", "app", appID, "err", err)
+					}
+					return
+				}
+			}
 			if err := h.Tracker.Track(ctx, orgID, appID, since); err != nil && ctx.Err() == nil && h.Log != nil {
 				h.Log.Warn("acompanhamento da publicação terminou com erro", "app", appID, "err", err)
 			}

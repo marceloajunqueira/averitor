@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -160,6 +161,7 @@ type fakePub struct {
 	keyPEM   string
 	deleted  []string
 	lastSpec providers.PublishSpec
+	deploys  atomic.Int32
 }
 
 func newFakePub() *fakePub {
@@ -205,6 +207,10 @@ func (f *fakePub) SetDomain(_ context.Context, _ providers.RemoteApp, host strin
 }
 func (f *fakePub) DeployHookURL(_ context.Context, a providers.RemoteApp) (string, providers.HeaderAuth, error) {
 	return "https://coolify/deploy?uuid=" + a.UUID, providers.HeaderAuth{Name: "Authorization", Value: "Bearer tok"}, nil
+}
+func (f *fakePub) Deploy(context.Context, providers.RemoteApp) error {
+	f.deploys.Add(1)
+	return nil
 }
 func (f *fakePub) LatestDeployment(context.Context, providers.RemoteApp) (providers.DeployStatus, error) {
 	if err := f.enter("LatestDeployment"); err != nil {
