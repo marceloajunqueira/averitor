@@ -166,7 +166,7 @@
   "error.workspace.not_open": "Abra o ambiente pela sua lista.",
   "error.workspace.unreachable": "Não foi possível alcançar o ambiente.",
   "error.workspace.terminal_disabled": "O terminal não está liberado para este app.",
-  "apps.open": "Abrir",
+  "apps.open": "Abrir editor",
   "apps.stop": "Pausar",
   "apps.start": "Retomar",
   "apps.release": "Liberar bloqueio",
