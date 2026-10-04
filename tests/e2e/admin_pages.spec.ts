@@ -1,77 +1,138 @@
-import { expect, test } from '@playwright/test';
-import { admin, mockApi, state } from './support';
+import { expect, test } from "@playwright/test";
+import { admin, mockApi, state } from "./support";
 
 const readyApp = {
-  id: 'app1', name: 'orcamento', areaId: 'a1', areaName: 'Financeiro', recipeId: 'r1', publicUrl: 'https://orcamento.apps.acme.com',
-  terminalEnabled: false, aiKeyId: 'k1', workspaceState: 'stopped', lastPublicationStatus: 'success', createdAt: '2026-01-01T00:00:00Z',
+  id: "app1",
+  name: "orcamento",
+  areaId: "a1",
+  areaName: "Financeiro",
+  recipeId: "r1",
+  publicUrl: "https://orcamento.apps.acme.com",
+  terminalEnabled: false,
+  aiKeyId: "k1",
+  workspaceState: "stopped",
+  lastPublicationStatus: "success",
+  createdAt: "2026-01-01T00:00:00Z",
 };
 
-test.describe('Apps', () => {
-  test('criar app é um botão de ícone no topo e a linha do app tem ações em ícones', async ({ page }) => {
+test.describe("Apps", () => {
+  test("criar app é um botão de ícone no topo e a linha do app tem ações em ícones", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockApi(page, state(admin));
-    await page.route('**/api/v1/apps', (r) => r.fulfill({ json: [readyApp] }));
-    await page.goto('/admin/apps');
-    const create = page.getByRole('button', { name: 'Criar app' });
+    await page.route("**/api/v1/apps", (r) => r.fulfill({ json: [readyApp] }));
+    await page.goto("/admin/apps");
+    const create = page.getByRole("button", { name: "Criar app" });
     await expect(create).toBeVisible();
     const box = await create.boundingBox();
     expect(box!.x).toBeGreaterThan(700); // canto direito
     expect(box!.y).toBeLessThan(160);
-    await expect(page.getByText('orcamento', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Editar' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Filtrar por área' })).toBeVisible();
+    await expect(page.getByText("orcamento", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Editar" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Excluir" })).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Filtrar por área" }),
+    ).toBeVisible();
     await create.click();
     await expect(page).toHaveURL(/\/admin\/apps\/new$/);
   });
 
-  test('o filtro por área esconde apps de outras áreas', async ({ page }) => {
+  test("o filtro por área esconde apps de outras áreas", async ({ page }) => {
     await mockApi(page, state(admin));
-    await page.route('**/api/v1/areas', (r) =>
-      r.fulfill({ json: [{ id: 'a1', name: 'Financeiro', slug: 'financeiro', members: 1 }, { id: 'a2', name: 'RH', slug: 'rh', members: 0 }] }),
+    await page.route("**/api/v1/areas", (r) =>
+      r.fulfill({
+        json: [
+          { id: "a1", name: "Financeiro", slug: "financeiro", members: 1 },
+          { id: "a2", name: "RH", slug: "rh", members: 0 },
+        ],
+      }),
     );
-    await page.route('**/api/v1/apps', (r) => r.fulfill({ json: [readyApp] }));
-    await page.goto('/admin/apps');
-    await expect(page.getByText('1 apps')).toBeVisible();
-    await page.getByRole('combobox', { name: 'Filtrar por área' }).selectOption({ label: 'RH' });
-    await expect(page.getByText('Nenhum app com esses filtros.')).toBeVisible();
+    await page.route("**/api/v1/apps", (r) => r.fulfill({ json: [readyApp] }));
+    await page.goto("/admin/apps");
+    await expect(page.getByText("1 apps")).toBeVisible();
+    await page
+      .getByRole("combobox", { name: "Filtrar por área" })
+      .selectOption({ label: "RH" });
+    await expect(page.getByText("Nenhum app com esses filtros.")).toBeVisible();
   });
 
-  test('Editar abre o formulário com área, pasta e chave de IA', async ({ page }) => {
+  test("Editar abre o formulário com área, pasta e chave de IA", async ({
+    page,
+  }) => {
     await mockApi(page, state(admin));
-    await page.route('**/api/v1/apps', (r) => r.fulfill({ json: [readyApp] }));
-    await page.goto('/admin/apps');
-    await page.getByRole('button', { name: 'Editar' }).click();
-    await expect(page.getByRole('button', { name: 'Salvar' })).toBeVisible();
-    await expect(page.getByText('Terminal liberado para a área')).toBeVisible();
-  });
-});
-
-test.describe('Operação', () => {
-  test('mostra cartões de resumo e os ambientes em cartões compactos', async ({ page }) => {
-    await mockApi(page, state(admin));
-    await page.goto('/admin/operations');
-    await expect(page.getByText('Ambientes ligados')).toBeVisible();
-    await expect(page.getByText('1/20')).toBeVisible();
-    await expect(page.getByText('orcamento')).toBeVisible();
+    await page.route("**/api/v1/apps", (r) => r.fulfill({ json: [readyApp] }));
+    await page.goto("/admin/apps");
+    await page.getByRole("button", { name: "Editar" }).click();
+    await expect(page.getByRole("button", { name: "Salvar" })).toBeVisible();
+    await expect(page.getByText("Terminal liberado para a área")).toBeVisible();
   });
 });
 
-test.describe('Auditoria', () => {
-  test('é uma tabela ordenável com filtros', async ({ page }) => {
+test("Apps: filtra por ligados e pausados e mostra quem está com o editor aberto", async ({
+  page,
+}) => {
+  await mockApi(page, state(admin));
+  await page.route("**/api/v1/apps", (r) =>
+    r.fulfill({
+      json: [
+        { ...readyApp, workspaceState: "running", inUseBy: "João Souza" },
+        {
+          ...readyApp,
+          id: "app2",
+          name: "relatorio",
+          workspaceState: "stopped",
+        },
+      ],
+    }),
+  );
+  await page.goto("/admin/apps");
+  await expect(page.getByText("Em uso por João Souza")).toBeVisible();
+  const filter = page.getByRole("combobox", { name: "Filtrar por situação" });
+  await filter.selectOption({ label: "Ligados" });
+  await expect(page.getByText("2 apps")).toHaveCount(0);
+  await expect(page.getByText("1 apps")).toBeVisible();
+  await expect(page.getByText("orcamento", { exact: true })).toBeVisible();
+  await expect(page.getByText("relatorio", { exact: true })).toHaveCount(0);
+  await filter.selectOption({ label: "Em pausa" });
+  await expect(page.getByText("relatorio", { exact: true })).toBeVisible();
+  await expect(page.getByText("orcamento", { exact: true })).toHaveCount(0);
+  await filter.selectOption({ label: "Com editor aberto" });
+  await expect(page.getByText("orcamento", { exact: true })).toBeVisible();
+  await expect(page.getByText("relatorio", { exact: true })).toHaveCount(0);
+});
+
+test.describe("Operação", () => {
+  test("mostra cartões de resumo e os ambientes em cartões compactos", async ({
+    page,
+  }) => {
     await mockApi(page, state(admin));
-    await page.goto('/admin/audit');
-    const rows = page.locator('tbody tr');
+    await page.goto("/admin/operations");
+    await expect(page.getByText("Ambientes ligados")).toBeVisible();
+    await expect(page.getByText("1/20")).toBeVisible();
+    await expect(page.getByText("orcamento")).toBeVisible();
+  });
+});
+
+test.describe("Auditoria", () => {
+  test("é uma tabela ordenável com filtros", async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto("/admin/audit");
+    const rows = page.locator("tbody tr");
     await expect(rows).toHaveCount(3);
-    await expect(rows.first()).toContainText('maria@acme.com'); // mais recente primeiro
-    await page.getByRole('button', { name: 'Ordenar por Pessoa' }).click();
-    await expect(rows.first()).toContainText('ana@acme.com');
-    await page.getByRole('combobox', { name: 'Pessoa' }).selectOption('maria@acme.com');
+    await expect(rows.first()).toContainText("maria@acme.com"); // mais recente primeiro
+    await page.getByRole("button", { name: "Ordenar por Pessoa" }).click();
+    await expect(rows.first()).toContainText("ana@acme.com");
+    await page
+      .getByRole("combobox", { name: "Pessoa" })
+      .selectOption("maria@acme.com");
     await expect(rows).toHaveCount(1);
-    await expect(page.getByText('1 de 3 registros')).toBeVisible();
-    await page.getByRole('button', { name: 'Limpar filtros' }).click();
+    await expect(page.getByText("1 de 3 registros")).toBeVisible();
+    await page.getByRole("button", { name: "Limpar filtros" }).click();
     await expect(rows).toHaveCount(3);
-    await page.getByRole('searchbox', { name: 'Buscar nos registros' }).fill('orcamento');
+    await page
+      .getByRole("searchbox", { name: "Buscar nos registros" })
+      .fill("orcamento");
     await expect(rows).toHaveCount(1);
   });
 });

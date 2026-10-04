@@ -10,6 +10,7 @@ import (
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/workspaces"
 )
 
 // AppsAPI expõe a criação e a consulta de apps e do provisionamento (admin).
@@ -17,6 +18,8 @@ type AppsAPI struct {
 	Svc    *apps.Service
 	Areas  *areas.Repo
 	Engine *provisioning.Engine
+	// Lock, se definido, informa quem está com o editor aberto.
+	Lock *workspaces.Lock
 }
 
 type appDTO struct {
@@ -30,6 +33,7 @@ type appDTO struct {
 	PublicURL             string                `json:"publicUrl"`
 	TerminalEnabled       bool                  `json:"terminalEnabled"`
 	WorkspaceState        string                `json:"workspaceState"`
+	InUseBy               string                `json:"inUseBy,omitempty"`
 	LastPublicationStatus string                `json:"lastPublicationStatus"`
 	LastPublicationAt     string                `json:"lastPublicationAt,omitempty"`
 	CreatedAt             string                `json:"createdAt"`
@@ -57,6 +61,11 @@ func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string
 	ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID)
 	if err == nil {
 		d.WorkspaceState = ws.State
+		if a.Lock != nil {
+			if h, err := a.Lock.Current(r.Context(), ws.ID); err == nil && h != nil {
+				d.InUseBy = h.Name
+			}
+		}
 	}
 	d.Activity = a.Engine.Activity(app.ID)
 	if withRun {

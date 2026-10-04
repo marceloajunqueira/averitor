@@ -483,5 +483,11 @@
   "apps.status_failed": "Falhou",
   "apps.count": "{n} apps",
   "apps.no_match": "Nenhum app com esses filtros.",
-  "apps.terminal_allowed": "Terminal liberado para a área"
+  "apps.terminal_allowed": "Terminal liberado para a área",
+  "apps.debug_short": "Depurar",
+  "apps.filter_state": "Filtrar por situação",
+  "apps.all_states": "Todas as situações",
+  "apps.state_running": "Ligados",
+  "apps.state_stopped": "Em pausa",
+  "apps.state_in_use": "Com editor aberto"
 }

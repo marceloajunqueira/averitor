@@ -110,6 +110,7 @@ export interface AppInfo {
   publicUrl: string;
   terminalEnabled: boolean;
   workspaceState: string;
+  inUseBy?: string;
   activity?: Activity;
   lastPublicationStatus: string;
   lastPublicationAt?: string;

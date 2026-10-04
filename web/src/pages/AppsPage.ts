@@ -72,8 +72,9 @@ export class AppsPage extends LitElement {
       }
       .line {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: 6px 10px;
         min-height: 40px;
       }
       .appico {
@@ -88,7 +89,7 @@ export class AppsPage extends LitElement {
       }
       .main {
         flex: 1;
-        min-width: 0;
+        min-width: 180px;
       }
       .title {
         display: flex;
@@ -115,6 +116,9 @@ export class AppsPage extends LitElement {
       .sub a {
         color: inherit;
       }
+      .sub .user {
+        color: var(--md-sys-color-on-surface);
+      }
       .pub.ok {
         color: #a5e3a9;
       }
@@ -124,6 +128,7 @@ export class AppsPage extends LitElement {
       .actions {
         display: flex;
         align-items: center;
+        gap: 2px;
         flex: none;
       }
       .extra {
@@ -147,6 +152,7 @@ export class AppsPage extends LitElement {
   @state() private newFolder: { areaId: string; name: string } | null = null;
   @state() private areaFilter = '';
   @state() private folderFilter = '';
+  @state() private stateFilter = '';
   @state() private error = '';
   @state() private retrying = '';
   @state() private loading = true;
@@ -272,8 +278,23 @@ export class AppsPage extends LitElement {
 
   private passesFilter(a: AppInfo): boolean {
     if (this.areaFilter && a.areaId !== this.areaFilter) return false;
-    if (this.folderFilter === NO_FOLDER) return !a.folderId;
-    return !this.folderFilter || a.folderId === this.folderFilter;
+    if (
+      this.folderFilter === NO_FOLDER
+        ? a.folderId
+        : this.folderFilter && a.folderId !== this.folderFilter
+    )
+      return false;
+    const on = a.workspaceState === 'running' || a.workspaceState === 'starting';
+    switch (this.stateFilter) {
+      case 'running':
+        return on;
+      case 'stopped':
+        return a.workspaceState === 'stopped' || a.workspaceState === 'stopping';
+      case 'in_use':
+        return Boolean(a.inUseBy);
+      default:
+        return true;
+    }
   }
 
   private setArea(v: string): void {
@@ -300,16 +321,29 @@ export class AppsPage extends LitElement {
         ),
     ];
     const shown = this.apps.filter((a) => this.passesFilter(a));
-    const filtering = this.areaFilter !== '' || this.folderFilter !== '';
+    const filtering = this.areaFilter !== '' || this.folderFilter !== '' || this.stateFilter !== '';
     return html`
       <div class="page-head">
         <h1>${t('apps.title')}</h1>
-        ${iconButton('add', t('apps.new'), () => navigate('/admin/apps/new'), { cls: 'primary' })}
+        <md-filled-button @click=${() => navigate('/admin/apps/new')}
+          ><span slot="icon">${icon('add', 18)}</span>${t('apps.new')}</md-filled-button
+        >
       </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="filters">
         ${filterSelect(t('apps.filter_area'), this.areaFilter, [['', t('apps.all_areas')], ...this.areas.map((a) => [a.id, a.name] as [string, string])], (v) => this.setArea(v))}
         ${filterSelect(t('apps.filter_folder'), this.folderFilter, folderOptions, (v) => (this.folderFilter = v))}
+        ${filterSelect(
+          t('apps.filter_state'),
+          this.stateFilter,
+          [
+            ['', t('apps.all_states')],
+            ['running', t('apps.state_running')],
+            ['stopped', t('apps.state_stopped')],
+            ['in_use', t('apps.state_in_use')],
+          ],
+          (v) => (this.stateFilter = v),
+        )}
         <span class="count muted" role="status">${t('apps.count', { n: shown.length })}</span>
       </div>
       ${this.apps.length === 0 ? html`<p class="muted">${t('apps.empty')}</p>` : nothing}
@@ -396,6 +430,7 @@ export class AppsPage extends LitElement {
               <span class="chip ${tone}">${label}</span>
             </div>
             <div class="sub">
+              ${a.inUseBy ? html`<span class="m user">${icon('person', 14)}${t('my_apps.in_use_by', { name: a.inUseBy })}</span>` : nothing}
               ${folder ? html`<span class="m">${icon('folder', 14)}${folder.name}</span>` : nothing}
               ${
                 a.publicUrl
@@ -424,20 +459,23 @@ export class AppsPage extends LitElement {
                 : inProgress
                   ? nothing
                   : html`
-                      ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { disabled: a.workspaceState === 'preparing' })}
-                      ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { disabled: a.workspaceState === 'preparing' })}
+                      ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
+                      ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
                       ${
                         running
-                          ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'))
+                          ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
+                              caption: t('apps.stop'),
+                            })
                           : iconButton('play', t('apps.start'), () => this.act(a, 'start'), {
+                              caption: t('apps.start'),
                               disabled: a.workspaceState === 'preparing',
                             })
                       }
-                      ${iconButton('edit', t('apps.edit'), () => this.startEdit(a))}
+                      ${iconButton('edit', t('apps.edit'), () => this.startEdit(a), { caption: t('apps.edit') })}
                     `
             }
-            ${iconButton('bug', t('apps.debug'), () => navigate(`/admin/apps/${a.id}/log`))}
-            ${deleting ? nothing : iconButton('trash', t('common.delete'), () => this.startDelete(a), { cls: 'danger' })}
+            ${iconButton('bug', t('apps.debug'), () => navigate(`/admin/apps/${a.id}/log`), { caption: t('apps.debug_short') })}
+            ${deleting ? nothing : iconButton('trash', t('common.delete'), () => this.startDelete(a), { cls: 'danger', caption: t('common.delete') })}
           </div>
         </div>
         ${!deleting && inProgress && run ? html`<div class="extra">${this.renderRun(a, run.state, run.steps)}</div>` : nothing}

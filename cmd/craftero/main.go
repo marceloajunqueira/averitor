@@ -190,6 +190,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
 
 	lock := &workspaces.Lock{DB: d}
+	appsAPI.Lock = lock
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Keys: stepDeps.Keys, Lock: lock, Windows: windows,

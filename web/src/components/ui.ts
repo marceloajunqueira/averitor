@@ -1,4 +1,4 @@
-import { css, html, type TemplateResult } from 'lit';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/button/text-button.js';
@@ -161,6 +161,21 @@ export const pageStyles = css`
   .ibtn.danger:hover:not(:disabled) {
     color: var(--md-sys-color-error);
   }
+  .ibtn.cap {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: auto;
+    min-width: 68px;
+    height: auto;
+    padding: 6px 8px;
+    border-radius: 12px;
+    font: inherit;
+    font-size: 0.72rem;
+    line-height: 1.1;
+  }
   .ibtn.primary {
     width: 40px;
     height: 40px;
@@ -235,21 +250,21 @@ export const pageStyles = css`
   }
 `;
 
-/** Botão só com ícone (compacto); o rótulo vira dica e nome acessível. */
+/** Botão com ícone; o rótulo vira dica e nome acessível e, com caption, uma legenda pequena sob o ícone. */
 export function iconButton(
   name: IconName,
   label: string,
   onClick: () => void,
-  opts: { cls?: string; disabled?: boolean } = {},
+  opts: { cls?: string; disabled?: boolean; caption?: string } = {},
 ): TemplateResult {
   return html`<button
-    class="ibtn ${opts.cls ?? ''}"
+    class="ibtn ${opts.caption ? 'cap' : ''} ${opts.cls ?? ''}"
     aria-label=${label}
     title=${label}
     ?disabled=${opts.disabled ?? false}
     @click=${onClick}
   >
-    ${icon(name, 18)}
+    ${icon(name, 18)}${opts.caption ? html`<span>${opts.caption}</span>` : nothing}
   </button>`;
 }
 
