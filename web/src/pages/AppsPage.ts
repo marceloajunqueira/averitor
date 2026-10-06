@@ -2,9 +2,16 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
-import { icon } from '../components/icons';
+import { icon, type IconName } from '../components/icons';
 import { stepError, stepIcon } from '../components/steps';
-import { filterSelect, iconButton, pageStyles, selectField, textField } from '../components/ui';
+import {
+  activityBar,
+  filterSelect,
+  iconButton,
+  pageStyles,
+  selectField,
+  textField,
+} from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -26,6 +33,15 @@ interface DeleteDraft {
 }
 
 const NO_FOLDER = '__none';
+
+interface RowAction {
+  icon: IconName;
+  label: string;
+  caption: string;
+  run: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}
 
 @customElement('apps-page')
 export class AppsPage extends LitElement {
@@ -124,6 +140,27 @@ export class AppsPage extends LitElement {
       }
       .pub.bad {
         color: var(--md-sys-color-error);
+      }
+      .secondary {
+        display: contents;
+      }
+      .more {
+        display: none;
+        position: relative;
+      }
+      .more .danger {
+        color: var(--md-sys-color-error);
+      }
+      @media (max-width: 720px) {
+        .secondary {
+          display: none;
+        }
+        .more {
+          display: inline-flex;
+        }
+      }
+      .app md-linear-progress {
+        margin: 2px 0 4px;
       }
       .actions {
         display: flex;
@@ -231,6 +268,13 @@ export class AppsPage extends LitElement {
             recipeId: a.recipeId,
             terminalEnabled: a.terminalEnabled,
           };
+  }
+
+  private toggleMenu(id: string): void {
+    const menu = this.renderRoot.querySelector<HTMLElement & { open: boolean }>(
+      `#${CSS.escape(id)}-menu`,
+    );
+    if (menu) menu.open = !menu.open;
   }
 
   private async submitEdit(a: AppInfo): Promise<void> {
@@ -411,6 +455,43 @@ export class AppsPage extends LitElement {
     const running = a.workspaceState === 'running';
     const folder = this.folders.find((f) => f.id === a.folderId);
     const pub = a.lastPublicationStatus;
+    const menuId = `more-${a.id}`;
+    const secondary: RowAction[] = [
+      ...(deleting || inProgress
+        ? []
+        : [
+            {
+              icon: 'unlock' as IconName,
+              label: t('apps.release'),
+              caption: t('apps.release'),
+              run: () => this.act(a, 'lock/release'),
+              disabled: !a.inUseBy,
+            },
+            {
+              icon: 'edit' as IconName,
+              label: t('apps.edit'),
+              caption: t('apps.edit'),
+              run: () => this.startEdit(a),
+            },
+          ]),
+      {
+        icon: 'bug',
+        label: t('apps.debug'),
+        caption: t('apps.debug_short'),
+        run: () => navigate(`/admin/apps/${a.id}/log`),
+      },
+      ...(deleting
+        ? []
+        : [
+            {
+              icon: 'trash' as IconName,
+              label: t('common.delete'),
+              caption: t('common.delete'),
+              run: () => this.startDelete(a),
+              danger: true,
+            },
+          ]),
+    ];
     return html`
       <div class="app">
         <div class="line">
@@ -445,34 +526,52 @@ export class AppsPage extends LitElement {
           </div>
           <div class="actions">
             ${
-              deleting
+              deleting || inProgress
                 ? nothing
-                : inProgress
-                  ? nothing
-                  : html`
-                      ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
-                      ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
-                      ${
-                        running
-                          ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
-                              caption: t('apps.stop'),
-                            })
-                          : iconButton('play', t('apps.start'), () => this.act(a, 'start'), {
-                              caption: t('apps.start'),
-                              disabled: a.workspaceState === 'preparing',
-                            })
-                      }
-                      ${iconButton('unlock', t('apps.release'), () => this.act(a, 'lock/release'), {
-                        caption: t('apps.release'),
-                        disabled: !a.inUseBy,
-                      })}
-                      ${iconButton('edit', t('apps.edit'), () => this.startEdit(a), { caption: t('apps.edit') })}
-                    `
+                : html`
+                    ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
+                    ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
+                    ${
+                      running
+                        ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
+                            caption: t('apps.stop'),
+                          })
+                        : iconButton('play', t('apps.start'), () => this.act(a, 'start'), {
+                            caption: t('apps.start'),
+                            disabled: a.workspaceState === 'preparing',
+                          })
+                    }
+                  `
             }
-            ${iconButton('bug', t('apps.debug'), () => navigate(`/admin/apps/${a.id}/log`), { caption: t('apps.debug_short') })}
-            ${deleting ? nothing : iconButton('trash', t('common.delete'), () => this.startDelete(a), { cls: 'danger', caption: t('common.delete') })}
+            <span class="secondary">
+              ${secondary.map((x) => iconButton(x.icon, x.label, x.run, { caption: x.caption, disabled: x.disabled, cls: x.danger ? 'danger' : '' }))}
+            </span>
+            <span class="more">
+              <button
+                class="ibtn"
+                id=${menuId}
+                aria-label=${t('apps.more')}
+                title=${t('apps.more')}
+                aria-haspopup="menu"
+                @click=${() => this.toggleMenu(menuId)}
+              >
+                ${icon('more', 18)}
+              </button>
+              <md-menu id="${menuId}-menu" anchor=${menuId}>
+                ${secondary.map(
+                  (x) =>
+                    html`<md-menu-item ?disabled=${x.disabled} @click=${x.run}>
+                      <span slot="start" class=${x.danger ? 'danger' : ''}
+                        >${icon(x.icon, 18)}</span
+                      >
+                      <div slot="headline">${x.caption}</div>
+                    </md-menu-item>`,
+                )}
+              </md-menu>
+            </span>
           </div>
         </div>
+        ${a.activity ? activityBar(label) : nothing}
         ${!deleting && inProgress && run ? html`<div class="extra">${this.renderRun(a, run.state, run.steps)}</div>` : nothing}
         ${this.edit?.appId === a.id ? html`<div class="extra">${this.renderEdit(a, this.edit)}</div>` : nothing}
         ${this.removal?.appId === a.id ? html`<div class="extra">${this.renderDelete(a, this.removal)}</div>` : nothing}

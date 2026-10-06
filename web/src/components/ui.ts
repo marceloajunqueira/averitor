@@ -3,6 +3,9 @@ import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/button/text-button.js';
 import '@material/web/checkbox/checkbox.js';
+import '@material/web/menu/menu.js';
+import '@material/web/menu/menu-item.js';
+import '@material/web/progress/linear-progress.js';
 import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
@@ -187,6 +190,21 @@ export const pageStyles = css`
     background: color-mix(in srgb, var(--md-sys-color-primary) 88%, white);
     color: var(--md-sys-color-on-primary);
   }
+  md-linear-progress {
+    width: 100%;
+  }
+  fieldset.agent {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 12px 16px 16px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 12px;
+  }
+  fieldset.agent legend {
+    padding: 0 8px;
+    font-weight: 500;
+  }
   .stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -266,6 +284,15 @@ export function iconButton(
   >
     ${icon(name, 18)}${opts.caption ? html`<span>${opts.caption}</span>` : nothing}
   </button>`;
+}
+
+/** Barra de progresso fina; sem value fica indeterminada (value de 0 a 1). */
+export function activityBar(label: string, value?: number): TemplateResult {
+  return html`<md-linear-progress
+    aria-label=${label}
+    ?indeterminate=${value === undefined}
+    .value=${value ?? 0}
+  ></md-linear-progress>`;
 }
 
 /** Lista de seleção compacta para filtros; options são [valor, rótulo]. */

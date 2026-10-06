@@ -44,7 +44,11 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
 2. Instala a chave de implantação de escrita do repositório, se ainda não existir.
 3. Obtém o repositório na primeira vez com `git init`, `git remote add`, `git fetch` e `git checkout` por SSH com a chave de
    escrita (não usa `git clone`, que falharia porque o AGENTS.md montado já existe na pasta).
-4. Renderiza `settings.json` do code-server a partir de `CRAFTERO_EDITOR_CONFIG` e aponta o Zoo Code para
+4. Lê `CRAFTERO_AGENT` (`zoo-code`, padrão, ou `github-copilot`, definido pelo campo `agent` do `editor_config` da Receita).
+   Com o Zoo Code, o Craftero grava `/run/craftero/zoo-settings.json` a partir do modelo da Receita (`editor_config.zoo`, com
+   placeholders `{{ai.apiKey}}` etc.) ou da política de aprovação; com o Copilot, não há esse arquivo, o chat próprio do
+   code-server fica habilitado e a extensão Zoo Code sai da lista de extensões.
+   Renderiza `settings.json` do code-server a partir de `CRAFTERO_EDITOR_CONFIG` e aponta o Zoo Code para
    `/run/craftero/zoo-settings.json` (`zoo-code.autoImportSettingsPath`).
 5. Inicia `code-server --auth none --bind-addr 0.0.0.0:13337 --locale pt-br` com
    `--extensions-dir /home/craftero/.local/share/code-server/extensions` (extensões do usuário, no diretório do app),

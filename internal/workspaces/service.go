@@ -437,8 +437,12 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
+	cfg, err := recipes.ParseEditorConfig(ver.EditorConfig)
+	if err != nil {
+		return fail(err)
+	}
 	var zoo []byte
-	if app.AIKeyID != "" && s.AIKeys != nil {
+	if cfg.Agent == recipes.AgentZoo && app.AIKeyID != "" && s.AIKeys != nil {
 		// resolvida a cada ligação: alterar o cadastro da chave vale para todos os apps que a usam
 		ai, key, err := s.AIKeys.Resolve(ctx, orgID, app.AIKeyID)
 		switch {
@@ -446,7 +450,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		case err != nil:
 			return fail(err)
 		default:
-			if zoo, err = ZooSettings(ai, key, ver.ApprovalPolicy, ver.ApprovalLists); err != nil {
+			if zoo, err = ZooSettings(ai, key, ver.ApprovalPolicy, ver.ApprovalLists, cfg.Zoo); err != nil {
 				return fail(err)
 			}
 		}
@@ -461,7 +465,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR"}
+	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR", "CRAFTERO_AGENT=" + cfg.Agent}
 	if ver.EditorConfig != "" {
 		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
 	}

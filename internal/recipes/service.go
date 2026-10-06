@@ -87,6 +87,9 @@ func (s *Service) validate(ctx context.Context, orgID string, spec VersionSpec) 
 			return fmt.Errorf("%w: %s não é JSON", ErrInvalid, name)
 		}
 	}
+	if _, err := ParseEditorConfig(spec.EditorConfig); err != nil {
+		return err
+	}
 	if _, err := ParseResources(spec.Resources); err != nil {
 		return err
 	}

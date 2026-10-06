@@ -7,6 +7,7 @@ import (
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/workspaces"
 )
 
 // RecipesAPI expõe as Receitas e a troca de Receita de um app (admin).
@@ -79,6 +80,7 @@ func toRecipeDTO(r recipes.Recipe, v *recipes.Version, areaIDs []string) recipeD
 func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/recipes", g.Admin(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/recipes", g.Admin(http.HandlerFunc(a.create)))
+	mux.Handle("GET /api/v1/recipes/zoo-template", g.Admin(http.HandlerFunc(a.zooTemplate)))
 	mux.Handle("POST /api/v1/recipes/{id}/versions", g.Admin(http.HandlerFunc(a.newVersion)))
 	mux.Handle("PUT /api/v1/recipes/{id}/areas", g.Admin(http.HandlerFunc(a.setAreas)))
 	mux.Handle("DELETE /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.remove)))
@@ -96,6 +98,20 @@ func (a *RecipesAPI) list(w http.ResponseWriter, r *http.Request) {
 		out = append(out, toRecipeDTO(d.Recipe, d.Latest, d.AreaIDs))
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+// zooTemplate devolve o modelo padrão do JSON do Zoo Code para a política pedida, ponto de partida da edição.
+func (a *RecipesAPI) zooTemplate(w http.ResponseWriter, r *http.Request) {
+	policy := r.URL.Query().Get("policy")
+	if policy != recipes.ApprovalFull {
+		policy = recipes.ApprovalSafe
+	}
+	tpl, err := workspaces.ZooTemplate(policy, "")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"template": tpl, "placeholders": recipes.ZooPlaceholders})
 }
 
 func (a *RecipesAPI) create(w http.ResponseWriter, r *http.Request) {

@@ -2,7 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { MyApp } from '../api/types';
-import { pageStyles } from '../components/ui';
+import { activityBar, pageStyles } from '../components/ui';
 import { workspaceStateLabel } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -59,6 +59,7 @@ export class MyAppsPage extends LitElement {
           <span class="chip">${a.areaName}</span>
           <span class="chip">${workspaceStateLabel(a.state, a.activity)}</span>
         </header>
+        ${a.activity ? activityBar(workspaceStateLabel(a.state, a.activity)) : nothing}
         ${a.inUseBy ? html`<span class="chip warn">${t('my_apps.in_use_by', { name: a.inUseBy })}</span>` : nothing}
         ${a.publicUrl ? html`<a href=${a.publicUrl} target="_blank" rel="noopener noreferrer">${a.publicUrl}</a>` : nothing}
         ${

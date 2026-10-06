@@ -5,6 +5,7 @@ package workspaces
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/craftero/craftero/internal/aikeys"
 	"github.com/craftero/craftero/internal/recipes"
@@ -28,13 +29,10 @@ var safeDenied = []string{
 	"rm -rf /", "rm -rf ~", "rm -rf *", "git push --force", "git push -f", "git reset --hard", "sudo", "curl | sh", "curl | bash", "wget | sh", "chmod -R 777",
 }
 
-// ZooSettings monta o arquivo de importação do Zoo Code (schema herdado do Roo Code) com o modelo de IA da
-// organização e a política de aprovação da Receita. O conteúdo tem a chave da IA: só vai para o ambiente
-// por arquivo temporário (nunca por variável de ambiente).
-func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte, error) {
-	if ai.BaseURL == "" || apiKey == "" {
-		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
-	}
+// ZooTemplate monta o modelo padrão do arquivo de importação do Zoo Code (schema herdado do Roo Code) a partir da
+// política de aprovação. Os dados da chave de IA ficam como placeholders ({{ai.apiKey}} e outros), trocados a cada
+// ligação do ambiente por RenderZoo.
+func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 	var lists approvalLists
 	if listsJSON != "" {
 		if err := json.Unmarshal([]byte(listsJSON), &lists); err != nil {
@@ -42,10 +40,6 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte,
 		}
 	}
 	const profile = "craftero"
-	model := ai.Model
-	if model == "" {
-		model = "default"
-	}
 	global := map[string]any{
 		"language":                   "pt-BR",
 		"autoCondenseContext":        true,
@@ -60,7 +54,7 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte,
 			"autoApprovalEnabled": true, "alwaysAllowReadOnly": true, "alwaysAllowReadOnlyOutsideWorkspace": true,
 			"alwaysAllowWrite": true, "alwaysAllowWriteOutsideWorkspace": true, "alwaysAllowWriteProtected": true,
 			"alwaysAllowExecute": true, "destructiveCommandGuardEnabled": false,
-			"allowedCommands": append([]string{"*"}, lists.Allow...), "deniedCommands": lists.Deny,
+			"allowedCommands": append([]string{"*"}, lists.Allow...), "deniedCommands": nonNil(lists.Deny),
 			"alwaysAllowMcp": true, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": true,
 		} {
 			global[k] = v
@@ -78,14 +72,14 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte,
 			global[k] = v
 		}
 	}
-	doc := map[string]any{
+	return map[string]any{
 		"providerProfiles": map[string]any{
 			"currentApiConfigName": profile,
 			"apiConfigs": map[string]any{profile: map[string]any{
-				"apiProvider": "openai", "openAiBaseUrl": ai.BaseURL, "openAiApiKey": apiKey, "openAiModelId": model,
-				"openAiUseAzure": aikeys.IsAzure(ai.BaseURL), "azureApiVersion": "", "openAiR1FormatEnabled": false, "reasoningEffort": "medium",
+				"apiProvider": "openai", "openAiBaseUrl": "{{ai.baseUrl}}", "openAiApiKey": "{{ai.apiKey}}", "openAiModelId": "{{ai.model}}",
+				"openAiUseAzure": "{{ai.isAzure}}", "azureApiVersion": "", "openAiR1FormatEnabled": false, "reasoningEffort": "medium",
 				"openAiCustomModelInfo": map[string]any{
-					"contextWindow": ai.ContextWindow, "supportsPromptCache": false, "supportsImages": ai.SupportsImages,
+					"contextWindow": "{{ai.contextWindow}}", "supportsPromptCache": false, "supportsImages": "{{ai.supportsImages}}",
 					"inputPrice": 0, "outputPrice": 0, "cacheReadsPrice": 0, "cacheWritesPrice": 0,
 				},
 				"id": profile,
@@ -93,6 +87,74 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string) ([]byte,
 			"modeApiConfigs": map[string]any{"architect": profile, "code": profile, "ask": profile, "debug": profile, "orchestrator": profile},
 		},
 		"globalSettings": global,
+	}, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
 	}
-	return json.MarshalIndent(doc, "", "  ")
+	return s
+}
+
+// RenderZoo troca os placeholders do modelo pelos dados da chave de IA e devolve o arquivo de importação. O
+// conteúdo tem a chave da IA: só vai para o ambiente por arquivo temporário (nunca por variável de ambiente).
+// Um valor que é só o placeholder mantém o tipo (número ou booleano); dentro de um texto maior vira texto.
+func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
+	model := ai.Model
+	if model == "" {
+		model = "default"
+	}
+	values := map[string]any{
+		"ai.apiKey": apiKey, "ai.baseUrl": ai.BaseURL, "ai.model": model, "ai.contextWindow": ai.ContextWindow,
+		"ai.supportsImages": ai.SupportsImages, "ai.isAzure": aikeys.IsAzure(ai.BaseURL),
+	}
+	value := func(name string) any { return values[name] }
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case string:
+			if name, ok := recipes.PlaceholderName(x); ok {
+				return value(name)
+			}
+			if strings.Contains(x, "{{") {
+				return recipes.ReplacePlaceholders(x, value)
+			}
+			return x
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, e := range x {
+				out[k] = walk(e)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, e := range x {
+				out[i] = walk(e)
+			}
+			return out
+		}
+		return v
+	}
+	return json.MarshalIndent(walk(tpl), "", "  ")
+}
+
+// ZooSettings monta o arquivo de importação do Zoo Code: o modelo personalizado da Receita (custom, se houver) ou o
+// padrão da política de aprovação, com a chave de IA do app.
+func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
+	if ai.BaseURL == "" || apiKey == "" {
+		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
+	}
+	if len(custom) > 0 {
+		var tpl any
+		if err := json.Unmarshal(custom, &tpl); err != nil {
+			return nil, fmt.Errorf("JSON do Zoo Code inválido: %w", err)
+		}
+		return RenderZoo(tpl, ai, apiKey)
+	}
+	tpl, err := ZooTemplate(policy, listsJSON)
+	if err != nil {
+		return nil, err
+	}
+	return RenderZoo(tpl, ai, apiKey)
 }

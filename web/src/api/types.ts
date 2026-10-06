@@ -17,6 +17,13 @@ export interface Connection {
   lastTestOk?: boolean;
 }
 
+/** Campo editor_config da Receita: ajustes do code-server, agente de código e o JSON completo do Zoo Code. */
+export interface EditorConfig {
+  settings?: Record<string, unknown>;
+  agent?: 'zoo-code' | 'github-copilot';
+  zoo?: Record<string, unknown>;
+}
+
 export interface Recipe {
   id: string;
   name: string;
@@ -26,7 +33,7 @@ export interface Recipe {
   publisherConnectionId: string;
   agentsMd: string;
   initialFiles: unknown;
-  editorConfig: unknown;
+  editorConfig: EditorConfig;
   approvalPolicy: 'safe' | 'full';
   approvalLists: unknown;
   resources: { memoryMB?: number; cpus?: number; diskMB?: number };

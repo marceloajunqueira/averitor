@@ -6,6 +6,8 @@ set -euo pipefail
 APP="${CRAFTERO_APP:?CRAFTERO_APP não definido}"
 REPO_URL="${CRAFTERO_REPO_URL:?CRAFTERO_REPO_URL não definido}"
 LOCALE="${CRAFTERO_LOCALE:-pt-BR}"
+# agente de código escolhido na Receita: zoo-code (padrão) ou github-copilot (o chat próprio do code-server)
+AGENT="${CRAFTERO_AGENT:-zoo-code}"
 HOME_DIR="${HOME:-/home/craftero}"
 WORKDIR="$HOME_DIR/$APP"
 DATA_DIR="$HOME_DIR/.local/share/code-server"
@@ -57,40 +59,51 @@ BASE_SETTINGS=$(cat <<'JSON'
 {
   "files.autoSave": "afterDelay",
   "editor.fontSize": 14,
-  "zoo-code.autoImportSettingsPath": "/run/craftero/zoo-settings.json",
   "files.readonlyFromPermissions": true,
   "files.readonlyInclude": { "**/AGENTS.md": true },
   "git.openRepositoryInParentFolders": "always",
   "workbench.startupEditor": "none",
   "workbench.colorTheme": "Default Dark Modern",
-  "workbench.secondarySideBar.defaultVisibility": "hidden",
   "security.workspace.trust.enabled": false,
-  "chat.commandCenter.enabled": false,
-  "chat.disableAIFeatures": true,
   "telemetry.telemetryLevel": "off",
   "update.mode": "none"
 }
 JSON
 )
+if [ "$AGENT" = "github-copilot" ]; then
+  AGENT_SETTINGS='{ "chat.commandCenter.enabled": true, "chat.disableAIFeatures": false }'
+else
+  AGENT_SETTINGS=$(cat <<'JSON'
+{
+  "zoo-code.autoImportSettingsPath": "/run/craftero/zoo-settings.json",
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "chat.commandCenter.enabled": false,
+  "chat.disableAIFeatures": true
+}
+JSON
+)
+fi
 EDITOR_SETTINGS='{}'
 if [ -n "${CRAFTERO_EDITOR_CONFIG:-}" ]; then
   EDITOR_SETTINGS=$(printf '%s' "$CRAFTERO_EDITOR_CONFIG" | jq -c '(.settings // {})' 2>/dev/null || echo '{}')
 fi
-jq -s '.[0] * .[1]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$EDITOR_SETTINGS") > "$DATA_DIR/User/settings.json"
+jq -s '.[0] * .[1] * .[2]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$AGENT_SETTINGS") <(printf '%s' "$EDITOR_SETTINGS") > "$DATA_DIR/User/settings.json"
 
 LOCALE_LC=$(printf '%s' "$LOCALE" | tr 'A-Z_' 'a-z-')
 printf '{ "locale": "%s" }\n' "$LOCALE_LC" > "$DATA_DIR/argv.json"
 
 # 4b. extensões baseline: ficam somente leitura em /opt/extensions e entram na lista do usuário pelo caminho absoluto
 # (o code-server não tem opção para um segundo diretório de extensões). A baseline vale sobre entradas antigas dela;
-# o que o usuário instalou é mantido.
+# o que o usuário instalou é mantido. Com o Copilot como agente, o Zoo Code sai da lista (não aparece nem abre sozinho).
+DROP_EXT=""
+if [ "$AGENT" = "github-copilot" ]; then DROP_EXT="zoocodeorganization.zoo-code"; fi
 EXT_DIR="$DATA_DIR/extensions"
 if [ -f /opt/extensions/extensions.json ]; then
   BASE_EXT=$(jq -c 'map(del(.relativeLocation))' /opt/extensions/extensions.json 2>/dev/null || echo '[]')
   USER_EXT='[]'
   if [ -f "$EXT_DIR/extensions.json" ]; then USER_EXT=$(cat "$EXT_DIR/extensions.json"); fi
-  if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" \
-      '($base + $user) | unique_by(.identifier.id | ascii_downcase)' 2>/dev/null); then
+  if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" --arg drop "$DROP_EXT" \
+      '($base + $user) | unique_by(.identifier.id | ascii_downcase) | map(select((.identifier.id | ascii_downcase) != $drop))' 2>/dev/null); then
     printf '%s' "$MERGED" > "$EXT_DIR/extensions.json"
   else
     echo "aviso: não foi possível registrar as extensões da imagem" >&2

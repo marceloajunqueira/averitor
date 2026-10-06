@@ -5,11 +5,14 @@ import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { fetchAppName, fullPageStyles, goBack, pageHeader } from '../components/full-page';
+import { activityBar } from '../components/ui';
 import { navigate, registerRoute } from '../router';
 
 const HEARTBEAT_MS = 15000;
 const READY_POLL_MS = 2000;
 const READY_TIMEOUT_MS = 120000;
+// tempo típico de ligar o ambiente: a barra se aproxima de 95% nesse ritmo, sem chegar a 100% antes da hora
+const TYPICAL_START_MS = 25000;
 
 type Phase = 'opening' | 'queued' | 'waiting' | 'ready' | 'closed' | 'error';
 
@@ -45,6 +48,10 @@ export class EditorFramePage extends LitElement {
         gap: 16px;
         max-width: 480px;
       }
+      .notice md-linear-progress {
+        width: min(360px, 80vw);
+        justify-self: center;
+      }
     `,
   ];
 
@@ -55,6 +62,9 @@ export class EditorFramePage extends LitElement {
   @state() private src = '';
   @state() private position = 0;
   @state() private appName = '';
+  @state() private now = Date.now();
+  private waitingSince = 0;
+  private ticker: number | undefined;
   private open: OpenResult | null = null;
   private active = false;
   private timer: number | undefined;
@@ -67,11 +77,13 @@ export class EditorFramePage extends LitElement {
     super.connectedCallback();
     window.addEventListener('pagehide', this.onPageHide);
     void fetchAppName(this.params.id ?? '').then((n) => (this.appName = n));
+    this.ticker = window.setInterval(() => (this.now = Date.now()), 500);
     void this.start();
   }
 
   override disconnectedCallback(): void {
     this.cancelled = true;
+    window.clearInterval(this.ticker);
     window.removeEventListener('pagehide', this.onPageHide);
     window.clearInterval(this.timer);
     this.unbind?.();
@@ -91,7 +103,7 @@ export class EditorFramePage extends LitElement {
     // o heartbeat começa já: a vez na fila pode demorar mais que o prazo da janela sem sinal
     this.timer = window.setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
     if (this.open.started && !(await this.waitForStart(id))) return;
-    this.phase = 'waiting';
+    this.markWaiting();
     const base = this.open.url;
     const deadline = Date.now() + READY_TIMEOUT_MS;
     while (!this.cancelled && Date.now() < deadline) {
@@ -105,11 +117,13 @@ export class EditorFramePage extends LitElement {
     if (this.cancelled) return;
     if (Date.now() >= deadline) {
       window.clearInterval(this.timer);
+      window.clearInterval(this.ticker);
       this.phase = 'error';
       this.message = t('editor.timeout');
       return;
     }
     const name = base.split('/').filter(Boolean)[1] ?? '';
+    window.clearInterval(this.ticker);
     this.src = `${base}?folder=/home/craftero/${encodeURIComponent(name)}&lang=pt-br`;
     this.phase = 'ready';
     await this.updateComplete;
@@ -118,13 +132,14 @@ export class EditorFramePage extends LitElement {
 
   /** Espera a vez na fila e a ligação do ambiente; falso se falhou (a mensagem já foi mostrada) ou a pessoa saiu. */
   private async waitForStart(id: string): Promise<boolean> {
-    this.phase = 'waiting';
+    this.markWaiting();
     while (!this.cancelled) {
       try {
         const st = await get<StartStatus>(`/api/v1/my/apps/${id}/status`);
         if (st.state === 'running') return true;
         this.position = st.position ?? 0;
-        this.phase = st.state === 'queued' ? 'queued' : 'waiting';
+        if (st.state === 'queued') this.phase = 'queued';
+        else this.markWaiting();
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 0)) {
           this.fail(e);
@@ -179,6 +194,7 @@ export class EditorFramePage extends LitElement {
 
   private closed(reason: string): void {
     window.clearInterval(this.timer);
+    window.clearInterval(this.ticker);
     this.src = '';
     this.phase = 'closed';
     this.message = t(`editor.closed.${reason}`);
@@ -196,12 +212,24 @@ export class EditorFramePage extends LitElement {
 
   private fail(e: unknown): void {
     window.clearInterval(this.timer);
+    window.clearInterval(this.ticker);
     this.phase = 'error';
     if (e instanceof ApiError && e.code === 'workspace.in_use') {
       this.message = t('error.workspace.in_use_by', { name: String(e.params.user ?? '') });
     } else {
       this.message = errorMessage(e);
     }
+  }
+
+  private markWaiting(): void {
+    if (this.phase !== 'waiting' || !this.waitingSince) this.waitingSince = Date.now();
+    this.phase = 'waiting';
+  }
+
+  /** Progresso estimado da ligação (0 a 1): sobe rápido no começo e desacelera perto do fim. */
+  private startProgress(): number {
+    const elapsed = Math.max(0, this.now - this.waitingSince);
+    return 0.1 + 0.85 * (1 - Math.exp(-elapsed / TYPICAL_START_MS));
   }
 
   private back(): void {
@@ -211,13 +239,21 @@ export class EditorFramePage extends LitElement {
   private renderBody() {
     switch (this.phase) {
       case 'opening':
-        return html`<div class="notice">${t('editor.opening')}</div>`;
+        return html`<div class="notice">
+          <div>${t('editor.opening')}${activityBar(t('editor.progress'), 0.05)}</div>
+        </div>`;
       case 'queued':
         return html`<div class="notice" role="status">
-          ${t('editor.queued', { position: this.position })}
+          <div>
+            ${t('editor.queued', { position: this.position })}${activityBar(t('editor.progress'))}
+          </div>
         </div>`;
       case 'waiting':
-        return html`<div class="notice">${t('editor.waiting')}</div>`;
+        return html`<div class="notice" role="status">
+          <div>
+            ${t('editor.waiting')}${activityBar(t('editor.progress'), this.startProgress())}
+          </div>
+        </div>`;
       case 'ready':
         return html`<iframe
           src=${this.src}

@@ -122,6 +122,43 @@ test('Apps: Liberar bloqueio fica na linha, só vale com o editor em uso, e não
   await expect(page.getByRole('button', { name: 'Assumir' })).toHaveCount(0);
 });
 
+test('Apps no celular: Liberar bloqueio, Editar, Depurar e Excluir ficam no menu de três pontos', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/apps', (r) =>
+    r.fulfill({ json: [{ ...readyApp, workspaceState: 'running', inUseBy: 'João Souza' }] }),
+  );
+  await page.goto('/admin/apps');
+  await expect(page.getByRole('button', { name: 'Abrir editor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mais ações' }).click();
+  for (const name of ['Liberar bloqueio', 'Editar', 'Depurar', 'Excluir'])
+    await expect(page.getByRole('menuitem', { name })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Editar' }).click();
+  await expect(page.getByRole('button', { name: 'Salvar' })).toBeVisible();
+});
+
+test('Apps: ambiente em andamento mostra uma barra de progresso na linha', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/apps', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...readyApp,
+          workspaceState: 'stopped',
+          activity: { kind: 'start', queued: true, position: 2 },
+        },
+      ],
+    }),
+  );
+  await page.goto('/admin/apps');
+  await expect(
+    page.getByRole('progressbar', { name: 'Na fila para ligar (posição 2)' }),
+  ).toBeVisible();
+});
+
 test.describe('Operação', () => {
   test('mostra cartões de resumo e os ambientes em cartões compactos', async ({ page }) => {
     await mockApi(page, state(admin));

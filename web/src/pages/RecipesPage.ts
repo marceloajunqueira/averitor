@@ -1,7 +1,8 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { del, errorMessage, get, post, put } from '../api/client';
-import type { Area, Connection, Recipe } from '../api/types';
+import type { Area, Connection, EditorConfig, Recipe } from '../api/types';
+import '../components/zoo-editor';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
@@ -13,6 +14,9 @@ interface Draft {
   publisherConnectionId: string;
   agentsMd: string;
   approvalPolicy: 'safe' | 'full';
+  agent: 'zoo-code' | 'github-copilot';
+  zooCustom: boolean;
+  zoo: Record<string, unknown> | null;
   memoryMB: string;
   cpus: string;
   diskMB: string;
@@ -29,13 +33,16 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   publisherConnectionId: pub,
   agentsMd: '',
   approvalPolicy: 'safe',
+  agent: 'zoo-code',
+  zooCustom: false,
+  zoo: null,
   memoryMB: '',
   cpus: '',
   diskMB: '',
   image: '',
   startCommand: '',
   areaIds: [],
-  keep: { initialFiles: [], editorConfig: {}, approvalLists: {} },
+  keep: { initialFiles: [], editorConfig: {} as EditorConfig, approvalLists: {} },
 });
 
 @customElement('recipes-page')
@@ -47,6 +54,7 @@ export class RecipesPage extends LitElement {
   @state() private repos: Connection[] = [];
   @state() private pubs: Connection[] = [];
   @state() private draft: Draft | null = null;
+  @state() private placeholders: string[] = [];
   @state() private error = '';
   @state() private loading = true;
 
@@ -82,6 +90,9 @@ export class RecipesPage extends LitElement {
       publisherConnectionId: r.publisherConnectionId,
       agentsMd: r.agentsMd,
       approvalPolicy: r.approvalPolicy,
+      agent: r.editorConfig?.agent ?? 'zoo-code',
+      zooCustom: Boolean(r.editorConfig?.zoo),
+      zoo: r.editorConfig?.zoo ?? null,
       memoryMB: String(r.resources.memoryMB ?? ''),
       cpus: String(r.resources.cpus ?? ''),
       diskMB: String(r.resources.diskMB ?? ''),
@@ -94,16 +105,42 @@ export class RecipesPage extends LitElement {
         approvalLists: r.approvalLists,
       },
     };
+    if (this.draft.zooCustom) void this.loadTemplate(false);
   }
 
   private set(patch: Partial<Draft>): void {
     if (this.draft) this.draft = { ...this.draft, ...patch };
   }
 
+  /** Busca o modelo padrão do JSON do Zoo Code (e os placeholders); replace troca o JSON em edição por ele. */
+  private async loadTemplate(replace: boolean): Promise<void> {
+    try {
+      const res = await get<{ template: Record<string, unknown>; placeholders: string[] }>(
+        `/api/v1/recipes/zoo-template?policy=${this.draft?.approvalPolicy ?? 'safe'}`,
+      );
+      this.placeholders = res.placeholders;
+      if (replace) this.set({ zoo: res.template });
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
+  }
+
+  private async toggleCustom(on: boolean): Promise<void> {
+    if (!on) {
+      this.set({ zooCustom: false });
+      return;
+    }
+    this.set({ zooCustom: true });
+    await this.loadTemplate(this.draft?.zoo == null);
+  }
+
   private async save(): Promise<void> {
     const d = this.draft;
     if (!d) return;
     const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
+    const editorConfig: EditorConfig = { ...d.keep.editorConfig, agent: d.agent };
+    delete editorConfig.zoo;
+    if (d.agent === 'zoo-code' && d.zooCustom && d.zoo) editorConfig.zoo = d.zoo;
     const spec = {
       repoConnectionId: d.repoConnectionId,
       publisherConnectionId: d.publisherConnectionId,
@@ -113,7 +150,7 @@ export class RecipesPage extends LitElement {
       startCommand: d.startCommand,
       resources: { memoryMB: num(d.memoryMB), cpus: num(d.cpus), diskMB: num(d.diskMB) },
       initialFiles: d.keep.initialFiles,
-      editorConfig: d.keep.editorConfig,
+      editorConfig,
       approvalLists: d.keep.approvalLists,
     };
     try {
@@ -172,9 +209,14 @@ export class RecipesPage extends LitElement {
             <header>
               <h2 class="grow">${r.name}</h2>
               <span class="chip">${t('recipes.version', { n: r.version })}</span>
-              <span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
-                >${t(`recipes.approval.${r.approvalPolicy}`)}</span
-              >
+              <span class="chip">${t(`recipes.agent.${r.editorConfig?.agent ?? 'zoo-code'}`)}</span>
+              ${
+                (r.editorConfig?.agent ?? 'zoo-code') === 'zoo-code'
+                  ? html`<span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
+                      >${r.editorConfig?.zoo ? t('recipes.zoo.custom_chip') : t(`recipes.approval.${r.approvalPolicy}`)}</span
+                    >`
+                  : nothing
+              }
             </header>
             <span class="muted"
               >${t('recipes.origin')}: ${this.connName(this.repos, r.repoConnectionId)} ·
@@ -199,6 +241,39 @@ export class RecipesPage extends LitElement {
     `;
   }
 
+  private renderZoo(d: Draft) {
+    return html`
+      ${selectField(
+        t('recipes.approval'),
+        d.approvalPolicy,
+        [
+          ['safe', t('recipes.approval.safe')],
+          ['full', t('recipes.approval.full')],
+        ],
+        (v) => this.set({ approvalPolicy: v as 'safe' | 'full' }),
+      )}
+      ${d.approvalPolicy === 'full' ? html`<div class="warning" role="alert">${t('recipes.approval.full_warning')}</div>` : nothing}
+      <label class="check"
+        ><md-checkbox
+          ?checked=${d.zooCustom}
+          @change=${(e: Event) => void this.toggleCustom((e.target as HTMLInputElement).checked)}
+        ></md-checkbox
+        >${t('recipes.zoo.custom')}</label
+      >
+      <p class="hint">${t('recipes.zoo.custom_hint')}</p>
+      ${
+        d.zooCustom && d.zoo
+          ? html`<zoo-editor
+              .value=${d.zoo}
+              .placeholders=${this.placeholders}
+              @zoo-change=${(e: CustomEvent<Record<string, unknown>>) => this.set({ zoo: e.detail })}
+              @zoo-reset=${() => void this.loadTemplate(true)}
+            ></zoo-editor>`
+          : nothing
+      }
+    `;
+  }
+
   private renderForm(d: Draft) {
     const conns = (l: Connection[]): [string, string][] => l.map((c) => [c.id, c.name]);
     return html`
@@ -210,16 +285,20 @@ export class RecipesPage extends LitElement {
           ${selectField(t('recipes.destination'), d.publisherConnectionId, conns(this.pubs), (v) => this.set({ publisherConnectionId: v }))}
         </div>
         ${textField(t('recipes.agents'), d.agentsMd, (v) => this.set({ agentsMd: v }), { type: 'textarea', rows: 10, supporting: t('recipes.agents_hint') })}
-        ${selectField(
-          t('recipes.approval'),
-          d.approvalPolicy,
-          [
-            ['safe', t('recipes.approval.safe')],
-            ['full', t('recipes.approval.full')],
-          ],
-          (v) => this.set({ approvalPolicy: v as 'safe' | 'full' }),
-        )}
-        ${d.approvalPolicy === 'full' ? html`<div class="warning" role="alert">${t('recipes.approval.full_warning')}</div>` : nothing}
+        <fieldset class="agent">
+          <legend>${t('recipes.agent_section')}</legend>
+          <p class="muted">${t('recipes.editor_fixed')}</p>
+          ${selectField(
+            t('recipes.agent'),
+            d.agent,
+            [
+              ['zoo-code', t('recipes.agent.zoo-code')],
+              ['github-copilot', t('recipes.agent.github-copilot')],
+            ],
+            (v) => this.set({ agent: v as Draft['agent'] }),
+          )}
+          ${d.agent === 'github-copilot' ? html`<p class="hint">${t('recipes.agent.copilot_hint')}</p>` : this.renderZoo(d)}
+        </fieldset>
         <div class="row">
           ${textField(t('recipes.memory'), d.memoryMB, (v) => this.set({ memoryMB: v }), { type: 'number' })}
           ${textField(t('recipes.cpus'), d.cpus, (v) => this.set({ cpus: v }), { type: 'number' })}

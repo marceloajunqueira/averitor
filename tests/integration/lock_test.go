@@ -5,6 +5,7 @@ import (
 	"github.com/craftero/craftero/internal/config"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,6 +274,42 @@ func TestAppAIKeyIsResolvedOnEveryStartSoRegistryChangesReachAllApps(t *testing.
 	}
 	if _, err := os.Stat(filepath.Join(e.dock.LocalRunDir(e.app.ID), "zoo-settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("sem chave não deve haver zoo-settings: %v", err)
+	}
+}
+
+func TestRecipeAgentDecidesWhetherZooIsConfiguredAndAcceptsACustomTemplate(t *testing.T) {
+	e := newWSEnv(t)
+	agentEnv := func() string {
+		for _, kv := range e.dock.started[e.app.ID].Env {
+			if strings.HasPrefix(kv, "CRAFTERO_AGENT=") {
+				return strings.TrimPrefix(kv, "CRAFTERO_AGENT=")
+			}
+		}
+		return ""
+	}
+	use := func(cfg string) {
+		t.Helper()
+		if _, err := e.d.Write.ExecContext(e.ctx, `UPDATE recipe_versions SET editor_config=? WHERE id=?`, cfg, e.app.RecipeVersionID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zooFile := filepath.Join(e.dock.LocalRunDir(e.app.ID), "zoo-settings.json")
+
+	use(`{"agent":"zoo-code","zoo":{"globalSettings":{"language":"en"},"profile":{"key":"{{ai.apiKey}}"}}}`)
+	b, _ := os.ReadFile(zooFile)
+	if agentEnv() != "zoo-code" || !strings.Contains(string(b), `"language": "en"`) || !strings.Contains(string(b), "sk-super-secreta") {
+		t.Fatalf("modelo personalizado do Zoo Code: agent=%q %s", agentEnv(), b)
+	}
+	if err := e.svc.Stop(e.ctx, e.org, e.admin.ID, e.app.ID, "manual"); err != nil {
+		t.Fatal(err)
+	}
+
+	use(`{"agent":"github-copilot"}`)
+	if _, err := os.Stat(zooFile); !os.IsNotExist(err) || agentEnv() != "github-copilot" {
+		t.Fatalf("com o Copilot não há configuração do Zoo Code: err=%v agent=%q", err, agentEnv())
 	}
 }
 
