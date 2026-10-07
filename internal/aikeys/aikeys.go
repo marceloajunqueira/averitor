@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,6 +33,12 @@ type AI struct {
 	Model          string `json:"model"`
 	ContextWindow  int    `json:"contextWindow"`
 	SupportsImages bool   `json:"supportsImages"`
+	// Preços em dólares por 1 milhão de tokens; os de cache só valem com SupportsPromptCache.
+	InputPrice          float64 `json:"inputPrice"`
+	OutputPrice         float64 `json:"outputPrice"`
+	CacheReadsPrice     float64 `json:"cacheReadsPrice"`
+	CacheWritesPrice    float64 `json:"cacheWritesPrice"`
+	SupportsPromptCache bool    `json:"supportsPromptCache"`
 }
 
 // Key é o que a API mostra; o segredo nunca aparece.
@@ -89,6 +96,11 @@ func normalize(in *Input) error {
 	if in.ContextWindow == 0 {
 		in.ContextWindow = defaultContextWindow
 	}
+	for _, p := range []float64{in.InputPrice, in.OutputPrice, in.CacheReadsPrice, in.CacheWritesPrice} {
+		if p < 0 || math.IsNaN(p) || math.IsInf(p, 0) {
+			return fmt.Errorf("%w: preço", ErrInvalid)
+		}
+	}
 	return nil
 }
 
@@ -97,15 +109,18 @@ func isUnique(err error) bool {
 }
 
 const selectCols = `k.id, k.name, k.base_url, k.model, k.context_window, k.supports_images, k.created_at,
+	k.input_price, k.output_price, k.cache_reads_price, k.cache_writes_price, k.supports_prompt_cache,
 	(SELECT COUNT(1) FROM apps a WHERE a.ai_key_id = k.id)`
 
 func scan(row interface{ Scan(...any) error }) (*Key, error) {
 	var k Key
-	var images int
-	if err := row.Scan(&k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt, &k.Apps); err != nil {
+	var images, cache int
+	if err := row.Scan(&k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt,
+		&k.InputPrice, &k.OutputPrice, &k.CacheReadsPrice, &k.CacheWritesPrice, &cache, &k.Apps); err != nil {
 		return nil, err
 	}
 	k.SupportsImages = images != 0
+	k.SupportsPromptCache = cache != 0
 	return &k, nil
 }
 
@@ -176,9 +191,11 @@ func (s *Service) Create(ctx context.Context, orgID string, in Input) (*Key, err
 	}
 	id := db.NewID()
 	_, err = s.db.Write.ExecContext(ctx,
-		`INSERT INTO ai_keys (id, org_id, name, base_url, model, context_window, supports_images, api_key_enc, created_at)
-		 VALUES (?,?,?,?,?,?,?,?,?)`,
-		id, orgID, in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages), enc, db.Now())
+		`INSERT INTO ai_keys (id, org_id, name, base_url, model, context_window, supports_images, api_key_enc, created_at,
+		   input_price, output_price, cache_reads_price, cache_writes_price, supports_prompt_cache)
+		 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, orgID, in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages), enc, db.Now(),
+		in.InputPrice, in.OutputPrice, in.CacheReadsPrice, in.CacheWritesPrice, boolInt(in.SupportsPromptCache))
 	if isUnique(err) {
 		return nil, ErrNameUsed
 	}
@@ -210,8 +227,10 @@ func (s *Service) Update(ctx context.Context, orgID, id string, in Input) (*Key,
 		}
 	}
 	_, err = s.db.Write.ExecContext(ctx,
-		`UPDATE ai_keys SET name=?, base_url=?, model=?, context_window=?, supports_images=? WHERE org_id=? AND id=?`,
-		in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages), orgID, id)
+		`UPDATE ai_keys SET name=?, base_url=?, model=?, context_window=?, supports_images=?,
+		   input_price=?, output_price=?, cache_reads_price=?, cache_writes_price=?, supports_prompt_cache=? WHERE org_id=? AND id=?`,
+		in.Name, in.BaseURL, in.Model, in.ContextWindow, boolInt(in.SupportsImages),
+		in.InputPrice, in.OutputPrice, in.CacheReadsPrice, in.CacheWritesPrice, boolInt(in.SupportsPromptCache), orgID, id)
 	if isUnique(err) {
 		return nil, ErrNameUsed
 	}
@@ -261,13 +280,15 @@ func (s *Service) InUse(ctx context.Context) ([]Probe, error) {
 	var out []Probe
 	for rows.Next() {
 		var p Probe
-		var images int
+		var images, cache int
 		var enc []byte
 		k := &p.Key
-		if err := rows.Scan(&p.OrgID, &k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt, &k.Apps, &enc); err != nil {
+		if err := rows.Scan(&p.OrgID, &k.ID, &k.Name, &k.BaseURL, &k.Model, &k.ContextWindow, &images, &k.CreatedAt,
+			&k.InputPrice, &k.OutputPrice, &k.CacheReadsPrice, &k.CacheWritesPrice, &cache, &k.Apps, &enc); err != nil {
 			return nil, err
 		}
 		k.SupportsImages = images != 0
+		k.SupportsPromptCache = cache != 0
 		plain, err := s.sealer.Open(enc)
 		if err != nil {
 			return nil, err

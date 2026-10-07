@@ -14,7 +14,10 @@ const (
 )
 
 // ZooPlaceholders são os valores da chave de IA do app que o modelo do Zoo Code pode referenciar como {{nome}}.
-var ZooPlaceholders = []string{"ai.apiKey", "ai.baseUrl", "ai.model", "ai.contextWindow", "ai.supportsImages", "ai.isAzure"}
+var ZooPlaceholders = []string{
+	"ai.apiKey", "ai.baseUrl", "ai.model", "ai.contextWindow", "ai.supportsImages", "ai.isAzure",
+	"ai.inputPrice", "ai.outputPrice", "ai.cacheReadsPrice", "ai.cacheWritesPrice", "ai.supportsPromptCache",
+}
 
 var placeholderRe = regexp.MustCompile(`\{\{([^{}]*)\}\}`)
 

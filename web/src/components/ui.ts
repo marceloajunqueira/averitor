@@ -1,4 +1,5 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
+import { ifDefined } from 'lit/directives/if-defined.js';
 import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/button/text-button.js';
@@ -317,12 +318,19 @@ export function textField(
   label: string,
   value: string | number,
   onInput: (v: string) => void,
-  opts: { type?: string; rows?: number; supporting?: string; placeholder?: string } = {},
+  opts: {
+    type?: string;
+    rows?: number;
+    supporting?: string;
+    placeholder?: string;
+    step?: string;
+  } = {},
 ): TemplateResult {
   return html`<md-outlined-text-field
     label=${label}
     type=${opts.type ?? 'text'}
     rows=${opts.rows ?? 1}
+    step=${ifDefined(opts.step)}
     supporting-text=${opts.supporting ?? ''}
     placeholder=${opts.placeholder ?? ''}
     .value=${String(value)}

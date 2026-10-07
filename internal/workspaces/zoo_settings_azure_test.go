@@ -60,3 +60,42 @@ func TestZooTemplateKeepsThePolicyAndOnlyPlaceholdersForTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestZooSettingsCarriesPricesAndPromptCacheFromTheKey(t *testing.T) {
+	out, err := ZooSettings(aikeys.AI{
+		BaseURL: "https://llm.acme.com/v1", Model: "m", ContextWindow: 64000,
+		InputPrice: 3, OutputPrice: 15, CacheReadsPrice: 0.3, CacheWritesPrice: 3.75, SupportsPromptCache: true,
+	}, "sk-1", "safe", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		ProviderProfiles struct {
+			APIConfigs map[string]struct {
+				Info map[string]any `json:"openAiCustomModelInfo"`
+			} `json:"apiConfigs"`
+		} `json:"providerProfiles"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	info := doc.ProviderProfiles.APIConfigs["craftero"].Info
+	if info["inputPrice"] != float64(3) || info["outputPrice"] != float64(15) || info["cacheReadsPrice"] != 0.3 ||
+		info["cacheWritesPrice"] != 3.75 || info["supportsPromptCache"] != true {
+		t.Fatalf("custo e prompt cache: %v", info)
+	}
+}
+
+// Com a aprovação automática das perguntas, o Zoo Code segue sozinho se a pessoa não responde em 60 s.
+func TestZooTemplateNeverAutoAnswersFollowupQuestions(t *testing.T) {
+	for _, policy := range []string{"safe", "full"} {
+		tpl, err := ZooTemplate(policy, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := tpl["globalSettings"].(map[string]any)
+		if g["alwaysAllowFollowupQuestions"] != false {
+			t.Errorf("%s: alwaysAllowFollowupQuestions = %v", policy, g["alwaysAllowFollowupQuestions"])
+		}
+	}
+}

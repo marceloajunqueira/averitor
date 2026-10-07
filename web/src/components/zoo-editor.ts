@@ -12,6 +12,7 @@ const BOOLS = [
   'alwaysAllowExecute',
   'destructiveCommandGuardEnabled',
   'alwaysAllowMcp',
+  'alwaysAllowFollowupQuestions',
   'autoCondenseContext',
 ];
 const NUMS = ['autoCondenseContextPercent', 'maxOpenTabsContext', 'maxWorkspaceFiles'];

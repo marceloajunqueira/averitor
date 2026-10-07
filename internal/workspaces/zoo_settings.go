@@ -55,7 +55,7 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 			"alwaysAllowWrite": true, "alwaysAllowWriteOutsideWorkspace": true, "alwaysAllowWriteProtected": true,
 			"alwaysAllowExecute": true, "destructiveCommandGuardEnabled": false,
 			"allowedCommands": append([]string{"*"}, lists.Allow...), "deniedCommands": nonNil(lists.Deny),
-			"alwaysAllowMcp": true, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": true,
+			"alwaysAllowMcp": true, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": false,
 		} {
 			global[k] = v
 		}
@@ -67,7 +67,7 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 			"alwaysAllowWrite": true, "alwaysAllowWriteOutsideWorkspace": false, "alwaysAllowWriteProtected": false,
 			"alwaysAllowExecute": true, "destructiveCommandGuardEnabled": true,
 			"allowedCommands": allowed, "deniedCommands": denied,
-			"alwaysAllowMcp": false, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": true,
+			"alwaysAllowMcp": false, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": false,
 		} {
 			global[k] = v
 		}
@@ -79,8 +79,9 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 				"apiProvider": "openai", "openAiBaseUrl": "{{ai.baseUrl}}", "openAiApiKey": "{{ai.apiKey}}", "openAiModelId": "{{ai.model}}",
 				"openAiUseAzure": "{{ai.isAzure}}", "azureApiVersion": "", "openAiR1FormatEnabled": false, "reasoningEffort": "medium",
 				"openAiCustomModelInfo": map[string]any{
-					"contextWindow": "{{ai.contextWindow}}", "supportsPromptCache": false, "supportsImages": "{{ai.supportsImages}}",
-					"inputPrice": 0, "outputPrice": 0, "cacheReadsPrice": 0, "cacheWritesPrice": 0,
+					"contextWindow": "{{ai.contextWindow}}", "supportsPromptCache": "{{ai.supportsPromptCache}}", "supportsImages": "{{ai.supportsImages}}",
+					"inputPrice": "{{ai.inputPrice}}", "outputPrice": "{{ai.outputPrice}}",
+					"cacheReadsPrice": "{{ai.cacheReadsPrice}}", "cacheWritesPrice": "{{ai.cacheWritesPrice}}",
 				},
 				"id": profile,
 			}},
@@ -108,6 +109,8 @@ func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
 	values := map[string]any{
 		"ai.apiKey": apiKey, "ai.baseUrl": ai.BaseURL, "ai.model": model, "ai.contextWindow": ai.ContextWindow,
 		"ai.supportsImages": ai.SupportsImages, "ai.isAzure": aikeys.IsAzure(ai.BaseURL),
+		"ai.inputPrice": ai.InputPrice, "ai.outputPrice": ai.OutputPrice, "ai.cacheReadsPrice": ai.CacheReadsPrice,
+		"ai.cacheWritesPrice": ai.CacheWritesPrice, "ai.supportsPromptCache": ai.SupportsPromptCache,
 	}
 	value := func(name string) any { return values[name] }
 	var walk func(v any) any

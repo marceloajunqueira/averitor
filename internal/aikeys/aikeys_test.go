@@ -229,3 +229,31 @@ func TestAzureKeysAreCheckedOnTheV1PathWithTheApiKeyHeader(t *testing.T) {
 		t.Fatalf("chave ruim: %v", err)
 	}
 }
+
+func TestPricesAndPromptCachePersistAndRejectNegatives(t *testing.T) {
+	s, _, org := newSvc(t, &fakeValidator{})
+	ctx := context.Background()
+	in := input("Precos", "sk-1")
+	in.InputPrice, in.OutputPrice, in.CacheReadsPrice, in.CacheWritesPrice, in.SupportsPromptCache = 3, 15, 0.3, 3.75, true
+	k, err := s.Create(ctx, org, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.InputPrice != 3 || k.OutputPrice != 15 || k.CacheReadsPrice != 0.3 || k.CacheWritesPrice != 3.75 || !k.SupportsPromptCache {
+		t.Fatalf("preços não gravados: %+v", k)
+	}
+	in.OutputPrice, in.SupportsPromptCache = 20, false
+	in.APIKey = ""
+	if k, err = s.Update(ctx, org, k.ID, in); err != nil || k.OutputPrice != 20 || k.SupportsPromptCache {
+		t.Fatalf("alteração: %+v %v", k, err)
+	}
+	ai, _, err := s.Resolve(ctx, org, k.ID)
+	if err != nil || ai.InputPrice != 3 || ai.OutputPrice != 20 {
+		t.Fatalf("Resolve deve trazer os preços: %+v %v", ai, err)
+	}
+	bad := input("Negativo", "sk-2")
+	bad.InputPrice = -1
+	if _, err := s.Create(ctx, org, bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("preço negativo deveria ser inválido: %v", err)
+	}
+}

@@ -14,6 +14,11 @@ interface Form {
   model: string;
   contextWindow: number;
   supportsImages: boolean;
+  inputPrice: number;
+  outputPrice: number;
+  cacheReadsPrice: number;
+  cacheWritesPrice: number;
+  supportsPromptCache: boolean;
   apiKey: string;
 }
 
@@ -24,6 +29,11 @@ const blank = (): Form => ({
   model: '',
   contextWindow: 128000,
   supportsImages: false,
+  inputPrice: 0,
+  outputPrice: 0,
+  cacheReadsPrice: 0,
+  cacheWritesPrice: 0,
+  supportsPromptCache: false,
   apiKey: '',
 });
 
@@ -72,6 +82,11 @@ export class AIKeysPage extends LitElement {
       model: f.model.trim(),
       contextWindow: Number(f.contextWindow) || 0,
       supportsImages: f.supportsImages,
+      inputPrice: Number(f.inputPrice) || 0,
+      outputPrice: Number(f.outputPrice) || 0,
+      cacheReadsPrice: f.supportsPromptCache ? Number(f.cacheReadsPrice) || 0 : 0,
+      cacheWritesPrice: f.supportsPromptCache ? Number(f.cacheWritesPrice) || 0 : 0,
+      supportsPromptCache: f.supportsPromptCache,
       apiKey: f.apiKey,
     };
     this.busy = true;
@@ -125,6 +140,13 @@ export class AIKeysPage extends LitElement {
               <span class="chip">${t('ai_keys.apps_using', { n: k.apps })}</span>
             </header>
             <span class="muted">${k.model || t('ai_keys.default_model')} · ${k.baseUrl}</span>
+            ${
+              k.inputPrice > 0 || k.outputPrice > 0
+                ? html`<span class="muted"
+                    >${t('ai_keys.cost_line', { input: k.inputPrice, output: k.outputPrice })}</span
+                  >`
+                : nothing
+            }
             <div class="toolbar">
               <md-outlined-button @click=${() => this.edit(k)}
                 >${t('common.edit')}</md-outlined-button
@@ -161,6 +183,29 @@ export class AIKeysPage extends LitElement {
           ></md-switch
           >${t('ai_keys.images')}</label
         >
+        <fieldset class="agent">
+          <legend>${t('ai_keys.cost')}</legend>
+          <p class="hint">${t('ai_keys.cost_hint')}</p>
+          <div class="row">
+            ${textField(t('ai_keys.input_price'), f.inputPrice, (v) => this.set({ inputPrice: Number(v) }), { type: 'number', step: '0.01' })}
+            ${textField(t('ai_keys.output_price'), f.outputPrice, (v) => this.set({ outputPrice: Number(v) }), { type: 'number', step: '0.01' })}
+          </div>
+          <label class="check"
+            ><md-switch
+              ?selected=${f.supportsPromptCache}
+              @change=${(e: Event) => this.set({ supportsPromptCache: (e.target as HTMLInputElement & { selected: boolean }).selected })}
+            ></md-switch
+            >${t('ai_keys.prompt_cache')}</label
+          >
+          ${
+            f.supportsPromptCache
+              ? html`<div class="row">
+                  ${textField(t('ai_keys.cache_reads_price'), f.cacheReadsPrice, (v) => this.set({ cacheReadsPrice: Number(v) }), { type: 'number', step: '0.01' })}
+                  ${textField(t('ai_keys.cache_writes_price'), f.cacheWritesPrice, (v) => this.set({ cacheWritesPrice: Number(v) }), { type: 'number', step: '0.01' })}
+                </div>`
+              : nothing
+          }
+        </fieldset>
         <div class="toolbar">
           <md-filled-button ?disabled=${!ready || this.busy} @click=${() => void this.save()}
             >${t('common.save')}</md-filled-button

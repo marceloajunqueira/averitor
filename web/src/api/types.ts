@@ -48,6 +48,12 @@ export interface AIKey {
   model: string;
   contextWindow: number;
   supportsImages: boolean;
+  /** Preços em dólares por 1 milhão de tokens. */
+  inputPrice: number;
+  outputPrice: number;
+  cacheReadsPrice: number;
+  cacheWritesPrice: number;
+  supportsPromptCache: boolean;
   /** Quantos apps usam a chave. */
   apps: number;
   createdAt: string;

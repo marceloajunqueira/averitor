@@ -524,5 +524,14 @@
   "zoo.field.maxOpenTabsContext": "Abas abertas enviadas à IA",
   "zoo.field.maxWorkspaceFiles": "Máximo de arquivos do projeto no contexto",
   "zoo.field.allowedCommands": "Comandos permitidos (um por linha)",
-  "zoo.field.deniedCommands": "Comandos negados (um por linha)"
+  "zoo.field.deniedCommands": "Comandos negados (um por linha)",
+  "ai_keys.cost": "Custo do modelo",
+  "ai_keys.cost_hint": "Preços em dólares por 1 milhão de tokens, como no Zoo Code. Servem para o Zoo Code mostrar o custo das conversas; deixe 0 se não quiser acompanhar.",
+  "ai_keys.input_price": "Preço de entrada (US$ / 1M tokens)",
+  "ai_keys.output_price": "Preço de saída (US$ / 1M tokens)",
+  "ai_keys.prompt_cache": "O modelo tem prompt cache",
+  "ai_keys.cache_reads_price": "Preço de leitura do cache (US$ / 1M)",
+  "ai_keys.cache_writes_price": "Preço de escrita do cache (US$ / 1M)",
+  "ai_keys.cost_line": "Custo: US$ {input} de entrada e US$ {output} de saída por 1M de tokens",
+  "zoo.field.alwaysAllowFollowupQuestions": "Responder perguntas sozinho após o tempo limite"
 }
