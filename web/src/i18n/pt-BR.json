@@ -25,7 +25,7 @@
   "error.recipe.in_use": "Esta receita está em uso por apps.",
   "error.user.last_admin": "O último admin não pode perder o perfil de admin.",
   "error.workspace.in_use": "O ambiente está em uso por outra pessoa.",
-  "error.capacity.full": "O limite de ambientes em execução foi atingido. Tente mais tarde.",
+  "error.capacity.full": "O limite de ambientes ligados foi atingido. Pause algum ambiente ou aumente o limite em Configurações.",
   "error.provider.unreachable": "Não foi possível falar com o serviço externo.",
   "error.provider.credentials_invalid": "As credenciais do serviço externo são inválidas.",
   "error.provisioning.step_failed": "Uma etapa da criação falhou.",

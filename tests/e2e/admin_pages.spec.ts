@@ -265,3 +265,38 @@ test.describe("Auditoria", () => {
     ).toBeVisible();
   });
 });
+
+test("Apps: o erro ao retomar um ambiente aparece no card do app (limite atingido)", async ({
+  page,
+}) => {
+  await mockApi(page, state(admin));
+  await page.route("**/api/v1/apps", (r) =>
+    r.fulfill({
+      json: [
+        { ...readyApp, workspaceState: "stopped" },
+        {
+          ...readyApp,
+          id: "app2",
+          name: "relatorio",
+          workspaceState: "stopped",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/v1/apps/app2/workspace/start", (r) =>
+    r.fulfill({
+      status: 503,
+      json: { error: { code: "capacity.full" } },
+    }),
+  );
+  await page.goto("/admin/apps");
+  await page.getByRole("button", { name: "Retomar" }).nth(1).click();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "limite de ambientes ligados" });
+  await expect(alert).toBeVisible();
+  // a mensagem fica dentro do card do app que falhou
+  await expect(
+    page.locator(".app").filter({ hasText: "relatorio" }).getByRole("alert"),
+  ).toBeVisible();
+});

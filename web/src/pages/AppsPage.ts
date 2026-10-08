@@ -192,6 +192,7 @@ export class AppsPage extends LitElement {
   @state() private folderFilter = '';
   @state() private stateFilter = '';
   @state() private error = '';
+  @state() private cardError: { appId: string; message: string } | null = null;
   @state() private retrying = '';
   @state() private loading = true;
   private timer: number | undefined;
@@ -253,7 +254,19 @@ export class AppsPage extends LitElement {
   }
 
   private act(a: AppInfo, path: string): void {
-    void this.run(() => post(`/api/v1/apps/${a.id}/workspace/${path}`));
+    void this.doAct(a, path);
+  }
+
+  // o erro aparece no card do app: com muitos apps, a mensagem no topo da página fica fora da tela
+  private async doAct(a: AppInfo, path: string): Promise<void> {
+    try {
+      await post(`/api/v1/apps/${a.id}/workspace/${path}`);
+      this.cardError = null;
+      this.error = '';
+      await this.load();
+    } catch (e) {
+      this.cardError = { appId: a.id, message: errorMessage(e) };
+    }
   }
 
   private startEdit(a: AppInfo): void {
@@ -588,6 +601,7 @@ export class AppsPage extends LitElement {
             </span>
           </div>
         </div>
+        ${this.cardError?.appId === a.id ? html`<p class="error" role="alert">${this.cardError.message}</p>` : nothing}
         ${a.activity ? activityBar(label) : nothing}
         ${!deleting && inProgress && run ? html`<div class="extra">${this.renderRun(a, run.state, run.steps)}</div>` : nothing}
         ${this.edit?.appId === a.id ? html`<div class="extra">${this.renderEdit(a, this.edit)}</div>` : nothing}
