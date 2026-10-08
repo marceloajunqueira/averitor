@@ -1,0 +1,115 @@
+// Package appaccess decide quem acessa cada app publicado: visibilidade (protegido ou público), concessões por e-mail, a
+// avaliação de acesso no login (admin, membro da área ou concessão) e o snapshot consumido pelo gateway.
+package appaccess
+
+import (
+	"context"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/craftero/craftero/internal/db"
+)
+
+// Erros de validação das concessões e da visibilidade.
+var (
+	ErrEmailInvalid       = errors.New("e-mail inválido")
+	ErrDomainNotAllowed   = errors.New("domínio de e-mail não autorizado")
+	ErrPublicNeedsConfirm = errors.New("tornar o app público exige confirmação")
+	ErrBadVisibility      = errors.New("visibilidade inválida")
+	ErrLoginNotConfigured = errors.New("o login dos apps não está configurado")
+	ErrGrantNotFound      = errors.New("concessão não encontrada")
+	emailRe               = regexp.MustCompile(`^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)+$`)
+)
+
+// NormalizeEmail passa o e-mail para minúsculas e confere o formato.
+func NormalizeEmail(s string) (string, error) {
+	e := strings.ToLower(strings.TrimSpace(s))
+	if len(e) > 254 || !emailRe.MatchString(e) {
+		return "", ErrEmailInvalid
+	}
+	return e, nil
+}
+
+// Grant é a concessão de acesso a um app para um e-mail.
+type Grant struct {
+	Email     string `json:"email"`
+	GrantedBy string `json:"grantedBy,omitempty"` // e-mail de quem concedeu
+	CreatedAt string `json:"createdAt"`
+}
+
+// Repo acessa app_access_grants.
+type Repo struct{ db *db.DB }
+
+// NewRepo cria o repositório.
+func NewRepo(d *db.DB) *Repo { return &Repo{db: d} }
+
+// List devolve as concessões do app, da mais antiga para a mais nova.
+func (r *Repo) List(ctx context.Context, appID string) ([]Grant, error) {
+	rows, err := r.db.Read.QueryContext(ctx, `SELECT g.email, COALESCE(u.email, ''), g.created_at FROM app_access_grants g
+		LEFT JOIN users u ON u.id = g.granted_by WHERE g.app_id = ? ORDER BY g.created_at, g.email`, appID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Grant{}
+	for rows.Next() {
+		var g Grant
+		if err := rows.Scan(&g.Email, &g.GrantedBy, &g.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
+// Has diz se o e-mail (já em minúsculas) tem concessão no app.
+func (r *Repo) Has(ctx context.Context, appID, email string) (bool, error) {
+	var n int
+	err := r.db.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM app_access_grants WHERE app_id = ? AND email = ?`, appID, email).Scan(&n)
+	return n > 0, err
+}
+
+// Add grava a concessão (repetir não muda nada); devolve se era nova.
+func (r *Repo) Add(ctx context.Context, orgID, appID, email, by string) (bool, error) {
+	var granted any
+	if by != "" {
+		granted = by
+	}
+	res, err := r.db.Write.ExecContext(ctx, `INSERT OR IGNORE INTO app_access_grants (org_id, app_id, email, granted_by, created_at) VALUES (?,?,?,?,?)`,
+		orgID, appID, email, granted, time.Now().UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// Remove apaga a concessão; devolve se existia.
+func (r *Repo) Remove(ctx context.Context, appID, email string) (bool, error) {
+	res, err := r.db.Write.ExecContext(ctx, `DELETE FROM app_access_grants WHERE app_id = ? AND email = ?`, appID, email)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ByOrg devolve os e-mails concedidos de todos os apps da organização, por app.
+func (r *Repo) ByOrg(ctx context.Context, orgID string) (map[string][]string, error) {
+	rows, err := r.db.Read.QueryContext(ctx, `SELECT app_id, email FROM app_access_grants WHERE org_id = ?`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var app, email string
+		if err := rows.Scan(&app, &email); err != nil {
+			return nil, err
+		}
+		out[app] = append(out[app], email)
+	}
+	return out, rows.Err()
+}

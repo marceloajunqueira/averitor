@@ -176,6 +176,12 @@ export const CATALOG: Integration[] = [
       },
       { key: 'serverUuid', label: 'integrations.field.server_uuid' },
       {
+        key: 'gatewayUpstream',
+        label: 'integrations.field.gateway_upstream',
+        hint: 'integrations.hint.gateway_upstream',
+        placeholder: 'http://coolify-proxy:80',
+      },
+      {
         key: 'credentials',
         label: 'integrations.field.token',
         hint: 'integrations.hint.token',

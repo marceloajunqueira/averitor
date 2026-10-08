@@ -43,6 +43,26 @@ Adicionar um provedor novo não altera as Receitas existentes: a Receita só apo
   registra o webhook de varredura e a publicação automática depende do gatilho do próprio destino (no Coolify, o
   webhook manual de Git).
 
+## Gestão da publicação (spec 002)
+
+Além do provisionamento, o portal gerencia a publicação de cada app. Isso amplia as interfaces; o contrato completo está em
+`specs/002-publishing-management/contracts/provider-adapters.md`.
+
+- `RepoProvider.ReadFile(ctx, repo, ref, path)` lê um arquivo do repositório (limite de 1 MB; `CodeNotFound` se não existe). O
+  Craftero lê o `compose.yaml` do ramo publicado para descobrir as variáveis de ambiente declaradas.
+- `RepoProvider` pode implementar `IdentityReporter` (`Identity(ctx) (login, err)`): o login da conta técnica usada nos pushes
+  do ambiente de edição, para separar esses envios dos feitos de fora. No modo GitHub App ele devolve vazio e vale o campo
+  `botLogin` da conexão.
+- `Publisher` ganhou `Capabilities()`, `ListEnv`, `SyncEnv` (idempotente), `Restart`, `ListDeployments`, `DeploymentLog`,
+  `AppLog` e `PinCommit` (sha vazio volta a seguir o ramo). Um destino que não faz algo devolve a capacidade como `false` em
+  `PublisherCapabilities` (`Envs`, `Restart`, `AppLogs`, `PinnedCommit`, `DeploymentLog`) e o portal esconde o recurso, sem erro.
+- `Deployment.FailedStage` e as etapas (`queued`, `fetching`, `building`, `starting`, `verifying`, `live`, `failed`) alimentam o
+  progresso; se o destino não separa as etapas, devolva `Stage` vazio e o portal mostra "construindo".
+- Testes de contrato: `tests/contract/coolify_mgmt_test.go` e `tests/contract/readfile_test.go` são o modelo (servidor falso
+  com variáveis, reinício, logs, publicações e fixação de commit).
+- O acesso aos apps (login, lista de pessoas e gateway) **não** passa pelo `Publisher`: o destino só precisa ser alcançável
+  pelo gateway, e o endereço fica em `config.gatewayUpstream` da conexão de publicação.
+
 ## GitHub: GitHub App em vez de token pessoal
 
 A conexão do GitHub aceita dois modos (`config.authMode`). Sem `authMode`, a credencial é um token de acesso pessoal.

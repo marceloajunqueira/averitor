@@ -5,29 +5,35 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/appenv"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/publications"
+	"github.com/craftero/craftero/internal/pushes"
 )
 
 // HooksAPI recebe os webhooks de push dos repositórios (sem sessão; autenticados por assinatura).
 type HooksAPI struct {
 	Apps      *apps.Repo
 	MasterKey []byte
-	Tracker   *apps.PublicationTracker
-	// OnPush, se definido, roda a cada push válido (enfileira a varredura de segredos).
+	// Pushes registra o push e a auditoria; Pubs abre e acompanha a publicação; Env detecta as variáveis novas (opcional).
+	Pushes *pushes.Service
+	Pubs   *publications.Service
+	Env    *appenv.Service
+	// OnPush, se definido, roda a cada push válido e novo (enfileira a varredura de segredos).
 	OnPush func(ctx context.Context, orgID, appID string)
 	// Ctx é o contexto do servidor: o acompanhamento da publicação continua depois da resposta do webhook.
 	Ctx context.Context
 	Log *slog.Logger
-	Now func() time.Time
 }
 
 // MountPublic registra as rotas públicas (fora de /api/v1).
@@ -51,6 +57,19 @@ func validSignature(secret string, body []byte, r *http.Request) bool {
 	return false
 }
 
+func (h *HooksAPI) ctx() context.Context {
+	if h.Ctx != nil {
+		return h.Ctx
+	}
+	return context.Background()
+}
+
+func (h *HooksAPI) warn(msg string, args ...any) {
+	if h.Log != nil {
+		h.Log.Warn(msg, args...)
+	}
+}
+
 func (h *HooksAPI) repoHook(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 	if err != nil {
@@ -67,7 +86,8 @@ func (h *HooksAPI) repoHook(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized())
 		return
 	}
-	if _, err := h.Apps.Get(r.Context(), orgID, appID); err != nil {
+	app, err := h.Apps.Get(r.Context(), orgID, appID)
+	if err != nil {
 		apierr.Write(w, apierr.NotFound())
 		return
 	}
@@ -79,34 +99,77 @@ func (h *HooksAPI) repoHook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	now := time.Now
-	if h.Now != nil {
-		now = h.Now
+	if h.Pushes == nil || h.Pubs == nil {
+		if h.OnPush != nil {
+			h.OnPush(context.WithoutCancel(r.Context()), orgID, appID)
+		}
+		w.WriteHeader(http.StatusAccepted)
+		return
 	}
-	since := now()
+	provider := r.PathValue("provider")
+	delivery := r.Header.Get("X-GitHub-Delivery")
+	if delivery == "" {
+		delivery = r.Header.Get("X-Gitea-Delivery")
+	}
+	var target *publications.Target
+	branch := "main"
+	if t, err := h.Pubs.Targets.ForApp(r.Context(), app); err == nil {
+		target, branch = t, t.PublishedBranch
+	}
+	res, err := h.Pushes.Handle(r.Context(), pushes.Input{OrgID: orgID, App: app, Provider: provider, DeliveryID: delivery, Body: body, PublishedBranch: branch})
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest("", nil))
+		return
+	}
+	if res.Duplicate {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if h.OnPush != nil {
 		h.OnPush(context.WithoutCancel(r.Context()), orgID, appID)
 	}
-	if h.Tracker != nil {
-		ctx := h.Ctx
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		// o GitHub não chama o gancho de deploy do Coolify (exige cabeçalho Authorization): o Craftero pede a publicação
-		deploy := r.PathValue("provider") == "github"
-		go func() {
-			if deploy {
-				if err := h.Tracker.Deploy(ctx, orgID, appID); err != nil {
-					if ctx.Err() == nil && h.Log != nil {
-						h.Log.Warn("não foi possível pedir a publicação ao destino", "app", appID, "err", err)
-					}
-					return
-				}
-			}
-			if err := h.Tracker.Track(ctx, orgID, appID, since); err != nil && ctx.Err() == nil && h.Log != nil {
-				h.Log.Warn("acompanhamento da publicação terminou com erro", "app", appID, "err", err)
-			}
-		}()
+	if res.Publish && target != nil {
+		h.publishPush(r.Context(), app, target, res, provider)
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// publishPush abre a publicação do push, pede o deploy quando o provedor não chama o gancho do destino (GitHub) e a acompanha.
+func (h *HooksAPI) publishPush(ctx context.Context, app *apps.App, t *publications.Target, res *pushes.Result, provider string) {
+	if app.PinnedCommit != "" {
+		return // versão fixada: o push fica registrado, mas não é publicado
+	}
+	if h.Env != nil {
+		go func() { _, _ = h.Env.Detect(context.WithoutCancel(ctx), app.OrgID, app.ID) }()
+	}
+	pub, err := h.Pubs.Begin(ctx, publications.Publication{
+		OrgID: app.OrgID, AppID: app.ID, Source: publications.SourcePush, PushID: res.Record.ID,
+		CommitSHA: res.Push.HeadSHA, CommitMessage: res.Push.HeadMessage,
+	}, true)
+	if err != nil {
+		h.warn("não foi possível abrir a publicação do push", "app", app.ID, "err", err)
+		return
+	}
+	_ = h.Pushes.Repo.SetPublication(ctx, res.Record.ID, pub.ID)
+	deploy := provider == "github" // o GitHub não chama o gancho de deploy do destino (exige cabeçalho Authorization)
+	if deploy && h.Env != nil {
+		if names, err := h.Env.MissingRequired(ctx, app.ID); err == nil && len(names) > 0 {
+			h.Pubs.Fail(ctx, pub, providers.StageQueued, (&appenv.MissingError{Names: names}).Error())
+			return
+		}
+	}
+	go func() {
+		if deploy {
+			if err := t.Publisher.Deploy(h.ctx(), t.Remote); err != nil {
+				if h.ctx().Err() == nil {
+					h.warn("não foi possível pedir a publicação ao destino", "app", app.ID, "err", err)
+					h.Pubs.Fail(context.WithoutCancel(ctx), pub, providers.StageQueued, "Não foi possível pedir a publicação ao destino: "+providers.Redact(err.Error()))
+				}
+				return
+			}
+		}
+		if err := h.Pubs.Track(h.ctx(), t, pub.ID, false); err != nil && !errors.Is(err, context.Canceled) && h.ctx().Err() == nil {
+			h.warn("acompanhamento da publicação terminou com erro", "app", app.ID, "err", err)
+		}
+	}()
 }

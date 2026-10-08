@@ -19,6 +19,9 @@ type Identity struct {
 	Subject string
 	Email   string
 	Name    string
+	// EmailVerified diz se o provedor garante que a pessoa controla o e-mail (claim email_verified verdadeiro, ou provedor
+	// que não envia a claim mas gerencia os e-mails, como o Microsoft 365 de um tenant).
+	EmailVerified bool
 }
 
 // IdentityProvider isola o provedor de login (Gitea via OIDC na v1; outros depois).
@@ -31,6 +34,8 @@ type IdentityProvider interface {
 type OIDC struct {
 	oauth    oauth2.Config
 	verifier *oidc.IDTokenVerifier
+	// AssumeVerified trata um e-mail sem a claim email_verified como verificado (Microsoft 365); com a claim, vale o que ela diz.
+	AssumeVerified bool
 }
 
 // NewOIDC descobre o emissor e monta o cliente OAuth2; redirectURL é a URL de callback do Craftero.
@@ -75,6 +80,7 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (Identity, erro
 		Email             string `json:"email"`
 		Name              string `json:"name"`
 		PreferredUsername string `json:"preferred_username"`
+		EmailVerified     *bool  `json:"email_verified"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return Identity{}, err
@@ -86,7 +92,11 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (Identity, erro
 	if name == "" {
 		name = claims.PreferredUsername
 	}
-	return Identity{Subject: idt.Subject, Email: claims.Email, Name: name}, nil
+	verified := claims.EmailVerified != nil && *claims.EmailVerified
+	if claims.EmailVerified == nil {
+		verified = o.AssumeVerified
+	}
+	return Identity{Subject: idt.Subject, Email: claims.Email, Name: name, EmailVerified: verified}, nil
 }
 
 // RandomToken gera um valor aleatório seguro em base64 sem padding (para state e nonce).

@@ -42,6 +42,18 @@ export class AlertsPage extends LitElement {
     }
   }
 
+  /** Texto do alerta; a etapa da publicação e o motivo do login dos apps vêm traduzidos do catálogo. */
+  private alertText(a: AlertItem): string {
+    const params = { ...(a.params ?? {}) };
+    if (a.messageKey === 'alert.publication_failed' && params.stage) {
+      params.stage = t(`publication.stage.${params.stage}`);
+      return t('alert.publication_failed_stage', params);
+    }
+    if (a.messageKey === 'alert.app_login_unavailable' && params.reason)
+      return `${t(a.messageKey)} ${t(`alert.app_login_reason.${params.reason}`)}`;
+    return t(a.messageKey, params);
+  }
+
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
     return html`
@@ -52,7 +64,7 @@ export class AlertsPage extends LitElement {
         (a) => html`
           <div class="card">
             <header>
-              <h2 class="grow">${t(a.messageKey, a.params ?? {})}</h2>
+              <h2 class="grow">${this.alertText(a)}</h2>
               <span class="chip ${a.severity === 'high' ? 'warn' : ''}"
                 >${t(`alerts.severity.${a.severity}`)}</span
               >

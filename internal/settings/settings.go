@@ -24,6 +24,14 @@ type Settings struct {
 	MaxRunning           int `json:"maxRunning"`
 	AuditRetentionMonths int `json:"auditRetentionMonths"`
 	MetricsRetentionDays int `json:"metricsRetentionDays"`
+
+	// Gestão da publicação (spec 002).
+	AppLoginConnectionID        string `json:"appLoginConnectionId"`
+	AppSessionHours             int    `json:"appSessionHours"`
+	RevocationMinutes           int    `json:"revocationMinutes"`
+	PublicationLogRetentionDays int    `json:"publicationLogRetentionDays"`
+	PublicationLogMaxKB         int    `json:"publicationLogMaxKB"`
+	PublicationsPerApp          int    `json:"publicationsPerApp"`
 }
 
 // Defaults são os valores da instalação.
@@ -31,6 +39,7 @@ func Defaults() Settings {
 	return Settings{
 		TTLMinutes: 4 * 60, WindowIdleMinutes: 60, GraceMinutes: 5,
 		MaxRunning: 20, AuditRetentionMonths: 12, MetricsRetentionDays: 7,
+		AppSessionHours: 8, RevocationMinutes: 5, PublicationLogRetentionDays: 30, PublicationLogMaxKB: 256, PublicationsPerApp: 50,
 	}
 }
 
@@ -100,6 +109,24 @@ func normalize(st *Settings) error {
 	fill(&st.MaxRunning, def.MaxRunning)
 	fill(&st.AuditRetentionMonths, def.AuditRetentionMonths)
 	fill(&st.MetricsRetentionDays, def.MetricsRetentionDays)
+	fill(&st.AppSessionHours, def.AppSessionHours)
+	fill(&st.RevocationMinutes, def.RevocationMinutes)
+	fill(&st.PublicationLogRetentionDays, def.PublicationLogRetentionDays)
+	fill(&st.PublicationLogMaxKB, def.PublicationLogMaxKB)
+	fill(&st.PublicationsPerApp, def.PublicationsPerApp)
+	for _, f := range []struct {
+		name     string
+		v        int
+		min, max int
+	}{
+		{"appSessionHours", st.AppSessionHours, 1, 72}, {"revocationMinutes", st.RevocationMinutes, 1, 15},
+		{"publicationLogRetentionDays", st.PublicationLogRetentionDays, 7, 180}, {"publicationLogMaxKB", st.PublicationLogMaxKB, 64, 1024},
+		{"publicationsPerApp", st.PublicationsPerApp, 10, 200},
+	} {
+		if f.v < f.min || f.v > f.max {
+			return &FieldError{Field: f.name, Reason: fmt.Sprintf("fora da faixa %d a %d", f.min, f.max)}
+		}
+	}
 	for _, f := range []struct {
 		name string
 		v    int

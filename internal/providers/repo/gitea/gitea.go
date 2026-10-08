@@ -317,3 +317,52 @@ func (a *Adapter) TransferRepo(ctx context.Context, rr providers.RemoteRepo, to 
 	}
 	return r.remote(), nil
 }
+
+const maxReadFile = 1 << 20
+
+func escapePath(p string) string {
+	parts := strings.Split(p, "/")
+	for i := range parts {
+		parts[i] = url.PathEscape(parts[i])
+	}
+	return strings.Join(parts, "/")
+}
+
+// ReadFile lê um arquivo pela API de conteúdos (até 1 MB).
+func (a *Adapter) ReadFile(ctx context.Context, rr providers.RemoteRepo, ref, path string) ([]byte, error) {
+	if ref == "" {
+		ref = rr.DefaultBranch
+	}
+	var res struct {
+		Type     string `json:"type"`
+		Size     int64  `json:"size"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	q := repoPath(rr) + "/contents/" + escapePath(path)
+	if ref != "" {
+		q += "?ref=" + url.QueryEscape(ref)
+	}
+	if err := a.http.Expect(ctx, "read_file", http.MethodGet, q, nil, &res); err != nil {
+		return nil, err
+	}
+	if res.Type != "file" || res.Encoding != "base64" || res.Size > maxReadFile {
+		return nil, &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "read_file", Err: fmt.Errorf("arquivo não legível (%s, %d bytes)", res.Type, res.Size)}
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(res.Content, "\n", ""))
+	if err != nil {
+		return nil, &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "read_file", Err: err}
+	}
+	return raw, nil
+}
+
+// Identity devolve o login da conta do token da conexão.
+func (a *Adapter) Identity(ctx context.Context) (string, error) {
+	var me struct {
+		Login string `json:"login"`
+	}
+	if err := a.http.Expect(ctx, "identity", http.MethodGet, "/api/v1/user", nil, &me); err != nil {
+		return "", err
+	}
+	return me.Login, nil
+}

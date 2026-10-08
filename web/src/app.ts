@@ -14,7 +14,9 @@ import './components/AdminShell';
 import './components/UserShell';
 import './pages/AIKeysPage';
 import './pages/AlertsPage';
+import './pages/AppDeniedPage';
 import './pages/AppLogPage';
+import './pages/AppPublicationPage';
 import './pages/AppsPage';
 import './pages/AuditPage';
 import './pages/AreasUsersPage';
@@ -186,6 +188,9 @@ export class CrafteroApp extends LitElement {
   }
 
   override render() {
+    // a tela de acesso negado dos apps abre sem sessão do Craftero
+    if (this.match?.route.tag === 'app-denied-page')
+      return html`<app-denied-page></app-denied-page>`;
     if (this.loading) {
       return html`<div class="center" role="status"><p>${t('app.loading')}</p></div>`;
     }

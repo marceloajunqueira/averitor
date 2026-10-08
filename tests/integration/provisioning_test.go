@@ -19,6 +19,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/connections"
+	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/db/dbtest"
 	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/provisioning"
@@ -42,6 +43,7 @@ type fakeRepo struct {
 	repos    map[string]bool
 	deleted  []string
 	snapshot map[string]string
+	contents map[string]string // caminho -> conteúdo, para ReadFile
 }
 
 func newFakeRepo() *fakeRepo {
@@ -64,6 +66,14 @@ func (f *fakeRepo) Capabilities() providers.RepoCapabilities {
 	return providers.RepoCapabilities{MirrorsAreas: true, WebhookAuthHeader: true}
 }
 func (f *fakeRepo) Test(context.Context) error { return f.enter("Test") }
+func (f *fakeRepo) ReadFile(_ context.Context, _ providers.RemoteRepo, _, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c, ok := f.contents[path]; ok {
+		return []byte(c), nil
+	}
+	return nil, &providers.Error{Code: providers.CodeNotFound, Provider: "fake", Op: "read_file"}
+}
 func (f *fakeRepo) FetchSnapshot(_ context.Context, _ providers.RemoteRepo, _, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -162,6 +172,15 @@ type fakePub struct {
 	deleted  []string
 	lastSpec providers.PublishSpec
 	deploys  atomic.Int32
+
+	// gestão da publicação (spec 002)
+	envs        map[string]providers.EnvVar
+	deployments []providers.Deployment
+	logs        map[string]string // ref -> texto completo do log
+	appLog      string
+	restarts    atomic.Int32
+	pinned      string
+	noCaps      bool
 }
 
 func newFakePub() *fakePub {
@@ -226,6 +245,77 @@ func (f *fakePub) DeleteApp(_ context.Context, a providers.RemoteApp) error {
 	return nil
 }
 
+func (f *fakePub) Capabilities() providers.PublisherCapabilities {
+	if f.noCaps {
+		return providers.PublisherCapabilities{}
+	}
+	return providers.PublisherCapabilities{Envs: true, Restart: true, AppLogs: true, PinnedCommit: true, DeploymentLog: true}
+}
+func (f *fakePub) ListEnv(context.Context, providers.RemoteApp) ([]providers.EnvVar, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]providers.EnvVar, 0, len(f.envs))
+	for _, e := range f.envs {
+		out = append(out, e)
+	}
+	return out, nil
+}
+func (f *fakePub) SyncEnv(_ context.Context, _ providers.RemoteApp, set []providers.EnvVar, remove []string) error {
+	if err := f.enter("SyncEnv"); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.envs == nil {
+		f.envs = map[string]providers.EnvVar{}
+	}
+	for _, e := range set {
+		f.envs[e.Name] = e
+	}
+	for _, n := range remove {
+		delete(f.envs, n)
+	}
+	return nil
+}
+func (f *fakePub) Restart(context.Context, providers.RemoteApp) error {
+	f.restarts.Add(1)
+	return f.enter("Restart")
+}
+func (f *fakePub) ListDeployments(context.Context, providers.RemoteApp, int) ([]providers.Deployment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]providers.Deployment(nil), f.deployments...), nil
+}
+func (f *fakePub) DeploymentLog(_ context.Context, _ providers.RemoteApp, ref string, offset int) (string, int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	text, ok := f.logs[ref]
+	if !ok {
+		return "", 0, false, &providers.Error{Code: providers.CodeNotFound, Provider: "fake", Op: "deployment_log"}
+	}
+	if offset < 0 || offset > len(text) {
+		offset = len(text)
+	}
+	done := true
+	for _, d := range f.deployments {
+		if d.Ref == ref && (d.State == "queued" || d.State == "running") {
+			done = false
+		}
+	}
+	return text[offset:], len(text), done, nil
+}
+func (f *fakePub) AppLog(context.Context, providers.RemoteApp, int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.appLog, nil
+}
+func (f *fakePub) PinCommit(_ context.Context, _ providers.RemoteApp, sha string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pinned = sha
+	return nil
+}
+
 type fakeProviders struct {
 	repo *fakeRepo
 	pub  *fakePub
@@ -281,6 +371,9 @@ type provEnv struct {
 	key     []byte
 	conns   *connections.Service
 	pubConn string
+	d       *db.DB
+	sealer  *secrets.Sealer
+	deps    *provisioning.StepDeps
 }
 
 func newProvEnv(t *testing.T) *provEnv {
@@ -297,6 +390,7 @@ func newProvEnv(t *testing.T) *provEnv {
 		t.Fatal(err)
 	}
 	e.conns, e.pubConn = conns, pc.ID
+	e.d, e.sealer = d, sl
 	ar, rr, ap := areas.NewRepo(d), recipes.NewRepo(d), apps.NewRepo(d)
 	us := users.New(d)
 	set := settings.New(d)
@@ -313,6 +407,7 @@ func newProvEnv(t *testing.T) *provEnv {
 		Providers: fakeProviders{e.repo, e.pub}, Conns: conns, Runtime: e.rt, Keys: e.keys, Apps: ap, Areas: ar, Users: us,
 		PublicURL: "https://craftero.acme.com", MasterKey: e.key, Poll: time.Millisecond, DeployTimeout: 50 * time.Millisecond,
 	}
+	e.deps = deps
 	e.engine = &provisioning.Engine{
 		DB: d, Apps: ap, Areas: ar, Recipes: rr, Settings: set, Alerts: e.alerts,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: deps.CreatePipeline()},

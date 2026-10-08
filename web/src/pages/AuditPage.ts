@@ -1,10 +1,11 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
+import { withBase } from '../base';
 import { icon } from '../components/icons';
 import { iconButton, filterSelect, pageStyles } from '../components/ui';
 import { t } from '../i18n';
-import { registerRoute } from '../router';
+import { navigate, registerRoute } from '../router';
 
 interface AuditEvent {
   id: string;
@@ -99,7 +100,10 @@ export class AuditPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.events = await get<AuditEvent[]>('/api/v1/audit?limit=500');
+      const app = new URLSearchParams(location.search).get('app');
+      this.events = await get<AuditEvent[]>(
+        `/api/v1/audit?limit=500${app ? `&app=${encodeURIComponent(app)}` : ''}`,
+      );
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -119,6 +123,39 @@ export class AuditPage extends LitElement {
     return Object.entries(d)
       .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
       .join(' · ');
+  }
+
+  /** Detalhes legíveis dos envios ao repositório e do resultado das publicações; os demais eventos mostram chave e valor. */
+  private details(e: AuditEvent) {
+    const d = e.details ?? {};
+    if (e.action === 'repo.push') {
+      const pusher = String(d.pusherUser ?? d.pusher ?? '');
+      return html`<span class="chip">${t('audit.branch', { branch: String(d.branch ?? '') })}</span>
+        <span class="mono">${String(d.sha ?? '')}</span> ${String(d.message ?? '')}
+        <span class="muted">${pusher}</span>
+        ${d.outsideCraftero ? html`<span class="chip warn">${t('audit.out_of_craftero')}</span>` : nothing}
+        ${d.origin === 'external' ? html`<span class="chip warn">${t('audit.out_of_editor')}</span>` : nothing}`;
+    }
+    if (e.action === 'publication.finished') {
+      const result = String(d.result ?? '');
+      return html`<span class="chip ${result === 'success' ? 'ok' : 'bad'}"
+          >${t(`audit.result.${result}`)}</span
+        >
+        ${d.failedStage ? html`<span class="muted">${t(`publication.stage.${String(d.failedStage)}`)}</span>` : nothing}
+        ${
+          e.targetId
+            ? html`<a
+                href=${withBase(`/apps/${e.targetId}/publication`)}
+                @click=${(ev: Event) => {
+                  ev.preventDefault();
+                  navigate(`/apps/${e.targetId}/publication`);
+                }}
+                >${t('audit.view_publication')}</a
+              >`
+            : nothing
+        }`;
+    }
+    return this.summary(e.details);
   }
 
   private target(e: AuditEvent): string {
@@ -235,7 +272,7 @@ export class AuditPage extends LitElement {
                         <td>${this.label(e.action)}</td>
                         <td>${e.actorEmail ?? t('audit.by_system')}</td>
                         <td>${this.target(e)}</td>
-                        <td class="details">${this.summary(e.details)}</td>
+                        <td class="details">${this.details(e)}</td>
                       </tr>`,
                   )}
                 </tbody>

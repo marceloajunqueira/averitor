@@ -92,6 +92,9 @@ const discoveryTimeout = 15 * time.Second
 type ConnLogins struct {
 	Conns       ConnectionSource
 	RedirectURL string // endereço de retorno do Craftero (/auth/callback)
+	// ForApps marca a instância do login dos apps publicados: só aceita provedores OIDC (nunca o GitHub, cujas contas
+	// públicas não identificam a pessoa na organização).
+	ForApps bool
 
 	mu    sync.Mutex
 	cache map[string]cachedIDP
@@ -110,7 +113,7 @@ func (l *ConnLogins) Options(ctx context.Context, orgID string) ([]LoginOption, 
 	out := make([]LoginOption, 0, len(list))
 	for _, c := range list {
 		cfg, _ := parseIdentity(c)
-		if !cfg.enabled() {
+		if !cfg.enabled() || (l.ForApps && c.Provider == "github") {
 			continue
 		}
 		out = append(out, LoginOption{ID: c.ID, Name: c.Name, Preset: cfg.Preset})
@@ -130,7 +133,7 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 	if err != nil {
 		return nil, nil, err
 	}
-	if !cfg.enabled() {
+	if !cfg.enabled() || (l.ForApps && c.Provider == "github") {
 		return nil, nil, ErrNoLogin
 	}
 	secret, err := l.Conns.Credentials(ctx, orgID, id)
@@ -151,9 +154,12 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 	} else {
 		dctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 		defer cancel()
-		if idp, err = NewOIDC(dctx, config.OIDC{Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: secret}, l.RedirectURL); err != nil {
+		o, err := NewOIDC(dctx, config.OIDC{Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: secret}, l.RedirectURL)
+		if err != nil {
 			return nil, nil, err
 		}
+		o.AssumeVerified = cfg.Preset == "microsoft"
+		idp = o
 	}
 	if l.cache == nil {
 		l.cache = map[string]cachedIDP{}

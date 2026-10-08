@@ -29,7 +29,7 @@ func (a *AuditAPI) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	list, err := audit.Query(r.Context(), a.DB, orgOf(r), audit.Filter{From: q.Get("from"), To: q.Get("to"), Action: q.Get("action"), Actor: q.Get("actor"), Limit: limit})
+	list, err := audit.Query(r.Context(), a.DB, orgOf(r), audit.Filter{From: q.Get("from"), To: q.Get("to"), Action: q.Get("action"), Actor: q.Get("actor"), Target: q.Get("app"), Limit: limit})
 	if err != nil {
 		writeErr(w, err)
 		return

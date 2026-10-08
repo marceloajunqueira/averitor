@@ -1,9 +1,10 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, put } from '../api/client';
-import type { Settings } from '../api/types';
+import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
-import { pageStyles, textField } from '../components/ui';
+import { withBase } from '../base';
+import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -21,6 +22,8 @@ export class SettingsPage extends LitElement {
   @state() private s: Settings | null = null;
   @state() private error = '';
   @state() private saved = false;
+  @state() private logins: Connection[] = [];
+  @state() private copied = false;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -30,6 +33,8 @@ export class SettingsPage extends LitElement {
   private async load(): Promise<void> {
     try {
       this.s = await get<Settings>('/api/v1/settings');
+      const all = await get<Connection[]>('/api/v1/connections?kind=identity');
+      this.logins = all.filter((c) => c.provider === 'oidc');
     } catch (e) {
       this.error = errorMessage(e);
     }
@@ -52,6 +57,20 @@ export class SettingsPage extends LitElement {
           ? t('error.settings.invalid_field', { field: t(`settings.field.${e.params.field}`) })
           : errorMessage(e);
       this.saved = false;
+    }
+  }
+
+  private get callbackUrl(): string {
+    return `${location.origin}${withBase('/apps-auth/callback')}`;
+  }
+
+  private async copyCallback(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.callbackUrl);
+      this.copied = true;
+      window.setTimeout(() => (this.copied = false), 2000);
+    } catch {
+      this.copied = false;
     }
   }
 
@@ -82,6 +101,44 @@ export class SettingsPage extends LitElement {
             ${this.num(t('settings.max_running'), 'maxRunning', '')}
             ${this.num(t('settings.audit_retention'), 'auditRetentionMonths', t('settings.months'))}
             ${this.num(t('settings.metrics_retention'), 'metricsRetentionDays', t('settings.days'))}
+          </div>
+          <div class="toolbar">
+            <md-filled-button @click=${() => void this.save()}
+              >${t('common.save')}</md-filled-button
+            >
+            ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="form">
+          <h2>${t('settings.apps_access')}</h2>
+          ${selectField(
+            t('settings.app_login'),
+            s.appLoginConnectionId,
+            [
+              ['', t('settings.app_login_none')],
+              ...this.logins.map((c) => [c.id, c.name] as [string, string]),
+            ],
+            (v) => this.patch({ appLoginConnectionId: v }),
+          )}
+          <span class="muted">${t('settings.app_login_hint')}</span>
+          <div class="row">
+            ${textField(t('settings.app_callback'), this.callbackUrl, () => undefined)}
+            <md-outlined-button @click=${() => void this.copyCallback()}
+              >${t('publication.copy')}</md-outlined-button
+            >
+            ${this.copied ? html`<span class="ok" role="status">${t('publication.copied')}</span>` : nothing}
+          </div>
+          <div class="row">
+            ${this.num(t('settings.app_session_hours'), 'appSessionHours', t('settings.hours'))}
+            ${this.num(t('settings.revocation_minutes'), 'revocationMinutes', t('settings.minutes'))}
+          </div>
+          <h2>${t('settings.publications')}</h2>
+          <div class="row">
+            ${this.num(t('settings.pub_retention_days'), 'publicationLogRetentionDays', t('settings.days'))}
+            ${this.num(t('settings.pub_log_max_kb'), 'publicationLogMaxKB', t('settings.kb'))}
+            ${this.num(t('settings.pub_per_app'), 'publicationsPerApp', '')}
           </div>
           <div class="toolbar">
             <md-filled-button @click=${() => void this.save()}

@@ -37,6 +37,11 @@ type WorkspaceRemover interface {
 	RemoveDataDir(ctx context.Context, appID string) error
 }
 
+// PublisherResolver devolve o destino de publicação de uma conexão (providers.Registry).
+type PublisherResolver interface {
+	Publisher(ctx context.Context, orgID, connID string) (providers.Publisher, error)
+}
+
 // Deleter exclui apps.
 type Deleter struct {
 	Apps      *Repo

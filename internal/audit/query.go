@@ -25,6 +25,7 @@ type Filter struct {
 	From, To string
 	Action   string // prefixo (por exemplo, "app." ou "lock.takeover")
 	Actor    string // id ou e-mail da pessoa
+	Target   string // id do alvo (por exemplo, o app)
 	Limit    int
 }
 
@@ -51,6 +52,10 @@ func Query(ctx context.Context, d *db.DB, orgID string, f Filter) ([]Event, erro
 	if f.Actor != "" {
 		q += ` AND (a.actor_user_id = ? OR u.email = ?)`
 		args = append(args, f.Actor, f.Actor)
+	}
+	if f.Target != "" {
+		q += ` AND a.target_id = ?`
+		args = append(args, f.Target)
 	}
 	limit := f.Limit
 	if limit <= 0 || limit > MaxLimit {

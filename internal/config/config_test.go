@@ -125,3 +125,25 @@ func TestDeleteConcurrencyDefaultsToTwo(t *testing.T) {
 		t.Fatalf("padrão: %+v %v", c, err)
 	}
 }
+
+func TestGatewayConfigIsOptionalButAllOrNothing(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.GatewayEnabled() {
+		t.Fatalf("sem gateway: %v enabled=%v", err, c != nil && c.GatewayEnabled())
+	}
+	m := validEnv()
+	m["CRAFTERO_GATEWAY_TOKEN"] = "token-comprido-1234"
+	m["CRAFTERO_GATEWAY_KEY"] = strings.Repeat("k", 32)
+	if c, err = Load(env(m)); err != nil || !c.GatewayEnabled() {
+		t.Fatalf("com gateway: %v", err)
+	}
+	m["CRAFTERO_GATEWAY_KEY"] = "curta"
+	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "CRAFTERO_GATEWAY_KEY") {
+		t.Fatalf("chave curta deve falhar: %v", err)
+	}
+	delete(m, "CRAFTERO_GATEWAY_TOKEN")
+	m["CRAFTERO_GATEWAY_KEY"] = strings.Repeat("k", 32)
+	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "CRAFTERO_GATEWAY_TOKEN") {
+		t.Fatalf("chave sem token deve falhar: %v", err)
+	}
+}

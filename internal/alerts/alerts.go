@@ -15,6 +15,9 @@ const (
 	KindCapacityFull      = "capacity_full"
 	KindProviderError     = "provider_error"
 	KindDiskLimit         = "disk_limit"
+	KindEnvMissing        = "env_missing"
+	KindDrift             = "drift"
+	KindAppLoginDown      = "app_login_unavailable"
 
 	SeverityLow    = "low"
 	SeverityMedium = "medium"

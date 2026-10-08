@@ -72,6 +72,11 @@ Domínios de e-mail autorizados e criação de usuário ficam no serviço `auth`
 | `ambiente` | `runtime` cria o diretório do app e valida imagem e limites da Receita; o contêiner e a rede só nascem ao iniciar |
 | `publicacao` | `EnsureProject`, `EnsureApp`, `SetDomain` |
 | `webhooks` | `EnsureWebhook` (deploy e varredura) |
-| `primeira_publicacao` | acompanha `LatestDeployment` até um estado final |
+| `primeira_publicacao` | lê as variáveis declaradas (`RepoProvider.ReadFile` do `compose.yaml`, melhor esforço) e acompanha a publicação até um estado final (`LatestDeployment`; na 002, `ListDeployments` com etapas) |
 
 Cada etapa grava sua saída (IDs remotos) no passo, sem segredos, e a nova tentativa a reaproveita.
+
+> **Spec 002 (gestão da publicação).** O app nasce com `visibility = 'protected'` (nada fica público por padrão); apps criados antes
+> da 002 ficam `unmanaged` até o admin protegê-los. As interfaces `RepoProvider` (`ReadFile`, `IdentityReporter`) e `Publisher`
+> (`Capabilities`, variáveis, reinício, logs, `PinCommit`) foram ampliadas em
+> `specs/002-publishing-management/contracts/provider-adapters.md`; nenhuma etapa acima mudou de ordem.

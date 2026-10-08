@@ -118,6 +118,8 @@ type RepoProvider interface {
 	EnsureDeployKey(ctx context.Context, repo RemoteRepo, key DeployKey) error
 	EnsureWebhook(ctx context.Context, repo RemoteRepo, hook Webhook) error
 	FetchSnapshot(ctx context.Context, repo RemoteRepo, ref, dstDir string) error
+	// ReadFile lê um arquivo (até 1 MB) do ramo ou commit ref; devolve CodeNotFound se não existir.
+	ReadFile(ctx context.Context, repo RemoteRepo, ref, path string) ([]byte, error)
 	DeleteRepo(ctx context.Context, repo RemoteRepo) error
 	// TransferRepo move o repositório para a organização/equipe de outra área (mover app entre áreas).
 	TransferRepo(ctx context.Context, repo RemoteRepo, to RemoteArea) (RemoteRepo, error)
@@ -166,4 +168,65 @@ type Publisher interface {
 	Deploy(ctx context.Context, app RemoteApp) error
 	LatestDeployment(ctx context.Context, app RemoteApp) (DeployStatus, error)
 	DeleteApp(ctx context.Context, app RemoteApp) error
+
+	// Capabilities diz o que o destino faz; o portal esconde o que não é oferecido.
+	Capabilities() PublisherCapabilities
+	// ListEnv devolve as variáveis atuais do app no destino (valores incluídos), para detectar deriva.
+	ListEnv(ctx context.Context, app RemoteApp) ([]EnvVar, error)
+	// SyncEnv é idempotente: cria ou atualiza set e remove os nomes de remove.
+	SyncEnv(ctx context.Context, app RemoteApp, set []EnvVar, remove []string) error
+	// Restart reinicia o app aplicando as variáveis novas.
+	Restart(ctx context.Context, app RemoteApp) error
+	// ListDeployments devolve as publicações mais recentes primeiro.
+	ListDeployments(ctx context.Context, app RemoteApp, limit int) ([]Deployment, error)
+	// DeploymentLog devolve o texto da publicação a partir de offset (bytes), o próximo offset e se terminou.
+	DeploymentLog(ctx context.Context, app RemoteApp, ref string, offset int) (text string, next int, done bool, err error)
+	// AppLog devolve as últimas linhas de saída do app em execução.
+	AppLog(ctx context.Context, app RemoteApp, lines int) (string, error)
+	// PinCommit fixa o commit publicado; sha vazio volta a seguir o ramo.
+	PinCommit(ctx context.Context, app RemoteApp, sha string) error
+}
+
+// PublisherCapabilities diz o que o destino de publicação oferece (contracts/provider-adapters.md, spec 002).
+type PublisherCapabilities struct {
+	Envs          bool // gerencia variáveis de ambiente
+	Restart       bool // reinicia o app aplicando as variáveis novas
+	AppLogs       bool // logs de execução
+	PinnedCommit  bool // publica um commit fixo (voltar versão)
+	DeploymentLog bool // log completo de cada publicação
+}
+
+// EnvVar é uma variável de ambiente do app; Value nunca é devolvido ao usuário quando IsSecret.
+type EnvVar struct {
+	Name     string
+	Value    string
+	IsSecret bool
+}
+
+// Etapas legíveis de uma publicação.
+const (
+	StageQueued    = "queued"
+	StageFetching  = "fetching"
+	StageBuilding  = "building"
+	StageStarting  = "starting"
+	StageVerifying = "verifying"
+	StageLive      = "live"
+	StageFailed    = "failed"
+)
+
+// Deployment é uma publicação no destino.
+type Deployment struct {
+	Ref         string // identificador no destino
+	State       string // queued, running, success, failed, cancelled
+	Stage       string // uma das etapas acima, ou "" se desconhecida
+	FailedStage string // etapa em que falhou (só quando State é failed)
+	Commit      string // SHA publicado, quando o destino informa
+	StartedAt   time.Time
+	FinishedAt  time.Time
+}
+
+// IdentityReporter é implementado por adaptadores que sabem o login da conta técnica usada pelo Craftero no provedor.
+// Em pushes feitos pelo ambiente de edição (chave de implantação), é essa a conta que o provedor enxerga.
+type IdentityReporter interface {
+	Identity(ctx context.Context) (string, error)
 }

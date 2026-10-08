@@ -685,6 +685,10 @@ type MyApp struct {
 	InUseBy               string `json:"inUseBy,omitempty"`
 	TerminalEnabled       bool   `json:"terminalEnabled"`
 	CanTerminal           bool   `json:"canTerminal"`
+	// Estado simples da publicação (live, publishing, failed ou none), visível a qualquer membro, e se a pessoa pode gerir.
+	PublicationState     string `json:"publicationState"`
+	Visibility           string `json:"visibility"`
+	CanManagePublication bool   `json:"canManagePublication"`
 	// Activity é o build, a ligação ou a pausa em andamento ou esperando na fila, com a posição.
 	Activity *jobs.Activity `json:"activity,omitempty"`
 }
@@ -717,6 +721,8 @@ func (s *Service) MyApps(ctx context.Context, u *users.User) ([]MyApp, error) {
 			ID: a.ID, Name: a.Name, AreaName: names[a.AreaID], State: ws.State, PublicURL: a.PublicURL,
 			LastPublicationStatus: a.LastPublicationStatus, LastPublicationAt: a.LastPublicationAt,
 			TerminalEnabled: a.TerminalEnabled, CanTerminal: a.TerminalEnabled || u.Role == users.RoleAdmin,
+			PublicationState: simplePublicationState(a.LastPublicationStatus), Visibility: a.Visibility,
+			CanManagePublication: a.PublicationMgmtEnabled || u.Role == users.RoleAdmin,
 		}
 		if h, err := s.Lock.Current(ctx, ws.ID); err == nil && h != nil && h.UserID != u.ID {
 			row.InUseBy = h.Name
@@ -727,6 +733,19 @@ func (s *Service) MyApps(ctx context.Context, u *users.User) ([]MyApp, error) {
 		out = append(out, row)
 	}
 	return out, nil
+}
+
+// simplePublicationState converte o último status gravado no app no estado simples mostrado a quem usa o app.
+func simplePublicationState(status string) string {
+	switch status {
+	case "success":
+		return "live"
+	case "failed":
+		return "failed"
+	case "running", "queued":
+		return "publishing"
+	}
+	return "none"
 }
 
 // Resume liga o ambiente em pausa sem abrir janela nem tomar o bloqueio (retomada manual do admin).

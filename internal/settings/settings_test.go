@@ -67,3 +67,29 @@ func TestLegacyAllowedDomains(t *testing.T) {
 		t.Fatalf("campos antigos desconhecidos devem ser ignorados: %+v", v)
 	}
 }
+
+func TestPublicationDefaultsAndRanges(t *testing.T) {
+	s, org := newSvc(t)
+	ctx := context.Background()
+	v, err := s.Get(ctx, org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.AppSessionHours != 8 || v.RevocationMinutes != 5 || v.PublicationLogRetentionDays != 30 ||
+		v.PublicationLogMaxKB != 256 || v.PublicationsPerApp != 50 || v.AppLoginConnectionID != "" {
+		t.Fatalf("padrões da gestão da publicação: %+v", v)
+	}
+	for field, in := range map[string]Settings{
+		"appSessionHours":             {AppSessionHours: 73},
+		"revocationMinutes":           {RevocationMinutes: 16},
+		"publicationLogRetentionDays": {PublicationLogRetentionDays: 6},
+		"publicationLogMaxKB":         {PublicationLogMaxKB: 2000},
+		"publicationsPerApp":          {PublicationsPerApp: 9},
+	} {
+		_, err := s.Save(ctx, org, in)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Fatalf("%s: err = %v", field, err)
+		}
+	}
+}

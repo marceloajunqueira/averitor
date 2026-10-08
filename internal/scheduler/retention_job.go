@@ -14,6 +14,10 @@ type RetentionJob struct {
 	DB       *db.DB
 	Settings *settings.Service
 	Now      func() time.Time
+	// PurgePublications e PurgePushes (opcionais) apagam publicações além do limite por app e do prazo dos logs, e pushes além
+	// da retenção da auditoria (funções, para o agendador não importar esses pacotes).
+	PurgePublications func(ctx context.Context, orgID string, keepPerApp int, olderThan time.Time) error
+	PurgePushes       func(ctx context.Context, orgID, before string) error
 }
 
 // Run é a tarefa do agendador (diária; barata se repetida).
@@ -43,6 +47,16 @@ func (j *RetentionJob) Run(ctx context.Context) error {
 		}
 		if _, err := audit.Prune(ctx, j.DB, org, st.AuditRetentionMonths, now); err != nil {
 			return err
+		}
+		if j.PurgePublications != nil {
+			if err := j.PurgePublications(ctx, org, st.PublicationsPerApp, now.AddDate(0, 0, -st.PublicationLogRetentionDays)); err != nil {
+				return err
+			}
+		}
+		if j.PurgePushes != nil && st.AuditRetentionMonths > 0 {
+			if err := j.PurgePushes(ctx, org, now.UTC().AddDate(0, -st.AuditRetentionMonths, 0).Format(time.RFC3339Nano)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

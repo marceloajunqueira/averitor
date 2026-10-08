@@ -51,6 +51,8 @@ type StepDeps struct {
 	// Poll e DeployTimeout controlam o acompanhamento da primeira publicação.
 	Poll          time.Duration
 	DeployTimeout time.Duration
+	// DetectEnv lê as variáveis declaradas no compose.yaml do repositório (appenv.Service.Detect); opcional e sem efeito na falha.
+	DetectEnv func(ctx context.Context, orgID, appID string) error
 }
 
 // Nomes das etapas (contracts/provider-adapters.md).
@@ -363,6 +365,9 @@ func (d *StepDeps) webhooks(ctx context.Context, env *Env) (map[string]any, erro
 }
 
 func (d *StepDeps) firstPublication(ctx context.Context, env *Env) (map[string]any, error) {
+	if d.DetectEnv != nil {
+		_ = d.DetectEnv(ctx, env.App.OrgID, env.App.ID) // melhor esforço: o admin pode reler as variáveis depois
+	}
 	pub, err := d.publisher(ctx, env)
 	if err != nil {
 		return nil, err

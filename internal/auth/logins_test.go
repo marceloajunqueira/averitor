@@ -121,3 +121,38 @@ func TestTestIdentityChecksDiscovery(t *testing.T) {
 		t.Fatal("emissor fora do ar deveria falhar")
 	}
 }
+
+func TestForAppsNeverOffersOrBuildsTheGitHubLogin(t *testing.T) {
+	l, svc, org := newLogins(t)
+	ctx := context.Background()
+	gh, err := svc.Create(ctx, org, connections.Input{Kind: connections.KindIdentity, Provider: "github", Name: "GitHub",
+		Config: []byte(`{"clientId":"id","allowedEmailDomains":["acme.com"]}`), Credentials: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, _ := issuer(t)
+	ms, err := svc.Create(ctx, org, connections.Input{Kind: connections.KindIdentity, Provider: "oidc", Name: "Microsoft",
+		Config: []byte(`{"issuer":"` + srv.URL + `","clientId":"id","preset":"microsoft"}`), Credentials: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// o login do Craftero continua oferecendo os dois; o dos apps só o OIDC
+	if opts, _ := l.Options(ctx, org); len(opts) != 2 {
+		t.Fatalf("login do Craftero = %+v", opts)
+	}
+	apps := &ConnLogins{Conns: svc, RedirectURL: "https://craftero.test/apps-auth/callback", ForApps: true}
+	opts, _ := apps.Options(ctx, org)
+	if len(opts) != 1 || opts[0].ID != ms.ID {
+		t.Fatalf("login dos apps = %+v", opts)
+	}
+	if _, _, err := apps.Provider(ctx, org, gh.ID); !errors.Is(err, ErrNoLogin) {
+		t.Fatalf("GitHub como login dos apps = %v", err)
+	}
+	idp, _, err := apps.Provider(ctx, org, ms.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o, ok := idp.(*OIDC); !ok || !o.AssumeVerified {
+		t.Fatalf("Microsoft sem a claim email_verified conta como verificado: %+v", idp)
+	}
+}

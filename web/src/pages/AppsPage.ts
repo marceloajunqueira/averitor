@@ -23,6 +23,7 @@ interface EditDraft {
   aiKeyId: string;
   recipeId: string;
   terminalEnabled: boolean;
+  publicationMgmtEnabled: boolean;
 }
 
 interface DeleteDraft {
@@ -267,6 +268,7 @@ export class AppsPage extends LitElement {
             aiKeyId: a.aiKeyId ?? '',
             recipeId: a.recipeId,
             terminalEnabled: a.terminalEnabled,
+            publicationMgmtEnabled: a.publicationMgmtEnabled,
           };
   }
 
@@ -289,6 +291,10 @@ export class AppsPage extends LitElement {
         await post(`/api/v1/apps/${a.id}/recipe`, { recipeId: d.recipeId });
       if (d.terminalEnabled !== a.terminalEnabled)
         await api('PATCH', `/api/v1/apps/${a.id}`, { terminalEnabled: d.terminalEnabled });
+      if (d.publicationMgmtEnabled !== a.publicationMgmtEnabled)
+        await api('PATCH', `/api/v1/apps/${a.id}`, {
+          publicationMgmtEnabled: d.publicationMgmtEnabled,
+        });
     });
     if (!this.error) this.edit = null;
   }
@@ -474,6 +480,16 @@ export class AppsPage extends LitElement {
               run: () => this.startEdit(a),
             },
           ]),
+      ...(deleting || inProgress || !a.publicUrl
+        ? []
+        : [
+            {
+              icon: 'shield' as IconName,
+              label: t('apps.publication'),
+              caption: t('apps.publication'),
+              run: () => navigate(`/apps/${a.id}/publication`),
+            },
+          ]),
       {
         icon: 'bug',
         label: t('apps.debug'),
@@ -500,6 +516,7 @@ export class AppsPage extends LitElement {
             <div class="title">
               <strong>${a.name}</strong>
               <span class="chip ${tone}">${label}</span>
+              ${a.visibility === 'public' ? html`<span class="chip warn">${t('apps.badge_public')}</span>` : nothing}
             </div>
             <div class="sub">
               ${a.inUseBy ? html`<span class="m user">${icon('person', 14)}${t('my_apps.in_use_by', { name: a.inUseBy })}</span>` : nothing}
@@ -668,6 +685,14 @@ export class AppsPage extends LitElement {
         ></md-checkbox
         >${t('apps.terminal_allowed')}</label
       >
+      <label class="check"
+        ><md-checkbox
+          ?checked=${d.publicationMgmtEnabled}
+          @change=${(e: Event) => (this.edit = { ...d, publicationMgmtEnabled: (e.target as HTMLInputElement).checked })}
+        ></md-checkbox
+        >${t('apps.publication_mgmt')}</label
+      >
+      <span class="muted">${t('apps.publication_mgmt_hint')}</span>
       <div class="toolbar">
         <md-filled-button @click=${() => void this.submitEdit(a)}
           >${t('common.save')}</md-filled-button

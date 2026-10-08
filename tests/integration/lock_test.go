@@ -323,3 +323,34 @@ func TestEnvironmentUsesTheInstallationDefaultImageWhenTheRecipeHasNone(t *testi
 		t.Fatalf("imagem = %q", got)
 	}
 }
+
+func TestLockHolderAtToleratesWebhookDelay(t *testing.T) {
+	e := newWSEnv(t)
+	slack := 10 * time.Minute
+	pushedAt := e.clock()
+	if h, err := e.lock.HolderAt(e.ctx, e.ws.ID, pushedAt, slack); err != nil || h != nil {
+		t.Fatalf("sem bloqueio ninguém detinha o editor: %v %v", h, err)
+	}
+	res, err := e.svc.Open(e.ctx, e.maria, e.app.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.advance(time.Minute)
+	if h, err := e.lock.HolderAt(e.ctx, e.ws.ID, e.clock(), slack); err != nil || h == nil || h.UserID != e.maria.ID {
+		t.Fatalf("Maria detém o editor: %v %v", h, err)
+	}
+	if h, _ := e.lock.HolderAt(e.ctx, e.ws.ID, pushedAt.Add(-time.Hour), slack); h != nil {
+		t.Fatal("antes de o bloqueio começar ninguém o detinha")
+	}
+	// Maria fecha a janela logo depois do envio: o aviso de push ainda a identifica
+	if err := e.win.Close(e.ctx, res.WindowID, e.maria.ID, workspaces.ReasonUser); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(6 * time.Minute) // carência de 5 min vencida; o webhook chega com atraso
+	if h, _ := e.lock.HolderAt(e.ctx, e.ws.ID, e.clock().Add(-7*time.Minute), slack); h == nil || h.UserID != e.maria.ID {
+		t.Fatalf("o envio feito durante a sessão continua dela: %v", h)
+	}
+	if h, _ := e.lock.HolderAt(e.ctx, e.ws.ID, e.clock().Add(time.Hour), slack); h != nil {
+		t.Fatalf("muito depois do fim da carência ninguém detém: %v", h)
+	}
+}

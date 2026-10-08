@@ -211,3 +211,70 @@ func TestAppLogEndpointShowsTheRunAndTheDetailedEvents(t *testing.T) {
 		t.Fatalf("app inexistente = %d", rr.Code)
 	}
 }
+
+func TestPatchPublicationMgmtIsAdminOnlyAndAudited(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	res := decodeJSON[idJSON](t, e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "orcamento", "areaId": areaID, "recipeId": recipeID}))
+	if err := e.eng.Process(context.Background(), res.RunID); err != nil {
+		t.Fatal(err)
+	}
+	detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil)
+	if !strings.Contains(detail.Body.String(), `"publicationMgmtEnabled":false`) || !strings.Contains(detail.Body.String(), `"visibility":"protected"`) {
+		t.Fatalf("padrão desligado e protegido = %s", detail.Body)
+	}
+	if rr := e.call("PATCH", "/api/v1/apps/"+res.ID, e.user, map[string]any{"publicationMgmtEnabled": true}); rr.Code != http.StatusForbidden {
+		t.Fatalf("user ligando a liberação = %d", rr.Code)
+	}
+	if rr := e.call("PATCH", "/api/v1/apps/"+res.ID, e.admin, map[string]any{"publicationMgmtEnabled": true}); rr.Code != http.StatusNoContent {
+		t.Fatalf("admin = %d %s", rr.Code, rr.Body)
+	}
+	if detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil); !strings.Contains(detail.Body.String(), `"publicationMgmtEnabled":true`) {
+		t.Fatalf("depois = %s", detail.Body)
+	}
+	if ev := e.call("GET", "/api/v1/audit?action=app.publication_mgmt&app="+res.ID, e.admin, nil); !strings.Contains(ev.Body.String(), `"enabled":true`) {
+		t.Fatalf("auditoria = %s", ev.Body)
+	}
+}
+
+func TestSettingsAppLoginMustBeAnOIDCIdentityConnection(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	oidcConn := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "identity", "provider": "oidc", "name": "Google",
+		"config": map[string]any{"issuer": "https://accounts.google.com", "clientId": "id"}, "credentials": "segredo"}))
+	ghConn := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "identity", "provider": "github", "name": "GitHub",
+		"config": map[string]any{"clientId": "id", "allowedEmailDomains": []string{"acme.com"}}, "credentials": "segredo"}))
+	repoConn := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "Gitea"}))
+
+	for name, id := range map[string]string{"github": ghConn.ID, "repo": repoConn.ID, "inexistente": "nao-existe"} {
+		rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": id})
+		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "settings.app_login_invalid") {
+			t.Fatalf("%s = %d %s", name, rr.Code, rr.Body)
+		}
+	}
+	if rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": oidcConn.ID}); rr.Code != http.StatusOK {
+		t.Fatalf("OIDC = %d %s", rr.Code, rr.Body)
+	}
+	if got := e.call("GET", "/api/v1/settings", e.admin, nil); !strings.Contains(got.Body.String(), oidcConn.ID) {
+		t.Fatalf("settings = %s", got.Body)
+	}
+	if ev := e.call("GET", "/api/v1/audit?action=settings.app_login", e.admin, nil); !strings.Contains(ev.Body.String(), oidcConn.ID) {
+		t.Fatalf("auditoria = %s", ev.Body)
+	}
+	// valor vazio desliga
+	if rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": ""}); rr.Code != http.StatusOK {
+		t.Fatalf("vazio = %d", rr.Code)
+	}
+}
+
+func TestPublisherConnectionValidatesGatewayUpstream(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	bad := e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c",
+		"config": map[string]any{"gatewayUpstream": "ftp://x"}})
+	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "gatewayUpstream") {
+		t.Fatalf("inválido = %d %s", bad.Code, bad.Body)
+	}
+	ok := e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c",
+		"config": map[string]any{"gatewayUpstream": "http://coolify-proxy:80/"}})
+	if ok.Code != http.StatusCreated || !strings.Contains(ok.Body.String(), `"gatewayUpstream":"http://coolify-proxy:80"`) {
+		t.Fatalf("válido = %d %s", ok.Code, ok.Body)
+	}
+}

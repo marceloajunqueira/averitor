@@ -40,6 +40,10 @@ services:
       # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do
       # admin para cadastrar o login em Integrações (por exemplo, o GitHub). Deixa de valer quando um login fica ativo.
       CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
+      # Acesso aos apps publicados (gateway): o mesmo token (16+ caracteres) e a mesma chave (32+ caracteres) valem nos dois
+      # serviços. Gere com: openssl rand -base64 36
+      CRAFTERO_GATEWAY_TOKEN: ${CRAFTERO_GATEWAY_TOKEN:-}
+      CRAFTERO_GATEWAY_KEY: ${CRAFTERO_GATEWAY_KEY:-}
       # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
       # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
     # O Craftero precisa de duas redes (a do projeto, com o docker-proxy, e a "coolify"). O Traefik escolhe o IP de uma delas
@@ -51,6 +55,40 @@ services:
       resources:
         limits:
           memory: ${CRAFTERO_MEMORY_LIMIT:-512M}
+
+  # Gateway de acesso aos apps publicados: processo separado (mesma imagem, comando "gateway"), sem banco. Decide o acesso
+  # pelo snapshot que busca no Craftero e o guarda em disco: com o Craftero parado, quem já tem sessão continua entrando.
+  # Os endereços dos apps (registro curinga) devem apontar para ele, e o Traefik do Coolify só deve aceitar conexões dele
+  # (veja deploy/README.md, "Acesso aos apps publicados"). Nunca publique /internal/gateway/* no ingresso.
+  gateway:
+    image: ${CRAFTERO_IMAGE:-craftero:latest}
+    command: ["gateway"]
+    restart: unless-stopped
+    expose:
+      - "8081"
+    volumes:
+      - craftero_gateway:/data/gateway
+    environment:
+      CRAFTERO_GATEWAY_CONTROL_URL: http://craftero:8080
+      CRAFTERO_GATEWAY_CONSOLE_URL: ${CRAFTERO_PUBLIC_URL:-}
+      CRAFTERO_GATEWAY_TOKEN: ${CRAFTERO_GATEWAY_TOKEN:-}
+      CRAFTERO_GATEWAY_KEY: ${CRAFTERO_GATEWAY_KEY:-}
+      CRAFTERO_GATEWAY_LISTEN: ":8081"
+      CRAFTERO_GATEWAY_DATA_DIR: /data/gateway
+      GOMEMLIMIT: 48MiB
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/_craftero/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+    # Fala com o Craftero (rede do projeto) e com o Traefik do Coolify (rede "coolify").
+    networks: [default, coolify]
+    labels:
+      - traefik.docker.network=coolify
+    deploy:
+      resources:
+        limits:
+          memory: ${CRAFTERO_GATEWAY_MEMORY_LIMIT:-96M}
 
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:latest}
@@ -70,6 +108,7 @@ services:
 
 volumes:
   craftero_data: {}
+  craftero_gateway: {}
 
 networks:
   coolify:

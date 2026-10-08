@@ -72,6 +72,12 @@ export interface Settings {
   maxRunning: number;
   auditRetentionMonths: number;
   metricsRetentionDays: number;
+  appLoginConnectionId: string;
+  appSessionHours: number;
+  revocationMinutes: number;
+  publicationLogRetentionDays: number;
+  publicationLogMaxKB: number;
+  publicationsPerApp: number;
 }
 
 export interface AreaInfo extends Area {
@@ -122,6 +128,9 @@ export interface AppInfo {
   recipeId: string;
   publicUrl: string;
   terminalEnabled: boolean;
+  publicationMgmtEnabled: boolean;
+  visibility: Visibility;
+  pinnedCommit?: string;
   workspaceState: string;
   inUseBy?: string;
   activity?: Activity;
@@ -156,6 +165,9 @@ export interface MyApp {
   inUseBy?: string;
   terminalEnabled: boolean;
   canTerminal: boolean;
+  publicationState: PublicationSummaryState;
+  visibility: Visibility;
+  canManagePublication: boolean;
   activity?: Activity;
 }
 
@@ -231,4 +243,95 @@ export interface AlertItem {
 export interface Brand {
   primaryColor: string;
   logoUrl?: string;
+}
+
+/** Quem pode acessar o app publicado; "unmanaged" é o app anterior à gestão pelo Craftero. */
+export type Visibility = 'protected' | 'public' | 'unmanaged';
+
+/** Estado simples da publicação, visível a qualquer pessoa com acesso ao app. */
+export type PublicationSummaryState = 'live' | 'publishing' | 'failed' | 'none';
+
+export type PublicationStage =
+  'queued' | 'fetching' | 'building' | 'starting' | 'verifying' | 'live' | 'failed';
+
+export interface PublicationItem {
+  id: string;
+  source: 'push' | 'manual' | 'env_apply' | 'restart' | 'rollback' | 'unpin' | 'retry';
+  commit?: string;
+  message?: string;
+  state: 'queued' | 'running' | 'success' | 'failed' | 'cancelled';
+  stage: PublicationStage;
+  failedStage?: PublicationStage;
+  active: boolean;
+  startedAt: string;
+  finishedAt?: string;
+  stages?: { stage: PublicationStage; at: string }[];
+  logTruncated?: boolean;
+  pushedBy?: string;
+  hasStoredLog?: boolean;
+  createdBy?: string;
+}
+
+export interface PublicationCaps {
+  envs: boolean;
+  restart: boolean;
+  appLogs: boolean;
+  pinnedCommit: boolean;
+  deploymentLog: boolean;
+}
+
+export interface PublicationSummary {
+  state: PublicationSummaryState;
+  address?: string;
+  visibility: Visibility;
+  pinnedCommit?: string;
+  publicationMgmtEnabled: boolean;
+  pendingChanges: number;
+  latest?: PublicationItem;
+  active?: PublicationItem;
+  capabilities: PublicationCaps;
+  gateway?: { receivingTraffic: boolean };
+}
+
+export interface EnvVar {
+  name: string;
+  isSecret: boolean;
+  required: boolean;
+  source: 'declared' | 'manual';
+  state: 'declared' | 'set' | 'unused';
+  pending: boolean;
+  set: boolean;
+  value?: string;
+  removedOnApply?: boolean;
+}
+
+export interface EnvList {
+  vars: EnvVar[];
+  pendingChanges: number;
+}
+
+export interface DriftResult {
+  drift: boolean;
+  items: { name: string; kind: 'missing' | 'changed' | 'extra' }[];
+}
+
+export interface LogPage {
+  text: string;
+  nextOffset: number;
+  done: boolean;
+  truncated: boolean;
+  source: 'live' | 'stored';
+}
+
+export interface AccessGrant {
+  email: string;
+  grantedBy?: string;
+  createdAt: string;
+}
+
+export interface AccessView {
+  visibility: Visibility;
+  grants: AccessGrant[];
+  members: number;
+  loginConfigured: boolean;
 }

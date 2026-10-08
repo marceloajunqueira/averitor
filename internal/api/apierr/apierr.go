@@ -46,6 +46,22 @@ const (
 	CodeRecipeUnavailable   = "app.recipe_unavailable"
 	CodeRecipeIncompatible  = "app.recipe_incompatible"
 	CodeFolderNameTaken     = "folder.name_taken"
+
+	// Gestão da publicação (spec 002).
+	CodePublicationInProgress      = "publication.in_progress"
+	CodePublicationPinned          = "publication.pinned"
+	CodePublicationNotRollbackable = "publication.not_rollbackable"
+	CodePublicationNoCapability    = "publication.capability_missing"
+	CodeEnvInvalidName             = "env.invalid_name"
+	CodeEnvExists                  = "env.exists"
+	CodeEnvDeclaredInUse           = "env.declared_in_use"
+	CodeEnvMissingRequired         = "env.missing_required"
+	CodeAccessPublicNeedsConfirm   = "access.public_requires_confirm"
+	CodeAccessEmailInvalid         = "access.email_invalid"
+	CodeAccessDomainNotAllowed     = "access.domain_not_allowed"
+	CodeSettingsAppLoginInvalid    = "settings.app_login_invalid"
+	CodeAppLoginNotConfigured      = "app.login_not_configured"
+	CodePublicationNotCreated      = "publication.not_created"
 )
 
 // Error é um erro de API com status HTTP e parâmetros para a tradução.

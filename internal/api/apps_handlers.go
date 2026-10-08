@@ -23,22 +23,25 @@ type AppsAPI struct {
 }
 
 type appDTO struct {
-	ID                    string                `json:"id"`
-	Name                  string                `json:"name"`
-	AreaID                string                `json:"areaId"`
-	AreaName              string                `json:"areaName"`
-	FolderID              string                `json:"folderId,omitempty"`
-	AIKeyID               string                `json:"aiKeyId,omitempty"`
-	RecipeID              string                `json:"recipeId"`
-	PublicURL             string                `json:"publicUrl"`
-	TerminalEnabled       bool                  `json:"terminalEnabled"`
-	WorkspaceState        string                `json:"workspaceState"`
-	InUseBy               string                `json:"inUseBy,omitempty"`
-	LastPublicationStatus string                `json:"lastPublicationStatus"`
-	LastPublicationAt     string                `json:"lastPublicationAt,omitempty"`
-	CreatedAt             string                `json:"createdAt"`
-	Run                   *provisioning.RunView `json:"run,omitempty"`
-	Activity              *jobs.Activity        `json:"activity,omitempty"`
+	ID                     string                `json:"id"`
+	Name                   string                `json:"name"`
+	AreaID                 string                `json:"areaId"`
+	AreaName               string                `json:"areaName"`
+	FolderID               string                `json:"folderId,omitempty"`
+	AIKeyID                string                `json:"aiKeyId,omitempty"`
+	RecipeID               string                `json:"recipeId"`
+	PublicURL              string                `json:"publicUrl"`
+	TerminalEnabled        bool                  `json:"terminalEnabled"`
+	PublicationMgmtEnabled bool                  `json:"publicationMgmtEnabled"`
+	Visibility             string                `json:"visibility"`
+	PinnedCommit           string                `json:"pinnedCommit,omitempty"`
+	WorkspaceState         string                `json:"workspaceState"`
+	InUseBy                string                `json:"inUseBy,omitempty"`
+	LastPublicationStatus  string                `json:"lastPublicationStatus"`
+	LastPublicationAt      string                `json:"lastPublicationAt,omitempty"`
+	CreatedAt              string                `json:"createdAt"`
+	Run                    *provisioning.RunView `json:"run,omitempty"`
+	Activity               *jobs.Activity        `json:"activity,omitempty"`
 }
 
 // Mount registra as rotas.
@@ -55,7 +58,8 @@ func (a *AppsAPI) Mount(mux *http.ServeMux, g Guards) {
 func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string, withRun bool) (appDTO, error) {
 	d := appDTO{
 		ID: app.ID, Name: app.Name, AreaID: app.AreaID, AreaName: areaNames[app.AreaID], FolderID: app.FolderID, AIKeyID: app.AIKeyID, RecipeID: app.RecipeID,
-		PublicURL: app.PublicURL, TerminalEnabled: app.TerminalEnabled, LastPublicationStatus: app.LastPublicationStatus,
+		PublicURL: app.PublicURL, TerminalEnabled: app.TerminalEnabled, PublicationMgmtEnabled: app.PublicationMgmtEnabled,
+		Visibility: app.Visibility, PinnedCommit: app.PinnedCommit, LastPublicationStatus: app.LastPublicationStatus,
 		LastPublicationAt: app.LastPublicationAt, CreatedAt: app.CreatedAt,
 	}
 	ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID)
@@ -185,8 +189,9 @@ func (a *AppsAPI) run(w http.ResponseWriter, r *http.Request) {
 
 func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		TerminalEnabled *bool   `json:"terminalEnabled"`
-		AIKeyID         *string `json:"aiKeyId"`
+		TerminalEnabled        *bool   `json:"terminalEnabled"`
+		PublicationMgmtEnabled *bool   `json:"publicationMgmtEnabled"`
+		AIKeyID                *string `json:"aiKeyId"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -203,6 +208,15 @@ func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.Svc.Audit != nil {
 			_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "app.terminal", TargetType: "app", TargetID: app.ID, Details: map[string]any{"enabled": *in.TerminalEnabled}})
+		}
+	}
+	if in.PublicationMgmtEnabled != nil {
+		if err := a.Svc.Repo.SetPublicationMgmtEnabled(r.Context(), app.ID, *in.PublicationMgmtEnabled); err != nil {
+			writeErr(w, err)
+			return
+		}
+		if a.Svc.Audit != nil {
+			_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "app.publication_mgmt", TargetType: "app", TargetID: app.ID, Details: map[string]any{"enabled": *in.PublicationMgmtEnabled}})
 		}
 	}
 	if in.AIKeyID != nil {

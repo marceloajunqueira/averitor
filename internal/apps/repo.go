@@ -27,6 +27,14 @@ const (
 	StateError     = "error"
 )
 
+// Visibilidade do app publicado (spec 002).
+const (
+	VisibilityProtected = "protected"
+	VisibilityPublic    = "public"
+	// VisibilityUnmanaged marca apps anteriores à gestão pelo portal: a proteção fica fora do Craftero.
+	VisibilityUnmanaged = "unmanaged"
+)
+
 // App é um produto criado a partir de uma Receita.
 type App struct {
 	ID                    string
@@ -45,6 +53,10 @@ type App struct {
 	LastPublicationAt     string
 	CreatedBy             string
 	CreatedAt             string
+
+	PublicationMgmtEnabled bool   // libera a gestão da publicação aos membros da área
+	Visibility             string // protected, public ou unmanaged
+	PinnedCommit           string // vazio = segue o ramo publicado
 }
 
 // Workspace é o ambiente de edição único do app.
@@ -68,19 +80,22 @@ type Repo struct{ db *db.DB }
 func NewRepo(d *db.DB) *Repo { return &Repo{db: d} }
 
 const appCols = `id, org_id, area_id, COALESCE(folder_id, ''), COALESCE(ai_key_id, ''), recipe_id, recipe_version_id, name, repo_ref, publisher_ref,
-	public_url, terminal_enabled, last_publication_status, COALESCE(last_publication_at, ''), COALESCE(created_by, ''), created_at`
+	public_url, terminal_enabled, last_publication_status, COALESCE(last_publication_at, ''), COALESCE(created_by, ''), created_at,
+	publication_mgmt_enabled, visibility, pinned_commit`
 
 func scanApp(row interface{ Scan(...any) error }) (*App, error) {
 	var a App
-	var term int
+	var term, mgmt int
 	if err := row.Scan(&a.ID, &a.OrgID, &a.AreaID, &a.FolderID, &a.AIKeyID, &a.RecipeID, &a.RecipeVersionID, &a.Name, &a.RepoRef,
-		&a.PublisherRef, &a.PublicURL, &term, &a.LastPublicationStatus, &a.LastPublicationAt, &a.CreatedBy, &a.CreatedAt); err != nil {
+		&a.PublisherRef, &a.PublicURL, &term, &a.LastPublicationStatus, &a.LastPublicationAt, &a.CreatedBy, &a.CreatedAt,
+		&mgmt, &a.Visibility, &a.PinnedCommit); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
 	a.TerminalEnabled = term != 0
+	a.PublicationMgmtEnabled = mgmt != 0
 	return &a, nil
 }
 
@@ -105,12 +120,15 @@ func (r *Repo) Create(ctx context.Context, a *App) error {
 	if a.PublisherRef == "" {
 		a.PublisherRef = "{}"
 	}
+	if a.Visibility == "" {
+		a.Visibility = VisibilityProtected
+	}
 	_, err := r.db.Write.ExecContext(ctx, `INSERT INTO apps
 		(id, org_id, area_id, folder_id, ai_key_id, recipe_id, recipe_version_id, name, repo_ref, publisher_ref, public_url,
-		 terminal_enabled, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 terminal_enabled, created_by, created_at, publication_mgmt_enabled, visibility, pinned_commit)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		a.ID, a.OrgID, a.AreaID, nullable(a.FolderID), nullable(a.AIKeyID), a.RecipeID, a.RecipeVersionID, a.Name, a.RepoRef, a.PublisherRef,
-		a.PublicURL, boolInt(a.TerminalEnabled), nullable(a.CreatedBy), a.CreatedAt)
+		a.PublicURL, boolInt(a.TerminalEnabled), nullable(a.CreatedBy), a.CreatedAt, boolInt(a.PublicationMgmtEnabled), a.Visibility, a.PinnedCommit)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: apps.org_id, apps.name") {
 		return ErrNameTaken
 	}
@@ -187,6 +205,24 @@ func (r *Repo) SetAIKey(ctx context.Context, id, aiKeyID string) error {
 
 func (r *Repo) SetTerminalEnabled(ctx context.Context, id string, enabled bool) error {
 	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET terminal_enabled = ? WHERE id = ?`, boolInt(enabled), id)
+	return err
+}
+
+// SetPublicationMgmtEnabled liga ou desliga a gestão da publicação pelos membros da área.
+func (r *Repo) SetPublicationMgmtEnabled(ctx context.Context, id string, enabled bool) error {
+	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET publication_mgmt_enabled = ? WHERE id = ?`, boolInt(enabled), id)
+	return err
+}
+
+// SetVisibility muda a visibilidade do app publicado (protected, public ou unmanaged).
+func (r *Repo) SetVisibility(ctx context.Context, id, visibility string) error {
+	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET visibility = ? WHERE id = ?`, visibility, id)
+	return err
+}
+
+// SetPinnedCommit fixa o commit publicado; vazio volta a seguir o ramo publicado.
+func (r *Repo) SetPinnedCommit(ctx context.Context, id, sha string) error {
+	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET pinned_commit = ? WHERE id = ?`, sha, id)
 	return err
 }
 

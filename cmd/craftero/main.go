@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
@@ -12,12 +13,16 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/craftero/craftero/internal/aikeys"
 	"github.com/craftero/craftero/internal/alerts"
 	"github.com/craftero/craftero/internal/api"
+	"github.com/craftero/craftero/internal/appaccess"
+	"github.com/craftero/craftero/internal/appenv"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
@@ -27,6 +32,7 @@ import (
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/diag"
+	"github.com/craftero/craftero/internal/gateway"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/logging"
 	"github.com/craftero/craftero/internal/metrics"
@@ -37,6 +43,8 @@ import (
 	"github.com/craftero/craftero/internal/providers/repo/github"
 	"github.com/craftero/craftero/internal/provisioning"
 	"github.com/craftero/craftero/internal/proxy"
+	"github.com/craftero/craftero/internal/publications"
+	"github.com/craftero/craftero/internal/pushes"
 	"github.com/craftero/craftero/internal/recipes"
 	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
 	"github.com/craftero/craftero/internal/runtime/docker"
@@ -73,6 +81,12 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 		switch args[0] {
 		case "scan":
 			return scan.RunCLI(ctx, args[1:], os.Stdout)
+		case "gateway":
+			gcfg, err := gateway.ConfigFromEnv(os.Getenv)
+			if err != nil {
+				return err
+			}
+			return gateway.Run(gcfg, log)
 		default:
 			return fmt.Errorf("comando desconhecido: %s", args[0])
 		}
@@ -216,13 +230,33 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Addr: docker.Addr, Base: cfg.BasePath}
-	tracker := &apps.PublicationTracker{Apps: appRepo, Recipes: recipeRepo, Providers: registry, Alerts: alertSvc, Log: log}
+	targets := &publications.Resolver{Apps: appRepo, Recipes: recipeRepo, Providers: registry}
+	envRepo := appenv.NewRepo(d, sealer)
+	pubSvc := &publications.Service{
+		Repo: publications.NewRepo(d), Targets: targets, Apps: appRepo, Audit: auditRec, Alerts: alertSvc, Settings: settingsSvc,
+		SecretValues: envRepo.SecretValues, Ctx: ctx, Log: log,
+	}
+	envSvc := &appenv.Service{Repo: envRepo, Targets: targets, Pubs: pubSvc, Audit: auditRec, Alerts: alertSvc}
+	pubSvc.Preflight = envSvc.Preflight
+	stepDeps.DetectEnv = func(ctx context.Context, orgID, appID string) error {
+		_, err := envSvc.Detect(ctx, orgID, appID)
+		return err
+	}
+	pushSvc := &pushes.Service{Repo: pushes.NewRepo(d), Users: us, Locks: lock, Apps: appRepo, Audit: auditRec, Bot: botLogin(registry, recipeRepo, connSvc)}
 	terminal := &workspaces.TerminalHandler{Apps: appRepo, Windows: windows,
 		Open: func(ctx context.Context, appID string, cols, rows uint) (workspaces.TTYSession, error) {
 			return dockerClient.OpenTTY(ctx, appID, []string{"/bin/bash", "-l"}, cols, rows)
 		}}
 	auditAPI := &api.AuditAPI{DB: d}
-	retention := &scheduler.RetentionJob{DB: d, Settings: settingsSvc}
+	retention := &scheduler.RetentionJob{DB: d, Settings: settingsSvc,
+		PurgePublications: func(ctx context.Context, orgID string, keep int, older time.Time) error {
+			_, err := pubSvc.Repo.Purge(ctx, orgID, keep, older)
+			return err
+		},
+		PurgePushes: func(ctx context.Context, orgID, before string) error {
+			_, err := pushSvc.Repo.Purge(ctx, orgID, before)
+			return err
+		}}
 	brandingAPI := &api.BrandingAPI{Svc: &branding.Service{DB: d}, Audit: auditRec}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
@@ -233,7 +267,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		TmpDir: filepath.Join(cfg.DataDir, "tmp", "scan"), Runner: scan.SubprocessRunner{}.Run,
 	}
 	securityAPI := &api.SecurityAPI{Scan: scanSvc}
-	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, Tracker: tracker, Ctx: ctx, Log: log,
+	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, Pushes: pushSvc, Pubs: pubSvc, Env: envSvc, Ctx: ctx, Log: log,
 		OnPush: func(_ context.Context, orgID, appID string) { scanSvc.Enqueue(orgID, appID, scan.TriggerPush) }}
 	if err := wsSvc.Reconcile(ctx); err != nil {
 		log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
@@ -243,8 +277,89 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
 		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
+	publicationAPI := &api.PublicationAPI{Apps: appRepo, Areas: areaRepo, Env: envSvc, Pubs: pubSvc,
+		PushedBy: func(r *http.Request, pushID string) string {
+			return pushSvc.Name(r.Context(), r.PathValue("id"), pushID)
+		}}
+
+	// acesso aos apps publicados: login dos apps (instância própria, retorno em /apps-auth/callback), serviço e gateway
+	heartbeats := &appaccess.Heartbeats{}
+	appLogins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/apps-auth/callback", ForApps: true}
+	appLoginConn := func(ctx context.Context, orgID string) *connections.Connection {
+		st, err := settingsSvc.Get(ctx, orgID)
+		if err != nil || st.AppLoginConnectionID == "" {
+			return nil
+		}
+		c, err := connSvc.Get(ctx, orgID, st.AppLoginConnectionID)
+		if err != nil || c.Kind != connections.KindIdentity || c.Provider != "oidc" {
+			return nil
+		}
+		var lc struct {
+			Enabled *bool `json:"enabled"`
+		}
+		_ = json.Unmarshal(c.Config, &lc)
+		if lc.Enabled != nil && !*lc.Enabled {
+			return nil
+		}
+		return c
+	}
+	accessSvc := &appaccess.Service{Repo: appaccess.NewRepo(d), DB: d, Apps: appRepo, Areas: areaRepo, Users: us, Settings: settingsSvc, Audit: auditRec,
+		Domains: func(ctx context.Context, orgID string) ([]string, error) {
+			c := appLoginConn(ctx, orgID)
+			if c == nil {
+				return nil, nil
+			}
+			var lc struct {
+				Domains []string `json:"allowedEmailDomains"`
+			}
+			_ = json.Unmarshal(c.Config, &lc)
+			return lc.Domains, nil
+		},
+		LoginConfigured: func(ctx context.Context, orgID string) bool { return appLoginConn(ctx, orgID) != nil },
+		Upstream: func(ctx context.Context, orgID string, app *apps.App) string {
+			ver, err := recipeRepo.GetVersion(ctx, app.RecipeVersionID)
+			if err != nil {
+				return ""
+			}
+			c, err := connSvc.Get(ctx, orgID, ver.PublisherConnectionID)
+			if err != nil {
+				return ""
+			}
+			var pc struct {
+				Upstream string `json:"gatewayUpstream"`
+			}
+			_ = json.Unmarshal(c.Config, &pc)
+			return pc.Upstream
+		}}
+	var gwKeys *gateway.Keys
+	if cfg.GatewayEnabled() {
+		if gwKeys, err = gateway.NewKeys(cfg.GatewayKey); err != nil {
+			return err
+		}
+	}
+	accessAPI := &api.AppAccessAPI{Svc: accessSvc, Apps: appRepo, Settings: settingsSvc, Logins: appLogins, Keys: gwKeys, Token: cfg.GatewayToken,
+		Heartbeats: heartbeats, PublicURL: cfg.PublicURL, Secure: strings.HasPrefix(strings.ToLower(cfg.PublicURL), "https://"), Audit: auditRec, Log: log}
+	publicationAPI.Extra = append(publicationAPI.Extra, accessAPI.MountAdmin)
+	publicationAPI.Heartbeats = heartbeats
 
 	sched := scheduler.New(15*time.Second, log)
+	sched.Register("saude-acesso-apps", time.Minute, (&scheduler.GatewayJob{
+		DB: d, Alerts: alertSvc, GatewayEnabled: cfg.GatewayEnabled(), GatewayAlive: heartbeats.Alive,
+		ProtectedApps: func(ctx context.Context, orgID string) (int, error) {
+			var n int
+			err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM apps WHERE org_id = ? AND visibility = 'protected'`, orgID).Scan(&n)
+			return n, err
+		},
+		LoginProblem: func(ctx context.Context, orgID string) string {
+			c := appLoginConn(ctx, orgID)
+			if c == nil {
+				return "login_not_configured"
+			}
+			if err := auth.TestIdentity(ctx, *c, ""); err != nil {
+				return "login_discovery_failed"
+			}
+			return ""
+		}}).Run)
 	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
 	sched.Register("disco", 5*time.Minute, scheduler.DiskJob(diskDeps))
 	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
@@ -263,8 +378,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 			Org: org, Logins: logins, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
 			SessionTTL: sessionTTL,
-			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount},
-			Public:     []func(*http.ServeMux){hooksAPI.MountPublic},
+			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount},
+			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 			Proxy:      editorProxy,
 			Terminal:   terminal,
 		})),
@@ -349,5 +464,47 @@ func localProbe(listenAddr string) func(ctx context.Context) error {
 			return fmt.Errorf("status %d", resp.StatusCode)
 		}
 		return nil
+	}
+}
+
+// botLogin devolve o login da identidade técnica do Craftero no repositório de um app: o que o adaptador informa
+// (Identity) ou, na falta dele, o campo botLogin da conexão. O resultado fica em cache por conexão.
+func botLogin(repos *providers.Registry, rec *recipes.Repo, conns *connections.Service) func(ctx context.Context, orgID string, app *apps.App) string {
+	type entry struct {
+		login string
+		at    time.Time
+	}
+	var mu sync.Mutex
+	cache := map[string]entry{}
+	return func(ctx context.Context, orgID string, app *apps.App) string {
+		ver, err := rec.GetVersion(ctx, app.RecipeVersionID)
+		if err != nil {
+			return ""
+		}
+		mu.Lock()
+		hit, ok := cache[ver.RepoConnectionID]
+		mu.Unlock()
+		if ok && time.Since(hit.at) < 10*time.Minute {
+			return hit.login
+		}
+		login := ""
+		if p, err := repos.Repo(ctx, orgID, ver.RepoConnectionID); err == nil {
+			if r, ok := p.(providers.IdentityReporter); ok {
+				login, _ = r.Identity(ctx)
+			}
+		}
+		if login == "" {
+			if c, err := conns.Get(ctx, orgID, ver.RepoConnectionID); err == nil {
+				var cfg struct {
+					BotLogin string `json:"botLogin"`
+				}
+				_ = json.Unmarshal(c.Config, &cfg)
+				login = cfg.BotLogin
+			}
+		}
+		mu.Lock()
+		cache[ver.RepoConnectionID] = entry{login, time.Now()}
+		mu.Unlock()
+		return login
 	}
 }

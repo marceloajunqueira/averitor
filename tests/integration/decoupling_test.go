@@ -3,6 +3,7 @@ package integration
 import (
 	"fmt"
 	"net/url"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -54,5 +55,28 @@ func TestPublishedAppDoesNotDependOnCraftero(t *testing.T) {
 	app, _ := e.appsR.Get(e.ctx, e.org, res.App.ID)
 	if app.PublicURL != "https://orcamento.apps.acme.com" || strings.Contains(app.PublicURL, craftero.Host) || strings.Contains(app.PublicURL, "/w/") {
 		t.Fatalf("endereço do app = %s", app.PublicURL)
+	}
+}
+
+// FR-032 / constituição IV: o gateway é um processo separado, sem banco nem código do plano de controle; é por isso que
+// ele continua servindo com o Craftero parado.
+func TestGatewayHasNoDependencyOnTheControlPlane(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go não está no PATH")
+	}
+	cmd := exec.Command(goBin, "list", "-deps", "./internal/gateway")
+	cmd.Dir = "../.."
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	for _, pkg := range strings.Fields(string(out)) {
+		for _, banned := range []string{"craftero/internal/db", "craftero/internal/apps", "craftero/internal/appaccess", "craftero/internal/users",
+			"craftero/internal/settings", "craftero/internal/api", "craftero/internal/auth", "modernc.org/sqlite", "database/sql"} {
+			if strings.Contains(pkg, banned) {
+				t.Errorf("o gateway não pode depender de %s (via %s)", banned, pkg)
+			}
+		}
 	}
 }

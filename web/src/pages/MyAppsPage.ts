@@ -69,6 +69,14 @@ export class MyAppsPage extends LitElement {
               >`
             : nothing
         }
+        ${
+          a.publicationState && a.publicationState !== 'none'
+            ? html`<span
+                class="chip ${a.publicationState === 'live' ? 'ok' : a.publicationState === 'failed' ? 'bad' : 'busy'}"
+                >${t('my_apps.publication_state', { state: t(`publication.state.${a.publicationState}`) })}</span
+              >`
+            : nothing
+        }
         <div class="toolbar">
           <md-filled-button ?disabled=${busy || notReady} @click=${() => navigate(`/open/${a.id}`)}
             >${t('my_apps.open')}</md-filled-button
@@ -79,6 +87,13 @@ export class MyAppsPage extends LitElement {
                   ?disabled=${notReady}
                   @click=${() => navigate(`/terminal/${a.id}`)}
                   >${t('apps.terminal')}</md-outlined-button
+                >`
+              : nothing
+          }
+          ${
+            a.canManagePublication && a.publicUrl
+              ? html`<md-outlined-button @click=${() => navigate(`/apps/${a.id}/publication`)}
+                  >${t('my_apps.publication')}</md-outlined-button
                 >`
               : nothing
           }

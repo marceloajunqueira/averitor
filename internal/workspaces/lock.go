@@ -155,3 +155,33 @@ func (l *Lock) ReleaseIfHeldBy(ctx context.Context, wsID, userID string) error {
 	_, err := l.DB.Write.ExecContext(ctx, `UPDATE workspace_locks SET released_at=? WHERE workspace_id=? AND user_id=? AND released_at IS NULL`, ts(l.now()), wsID, userID)
 	return err
 }
+
+// HolderAt devolve quem detinha o editor no instante t, tolerando slack depois de a pessoa liberar ou fechar a janela
+// (o aviso de push chega alguns segundos depois do envio). Só o último bloqueio fica registrado, então vale para envios
+// recentes. Devolve nil se ninguém detinha o editor.
+func (l *Lock) HolderAt(ctx context.Context, wsID string, t time.Time, slack time.Duration) (*Holder, error) {
+	var uid, acq string
+	var rel, grace sql.NullString
+	err := l.DB.Read.QueryRowContext(ctx, `SELECT user_id, acquired_at, released_at, grace_until FROM workspace_locks WHERE workspace_id=?`, wsID).Scan(&uid, &acq, &rel, &grace)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	since := parseTS(acq)
+	if since.After(t) {
+		return nil, nil
+	}
+	var end time.Time
+	switch {
+	case rel.Valid:
+		end = parseTS(rel.String)
+	case grace.Valid:
+		end = parseTS(grace.String)
+	}
+	if !end.IsZero() && end.Add(slack).Before(t) {
+		return nil, nil
+	}
+	return &Holder{UserID: uid, Name: l.name(ctx, uid), Since: since, GraceUntil: end}, nil
+}

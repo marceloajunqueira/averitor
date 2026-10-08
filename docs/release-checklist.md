@@ -37,6 +37,16 @@ CRAFTERO_MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
 |---|---|---|---|---|
 | 2026-09-30 | 52 MB | 55 MB | 107 MB | 200 usuários, 500 apps, varredura de 300 arquivos; aarch64 |
 
+### Gateway de acesso aos apps
+
+`tests/memory/gateway_test.go` compila o binário, sobe `craftero gateway` (com `GOMEMLIMIT=48MiB`, como no compose) com um
+snapshot de **500 hosts × 50 e-mails** e aplica carga com 8 clientes; o pico de memória residente precisa ficar **abaixo de 64 MB**
+(medido: 44 MB em 2026-10-08, aarch64).
+
+```bash
+go test ./tests/memory/ -run Gateway -v
+```
+
 ## 3. Impacto de cada dependência relevante
 
 Meça o binário (`go build -o /tmp/craftero ./cmd/craftero && ls -l /tmp/craftero`) antes e depois de adicionar uma
@@ -47,6 +57,8 @@ dependência e registre aqui.
 | `modernc.org/sqlite` | Banco (SQLite em Go puro, sem CGO) | base | incluído no total acima |
 | `github.com/moby/moby/client` | Docker Engine (rede, contêiner, exec, estatísticas) | base | pequeno; sem conexão persistente |
 | `github.com/coreos/go-oidc/v3`, `golang.org/x/oauth2` | Login único | base | desprezível |
+| `github.com/go-jose/go-jose/v4` | Ticket de login dos apps (JWS HS256) | a medir | coberto pelo teste de memória do gateway |
+| `gopkg.in/yaml.v3` | Leitura do `compose.yaml` (variáveis declaradas) | a medir | coberto pelo teste de memória do servidor |
 | `github.com/gorilla/websocket` | Terminal do ambiente | +0,3 MB | desprezível |
 | `golang.org/x/crypto` (ssh) | Geração das chaves de implantação | +0,5 MB | desprezível |
 | `github.com/zricethezav/gitleaks/v8` | Detecção de segredos (regras padrão) | +9 MB (17,5 → 26,7 MB) | só no subprocesso `craftero scan` (pico 55 MB; teto de 256 MB) |
@@ -59,3 +71,17 @@ dependência e registre aqui.
 - [ ] Migrações novas em `internal/db/migrations/` são apenas de acréscimo (sem apagar colunas em uso).
 - [ ] A imagem do workspace foi versionada (`craftero.image`) e a Receita padrão aponta para ela.
 - [ ] `specs/001-workspace-governance-platform/tasks.md` e `quickstart.md` atualizados.
+
+## 5. Acesso aos apps publicados (gateway)
+
+- [ ] `CRAFTERO_GATEWAY_TOKEN` (16+ caracteres) e `CRAFTERO_GATEWAY_KEY` (32+ caracteres) definidos, **iguais** no Craftero e no
+  gateway; guardados fora do repositório. Rotação: trocar nos dois serviços e reiniciar ambos (encerra as sessões dos apps).
+- [ ] Topologia conferida (`deploy/README.md`, "Acesso aos apps publicados"): os endereços dos apps apontam para o ingresso e
+  este para o gateway; o Traefik do Coolify só aceita conexões do gateway; `/internal/gateway/*` **não** é roteado no ingresso.
+- [ ] No destino de publicação, `gatewayUpstream` preenchido (por exemplo, `http://coolify-proxy:80`); em Configurações, o login
+  dos apps escolhido e o endereço `{CRAFTERO_PUBLIC_URL}/apps-auth/callback` cadastrado no provedor (Google ou Microsoft).
+- [ ] **Cenário 4** (quickstart): app protegido sem sessão leva ao login e volta; pessoa fora da área e sem concessão vê o acesso
+  negado; conceder e retirar por e-mail vale dentro do prazo de revogação; app público só com confirmação.
+- [ ] **Cenário 8** (quickstart): com o contêiner do Craftero parado (`scripts/decoupling-check.sh <contêiner> <url-público>
+  <url-protegido@cookie>`), apps públicos respondem e quem já tem sessão continua entrando; ao religar, o snapshot atualiza.
+- [ ] O alerta "login dos apps indisponível" aparece quando o gateway fica 3 minutos sem avisar.

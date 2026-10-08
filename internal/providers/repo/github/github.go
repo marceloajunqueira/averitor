@@ -343,3 +343,48 @@ func (a *Adapter) DeleteRepo(ctx context.Context, rr providers.RemoteRepo) error
 func (a *Adapter) TransferRepo(_ context.Context, rr providers.RemoteRepo, _ providers.RemoteArea) (providers.RemoteRepo, error) {
 	return rr, nil
 }
+
+const maxReadFile = 1 << 20
+
+// ReadFile lê um arquivo pela API de conteúdos (até 1 MB).
+func (a *Adapter) ReadFile(ctx context.Context, rr providers.RemoteRepo, ref, path string) ([]byte, error) {
+	if ref == "" {
+		ref = rr.DefaultBranch
+	}
+	var res struct {
+		Type     string `json:"type"`
+		Size     int64  `json:"size"`
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	q := repoPath(rr) + "/contents/" + escapePath(path)
+	if ref != "" {
+		q += "?ref=" + url.QueryEscape(ref)
+	}
+	if err := a.http.Expect(ctx, "read_file", http.MethodGet, q, nil, &res); err != nil {
+		return nil, err
+	}
+	if res.Type != "file" || res.Encoding != "base64" || res.Size > maxReadFile {
+		return nil, &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "read_file", Err: fmt.Errorf("arquivo não legível (%s, %d bytes)", res.Type, res.Size)}
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(res.Content, "\n", ""))
+	if err != nil {
+		return nil, &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "read_file", Err: err}
+	}
+	return raw, nil
+}
+
+// Identity devolve o login da conta do token; no modo GitHub App a identidade é o robô do App, que o Craftero não
+// consulta (devolve vazio e vale o campo botLogin da conexão).
+func (a *Adapter) Identity(ctx context.Context) (string, error) {
+	if a.app != nil {
+		return "", nil
+	}
+	var me struct {
+		Login string `json:"login"`
+	}
+	if err := a.http.Expect(ctx, "identity", http.MethodGet, "/user", nil, &me); err != nil {
+		return "", err
+	}
+	return me.Login, nil
+}

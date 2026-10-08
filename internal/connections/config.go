@@ -65,6 +65,12 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 			return nil, &FieldError{Field: "domainScheme"}
 		}
 		cfg["domainScheme"] = scheme
+		// endereço (alcançável pelo gateway) por onde o destino recebe o tráfego dos apps; vazio = o gateway não encaminha
+		up := strings.TrimRight(str("gatewayUpstream"), "/")
+		if up != "" && !httpURL(up) {
+			return nil, &FieldError{Field: "gatewayUpstream"}
+		}
+		cfg["gatewayUpstream"] = up
 	case kind == KindIdentity:
 		if provider == "github" {
 			if b := str("baseUrl"); b != "" && !httpURL(b) {

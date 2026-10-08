@@ -6,6 +6,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/craftero/craftero/internal/settings"
 )
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -91,5 +94,33 @@ func TestRunStopsOnCancelAndWaitsJobs(t *testing.T) {
 	<-done
 	if !finished.Load() {
 		t.Fatal("Run deve esperar o job em andamento terminar")
+	}
+}
+
+func TestRetentionJobPurgesPublicationsAndPushesWithOrgSettings(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	set := settings.New(d)
+	if _, err := set.Save(context.Background(), org, settings.Settings{PublicationLogRetentionDays: 10, PublicationsPerApp: 25, AuditRetentionMonths: 6}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	var gotKeep int
+	var gotOlder time.Time
+	var gotBefore string
+	j := &RetentionJob{DB: d, Settings: set, Now: func() time.Time { return now },
+		PurgePublications: func(_ context.Context, o string, keep int, older time.Time) error {
+			if o != org {
+				t.Fatalf("org = %s", o)
+			}
+			gotKeep, gotOlder = keep, older
+			return nil
+		},
+		PurgePushes: func(_ context.Context, _ string, before string) error { gotBefore = before; return nil }}
+	if err := j.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if gotKeep != 25 || !gotOlder.Equal(now.AddDate(0, 0, -10)) || gotBefore != now.AddDate(0, -6, 0).Format(time.RFC3339Nano) {
+		t.Fatalf("keep=%d older=%v before=%s", gotKeep, gotOlder, gotBefore)
 	}
 }

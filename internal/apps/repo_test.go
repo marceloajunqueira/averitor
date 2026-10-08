@@ -153,3 +153,29 @@ func TestWorkspaceLifecycleFields(t *testing.T) {
 		t.Fatalf("workspace deve ser apagado com o app: %v", err)
 	}
 }
+
+func TestPublicationManagementFields(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	a := f.newApp(t, "gestao")
+	got, _ := f.repo.Get(ctx, f.org, a.ID)
+	if got.Visibility != VisibilityProtected || got.PublicationMgmtEnabled || got.PinnedCommit != "" {
+		t.Fatalf("padrões de app novo: %+v", got)
+	}
+	if err := f.repo.SetPublicationMgmtEnabled(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.SetVisibility(ctx, a.ID, VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.SetPinnedCommit(ctx, a.ID, "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = f.repo.Get(ctx, f.org, a.ID)
+	if !got.PublicationMgmtEnabled || got.Visibility != VisibilityPublic || got.PinnedCommit != "abc123" {
+		t.Fatalf("depois de alterar: %+v", got)
+	}
+	if err := f.repo.SetVisibility(ctx, a.ID, "aberto"); err == nil {
+		t.Fatal("visibilidade fora da lista deve falhar no banco")
+	}
+}

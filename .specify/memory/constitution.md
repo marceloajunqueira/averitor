@@ -1,6 +1,13 @@
 <!--
 Sync Impact Report
-- Version change: template (unversioned) → 1.0.0
+- Version change: 1.0.0 → 1.1.0 (MINOR: orientação ampliada por exceções restritas, spec 002)
+- Modified principles: II (exceção: gestão limitada da publicação liberável a membros da área);
+  IV (verificação de acesso por gateway separado do plano de controle); V (nada é público por
+  padrão; app público por decisão explícita do admin)
+- Added sections: none; Removed sections: none
+- Templates: nenhum modelo alterado
+- Follow-up TODOs: none
+- Histórico: 1.0.0 (2026-09-29) foi:
 - Modified principles: placeholders [PRINCIPLE_1..5] replaced by 7 concrete principles:
   I. Leveza em Primeiro Lugar; II. Simplicidade para Não Técnicos;
   III. Provisionamento Nativo, Genérico e Idempotente; IV. Desacoplamento por Contrato;
@@ -34,6 +41,10 @@ do Craftero e condição para ser self-hosted em servidores modestos.
   expor apenas as ações permitidas a esse perfil.
 - Toda criação e manutenção (apps, áreas, Receitas, conexões, marca) MUST ser exclusiva do
   perfil admin; o user MUST NOT ter autonomia de configuração.
+  Exceção (spec 002): o admin MAY liberar, app a app, a gestão limitada da publicação
+  (variáveis e segredos, republicar/reiniciar/voltar versão, progresso e logs) aos membros da
+  área, como já ocorre com o terminal. Acesso ao app, exposição pública e exclusão continuam
+  exclusivos do admin.
 - Todo texto exibido MUST vir do mecanismo de internacionalização nativo (pt-BR completo como
   base); textos fixos no código são proibidos.
 - Toda interface MUST seguir Material Design em tema escuro e atender à WCAG 2.1 nível AA.
@@ -64,17 +75,23 @@ de erros e retrabalho.
   provedor MUST NOT exigir mudança em Receitas ou apps existentes.
 - O ambiente de edição (IDE e assistente de IA) MUST ser substituível alterando apenas a
   configuração da Receita.
-- Apps publicados MUST ser independentes do Craftero: o Craftero cria e prepara o app no
-  destino de publicação e MUST NOT ficar no caminho de acesso a ele; os apps MUST continuar
-  funcionando com o Craftero fora do ar e podem estar em outro servidor.
+- Apps publicados MUST ser independentes do plano de controle do Craftero: o Craftero cria e
+  prepara o app no destino de publicação e MUST NOT ficar no caminho de dados dele pelo plano de
+  controle; os apps MUST continuar funcionando com o Craftero fora do ar e podem estar em outro
+  servidor. A verificação de acesso MAY ser feita por um gateway (processo separado do plano de
+  controle) que valide sessões sem consultar o plano de controle e mantenha o último estado
+  conhecido, de modo que quem já tem sessão siga acessando com o plano de controle parado.
+  Apps de destinos sem gateway continuam totalmente independentes.
 
 Justificativa: a estrutura base (repositório + ambiente + publicação) é o ativo duradouro;
 IDEs, provedores e infraestrutura de publicação mudam com o tempo.
 
 ### V. Segurança e Governança por Padrão
 
-- Nada é público: ambientes de edição MUST exigir autenticação pelo provedor de identidade e
-  autorização por área; apps publicados MUST ser protegidos pela infraestrutura de publicação.
+- Nada é público por padrão: ambientes de edição MUST exigir autenticação pelo provedor de
+  identidade e autorização por área; todo app publicado novo MUST exigir login e autorização.
+  O admin MAY tornar um app público, com confirmação explícita e auditoria, sem prazo de
+  expiração (spec 002).
 - Credenciais (chaves de IA, tokens de provedores) MUST ser armazenadas protegidas, MUST NOT
   aparecer na interface do user nem em logs, e MUST aparecer mascaradas ao admin.
 - As instruções da Receita para a IA (AGENTS.md) MUST ser protegidas contra alteração dentro
@@ -146,4 +163,4 @@ Justificativa: o produto nasce para uso interno e precisa poder virar produto co
   corrigidas antes das tarefas.
 - A conformidade MUST ser revisada a cada nova especificação e antes de cada entrega.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-09-29
+**Version**: 1.1.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-08

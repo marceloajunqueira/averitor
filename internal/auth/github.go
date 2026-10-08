@@ -92,5 +92,5 @@ func (g *GitHubOAuth) Exchange(ctx context.Context, code, _ string) (Identity, e
 	if name == "" {
 		name = user.Login
 	}
-	return Identity{Subject: fmt.Sprint(user.ID), Email: strings.TrimSpace(email), Name: name}, nil
+	return Identity{Subject: fmt.Sprint(user.ID), Email: strings.TrimSpace(email), Name: name, EmailVerified: true}, nil
 }

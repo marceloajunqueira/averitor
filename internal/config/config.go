@@ -39,6 +39,18 @@ type Config struct {
 	// BootstrapToken abre o "primeiro acesso" enquanto não existe nenhum provedor de login: quem o conhece entra como o
 	// admin da instalação para cadastrar o login em Integrações. Deixa de valer quando um provedor fica ativo.
 	BootstrapToken string
+	// GatewayToken (bearer das rotas /internal/gateway/*) e GatewayKey (segredo de ao menos 32 bytes das assinaturas de ticket
+	// e cookie) ligam o acesso aos apps publicados; sem eles o fluxo /apps-auth/* e as rotas internas ficam desligados.
+	GatewayToken string
+	GatewayKey   []byte
+}
+
+// MinGatewayKeyBytes é o tamanho mínimo de CRAFTERO_GATEWAY_KEY.
+const MinGatewayKeyBytes = 32
+
+// GatewayEnabled diz se o acesso aos apps publicados (gateway) está configurado.
+func (c *Config) GatewayEnabled() bool {
+	return c.GatewayToken != "" && len(c.GatewayKey) >= MinGatewayKeyBytes
 }
 
 // OIDC é o provedor de login inicial (Conexões `identity` cadastradas depois são adicionais).
@@ -141,6 +153,19 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	if c.BootstrapToken != "" && len(c.BootstrapToken) < 16 {
 		errs = append(errs, errors.New("CRAFTERO_BOOTSTRAP_TOKEN deve ter ao menos 16 caracteres"))
+	}
+
+	c.GatewayToken = get("CRAFTERO_GATEWAY_TOKEN", "")
+	if k := get("CRAFTERO_GATEWAY_KEY", ""); k != "" {
+		c.GatewayKey = []byte(k)
+	}
+	if c.GatewayToken != "" || len(c.GatewayKey) > 0 {
+		if len(c.GatewayToken) < 16 {
+			errs = append(errs, errors.New("CRAFTERO_GATEWAY_TOKEN deve ter ao menos 16 caracteres quando o gateway é configurado"))
+		}
+		if len(c.GatewayKey) < MinGatewayKeyBytes {
+			errs = append(errs, fmt.Errorf("CRAFTERO_GATEWAY_KEY deve ter ao menos %d bytes quando o gateway é configurado", MinGatewayKeyBytes))
+		}
 	}
 
 	if len(errs) > 0 {

@@ -122,10 +122,21 @@ func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if in.AppLoginConnectionID != "" {
+		c, err := a.Conns.Get(r.Context(), orgOf(r), in.AppLoginConnectionID)
+		if err != nil || c.Kind != connections.KindIdentity || c.Provider != "oidc" {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsAppLoginInvalid, map[string]any{"field": "appLoginConnectionId"}))
+			return
+		}
+	}
+	prev, _ := a.Settings.Get(r.Context(), orgOf(r))
 	v, err := a.Settings.Save(r.Context(), orgOf(r), in)
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	if a.Audit != nil && prev != nil && prev.AppLoginConnectionID != v.AppLoginConnectionID {
+		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "settings.app_login", TargetType: "settings", Details: map[string]any{"connectionId": v.AppLoginConnectionID}})
 	}
 	if a.Audit != nil {
 		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "settings.update", TargetType: "settings"})

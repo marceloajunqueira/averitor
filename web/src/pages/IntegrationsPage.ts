@@ -35,6 +35,7 @@ interface Draft {
 /** Campos que o servidor aponta como inválidos, com o rótulo de cada um. */
 const FIELD_LABELS: Record<string, string> = {
   domainSuffix: 'integrations.field.domain_suffix',
+  gatewayUpstream: 'integrations.field.gateway_upstream',
   issuer: 'integrations.field.issuer',
   clientId: 'integrations.field.client_id',
   allowedEmailDomains: 'integrations.field.allowed_domains',

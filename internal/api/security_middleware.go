@@ -37,7 +37,7 @@ func harden(secure bool, log *slog.Logger, next http.Handler) http.Handler {
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Content-Security-Policy", spaCSP)
 		}
-		if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/auth/") || strings.HasPrefix(p, "/hooks/") {
+		if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/auth/") || strings.HasPrefix(p, "/hooks/") || strings.HasPrefix(p, "/internal/") {
 			h.Set("Cache-Control", "no-store")
 			if r.Body != nil && p != "/api/v1/branding/logo" {
 				r.Body = http.MaxBytesReader(w, r.Body, MaxAPIBody)
