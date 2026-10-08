@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -111,4 +112,14 @@ func parseProcStat(s string) (busy, total uint64, cores int) {
 		busy = total - idle
 	}
 	return busy, total, cores
+}
+
+// ReadDisk devolve o tamanho total e o espaço em uso do sistema de arquivos onde está path.
+func ReadDisk(path string) (total, used uint64, err error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, 0, err
+	}
+	bsize := uint64(st.Bsize)
+	return uint64(st.Blocks) * bsize, (uint64(st.Blocks) - uint64(st.Bfree)) * bsize, nil
 }

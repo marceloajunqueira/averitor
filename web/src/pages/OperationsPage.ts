@@ -24,6 +24,29 @@ export class OperationsPage extends LitElement {
   static override styles = [
     pageStyles,
     css`
+      .queue {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 22px;
+        margin: -8px 0 18px;
+        padding: 6px 14px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container-high);
+        font-size: 0.82rem;
+      }
+      .queue-title {
+        font-weight: 500;
+      }
+      .queue .q {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .queue .q svg {
+        color: var(--md-sys-color-on-surface-variant);
+      }
       .ws-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -256,15 +279,35 @@ export class OperationsPage extends LitElement {
               )
             : statCard('speed', t('operations.stat.cpu'), pct(o.server.cpuMillis / 10))
         }
-        ${this.queue.map((q) =>
-          statCard(
-            queueIcons[q.class] ?? 'build',
-            t(`operations.queue.${q.class}`),
-            `${q.running}/${q.limit}`,
-            t('operations.stat.queued', { n: q.queued }),
-          ),
-        )}
+        ${
+          o.server.hostDiskTotalBytes > 0
+            ? statCard(
+                'disk',
+                t('operations.stat.disk'),
+                `${gb(o.server.hostDiskUsedBytes)} / ${gb(o.server.hostDiskTotalBytes)} GB`,
+                t('operations.stat.disk_workspaces', {
+                  size: mb(o.workspaces.reduce((n, w) => n + w.diskBytes, 0)),
+                }),
+              )
+            : nothing
+        }
       </div>
+      ${
+        this.queue.length > 0
+          ? html`<div class="queue" role="group" aria-label=${t('operations.queue.title')}>
+              <span class="queue-title">${t('operations.queue.title')}</span>
+              ${this.queue.map(
+                (q) =>
+                  html`<span class="q">
+                    ${icon(queueIcons[q.class] ?? 'build', 16)}
+                    <span>${t(`operations.queue.${q.class}`)}</span>
+                    <strong>${q.running}/${q.limit}</strong>
+                    <span class="muted">${t('operations.stat.queued', { n: q.queued })}</span>
+                  </span>`,
+              )}
+            </div>`
+          : nothing
+      }
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
       ${
         o.workspaces.length > 1

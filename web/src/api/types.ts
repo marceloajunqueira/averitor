@@ -226,6 +226,8 @@ export interface Operations {
     hostUsedBytes: number;
     hostCpuPercent: number;
     hostCpus: number;
+    hostDiskTotalBytes: number;
+    hostDiskUsedBytes: number;
   };
   workspaces: WorkspaceOps[];
 }

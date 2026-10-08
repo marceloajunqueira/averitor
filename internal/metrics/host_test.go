@@ -18,3 +18,10 @@ func TestParseProcStatSumsBusyAndCountsCores(t *testing.T) {
 		t.Fatalf("busy=%d total=%d cores=%d", busy, total, cores)
 	}
 }
+
+func TestReadDiskReportsTotalAndUsedForAPath(t *testing.T) {
+	total, used, err := ReadDisk(t.TempDir())
+	if err != nil || total == 0 || used > total {
+		t.Fatalf("total=%d used=%d err=%v", total, used, err)
+	}
+}

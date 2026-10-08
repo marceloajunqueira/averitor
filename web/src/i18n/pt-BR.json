@@ -789,5 +789,8 @@
   "security.filter.all": "Todas as situações",
   "security.filter.findings": "Com alertas",
   "security.filter.clean": "Sem alertas",
-  "security.filter.never": "Ainda não analisados"
+  "security.filter.never": "Ainda não analisados",
+  "operations.stat.disk": "Disco do servidor",
+  "operations.stat.disk_workspaces": "Ambientes: {size}",
+  "operations.queue.title": "Filas"
 }

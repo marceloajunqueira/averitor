@@ -208,7 +208,7 @@ export const pageStyles = css`
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
     gap: 10px;
     margin-bottom: 20px;
   }

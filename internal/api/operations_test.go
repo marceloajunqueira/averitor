@@ -97,6 +97,9 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 	if out.Server.HostCPUPercent != 37.5 || out.Server.HostCPUs != 8 {
 		t.Fatalf("CPU do servidor = %+v", out.Server)
 	}
+	if out.Server.HostDiskTotalBytes != 500<<30 || out.Server.HostDiskUsedBytes != 180<<30 {
+		t.Fatalf("disco do servidor = %+v", out.Server)
+	}
 	w0 := out.Workspaces[0]
 	if w0.AppName != "orcamento" || w0.AreaName != "Financeiro" || w0.State != "running" || w0.MemBytes != 300<<20 || w0.CPUMillis != 250 ||
 		w0.DiskBytes != 120<<20 || w0.DiskLimitBytes != 300<<20 || w0.CPULimitMillis != 1000 || w0.TTLStartedAt == "" || w0.TTLEndsAt == "" {

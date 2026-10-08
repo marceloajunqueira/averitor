@@ -31,6 +31,10 @@ type OperationsAPI struct {
 	HostMemory func() (total, available uint64, err error)
 	// HostCPU devolve o uso de CPU da máquina (0 a 100) e o número de núcleos; padrão: /proc/stat.
 	HostCPU func() (percent float64, cores int, err error)
+	// DataDir é onde está o /data do Craftero; o disco do servidor é o do sistema de arquivos dele.
+	DataDir string
+	// HostDisk devolve o tamanho total e o espaço em uso do disco; padrão: o de DataDir.
+	HostDisk func() (total, used uint64, err error)
 }
 
 // Mount registra as rotas.
@@ -76,8 +80,10 @@ type serverOps struct {
 	HostTotalBytes int64 `json:"hostTotalBytes"`
 	HostUsedBytes  int64 `json:"hostUsedBytes"`
 	// HostCPUPercent é o uso de CPU da máquina inteira (0 a 100) e HostCPUs, o número de núcleos.
-	HostCPUPercent float64 `json:"hostCpuPercent"`
-	HostCPUs       int     `json:"hostCpus"`
+	HostCPUPercent     float64 `json:"hostCpuPercent"`
+	HostCPUs           int     `json:"hostCpus"`
+	HostDiskTotalBytes int64   `json:"hostDiskTotalBytes"`
+	HostDiskUsedBytes  int64   `json:"hostDiskUsedBytes"`
 }
 
 func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
@@ -117,6 +123,17 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 	}
 	if pct, cores, err := hostCPU(); err == nil && cores > 0 {
 		resp.Server.HostCPUPercent, resp.Server.HostCPUs = pct, cores
+	}
+	hostDisk := a.HostDisk
+	if hostDisk == nil {
+		path := a.DataDir
+		if path == "" {
+			path = "/"
+		}
+		hostDisk = func() (uint64, uint64, error) { return metrics.ReadDisk(path) }
+	}
+	if total, used, err := hostDisk(); err == nil && total > 0 {
+		resp.Server.HostDiskTotalBytes, resp.Server.HostDiskUsedBytes = int64(total), int64(used)
 	}
 	for _, ws := range wss {
 		app, err := a.Apps.Get(ctx, org, ws.AppID)

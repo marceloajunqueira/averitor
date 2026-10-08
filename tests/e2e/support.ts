@@ -328,6 +328,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             hostUsedBytes: 16 * 1024 ** 3,
             hostCpuPercent: 12.5,
             hostCpus: 8,
+            hostDiskTotalBytes: 500 * 1024 ** 3,
+            hostDiskUsedBytes: 180 * 1024 ** 3,
           },
           workspaces: [
             {

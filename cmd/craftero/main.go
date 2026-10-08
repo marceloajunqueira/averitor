@@ -282,7 +282,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}}
 	brandingAPI := &api.BrandingAPI{Svc: &branding.Service{DB: d}, Audit: auditRec}
-	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue}
+	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
 	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}
