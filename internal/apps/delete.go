@@ -53,7 +53,7 @@ type Deleter struct {
 	// Queue e Alerts: com fila, Enqueue exclui em segundo plano e uma falha vira alerta para o admin.
 	Queue  *jobs.Queue
 	Alerts *alerts.Service
-	// AccessRemover (opcional) tira a proteção do app do provedor de acesso antes de ele sumir do banco.
+	// AccessRemover (opcional) tira a proteção do app do provedor de acesso, junto com a publicação, antes de ele sumir do banco.
 	AccessRemover func(ctx context.Context, orgID, appID string) error
 }
 
@@ -130,7 +130,8 @@ func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt 
 			}
 		}
 	}
-	if d.AccessRemover != nil {
+	// com a publicação mantida o app segue no ar, então a proteção dele no provedor de acesso também fica
+	if d.AccessRemover != nil && !opt.KeepPublication {
 		if err := d.AccessRemover(ctx, orgID, app.ID); err != nil {
 			return err
 		}
