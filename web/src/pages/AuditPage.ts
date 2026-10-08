@@ -14,6 +14,7 @@ interface AuditEvent {
   action: string;
   targetType?: string;
   targetId?: string;
+  targetName?: string;
   details?: Record<string, unknown>;
 }
 
@@ -160,7 +161,10 @@ export class AuditPage extends LitElement {
 
   private target(e: AuditEvent): string {
     if (!e.targetType) return '';
-    return e.targetId ? `${e.targetType} ${e.targetId.slice(0, 8)}` : e.targetType;
+    const key = `audit.target.${e.targetType}`;
+    const label = t(key) === key ? e.targetType : t(key);
+    const name = e.targetName ?? (e.targetId ? e.targetId.slice(0, 8) : '');
+    return name ? `${label}: ${name}` : label;
   }
 
   private sortValue(e: AuditEvent, key: SortKey): string {

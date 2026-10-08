@@ -207,6 +207,8 @@ export interface WorkspaceOps {
   ttlEndsAt?: string;
   memBytes: number;
   cpuMillis: number;
+  /** Limite de CPU da Receita em milinúcleos (1000 = 1 CPU). */
+  cpuLimitMillis: number;
   diskBytes: number;
   diskLimitBytes: number;
   workspaceId: string;
@@ -216,7 +218,15 @@ export interface WorkspaceOps {
 export interface Operations {
   running: number;
   max: number;
-  server: { memBytes: number; cpuMillis: number };
+  /** memBytes e cpuMillis são do processo do Craftero; os campos host*, do servidor inteiro. */
+  server: {
+    memBytes: number;
+    cpuMillis: number;
+    hostTotalBytes: number;
+    hostUsedBytes: number;
+    hostCpuPercent: number;
+    hostCpus: number;
+  };
   workspaces: WorkspaceOps[];
 }
 

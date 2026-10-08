@@ -94,6 +94,24 @@ export class AppsPage extends LitElement {
         gap: 6px 10px;
         min-height: 40px;
       }
+      .bulk {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 12px;
+        margin: 4px 0 8px;
+      }
+      .bulk md-outlined-button.danger {
+        --md-outlined-button-label-text-color: var(--md-sys-color-error);
+        --md-outlined-button-icon-color: var(--md-sys-color-error);
+      }
+      .bulk-delete {
+        margin-bottom: 12px;
+      }
+      md-checkbox.sel {
+        flex: none;
+        margin: 0 -4px 0 -2px;
+      }
       .appico {
         display: grid;
         place-items: center;
@@ -191,6 +209,13 @@ export class AppsPage extends LitElement {
   @state() private areaFilter = '';
   @state() private folderFilter = '';
   @state() private stateFilter = '';
+  @state() private selected: string[] = [];
+  @state() private bulkBusy = false;
+  @state() private bulkDelete: {
+    keepRepo: boolean;
+    keepPublication: boolean;
+    typed: string;
+  } | null = null;
   @state() private error = '';
   @state() private cardError: { appId: string; message: string } | null = null;
   @state() private retrying = '';
@@ -224,6 +249,7 @@ export class AppsPage extends LitElement {
         get<AIKey[]>('/api/v1/ai-keys'),
         get<Recipe[]>('/api/v1/recipes'),
       ]);
+      this.selected = this.selected.filter((id) => this.apps.some((a) => a.id === id));
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -325,6 +351,55 @@ export class AppsPage extends LitElement {
     if (!this.error) this.removal = null;
   }
 
+  private toggleSelected(id: string, on: boolean): void {
+    this.selected = on ? [...this.selected, id] : this.selected.filter((x) => x !== id);
+  }
+
+  private toggleAll(shown: AppInfo[], on: boolean): void {
+    this.selected = on ? shown.map((a) => a.id) : [];
+  }
+
+  /** Aplica Pausar ou Retomar aos apps selecionados que estão no estado certo, um de cada vez. */
+  private async bulkRun(kind: 'stop' | 'start', list: AppInfo[]): Promise<void> {
+    this.bulkBusy = true;
+    const failed: string[] = [];
+    for (const a of list) {
+      try {
+        await post(`/api/v1/apps/${a.id}/workspace/${kind}`);
+      } catch {
+        failed.push(a.name);
+      }
+    }
+    await this.finishBulk(failed);
+  }
+
+  private async bulkRemove(list: AppInfo[]): Promise<void> {
+    const d = this.bulkDelete;
+    if (!d) return;
+    this.bulkBusy = true;
+    const failed: string[] = [];
+    for (const a of list) {
+      try {
+        await api('DELETE', `/api/v1/apps/${a.id}`, {
+          keepRepo: d.keepRepo,
+          keepPublication: d.keepPublication,
+          confirm: true,
+        });
+      } catch {
+        failed.push(a.name);
+      }
+    }
+    this.bulkDelete = null;
+    await this.finishBulk(failed);
+  }
+
+  private async finishBulk(failed: string[]): Promise<void> {
+    this.selected = [];
+    this.bulkBusy = false;
+    await this.load();
+    if (failed.length > 0) this.error = t('apps.bulk_failed', { names: failed.join(', ') });
+  }
+
   private startDelete(a: AppInfo): void {
     this.edit = null;
     this.removal = { appId: a.id, keepRepo: false, keepPublication: false, typed: '' };
@@ -400,9 +475,98 @@ export class AppsPage extends LitElement {
         )}
         <span class="count muted" role="status">${t('apps.count', { n: shown.length })}</span>
       </div>
+      ${this.renderBulk(shown)}
       ${this.apps.length === 0 ? html`<p class="muted">${t('apps.empty')}</p>` : nothing}
       ${this.apps.length > 0 && shown.length === 0 ? html`<p class="muted">${t('apps.no_match')}</p>` : nothing}
       ${this.areas.map((area) => this.renderArea(area, shown, filtering))}
+    `;
+  }
+
+  private renderBulk(shown: AppInfo[]) {
+    if (shown.length === 0) return nothing;
+    const chosen = shown.filter((a) => this.selected.includes(a.id));
+    const idle = (a: AppInfo) => !a.activity && !(a.run && a.run.state !== 'done');
+    const stoppable = chosen.filter((a) => a.workspaceState === 'running' && idle(a));
+    const startable = chosen.filter((a) => a.workspaceState === 'stopped' && idle(a));
+    const removable = chosen.filter((a) => a.activity?.kind !== 'delete');
+    const all = chosen.length === shown.length;
+    const d = this.bulkDelete;
+    const word = t('apps.bulk_delete_word');
+    return html`
+      <div class="bulk">
+        <label class="check"
+          ><md-checkbox
+            aria-label=${t('apps.select_all')}
+            ?checked=${all}
+            ?indeterminate=${chosen.length > 0 && !all}
+            @change=${(e: Event) => this.toggleAll(shown, (e.target as HTMLInputElement).checked)}
+          ></md-checkbox
+          >${t('apps.select_all')}</label
+        >
+        ${
+          chosen.length > 0
+            ? html`<span class="muted" role="status"
+                  >${t('apps.selected', { n: chosen.length })}</span
+                >
+                <md-outlined-button
+                  ?disabled=${stoppable.length === 0 || this.bulkBusy}
+                  @click=${() => void this.bulkRun('stop', stoppable)}
+                  ><span slot="icon">${icon('stop', 18)}</span>${t('apps.stop')}
+                  (${stoppable.length})</md-outlined-button
+                >
+                <md-outlined-button
+                  ?disabled=${startable.length === 0 || this.bulkBusy}
+                  @click=${() => void this.bulkRun('start', startable)}
+                  ><span slot="icon">${icon('play', 18)}</span>${t('apps.start')}
+                  (${startable.length})</md-outlined-button
+                >
+                <md-outlined-button
+                  class="danger"
+                  ?disabled=${removable.length === 0 || this.bulkBusy}
+                  @click=${() => (this.bulkDelete = { keepRepo: false, keepPublication: false, typed: '' })}
+                  ><span slot="icon">${icon('trash', 18)}</span>${t('common.delete')}
+                  (${removable.length})</md-outlined-button
+                >
+                <md-text-button @click=${() => (this.selected = [])}
+                  >${t('apps.bulk_clear')}</md-text-button
+                >`
+            : nothing
+        }
+      </div>
+      ${
+        d && chosen.length > 0
+          ? html`<div class="form bulk-delete">
+              <div class="warning" role="alert">
+                ${t('apps.bulk_delete_warning', { n: removable.length, names: removable.map((a) => a.name).join(', ') })}
+              </div>
+              <label class="check"
+                ><md-checkbox
+                  ?checked=${d.keepRepo}
+                  @change=${(e: Event) => (this.bulkDelete = { ...d, keepRepo: (e.target as HTMLInputElement).checked })}
+                ></md-checkbox
+                >${t('apps.keep_repo')}</label
+              >
+              <label class="check"
+                ><md-checkbox
+                  ?checked=${d.keepPublication}
+                  @change=${(e: Event) => (this.bulkDelete = { ...d, keepPublication: (e.target as HTMLInputElement).checked })}
+                ></md-checkbox
+                >${t('apps.keep_publication')}</label
+              >
+              ${textField(t('apps.bulk_delete_type', { word }), d.typed, (v) => (this.bulkDelete = { ...d, typed: v }))}
+              <div class="toolbar">
+                <md-filled-button
+                  ?disabled=${d.typed.trim().toLowerCase() !== word || this.bulkBusy}
+                  @click=${() => void this.bulkRemove(removable)}
+                  >${t('apps.delete_confirm')}</md-filled-button
+                >
+                <md-text-button @click=${() => (this.bulkDelete = null)}
+                  >${t('common.cancel')}</md-text-button
+                >
+              </div>
+            </div>`
+          : nothing
+      }
     `;
   }
 
@@ -524,6 +688,12 @@ export class AppsPage extends LitElement {
     return html`
       <div class="app">
         <div class="line">
+          <md-checkbox
+            class="sel"
+            aria-label=${t('apps.select_one', { name: a.name })}
+            ?checked=${this.selected.includes(a.id)}
+            @change=${(e: Event) => this.toggleSelected(a.id, (e.target as HTMLInputElement).checked)}
+          ></md-checkbox>
           <span class="appico">${icon('code', 18)}</span>
           <div class="main">
             <div class="title">

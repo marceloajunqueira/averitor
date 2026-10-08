@@ -176,3 +176,27 @@ func (s *Service) Daily(ctx context.Context) error {
 	}
 	return rows.Err()
 }
+
+// EnqueueAll enfileira a análise de todos os apps da organização que já têm repositório e devolve quantos entraram.
+func (s *Service) EnqueueAll(ctx context.Context, orgID, trigger string) (int, error) {
+	rows, err := s.DB.Read.QueryContext(ctx, `SELECT id FROM apps WHERE org_id = ? AND repo_ref != '{}' ORDER BY name`, orgID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		s.Enqueue(orgID, id, trigger)
+	}
+	return len(ids), nil
+}

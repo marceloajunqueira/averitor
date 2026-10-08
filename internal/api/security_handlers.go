@@ -13,6 +13,7 @@ type SecurityAPI struct{ Scan *scan.Service }
 // Mount registra as rotas.
 func (a *SecurityAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/security", g.Admin(http.HandlerFunc(a.summary)))
+	mux.Handle("POST /api/v1/security/scan", g.Admin(http.HandlerFunc(a.rescanAll)))
 	mux.Handle("POST /api/v1/security/{appId}/scan", g.Admin(http.HandlerFunc(a.rescan)))
 }
 
@@ -23,6 +24,16 @@ func (a *SecurityAPI) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, list)
+}
+
+// rescanAll enfileira a análise de todos os apps com repositório; a fila processa um por vez.
+func (a *SecurityAPI) rescanAll(w http.ResponseWriter, r *http.Request) {
+	n, err := a.Scan.EnqueueAll(r.Context(), orgOf(r), scan.TriggerPush)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, map[string]int{"queued": n})
 }
 
 // rescan enfileira uma nova análise do app, sem esperar o próximo ciclo.

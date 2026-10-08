@@ -287,6 +287,18 @@ export function iconButton(
   </button>`;
 }
 
+/** Cartão de resumo (ícone, rótulo, valor grande e detalhe opcional), usado dentro de um bloco `.stats`. */
+export function statCard(ico: IconName, label: string, value: string, sub = ''): TemplateResult {
+  return html`<div class="stat">
+    <span class="ico">${icon(ico, 22)}</span>
+    <div>
+      <div class="label">${label}</div>
+      <div class="value">${value}</div>
+      ${sub ? html`<div class="sub">${sub}</div>` : nothing}
+    </div>
+  </div>`;
+}
+
 /** Barra de progresso fina; sem value fica indeterminada (value de 0 a 1). */
 export function activityBar(label: string, value?: number): TemplateResult {
   return html`<md-linear-progress

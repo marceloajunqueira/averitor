@@ -159,6 +159,8 @@ type Summary struct {
 	ScannedAt string    `json:"scannedAt,omitempty"`
 	Count     int       `json:"count"`
 	Findings  []Finding `json:"findings"`
+	// Scanning diz que o app está na fila ou sendo analisado agora.
+	Scanning bool `json:"scanning"`
 }
 
 // Summaries devolve, por app, o resultado da última análise: "Sem alertas" (clean) ou os achados, com a data.
@@ -173,9 +175,15 @@ func (s *Service) Summaries(ctx context.Context, orgID string) ([]Summary, error
 			names[a.ID] = a.Name
 		}
 	}
+	s.mu.Lock()
+	pending := map[string]bool{}
+	for id := range s.pending {
+		pending[id] = true
+	}
+	s.mu.Unlock()
 	out := make([]Summary, 0, len(list))
 	for _, a := range list {
-		row := Summary{AppID: a.ID, AppName: a.Name, AreaName: names[a.AreaID], Status: StatusNever, Findings: []Finding{}}
+		row := Summary{AppID: a.ID, AppName: a.Name, AreaName: names[a.AreaID], Status: StatusNever, Findings: []Finding{}, Scanning: pending[a.ID]}
 		var scanID string
 		err := s.DB.Read.QueryRowContext(ctx, `SELECT id, scanned_at, status, finding_count FROM scan_results WHERE app_id=? ORDER BY scanned_at DESC, rowid DESC LIMIT 1`, a.ID).
 			Scan(&scanID, &row.ScannedAt, &row.Status, &row.Count)

@@ -3,6 +3,8 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/craftero/craftero/internal/db"
@@ -10,13 +12,15 @@ import (
 
 // Event é uma linha da trilha de auditoria para a tela do admin.
 type Event struct {
-	ID         string         `json:"id"`
-	TS         string         `json:"ts"`
-	ActorID    string         `json:"actorId,omitempty"`
-	ActorEmail string         `json:"actorEmail,omitempty"`
-	Action     string         `json:"action"`
-	TargetType string         `json:"targetType,omitempty"`
-	TargetID   string         `json:"targetId,omitempty"`
+	ID         string `json:"id"`
+	TS         string `json:"ts"`
+	ActorID    string `json:"actorId,omitempty"`
+	ActorEmail string `json:"actorEmail,omitempty"`
+	Action     string `json:"action"`
+	TargetType string `json:"targetType,omitempty"`
+	TargetID   string `json:"targetId,omitempty"`
+	// TargetName é o nome atual do alvo; se ele foi excluído, o último nome registrado nos detalhes dos eventos.
+	TargetName string         `json:"targetName,omitempty"`
 	Details    map[string]any `json:"details,omitempty"`
 }
 
@@ -78,7 +82,72 @@ func Query(ctx context.Context, d *db.DB, orgID string, f Filter) ([]Event, erro
 		_ = json.Unmarshal([]byte(details), &e.Details)
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	resolveTargetNames(ctx, d, orgID, out)
+	return out, nil
+}
+
+// targetQueries diz onde achar o nome de cada tipo de alvo (%s recebe os marcadores dos ids).
+var targetQueries = map[string]string{
+	"app":        `SELECT id, name FROM apps WHERE org_id = ? AND id IN (%s)`,
+	"area":       `SELECT id, name FROM areas WHERE org_id = ? AND id IN (%s)`,
+	"recipe":     `SELECT id, name FROM recipes WHERE org_id = ? AND id IN (%s)`,
+	"ai_key":     `SELECT id, name FROM ai_keys WHERE org_id = ? AND id IN (%s)`,
+	"connection": `SELECT id, name FROM connections WHERE org_id = ? AND id IN (%s)`,
+	"user":       `SELECT id, COALESCE(NULLIF(name, ''), email) FROM users WHERE org_id = ? AND id IN (%s)`,
+}
+
+// resolveTargetNames preenche TargetName: o nome atual do alvo e, se ele já não existe (app excluído, por exemplo),
+// o nome que algum evento da mesma consulta guardou nos detalhes. Falhas aqui só deixam o alvo sem nome.
+func resolveTargetNames(ctx context.Context, d *db.DB, orgID string, events []Event) {
+	ids := map[string][]string{}
+	seen := map[string]bool{}
+	logged := map[string]string{}
+	for _, e := range events {
+		if e.TargetID == "" {
+			continue
+		}
+		key := e.TargetType + "/" + e.TargetID
+		if name, ok := e.Details["name"].(string); ok && name != "" && logged[key] == "" {
+			logged[key] = name
+		}
+		if !seen[key] {
+			seen[key] = true
+			ids[e.TargetType] = append(ids[e.TargetType], e.TargetID)
+		}
+	}
+	current := map[string]string{}
+	for typ, list := range ids {
+		q, ok := targetQueries[typ]
+		if !ok {
+			continue
+		}
+		args := []any{orgID}
+		for _, id := range list {
+			args = append(args, id)
+		}
+		rows, err := d.Read.QueryContext(ctx, fmt.Sprintf(q, strings.TrimSuffix(strings.Repeat("?,", len(list)), ",")), args...)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id, name string
+			if rows.Scan(&id, &name) == nil {
+				current[typ+"/"+id] = name
+			}
+		}
+		rows.Close()
+	}
+	for i := range events {
+		key := events[i].TargetType + "/" + events[i].TargetID
+		if name := current[key]; name != "" {
+			events[i].TargetName = name
+		} else {
+			events[i].TargetName = logged[key]
+		}
+	}
 }
 
 func escapeLike(s string) string {

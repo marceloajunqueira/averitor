@@ -178,6 +178,62 @@ test("Apps: ambiente em andamento mostra uma barra de progresso na linha", async
   ).toBeVisible();
 });
 
+test("Apps: selecionar todos e pausar, retomar ou excluir em lote", async ({
+  page,
+}) => {
+  await mockApi(page, state(admin));
+  await page.route("**/api/v1/apps", (r) =>
+    r.fulfill({
+      json: [
+        { ...readyApp, id: "a1", name: "um", workspaceState: "running" },
+        { ...readyApp, id: "a2", name: "dois", workspaceState: "stopped" },
+        { ...readyApp, id: "a3", name: "tres", workspaceState: "running" },
+      ],
+    }),
+  );
+  const calls: string[] = [];
+  await page.route("**/api/v1/apps/*/workspace/*", (r) => {
+    calls.push(
+      `${r.request().method()} ${new URL(r.request().url()).pathname}`,
+    );
+    return r.fulfill({ status: 204 });
+  });
+  await page.route("**/api/v1/apps/a*", (r) => {
+    if (r.request().method() !== "DELETE") return r.fallback();
+    calls.push(`DELETE ${new URL(r.request().url()).pathname}`);
+    return r.fulfill({ status: 202, json: {} });
+  });
+  await page.goto("/admin/apps");
+  await expect(page.getByRole("button", { name: "Pausar" })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Selecionar todos" }).click();
+  await expect(page.getByText("3 selecionados")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pausar (2)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retomar (1)" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Pausar (2)" }).click();
+  await expect
+    .poll(() => calls.filter((c) => c.endsWith("/stop")).length)
+    .toBe(2);
+  await expect(page.getByText("3 selecionados")).toHaveCount(0); // a seleção é limpa depois da ação
+
+  await page.getByRole("checkbox", { name: "Selecionar um" }).click();
+  await page.getByRole("checkbox", { name: "Selecionar dois" }).click();
+  await page.getByRole("button", { name: "Retomar (1)" }).click();
+  await expect
+    .poll(() => calls.some((c) => c.endsWith("/a2/workspace/start")))
+    .toBe(true);
+
+  await page.getByRole("checkbox", { name: "Selecionar todos" }).click();
+  await page.getByRole("button", { name: "Excluir (3)" }).click();
+  const confirm = page.getByRole("button", { name: "Excluir app" });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel("Digite excluir para confirmar").fill("excluir");
+  await confirm.click();
+  await expect
+    .poll(() => calls.filter((c) => c.startsWith("DELETE")).length)
+    .toBe(3);
+});
+
 test.describe("Operação", () => {
   test("mostra cartões de resumo e os ambientes em cartões compactos", async ({
     page,
@@ -187,10 +243,41 @@ test.describe("Operação", () => {
     await expect(page.getByText("Ambientes ligados")).toBeVisible();
     await expect(page.getByText("1/20")).toBeVisible();
     await expect(page.getByText("orcamento")).toBeVisible();
+    // memória da máquina (em uso / total), com a do processo do Craftero como detalhe
+    await expect(page.getByText("16 / 22 GB")).toBeVisible();
+    await expect(page.getByText("Craftero: 90 MB")).toBeVisible();
+    // CPU em %: da máquina (com os núcleos) e de cada ambiente em relação ao limite dele
+    await expect(page.getByText("12,5%")).toBeVisible();
+    await expect(page.getByText("8 núcleos · Craftero: 0,5%")).toBeVisible();
+    await expect(page.getByText("10%", { exact: true })).toBeVisible();
+    await expect(page.getByText("40%", { exact: true })).toBeVisible();
+  });
+
+  test("ordena os ambientes por memória, disco e CPU", async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto("/admin/operations");
+    const names = page.locator(".ws-title strong");
+    await expect(names).toHaveText(["orcamento", "relatorio"]);
+    const sort = page.getByRole("combobox", { name: "Ordenar os ambientes" });
+    await sort.selectOption({ label: "Maior consumo de memória" });
+    await expect(names).toHaveText(["relatorio", "orcamento"]);
+    await sort.selectOption({ label: "Maior espaço em disco" });
+    await expect(names).toHaveText(["orcamento", "relatorio"]);
+    await sort.selectOption({ label: "Maior uso de CPU" });
+    await expect(names).toHaveText(["relatorio", "orcamento"]);
   });
 });
 
 test.describe("Auditoria", () => {
+  test("o alvo mostra o nome do app e não o id", async ({ page }) => {
+    await mockApi(page, state(admin));
+    await page.goto("/admin/audit");
+    await expect(
+      page.getByRole("cell", { name: "App: orcamento" }),
+    ).toBeVisible();
+    await expect(page.getByText("app1-aaa")).toHaveCount(0);
+  });
+
   test("é uma tabela ordenável com filtros", async ({ page }) => {
     await mockApi(page, state(admin));
     await page.goto("/admin/audit");
@@ -299,4 +386,41 @@ test("Apps: o erro ao retomar um ambiente aparece no card do app (limite atingid
   await expect(
     page.locator(".app").filter({ hasText: "relatorio" }).getByRole("alert"),
   ).toBeVisible();
+});
+
+test.describe("Segurança", () => {
+  test("mostra estatísticas, linhas finas e o botão Escanear todos", async ({
+    page,
+  }) => {
+    let queued = 0;
+    await mockApi(page, state(admin));
+    await page.route("**/api/v1/security/scan", (r) => {
+      queued++;
+      return r.fulfill({ status: 202, json: { queued: 3 } });
+    });
+    await page.goto("/admin/security");
+    await expect(page.getByText("Vulnerabilidades detectadas")).toBeVisible();
+    await expect(page.getByText("em 1 apps")).toBeVisible();
+    await expect(page.getByText("de 3 apps")).toBeVisible();
+    await expect(page.getByText("1 em análise agora")).toBeVisible();
+    await expect(page.getByText("aws-key", { exact: true })).toBeVisible();
+    // linhas finas: o card de cada app não passa de 80px de altura
+    const row = page.locator(".app").first();
+    expect((await row.boundingBox())!.height).toBeLessThan(80);
+    await expect(
+      page.getByRole("progressbar", { name: "Analisando" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Ver achados" }).click();
+    await expect(page.getByText("Arquivo app.py, linha 12")).toBeVisible();
+
+    await page
+      .getByRole("combobox", { name: "Filtrar por situação" })
+      .selectOption({ label: "Sem alertas" });
+    await expect(page.locator(".app")).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Escanear todos" }).click();
+    await expect(page.getByText("3 apps na fila para análise.")).toBeVisible();
+    expect(queued).toBe(1);
+  });
 });

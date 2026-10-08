@@ -321,7 +321,14 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, {
           running: 1,
           max: 20,
-          server: { memBytes: 90 << 20, cpuMillis: 40 },
+          server: {
+            memBytes: 90 << 20,
+            cpuMillis: 40,
+            hostTotalBytes: 22 * 1024 ** 3,
+            hostUsedBytes: 16 * 1024 ** 3,
+            hostCpuPercent: 12.5,
+            hostCpus: 8,
+          },
           workspaces: [
             {
               appId: "app1",
@@ -330,9 +337,22 @@ export async function mockApi(page: Page, s: State): Promise<void> {
               state: "running",
               memBytes: 300 << 20,
               cpuMillis: 100,
+              cpuLimitMillis: 1000,
               diskBytes: 50 << 20,
-              diskLimitBytes: 2048 << 20,
+              diskLimitBytes: 2048 * 1024 * 1024,
               workspaceId: "w1",
+            },
+            {
+              appId: "app2",
+              appName: "relatorio",
+              areaName: "Financeiro",
+              state: "running",
+              memBytes: 600 << 20,
+              cpuMillis: 400,
+              cpuLimitMillis: 1000,
+              diskBytes: 10 << 20,
+              diskLimitBytes: 2048 * 1024 * 1024,
+              workspaceId: "w2",
             },
           ],
         });
@@ -363,6 +383,7 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             action: "app.create",
             targetType: "app",
             targetId: "app1-aaaa",
+            targetName: "orcamento",
             details: { name: "orcamento" },
           },
           {
@@ -372,6 +393,7 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             action: "workspace.start",
             targetType: "app",
             targetId: "app1-aaaa",
+            targetName: "relatorio",
           },
           {
             id: "e3",
@@ -380,10 +402,54 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             action: "app.create",
             targetType: "app",
             targetId: "app2-bbbb",
+            targetName: "relatorio",
           },
         ]);
       case p === "/security":
-        return json(route, []);
+        return json(route, [
+          {
+            appId: "app1",
+            appName: "orcamento",
+            areaName: "Financeiro",
+            status: "findings",
+            scannedAt: "2026-01-03T10:00:00Z",
+            count: 2,
+            scanning: false,
+            findings: [
+              {
+                ruleId: "aws-key",
+                description: "Chave",
+                file: "app.py",
+                line: 12,
+              },
+              {
+                ruleId: "aws-key",
+                description: "Chave",
+                file: "config.py",
+                line: 3,
+              },
+            ],
+          },
+          {
+            appId: "app2",
+            appName: "relatorio",
+            areaName: "Financeiro",
+            status: "clean",
+            scannedAt: "2026-01-04T10:00:00Z",
+            count: 0,
+            scanning: false,
+            findings: [],
+          },
+          {
+            appId: "app3",
+            appName: "novo",
+            areaName: "RH",
+            status: "never",
+            count: 0,
+            scanning: true,
+            findings: [],
+          },
+        ]);
       default:
         return json(route, {});
     }
