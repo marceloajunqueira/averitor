@@ -11,7 +11,11 @@ import (
 
 var (
 	labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	emailRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+	// identificador de conta do Cloudflare: 32 caracteres hexadecimais
+	accountIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	// duração de sessão do Cloudflare Access, como 30m, 24h ou 168h
+	durationRe = regexp.MustCompile(`^[1-9][0-9]{0,3}(m|h)$`)
+	emailRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 )
 
 // FieldError diz qual campo da configuração da conexão está inválido; a API devolve o campo para a tela apontar.
@@ -71,6 +75,24 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 			return nil, &FieldError{Field: "gatewayUpstream"}
 		}
 		cfg["gatewayUpstream"] = up
+	case kind == KindAccess:
+		// Cloudflare Zero Trust: o token (credencial) precisa de Access: Apps and Policies, edição
+		acc := strings.ToLower(str("accountId"))
+		if !accountIDRe.MatchString(acc) {
+			return nil, &FieldError{Field: "accountId"}
+		}
+		cfg["accountId"] = acc
+		dur := strings.ToLower(strings.ReplaceAll(str("sessionDuration"), " ", ""))
+		if dur == "" {
+			dur = "24h"
+		}
+		if !durationRe.MatchString(dur) {
+			return nil, &FieldError{Field: "sessionDuration"}
+		}
+		cfg["sessionDuration"] = dur
+		if _, set := cfg["enabled"].(bool); !set {
+			cfg["enabled"] = true
+		}
 	case kind == KindIdentity:
 		if provider == "github" {
 			if b := str("baseUrl"); b != "" && !httpURL(b) {

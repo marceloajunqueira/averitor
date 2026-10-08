@@ -29,6 +29,8 @@ type AppAccessAPI struct {
 	// Logins é a instância do login dos apps (ForApps, com retorno em {PublicURL}/apps-auth/callback).
 	Logins auth.Logins
 	Keys   *gateway.Keys
+	// Syncer (opcional) leva a política ao provedor de acesso externo.
+	Syncer *appaccess.Syncer
 	// Token é o bearer das rotas internas; vazio desliga o fluxo inteiro (sem gateway configurado).
 	Token       string
 	Heartbeats  *appaccess.Heartbeats
@@ -57,14 +59,14 @@ func (a *AppAccessAPI) consoleCookie() string {
 	return "craftero_apps_auth"
 }
 
-// MountAdmin registra as rotas de admin junto das da gestão da publicação (PublicationAPI.Extra).
-func (a *AppAccessAPI) MountAdmin(mux *http.ServeMux, g Guards, pa *PublicationAPI) {
-	adm := func(h appHandler) http.Handler { return g.Admin(pa.adminApp(h)) }
+// MountManage registra as rotas de acesso, junto das da gestão da publicação (PublicationAPI.Extra): quem pode gerir a
+// publicação (admin ou membro liberado) também define quem abre o app, exceto torná-lo público (só admin).
+func (a *AppAccessAPI) MountManage(mux *http.ServeMux, g Guards, pa *PublicationAPI) {
+	m := func(h appHandler) http.Handler { return g.Auth(pa.manager(h)) }
 	mux.Handle("GET /api/v1/gateway/status", g.Admin(http.HandlerFunc(a.status)))
-	mux.Handle("GET /api/v1/apps/{id}/publication/access", adm(a.get))
-	mux.Handle("PUT /api/v1/apps/{id}/publication/access", adm(a.putVisibility))
-	mux.Handle("PUT /api/v1/apps/{id}/publication/access/grants", adm(a.putGrant))
-	mux.Handle("DELETE /api/v1/apps/{id}/publication/access/grants/{email}", adm(a.deleteGrant))
+	mux.Handle("GET /api/v1/apps/{id}/publication/access", m(a.get))
+	mux.Handle("PUT /api/v1/apps/{id}/publication/access", m(a.put))
+	mux.Handle("POST /api/v1/apps/{id}/publication/access/sync", m(a.syncNow))
 }
 
 // MountPublic registra as rotas sem sessão: login dos apps e rotas internas do gateway.
@@ -83,18 +85,26 @@ func accessErr(w http.ResponseWriter, err error) {
 		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessDomainNotAllowed, nil))
 	case errors.Is(err, appaccess.ErrPublicNeedsConfirm):
 		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessPublicNeedsConfirm, nil))
-	case errors.Is(err, appaccess.ErrBadVisibility):
-		apierr.Write(w, apierr.BadRequest("", map[string]any{"field": "visibility"}))
+	case errors.Is(err, appaccess.ErrPublicAdminOnly):
+		apierr.Write(w, apierr.New(http.StatusForbidden, apierr.CodeAccessPublicAdminOnly, nil))
+	case errors.Is(err, appaccess.ErrAreaNotAllowed):
+		apierr.Write(w, apierr.New(http.StatusForbidden, apierr.CodeAccessAreaNotAllowed, nil))
+	case errors.Is(err, appaccess.ErrAreaInvalid):
+		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessAreaInvalid, nil))
+	case errors.Is(err, appaccess.ErrNoAreas):
+		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessNoAreas, nil))
+	case errors.Is(err, appaccess.ErrTooManyEmails):
+		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessTooManyEmails, map[string]any{"max": appaccess.MaxEmails}))
+	case errors.Is(err, appaccess.ErrBadMode):
+		apierr.Write(w, apierr.BadRequest("", map[string]any{"field": "mode"}))
 	case errors.Is(err, appaccess.ErrExternalMode):
 		apierr.Write(w, apierr.Conflict(apierr.CodeAccessExternal, nil))
-	case errors.Is(err, appaccess.ErrGrantNotFound):
-		apierr.Write(w, apierr.NotFound())
 	default:
 		writeErr(w, err)
 	}
 }
 
-// ---- admin ----
+// ---- gestão (admin ou membro liberado) ----
 
 // status diz se o gateway está em uso (CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY definidos); a tela de Configurações
 // só mostra os campos do login dos apps quando está.
@@ -103,51 +113,47 @@ func (a *AppAccessAPI) status(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *AppAccessAPI) get(w http.ResponseWriter, r *http.Request, app *apps.App) {
-	v, err := a.Svc.Access(r.Context(), app.OrgID, app)
+	u, _ := auth.FromContext(r.Context())
+	v, err := a.Svc.Access(r.Context(), app.OrgID, u, app)
 	if err != nil {
 		accessErr(w, err)
 		return
+	}
+	if a.Syncer != nil && !v.External {
+		if v.Sync, err = a.Syncer.Status(r.Context(), app.ID); err != nil {
+			accessErr(w, err)
+			return
+		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, v)
 }
 
-func (a *AppAccessAPI) putVisibility(w http.ResponseWriter, r *http.Request, app *apps.App) {
+func (a *AppAccessAPI) put(w http.ResponseWriter, r *http.Request, app *apps.App) {
 	var in struct {
-		Visibility string `json:"visibility"`
-		Confirm    bool   `json:"confirm"`
+		Mode    string   `json:"mode"`
+		AreaIDs []string `json:"areaIds"`
+		Emails  []string `json:"emails"`
+		Confirm bool     `json:"confirm"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if err := a.Svc.SetVisibility(r.Context(), app.OrgID, actorOf(r), app, in.Visibility, in.Confirm); err != nil {
+	u, _ := auth.FromContext(r.Context())
+	if err := a.Svc.SetPolicy(r.Context(), app.OrgID, u, app, appaccess.PolicyInput{Mode: in.Mode, AreaIDs: in.AreaIDs, Emails: in.Emails, Confirm: in.Confirm}); err != nil {
 		accessErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (a *AppAccessAPI) putGrant(w http.ResponseWriter, r *http.Request, app *apps.App) {
-	var in struct {
-		Email string `json:"email"`
-	}
-	if !decode(w, r, &in) {
+// syncNow tenta de novo, na hora, levar a política ao provedor de acesso e devolve o resultado.
+func (a *AppAccessAPI) syncNow(w http.ResponseWriter, r *http.Request, app *apps.App) {
+	if a.Syncer == nil {
+		apierr.Write(w, apierr.Conflict(apierr.CodeAccessExternal, nil))
 		return
 	}
-	if err := a.Svc.Grant(r.Context(), app.OrgID, actorOf(r), app, in.Email); err != nil {
-		accessErr(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (a *AppAccessAPI) deleteGrant(w http.ResponseWriter, r *http.Request, app *apps.App) {
-	email, err := url.PathUnescape(r.PathValue("email"))
-	if err != nil {
-		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessEmailInvalid, nil))
-		return
-	}
-	if err := a.Svc.Revoke(r.Context(), app.OrgID, actorOf(r), app, email); err != nil {
-		accessErr(w, err)
+	if err := a.Syncer.SyncApp(r.Context(), app.OrgID, app.ID); err != nil {
+		writeErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

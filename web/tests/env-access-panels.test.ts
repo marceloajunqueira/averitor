@@ -76,31 +76,78 @@ describe('env-panel', () => {
 });
 
 describe('access-panel', () => {
-  it('lista as concessões e só mostra a escolha pública depois do aviso', async () => {
-    stubApi({
-      '/api/v1/apps/app1/publication/access': {
-        visibility: 'protected',
-        grants: [
-          { email: 'ana@acme.com', grantedBy: 'admin@acme.com', createdAt: '2026-01-01T00:00:00Z' },
-        ],
-        members: 3,
-        loginConfigured: false,
-      },
-      '/api/v1/settings': { revocationMinutes: 7 },
-    });
+  const base = {
+    external: false,
+    provider: 'cloudflare',
+    mode: 'areas',
+    areas: [
+      { id: 'a1', name: 'Financeiro', selected: true, locked: false },
+      { id: 'a2', name: 'Vendas', selected: false, locked: true },
+    ],
+    emails: [],
+    canPublic: false,
+    members: 3,
+    loginConfigured: false,
+  };
+
+  async function mount(view: unknown, ready = 'Financeiro') {
+    stubApi({ '/api/v1/apps/app1/publication/access': view });
     const el = document.createElement('access-panel') as HTMLElement & { appId: string };
     el.appId = 'app1';
     document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('ana@acme.com'));
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain(ready));
+    return el;
+  }
+
+  it('mostra as três opções; para quem não é admin, público fica desativado e avisa', async () => {
+    const el = await mount({ ...base, sync: { state: 'error', error: 'falhou' } });
     const text = el.shadowRoot!.textContent!;
-    expect(text).toContain('O login dos apps não está configurado');
+    expect(text).toContain('Aberto para as áreas selecionadas');
+    expect(text).toContain('Aberto para e-mails específicos');
+    expect(text).toContain('Público');
+    expect(text).toContain('Somente o administrador pode tornar um app público');
     expect(text).toContain('3 membros da área têm acesso');
-    expect(text).toContain('em até 7 minutos');
-    expect(text).not.toContain('Qualquer pessoa na internet');
-    el.shadowRoot!.querySelector<HTMLElement>('md-outlined-button')!.click();
+    expect(text).toContain('(você não faz parte desta área)');
+    expect(text).toContain('Falha ao sincronizar');
+    expect(text).toContain('falhou');
+    const radios = [...el.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.map((r) => r.disabled)).toEqual([false, false, true]);
+    const save = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean }>(
+      'md-filled-button',
+    )!;
+    expect(save.disabled).toBe(true); // nada mudou
+  });
+
+  it('o admin escolhe público e só salva depois de confirmar o aviso', async () => {
+    const el = await mount({ ...base, canPublic: true });
+    const radios = el.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=radio]');
+    expect(radios[2]!.disabled).toBe(false);
+    radios[2]!.click();
     await vi.waitFor(() =>
       expect(el.shadowRoot?.textContent).toContain('Qualquer pessoa na internet'),
     );
     expect(el.shadowRoot!.querySelector('[role=alertdialog]')).not.toBeNull();
+    const save = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean }>(
+      'md-filled-button',
+    )!;
+    expect(save.disabled).toBe(true);
+    const box = el.shadowRoot!.querySelector<HTMLElement & { checked: boolean }>(
+      '[role=alertdialog] md-checkbox',
+    )!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(save.disabled).toBe(false));
+  });
+
+  it('modo e-mails mostra a lista e sem provedor externo explica que o acesso é de fora', async () => {
+    const el = await mount({ ...base, mode: 'emails', emails: ['ana@acme.com'] }, 'Entram só');
+    const field = el.shadowRoot!.querySelector<HTMLElement & { value: string }>(
+      'md-outlined-text-field',
+    )!;
+    expect(field.value).toBe('ana@acme.com');
+    document.body.innerHTML = '';
+    const ext = await mount({ ...base, external: true, provider: '' }, 'Nenhum provedor');
+    expect(ext.shadowRoot!.textContent).toContain('Nenhum provedor de acesso está configurado');
+    expect(ext.shadowRoot!.querySelector('input[type=radio]')).toBeNull();
   });
 });

@@ -43,6 +43,7 @@ type Registry struct {
 	conns ConnectionSource
 	repo  map[string]func(Config) (RepoProvider, error)
 	pub   map[string]func(Config) (Publisher, error)
+	acc   map[string]func(Config) (AccessProvider, error)
 	// identity testa uma conexão de login (a descoberta do emissor OIDC); registrado por quem monta o login.
 	identity func(ctx context.Context, c connections.Connection, secret string) error
 }
@@ -58,7 +59,7 @@ func (r *Registry) SetSource(c ConnectionSource) { r.conns = c }
 
 // NewRegistry cria um registro vazio.
 func NewRegistry(conns ConnectionSource) *Registry {
-	return &Registry{conns: conns, repo: map[string]func(Config) (RepoProvider, error){}, pub: map[string]func(Config) (Publisher, error){}}
+	return &Registry{conns: conns, repo: map[string]func(Config) (RepoProvider, error){}, pub: map[string]func(Config) (Publisher, error){}, acc: map[string]func(Config) (AccessProvider, error){}}
 }
 
 func (r *Registry) RegisterRepo(provider string, f func(Config) (RepoProvider, error)) {
@@ -66,6 +67,24 @@ func (r *Registry) RegisterRepo(provider string, f func(Config) (RepoProvider, e
 }
 func (r *Registry) RegisterPublisher(provider string, f func(Config) (Publisher, error)) {
 	r.pub[provider] = f
+}
+
+// RegisterAccess registra o construtor de um provedor de acesso (por exemplo, "cloudflare").
+func (r *Registry) RegisterAccess(provider string, f func(Config) (AccessProvider, error)) {
+	r.acc[provider] = f
+}
+
+// Access devolve o adaptador do provedor de acesso da conexão.
+func (r *Registry) Access(ctx context.Context, orgID, connID string) (AccessProvider, error) {
+	c, tok, err := r.load(ctx, orgID, connID)
+	if err != nil {
+		return nil, err
+	}
+	f, ok := r.acc[c.Provider]
+	if !ok {
+		return nil, fmt.Errorf("provedor de acesso %q não está disponível", c.Provider)
+	}
+	return f(toConfig(*c, tok))
 }
 
 func toConfig(c connections.Connection, token string) Config {
@@ -136,6 +155,16 @@ func (r *Registry) Test(ctx context.Context, c connections.Connection, credentia
 		f, ok := r.pub[c.Provider]
 		if !ok {
 			return fmt.Errorf("provedor de publicação %q não está disponível", c.Provider)
+		}
+		p, err := f(cfg)
+		if err != nil {
+			return err
+		}
+		return p.Test(ctx)
+	case connections.KindAccess:
+		f, ok := r.acc[c.Provider]
+		if !ok {
+			return fmt.Errorf("provedor de acesso %q não está disponível", c.Provider)
 		}
 		p, err := f(cfg)
 		if err != nil {

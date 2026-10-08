@@ -80,7 +80,36 @@ Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `craft
 Para um backup consistente do banco, use `sqlite3 craftero.db ".backup 'copia.db'"` (ou pare o Craftero por um instante).
 Guarde também a `CRAFTERO_SECRET_KEY`. Os apps já publicados **não** dependem do Craftero para continuar no ar.
 
-## Acesso aos apps publicados (gateway)
+## Acesso aos apps publicados
+
+Cada app tem uma política de acesso com **três opções** (aba **Acesso** da publicação do app):
+
+| Opção | Quem entra | Quem pode escolher |
+|---|---|---|
+| Aberto para as áreas selecionadas | Administradores e os membros das áreas marcadas | Admin, ou o membro liberado (só áreas das quais faz parte) |
+| Aberto para e-mails específicos | Administradores e os e-mails da lista | Admin ou membro liberado |
+| Público | Qualquer pessoa, sem login | **Somente o admin**, com confirmação; os demais veem a opção desativada |
+
+Quem executa a política é o **Cloudflare Zero Trust** (recomendado) ou, opcionalmente, o gateway próprio do Craftero.
+
+### Cloudflare Zero Trust (Access)
+
+O Cloudflare cuida do login e do certificado; o Craftero só cria e mantém a política de cada app (uma *Access application* por
+endereço de app, com uma política "Craftero" que libera os e-mails calculados, ou `bypass` para os públicos).
+
+1. No Cloudflare, o túnel, o *public hostname* dos apps (por exemplo `*.apps.exemplo.com`, ou um por app) e o provedor de login do
+   Zero Trust (Google, Microsoft, e-mail com código...) continuam sendo feitos por você, uma vez.
+2. Crie um **token de API** com a permissão **Account → Access: Apps and Policies → Edit** e anote o **ID da conta** (32 caracteres).
+3. No Craftero, em **Integrações → Acesso aos apps**, escolha **Cloudflare** e informe o ID da conta, o token e (opcional) a duração
+   da sessão. Use **Testar** para validar o token.
+4. Pronto: ao salvar a política de um app, o Craftero a sincroniza com o Cloudflare (o estado aparece na aba **Acesso**, com **Tentar de
+   novo** em caso de falha). Uma tarefa do agendador (`sincronizar-acesso`, a cada minuto) reaplica o que mudou sem passar pelo portal,
+   como a entrada ou saída de membros das áreas. Excluir o app remove a aplicação do Cloudflare.
+
+Observações: o token nunca é exibido nem gravado em texto; se o Cloudflare estiver fora do ar, a política fica pendente e é reenviada
+depois; apps públicos viram uma política de *bypass*. Um app só é sincronizado se tiver endereço publicado.
+
+### Gateway próprio (opcional)
 
 Os apps nascem **protegidos**: só entram admins, membros da área do app e pessoas que o admin liberou por e-mail. O login é
 feito por um provedor próprio dos apps (Google, Microsoft 365 ou outro OpenID Connect), independente do login do Craftero. O
@@ -107,10 +136,10 @@ Configurações). Por isso há dois arquivos de compose, e você escolhe no Cool
 | `deploy/compose.coolify.yaml` (padrão) | Não tem o serviço nem as variáveis | A proteção dos apps é feita por fora (por exemplo, túnel do Cloudflare com Access) ou os apps não precisam de login |
 | `deploy/compose.coolify.gateway.yaml` | Serviço `gateway` e as duas variáveis | O Craftero controla o acesso aos apps (login Google ou Microsoft, lista por e-mail) |
 
-Sem o gateway em uso:
+Sem o gateway **e sem uma integração de acesso** (Cloudflare):
 - os apps novos nascem **sem gestão de acesso** (`unmanaged`) e aparecem assim no portal, mesmo que estejam marcados como
   protegidos no banco;
-- o painel de acesso só informa que o controle é externo, as rotas de visibilidade e concessões respondem `access.external`,
+- o painel de acesso só informa que o controle é externo, a gravação da política responde `access.external`,
   e as Configurações escondem o login dos apps;
 - não há alerta de "login dos apps indisponível";
 - variáveis, progresso, logs, histórico, reiniciar, voltar versão e publicar continuam iguais.

@@ -61,7 +61,16 @@ usado apenas pelo gateway e devolvido no snapshot por host.
   excluir uma `unused` ou `manual` apaga a linha e marca a exclusão pendente no destino.
 - **Exclusão**: variável `declared` ainda referenciada não pode ser excluída (`env.declared_in_use`).
 
+### Política de acesso (migração 0013)
+
+`apps.access_mode` (`areas` | `emails`, padrão `areas`; `visibility = 'public'` é o terceiro modo, só o admin define), `app_access_areas`
+(áreas liberadas do app; vazio = a área do app) e `app_access_sync` (estado da sincronização com o provedor de acesso: ids remotos,
+hash do que foi enviado, `synced|error`, erro sem segredos). `connections.kind` ganha `access` (provedor `cloudflare`). A política é
+editável por quem gere a publicação; áreas fora das suas, e o modo público, só o admin.
+
 ### `app_access_grants`
+
+No modo de e-mails específicos, esta tabela guarda a lista do app.
 
 | Coluna | Tipo | Regra |
 |---|---|---|
@@ -137,7 +146,8 @@ campos resumidos.
 | `env.set` / `env.delete` | app | `name`, `isSecret` (nunca o valor) |
 | `env.apply` | app | `names` (lista), `publicationId` |
 | `app.visibility` | app | `from`, `to` |
-| `app.access.grant` / `app.access.revoke` | app | `email` |
+| `app.access.policy` | app | `mode`, `areaIds` |
+| `app.access.grant` / `app.access.revoke` | app | `email` (lista do modo de e-mails específicos) |
 | `app.publication_mgmt` | app | `enabled` |
 | `settings.app_login` | org | `connectionId` |
 

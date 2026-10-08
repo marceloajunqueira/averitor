@@ -44,16 +44,19 @@ test("o admin vê o resumo, as variáveis sem segredos, o histórico e a aba de 
   await expect(page.getByText("Falhou na etapa: Construindo")).toBeVisible();
 
   await page.getByRole("tab", { name: "Acesso" }).click();
-  await expect(page.getByText("ana@acme.com")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Retirar o acesso de ana@acme.com" }),
+    page.getByText("Aberto para as áreas selecionadas", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Tornar público" }),
-  ).toBeVisible();
+  await expect(page.getByLabel("E-mails liberados")).toHaveValue(
+    "ana@acme.com",
+  );
+  await expect(page.getByText("Sincronizado", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Público/ })).toBeEnabled();
 });
 
-test("tornar o app público exige o aviso e a confirmação", async ({ page }) => {
+test("tornar o app público exige a escolha, o aviso e a confirmação", async ({
+  page,
+}) => {
   await mockApi(page, state(admin));
   let body: unknown;
   await page.route("**/api/v1/apps/app1/publication/access", (r) => {
@@ -65,19 +68,57 @@ test("tornar o app público exige o aviso e a confirmação", async ({ page }) =
   });
   await page.goto("/apps/app1/publication");
   await page.getByRole("tab", { name: "Acesso" }).click();
-  await page.getByRole("button", { name: "Tornar público" }).click();
-  await expect(page.getByText(/Qualquer pessoa na internet/)).toBeVisible();
-  const confirm = page.getByRole("button", { name: "Tornar público" }).last();
-  await expect(confirm).toBeDisabled();
+  await page.getByRole("radio", { name: /Público/ }).check();
+  await expect(
+    page.getByText(/Qualquer pessoa na internet abre/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Qualquer pessoa na internet poderá/),
+  ).toBeVisible();
+  const save = page.getByRole("button", { name: "Salvar" });
+  await expect(save).toBeDisabled();
   await page.getByText("Entendo e quero tornar o app público").click();
-  await expect(confirm).toBeEnabled();
-  await confirm.click();
+  await expect(save).toBeEnabled();
+  await save.click();
   await expect
     .poll(() => body)
-    .toEqual({ visibility: "public", confirm: true });
+    .toMatchObject({ mode: "public", confirm: true, areaIds: ["a1"] });
 });
 
-test("o membro liberado vê a gestão sem a aba de acesso e sem excluir", async ({
+test("o membro liberado edita o acesso, mas não escolhe público", async ({
+  page,
+}) => {
+  await mockApi(page, state(user));
+  await page.route("**/api/v1/my/apps", (r) =>
+    r.fulfill({ json: [{ ...myApp, canManagePublication: true }] }),
+  );
+  await page.route("**/api/v1/apps/app1/publication/access", (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    return r.fulfill({
+      json: {
+        external: false,
+        provider: "cloudflare",
+        mode: "areas",
+        areas: [
+          { id: "a1", name: "Financeiro", selected: true, locked: false },
+        ],
+        emails: [],
+        canPublic: false,
+        members: 3,
+        loginConfigured: false,
+      },
+    });
+  });
+  await page.goto("/apps/app1/publication");
+  await page.getByRole("tab", { name: "Acesso" }).click();
+  await expect(page.getByRole("radio", { name: /Público/ })).toBeDisabled();
+  await expect(
+    page.getByText("Somente o administrador pode tornar um app público."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Salvar" })).toBeDisabled();
+});
+
+test("o membro liberado vê a gestão (com o acesso) e sem excluir", async ({
   page,
 }) => {
   await mockApi(page, state(user));
@@ -91,7 +132,7 @@ test("o membro liberado vê a gestão sem a aba de acesso e sem excluir", async 
   await page.getByRole("button", { name: "Publicação", exact: true }).click();
   await expect(page).toHaveURL(/\/apps\/app1\/publication$/);
   await expect(page.getByRole("tab", { name: "Resumo" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Acesso" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Acesso" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Excluir/ })).toHaveCount(0);
 });
 
@@ -237,8 +278,11 @@ test("sem o gateway em uso, o painel de acesso só informa e as configurações 
     r.fulfill({
       json: {
         external: true,
-        visibility: "unmanaged",
-        grants: [],
+        provider: "",
+        mode: "areas",
+        areas: [],
+        emails: [],
+        canPublic: true,
         members: 3,
         loginConfigured: false,
       },
@@ -247,9 +291,7 @@ test("sem o gateway em uso, o painel de acesso só informa e as configurações 
   await page.goto("/apps/app1/publication");
   await page.getByRole("tab", { name: "Acesso" }).click();
   await expect(page.getByText(/controlado fora do Craftero/)).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Tornar público" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(
     page.getByText(/login dos apps não está configurado/),
   ).toHaveCount(0);

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -21,6 +22,12 @@ var (
 	ErrLoginNotConfigured = errors.New("o login dos apps não está configurado")
 	ErrGrantNotFound      = errors.New("concessão não encontrada")
 	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Craftero")
+	ErrBadMode            = errors.New("modo de acesso inválido")
+	ErrPublicAdminOnly    = errors.New("só o administrador pode tornar o app público")
+	ErrAreaInvalid        = errors.New("área inexistente")
+	ErrAreaNotAllowed     = errors.New("só dá para escolher ou tirar áreas das quais você faz parte")
+	ErrNoAreas            = errors.New("escolha ao menos uma área")
+	ErrTooManyEmails      = errors.New("e-mails demais")
 	emailRe               = regexp.MustCompile(`^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)+$`)
 )
 
@@ -113,4 +120,91 @@ func (r *Repo) ByOrg(ctx context.Context, orgID string) (map[string][]string, er
 		out[app] = append(out[app], email)
 	}
 	return out, rows.Err()
+}
+
+// AreasByOrg devolve as áreas escolhidas de cada app da organização (app sem escolha vale a área dele).
+func (r *Repo) AreasByOrg(ctx context.Context, orgID string) (map[string][]string, error) {
+	rows, err := r.db.Read.QueryContext(ctx, `SELECT aa.app_id, aa.area_id FROM app_access_areas aa JOIN apps a ON a.id = aa.app_id WHERE a.org_id = ? ORDER BY aa.area_id`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var app, area string
+		if err := rows.Scan(&app, &area); err != nil {
+			return nil, err
+		}
+		out[app] = append(out[app], area)
+	}
+	return out, rows.Err()
+}
+
+// Saved é a política gravada de um app.
+type Saved struct {
+	Visibility string
+	Mode       string
+	AreaIDs    []string
+	Emails     []string
+}
+
+// Save grava a política inteira de uma vez: visibilidade, modo, áreas escolhidas e e-mails liberados (só mexe nas linhas
+// que mudaram, para manter quem concedeu e quando). Devolve os e-mails acrescentados e retirados.
+func (r *Repo) Save(ctx context.Context, orgID, appID, by string, in Saved) (added, removed []string, err error) {
+	tx, err := r.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE apps SET visibility = ?, access_mode = ? WHERE id = ? AND org_id = ?`, in.Visibility, in.Mode, appID, orgID); err != nil {
+		return nil, nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM app_access_areas WHERE app_id = ?`, appID); err != nil {
+		return nil, nil, err
+	}
+	for _, id := range in.AreaIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO app_access_areas (app_id, area_id) VALUES (?, ?)`, appID, id); err != nil {
+			return nil, nil, err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT email FROM app_access_grants WHERE app_id = ?`, appID)
+	if err != nil {
+		return nil, nil, err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		have[e] = true
+	}
+	rows.Close()
+	want := map[string]bool{}
+	var granted any
+	if by != "" {
+		granted = by
+	}
+	for _, e := range in.Emails {
+		want[e] = true
+		if !have[e] {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO app_access_grants (org_id, app_id, email, granted_by, created_at) VALUES (?,?,?,?,?)`,
+				orgID, appID, e, granted, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+				return nil, nil, err
+			}
+			added = append(added, e)
+		}
+	}
+	for e := range have {
+		if !want[e] {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM app_access_grants WHERE app_id = ? AND email = ?`, appID, e); err != nil {
+				return nil, nil, err
+			}
+			removed = append(removed, e)
+		}
+	}
+	sort.Strings(added)
+	sort.Strings(removed)
+	return added, removed, tx.Commit()
 }

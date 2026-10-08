@@ -120,6 +120,7 @@ type pubAPIEnv struct {
 	maria  *http.Cookie // membro da área
 	joao   *http.Cookie // fora da área
 	mariaU *users.User
+	adminU *users.User
 	area   string
 	// acesso aos apps publicados
 	access     *AppAccessAPI
@@ -158,7 +159,8 @@ func newPubAPIEnv(t *testing.T) *pubAPIEnv {
 	e.admin, admin = mk("admin@acme.com", users.RoleAdmin)
 	e.maria, maria = mk("maria@acme.com", users.RoleUser)
 	e.joao, joao = mk("joao@acme.com", users.RoleUser)
-	_, _ = admin, joao
+	_ = joao
+	e.adminU = admin
 	e.mariaU = maria
 	e.areas, e.apps = areas.NewRepo(d), apps.NewRepo(d)
 	if err := e.areas.AddMember(ctx, seed.Area, maria.ID); err != nil {
@@ -198,7 +200,7 @@ func newPubAPIEnv(t *testing.T) *pubAPIEnv {
 	e.access = &AppAccessAPI{Svc: e.accessSvc, Apps: e.apps, Settings: set, Logins: auth.StaticLogins{IDP: e.idp, Domains: func(context.Context, string) ([]string, error) { return e.domains, nil }}, Keys: e.keys, Token: gatewayToken,
 		Heartbeats: e.heartbeats, PublicURL: "https://craftero.test", Secure: true, Audit: au}
 	papi.External = func(context.Context, string) bool { return e.external }
-	papi.Extra = append(papi.Extra, e.access.MountAdmin)
+	papi.Extra = append(papi.Extra, e.access.MountManage)
 	papi.Heartbeats = e.heartbeats
 	e.h = Router(Deps{Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas,
 		Mounts: []func(*http.ServeMux, Guards){papi.Mount}, Public: []func(*http.ServeMux){e.access.MountPublic}})

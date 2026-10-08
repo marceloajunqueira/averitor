@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/craftero/craftero/internal/appaccess"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/auth"
 )
@@ -65,69 +66,88 @@ func (e *pubAPIEnv) ticketFrom(t *testing.T, rr *httptest.ResponseRecorder) (ema
 	return tk.Email, loc.Query().Get("rd")
 }
 
-func TestAppAccessAdminEndpointsAndGrantRules(t *testing.T) {
+func TestAppAccessPolicyEndpointsAndRules(t *testing.T) {
 	e := newPubAPIEnv(t)
 	ctx := context.Background()
-	_ = e.apps.SetPublicationMgmtEnabled(ctx, e.app.ID, true)
 	path := e.path("/publication/access")
+	area := e.area
 
+	// sem a gestão liberada, só o admin entra; fora da área ninguém além do admin
 	if rr := e.call("GET", path, e.maria, ""); rr.Code != http.StatusForbidden {
-		t.Fatalf("membro liberado não vê o acesso = %d", rr.Code)
+		t.Fatalf("membro sem liberação = %d", rr.Code)
 	}
-	if rr := e.call("PUT", path, e.maria, `{"visibility":"public","confirm":true}`); rr.Code != http.StatusForbidden {
-		t.Fatalf("membro liberado não muda a visibilidade = %d", rr.Code)
-	}
-	if rr := e.call("PUT", path+"/grants", e.maria, `{"email":"x@acme.com"}`); rr.Code != http.StatusForbidden {
-		t.Fatalf("membro liberado não concede = %d", rr.Code)
-	}
-	got := e.call("GET", path, e.admin, "")
-	if got.Code != 200 || !strings.Contains(got.Body.String(), `"visibility":"protected"`) || !strings.Contains(got.Body.String(), `"members":1`) || !strings.Contains(got.Body.String(), `"loginConfigured":true`) {
-		t.Fatalf("acesso = %d %s", got.Code, got.Body)
+	_ = e.apps.SetPublicationMgmtEnabled(ctx, e.app.ID, true)
+	if rr := e.call("GET", path, e.joao, ""); rr.Code != http.StatusForbidden {
+		t.Fatalf("fora da área = %d", rr.Code)
 	}
 
-	// visibilidade
-	if rr := e.call("PUT", path, e.admin, `{"visibility":"public"}`); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.public_requires_confirm") {
+	got := e.call("GET", path, e.admin, "")
+	if got.Code != 200 || !strings.Contains(got.Body.String(), `"mode":"areas"`) || !strings.Contains(got.Body.String(), `"canPublic":true`) || !strings.Contains(got.Body.String(), `"members":1`) {
+		t.Fatalf("acesso do admin = %d %s", got.Code, got.Body)
+	}
+	got = e.call("GET", path, e.maria, "")
+	if got.Code != 200 || !strings.Contains(got.Body.String(), `"canPublic":false`) {
+		t.Fatalf("o membro liberado vê a política, sem poder tornar público = %d %s", got.Code, got.Body)
+	}
+
+	// público: só o admin, e com confirmação
+	if rr := e.call("PUT", path, e.maria, `{"mode":"public","confirm":true,"areaIds":["`+area+`"]}`); rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "access.public_admin_only") {
+		t.Fatalf("membro tornando público = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PUT", path, e.admin, `{"mode":"public","areaIds":["`+area+`"]}`); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.public_requires_confirm") {
 		t.Fatalf("público sem confirmar = %d %s", rr.Code, rr.Body)
 	}
-	if rr := e.call("PUT", path, e.admin, `{"visibility":"unmanaged"}`); rr.Code != http.StatusBadRequest {
-		t.Fatalf("unmanaged como destino = %d", rr.Code)
-	}
-	if rr := e.call("PUT", path, e.admin, `{"visibility":"public","confirm":true}`); rr.Code != http.StatusNoContent {
+	if rr := e.call("PUT", path, e.admin, `{"mode":"public","confirm":true,"areaIds":["`+area+`"]}`); rr.Code != http.StatusNoContent {
 		t.Fatalf("público confirmado = %d %s", rr.Code, rr.Body)
 	}
 	if a, _ := e.apps.Get(ctx, e.org, e.app.ID); a.Visibility != apps.VisibilityPublic {
 		t.Fatalf("visibilidade = %s", a.Visibility)
 	}
-	if rr := e.call("PUT", path, e.admin, `{"visibility":"protected"}`); rr.Code != http.StatusNoContent {
-		t.Fatal(rr.Code)
+	if rr := e.call("PUT", path, e.admin, `{"mode":"areas","areaIds":["`+area+`"]}`); rr.Code != http.StatusNoContent {
+		t.Fatalf("voltar a áreas = %d %s", rr.Code, rr.Body)
+	}
+	if a, _ := e.apps.Get(ctx, e.org, e.app.ID); a.Visibility != apps.VisibilityProtected {
+		t.Fatalf("visibilidade = %s", a.Visibility)
 	}
 
-	// concessões
-	if rr := e.call("PUT", path+"/grants", e.admin, `{"email":"sem-arroba"}`); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.email_invalid") {
-		t.Fatalf("e-mail inválido = %d %s", rr.Code, rr.Body)
+	// entradas inválidas
+	for name, c := range map[string]struct{ body, code string }{
+		"modo":             {`{"mode":"x","areaIds":["` + area + `"]}`, ""},
+		"sem áreas":        {`{"mode":"areas","areaIds":[]}`, "access.no_areas"},
+		"área inexistente": {`{"mode":"areas","areaIds":["nao-existe"]}`, "access.area_invalid"},
+		"e-mail inválido":  {`{"mode":"emails","areaIds":["` + area + `"],"emails":["sem-arroba"]}`, "access.email_invalid"},
+	} {
+		rr := e.call("PUT", path, e.admin, c.body)
+		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), c.code) {
+			t.Fatalf("%s = %d %s", name, rr.Code, rr.Body)
+		}
 	}
 	e.domains = []string{"acme.com"}
-	if rr := e.call("PUT", path+"/grants", e.admin, `{"email":"fulano@gmail.com"}`); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.domain_not_allowed") {
+	if rr := e.call("PUT", path, e.admin, `{"mode":"emails","areaIds":["`+area+`"],"emails":["fulano@gmail.com"]}`); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.domain_not_allowed") {
 		t.Fatalf("domínio fora da lista = %d %s", rr.Code, rr.Body)
 	}
-	if rr := e.call("PUT", path+"/grants", e.admin, `{"email":" Ana@Acme.com "}`); rr.Code != http.StatusNoContent {
-		t.Fatalf("conceder = %d %s", rr.Code, rr.Body)
+
+	// o membro liberado edita e-mails, mas não escolhe área da qual não faz parte
+	other, err := e.areas.Create(ctx, e.org, "Outra")
+	if err != nil {
+		t.Fatal(err)
 	}
-	_ = e.call("PUT", path+"/grants", e.admin, `{"email":"ana@acme.com"}`) // repetir não duplica
+	if rr := e.call("PUT", path, e.maria, `{"mode":"areas","areaIds":["`+area+`","`+other.ID+`"]}`); rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "access.area_not_allowed") {
+		t.Fatalf("área alheia = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PUT", path, e.maria, `{"mode":"emails","areaIds":["`+area+`"],"emails":[" Ana@Acme.com ","ana@acme.com"]}`); rr.Code != http.StatusNoContent {
+		t.Fatalf("e-mails pelo membro = %d %s", rr.Code, rr.Body)
+	}
 	got = e.call("GET", path, e.admin, "")
 	var view struct {
-		Grants []struct{ Email, GrantedBy string }
+		Mode   string
+		Emails []string
 	}
 	_ = json.Unmarshal(got.Body.Bytes(), &view)
-	if len(view.Grants) != 1 || view.Grants[0].Email != "ana@acme.com" || view.Grants[0].GrantedBy != "admin@acme.com" {
-		t.Fatalf("concessões = %s", got.Body)
+	if view.Mode != "emails" || len(view.Emails) != 1 || view.Emails[0] != "ana@acme.com" {
+		t.Fatalf("política = %s", got.Body)
 	}
-	if rr := e.call("DELETE", path+"/grants/ana%40acme.com", e.admin, ""); rr.Code != http.StatusNoContent {
-		t.Fatalf("retirar = %d %s", rr.Code, rr.Body)
-	}
-	if rr := e.call("DELETE", path+"/grants/ana%40acme.com", e.admin, ""); rr.Code != http.StatusNotFound {
-		t.Fatalf("retirar de novo = %d", rr.Code)
-	}
+
 	actions := map[string]int{}
 	rows, _ := e.d.Read.Query(`SELECT action FROM audit_log WHERE target_id = ?`, e.app.ID)
 	defer rows.Close()
@@ -136,13 +156,13 @@ func TestAppAccessAdminEndpointsAndGrantRules(t *testing.T) {
 		_ = rows.Scan(&a)
 		actions[a]++
 	}
-	for _, a := range []string{"app.visibility", "app.access.grant", "app.access.revoke"} {
+	for _, a := range []string{"app.visibility", "app.access.policy", "app.access.grant"} {
 		if actions[a] == 0 {
 			t.Fatalf("auditoria sem %s: %v", a, actions)
 		}
 	}
 	if actions["app.access.grant"] != 1 {
-		t.Fatalf("conceder duas vezes audita uma: %v", actions)
+		t.Fatalf("e-mail repetido audita uma concessão: %v", actions)
 	}
 }
 
@@ -166,15 +186,11 @@ func TestAppsAuthHandshakeAuthorizesAdminMemberAndGrantOnly(t *testing.T) {
 		t.Fatalf("negado = %d %s", denied.Code, loc)
 	}
 	// concessão por e-mail abre; retirar fecha
-	if err := e.accessSvc.Grant(ctx, e.org, "", e.app, "visitante@acme.com"); err != nil {
-		t.Fatal(err)
-	}
+	e.setEmails(ctx, "visitante@acme.com")
 	if email, _ = e.ticketFrom(t, e.handshake(auth.Identity{Email: "visitante@acme.com", EmailVerified: true}, "/")); email != "visitante@acme.com" {
 		t.Fatalf("concessão = %s", email)
 	}
-	if err := e.accessSvc.Revoke(ctx, e.org, "", e.app, "visitante@acme.com"); err != nil {
-		t.Fatal(err)
-	}
+	e.setEmails(ctx)
 	if rr := e.handshake(auth.Identity{Email: "visitante@acme.com", EmailVerified: true}, "/"); !strings.Contains(rr.Header().Get("Location"), "/apps-auth/denied") {
 		t.Fatalf("depois de retirar = %s", rr.Header().Get("Location"))
 	}
@@ -257,8 +273,6 @@ func TestInternalGatewaySnapshotAndHeartbeat(t *testing.T) {
 	if rr := e.raw("GET", "/internal/gateway/snapshot", func(r *http.Request) { r.Header.Set("Authorization", "Bearer errado") }); rr.Code != http.StatusUnauthorized {
 		t.Fatalf("bearer errado = %d", rr.Code)
 	}
-	_ = e.accessSvc.Grant(ctx, e.org, "", e.app, "ana@acme.com")
-
 	rr := e.raw("GET", "/internal/gateway/snapshot", bearer)
 	var snap struct {
 		Version           int64
@@ -276,8 +290,8 @@ func TestInternalGatewaySnapshotAndHeartbeat(t *testing.T) {
 	if !ok || route.Visibility != "protected" || route.Upstream != "http://coolify-proxy:80" || snap.SessionHours != 8 || snap.RevocationMinutes != 5 {
 		t.Fatalf("rota = %+v snapshot=%+v", route, snap)
 	}
-	if got := strings.Join(route.Emails, ","); got != "admin@acme.com,ana@acme.com,maria@acme.com" {
-		t.Fatalf("e-mails = %s (admin, membro e concessão, em minúsculas e ordenados)", got)
+	if got := strings.Join(route.Emails, ","); got != "admin@acme.com,maria@acme.com" {
+		t.Fatalf("e-mails = %s (admin e membros da área, em minúsculas e ordenados)", got)
 	}
 	tag := rr.Header().Get("ETag")
 	if tag == "" {
@@ -286,11 +300,11 @@ func TestInternalGatewaySnapshotAndHeartbeat(t *testing.T) {
 	if again := e.raw("GET", "/internal/gateway/snapshot?wait=1", func(r *http.Request) { bearer(r); r.Header.Set("If-None-Match", tag) }); again.Code != http.StatusNotModified {
 		t.Fatalf("igual = %d", again.Code)
 	}
-	// retirar a concessão muda o snapshot na hora
-	_ = e.accessSvc.Revoke(ctx, e.org, "", e.app, "ana@acme.com")
+	// trocar para e-mails específicos muda o snapshot na hora
+	e.setEmails(ctx, "ana@acme.com")
 	changed := e.raw("GET", "/internal/gateway/snapshot?wait=1", func(r *http.Request) { bearer(r); r.Header.Set("If-None-Match", tag) })
-	if changed.Code != 200 || strings.Contains(changed.Body.String(), "ana@acme.com") || changed.Header().Get("ETag") == tag {
-		t.Fatalf("depois de retirar = %d %s", changed.Code, changed.Body)
+	if changed.Code != 200 || !strings.Contains(changed.Body.String(), "ana@acme.com") || strings.Contains(changed.Body.String(), "maria@acme.com") || changed.Header().Get("ETag") == tag {
+		t.Fatalf("depois de trocar = %d %s", changed.Code, changed.Body)
 	}
 	// público: sem e-mails; unmanaged: fora das rotas
 	_ = e.apps.SetVisibility(ctx, e.app.ID, apps.VisibilityPublic)
@@ -324,6 +338,17 @@ func TestInternalGatewaySnapshotAndHeartbeat(t *testing.T) {
 	}
 }
 
+// setEmails põe o app no modo de e-mails específicos com os e-mails dados (sem eles, volta ao modo de áreas).
+func (e *pubAPIEnv) setEmails(ctx context.Context, emails ...string) {
+	in := appaccess.PolicyInput{Mode: appaccess.ModeAreas, AreaIDs: []string{e.area}}
+	if len(emails) > 0 {
+		in.Mode, in.Emails = appaccess.ModeEmails, emails
+	}
+	if err := e.accessSvc.SetPolicy(ctx, e.org, e.adminU, e.app, in); err != nil {
+		panic(err)
+	}
+}
+
 func TestExternalAccessModeTurnsTheGatewayOff(t *testing.T) {
 	e := newPubAPIEnv(t)
 	e.external = true
@@ -334,8 +359,8 @@ func TestExternalAccessModeTurnsTheGatewayOff(t *testing.T) {
 		t.Fatalf("acesso = %d %s", got.Code, got.Body)
 	}
 	for name, rr := range map[string]*httptest.ResponseRecorder{
-		"visibilidade": e.call("PUT", path, e.admin, `{"visibility":"public","confirm":true}`),
-		"concessão":    e.call("PUT", path+"/grants", e.admin, `{"email":"ana@acme.com"}`),
+		"público": e.call("PUT", path, e.admin, `{"mode":"public","confirm":true,"areaIds":["`+e.area+`"]}`),
+		"e-mails": e.call("PUT", path, e.admin, `{"mode":"emails","areaIds":["`+e.area+`"],"emails":["ana@acme.com"]}`),
 	} {
 		if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "access.external") {
 			t.Fatalf("%s = %d %s", name, rr.Code, rr.Body)
@@ -353,7 +378,7 @@ func TestExternalAccessModeTurnsTheGatewayOff(t *testing.T) {
 	}
 	// o login dos apps não é oferecido a ninguém
 	e.external = false
-	if rr := e.call("PUT", path, e.admin, `{"visibility":"protected"}`); rr.Code != http.StatusNoContent {
+	if rr := e.call("PUT", path, e.admin, `{"mode":"areas","areaIds":["`+e.area+`"]}`); rr.Code != http.StatusNoContent {
 		t.Fatalf("voltando ao gateway = %d %s", rr.Code, rr.Body)
 	}
 }

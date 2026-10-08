@@ -53,6 +53,8 @@ type Deleter struct {
 	// Queue e Alerts: com fila, Enqueue exclui em segundo plano e uma falha vira alerta para o admin.
 	Queue  *jobs.Queue
 	Alerts *alerts.Service
+	// AccessRemover (opcional) tira a proteção do app do provedor de acesso antes de ele sumir do banco.
+	AccessRemover func(ctx context.Context, orgID, appID string) error
 }
 
 // Enqueue valida o pedido e põe a exclusão na fila, devolvendo na hora; a exclusão (que fala com o Docker, o
@@ -126,6 +128,11 @@ func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt 
 			if err := pub.DeleteApp(ctx, providers.RemoteApp{UUID: ref.UUID, Name: ref.Name}); err != nil {
 				return err
 			}
+		}
+	}
+	if d.AccessRemover != nil {
+		if err := d.AccessRemover(ctx, orgID, app.ID); err != nil {
+			return err
 		}
 	}
 	if !opt.KeepRepo {

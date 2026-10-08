@@ -2,7 +2,6 @@ package appaccess
 
 import (
 	"context"
-	"errors"
 	"sort"
 	"strings"
 	"sync"
@@ -35,6 +34,10 @@ type Service struct {
 	// External (opcional) diz se a proteção dos apps é feita fora do Craftero (CRAFTERO_GATEWAY_* ausentes): sem gateway, sem
 	// visibilidade nem concessões, e o snapshot sai vazio.
 	External func(ctx context.Context, orgID string) bool
+	// OnChange (opcional) é chamado depois de gravar uma política, para sincronizar com o provedor de acesso.
+	OnChange func(orgID, appID string)
+	// ProviderName (opcional) diz quem controla o acesso: "cloudflare", "gateway" ou "" se ninguém.
+	ProviderName func(ctx context.Context, orgID string) string
 	// PollEvery é de quanto em quanto tempo a espera longa do snapshot reavalia o acesso (padrão 2 s).
 	PollEvery time.Duration
 
@@ -49,26 +52,22 @@ func (s *Service) record(ctx context.Context, orgID, actorID, action, appID stri
 	}
 }
 
-// Authorize diz se o e-mail pode acessar o app: admin, membro da área do app ou pessoa com concessão.
+// Authorize diz se o e-mail pode acessar o app protegido, segundo a política dele (administradores sempre entram).
 func (s *Service) Authorize(ctx context.Context, orgID string, app *apps.App, email string) (bool, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
 		return false, nil
 	}
-	u, err := s.Users.GetByEmail(ctx, orgID, email)
-	switch {
-	case err == nil:
-		if u.Role == users.RoleAdmin {
-			return true, nil
-		}
-		if ok, err := s.Areas.IsMember(ctx, app.AreaID, u.ID); err != nil || ok {
-			return ok, err
-		}
-	case errors.Is(err, users.ErrNotFound):
-	default:
+	all, err := s.Desired(ctx, orgID)
+	if err != nil {
 		return false, err
 	}
-	return s.Repo.Has(ctx, app.ID, email)
+	d := all[app.ID]
+	if d == nil || d.Policy.Mode == ModePublic {
+		return d != nil, nil
+	}
+	i := sort.SearchStrings(d.Emails, email)
+	return i < len(d.Emails) && d.Emails[i] == email, nil
 }
 
 // AppByHost acha o app do host (de PublicURL) na organização.
@@ -85,117 +84,6 @@ func (s *Service) AppByHost(ctx context.Context, orgID, host string) (*apps.App,
 	return nil, apps.ErrNotFound
 }
 
-func (s *Service) external(ctx context.Context, orgID string) bool {
-	return s.External != nil && s.External(ctx, orgID)
-}
-
-// View é o que a tela de acesso mostra.
-type View struct {
-	External        bool    `json:"external"`
-	Visibility      string  `json:"visibility"`
-	Grants          []Grant `json:"grants"`
-	Members         int     `json:"members"`
-	LoginConfigured bool    `json:"loginConfigured"`
-}
-
-// Access devolve a visibilidade, as concessões e quantos membros a área tem.
-func (s *Service) Access(ctx context.Context, orgID string, app *apps.App) (*View, error) {
-	grants, err := s.Repo.List(ctx, app.ID)
-	if err != nil {
-		return nil, err
-	}
-	members, err := s.Areas.Members(ctx, app.AreaID)
-	if err != nil {
-		return nil, err
-	}
-	return &View{External: s.external(ctx, orgID), Visibility: app.Visibility, Grants: grants, Members: len(members), LoginConfigured: s.loginConfigured(ctx, orgID)}, nil
-}
-
-func (s *Service) loginConfigured(ctx context.Context, orgID string) bool {
-	return s.LoginConfigured != nil && s.LoginConfigured(ctx, orgID)
-}
-
-// SetVisibility troca a visibilidade. "public" exige confirm; "unmanaged" não é aceito como destino.
-func (s *Service) SetVisibility(ctx context.Context, orgID, actorID string, app *apps.App, vis string, confirm bool) error {
-	if s.external(ctx, orgID) {
-		return ErrExternalMode
-	}
-	switch vis {
-	case apps.VisibilityProtected:
-	case apps.VisibilityPublic:
-		if !confirm {
-			return ErrPublicNeedsConfirm
-		}
-	default:
-		return ErrBadVisibility
-	}
-	if app.Visibility == vis {
-		return nil
-	}
-	if err := s.Apps.SetVisibility(ctx, app.ID, vis); err != nil {
-		return err
-	}
-	s.record(ctx, orgID, actorID, "app.visibility", app.ID, map[string]any{"from": app.Visibility, "to": vis})
-	return nil
-}
-
-// Grant concede o acesso ao e-mail. O domínio precisa estar entre os autorizados do login dos apps (se houver lista).
-func (s *Service) Grant(ctx context.Context, orgID, actorID string, app *apps.App, email string) error {
-	if s.external(ctx, orgID) {
-		return ErrExternalMode
-	}
-	e, err := NormalizeEmail(email)
-	if err != nil {
-		return err
-	}
-	if s.Domains != nil {
-		domains, err := s.Domains(ctx, orgID)
-		if err != nil {
-			return err
-		}
-		if len(domains) > 0 && !domainIn(e, domains) {
-			return ErrDomainNotAllowed
-		}
-	}
-	added, err := s.Repo.Add(ctx, orgID, app.ID, e, actorID)
-	if err != nil {
-		return err
-	}
-	if added {
-		s.record(ctx, orgID, actorID, "app.access.grant", app.ID, map[string]any{"email": e})
-	}
-	return nil
-}
-
-func domainIn(email string, domains []string) bool {
-	at := strings.LastIndexByte(email, '@')
-	d := email[at+1:]
-	for _, a := range domains {
-		a = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(a), "@"))
-		if d == a || strings.HasSuffix(d, "."+a) {
-			return true
-		}
-	}
-	return false
-}
-
-// Revoke retira a concessão.
-func (s *Service) Revoke(ctx context.Context, orgID, actorID string, app *apps.App, email string) error {
-	e, err := NormalizeEmail(email)
-	if err != nil {
-		return err
-	}
-	removed, err := s.Repo.Remove(ctx, app.ID, e)
-	if err != nil {
-		return err
-	}
-	if !removed {
-		return ErrGrantNotFound
-	}
-	s.record(ctx, orgID, actorID, "app.access.revoke", app.ID, map[string]any{"email": e})
-	return nil
-}
-
 // Snapshot calcula o acesso de todos os apps com visibilidade protegida ou pública (os não gerenciados ficam de fora) e
 // o ETag. A versão sobe quando o conteúdo muda.
 func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot, string, error) {
@@ -209,15 +97,7 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 			st = *v
 		}
 	}
-	admins, err := s.emails(ctx, `SELECT email FROM users WHERE org_id = ? AND role = 'admin'`, orgID)
-	if err != nil {
-		return nil, "", err
-	}
-	members, err := s.membersByArea(ctx, orgID)
-	if err != nil {
-		return nil, "", err
-	}
-	grants, err := s.Repo.ByOrg(ctx, orgID)
+	desired, err := s.Desired(ctx, orgID)
 	if err != nil {
 		return nil, "", err
 	}
@@ -240,18 +120,8 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 			continue
 		}
 		r := gateway.Route{AppID: a.ID, Visibility: a.Visibility, Upstream: up}
-		if a.Visibility == apps.VisibilityProtected {
-			set := map[string]struct{}{}
-			for _, list := range [][]string{admins, members[a.AreaID], grants[a.ID]} {
-				for _, e := range list {
-					set[strings.ToLower(e)] = struct{}{}
-				}
-			}
-			r.Emails = make([]string, 0, len(set))
-			for e := range set {
-				r.Emails = append(r.Emails, e)
-			}
-			sort.Strings(r.Emails)
+		if d := desired[a.ID]; a.Visibility == apps.VisibilityProtected && d != nil {
+			r.Emails = d.Emails
 		}
 		snap.Routes[host] = r
 	}

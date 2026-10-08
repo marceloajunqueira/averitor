@@ -4,7 +4,7 @@ export interface Area {
   slug: string;
 }
 
-export type ConnectionKind = 'repo' | 'publisher' | 'identity';
+export type ConnectionKind = 'repo' | 'publisher' | 'identity' | 'access';
 
 export interface Connection {
   id: string;
@@ -323,16 +323,29 @@ export interface LogPage {
   source: 'live' | 'stored';
 }
 
-export interface AccessGrant {
-  email: string;
-  grantedBy?: string;
-  createdAt: string;
+export type AccessMode = 'areas' | 'emails' | 'public';
+
+export interface AccessArea {
+  id: string;
+  name: string;
+  selected: boolean;
+  locked: boolean;
+}
+
+export interface AccessSync {
+  state: 'synced' | 'pending' | 'error';
+  error?: string;
+  syncedAt?: string;
 }
 
 export interface AccessView {
   external: boolean;
-  visibility: Visibility;
-  grants: AccessGrant[];
+  provider: string;
+  mode: AccessMode;
+  areas: AccessArea[];
+  emails: string[];
+  canPublic: boolean;
   members: number;
   loginConfigured: boolean;
+  sync?: AccessSync;
 }

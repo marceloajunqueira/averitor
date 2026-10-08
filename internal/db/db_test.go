@@ -2,6 +2,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -118,5 +120,73 @@ func TestNewIDIsSortableAndUnique(t *testing.T) {
 			t.Fatalf("ids devem ser ordenáveis por tempo: %q < %q", id, prev)
 		}
 		prev = id
+	}
+}
+
+// A migração 0013 recria connections (novo tipo e provedor): os dados e as ligações de quem já usa precisam sobreviver.
+func TestAccessMigrationKeepsConnectionsAndTheirReferences(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.db")
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)", path)
+	w, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.SetMaxOpenConns(1)
+	d := &DB{Write: w, Read: w}
+	t.Cleanup(func() { _ = d.Close() })
+
+	if _, err := w.ExecContext(ctx, `CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := migrationsFS.ReadDir("migrations")
+	for _, e := range entries {
+		if e.Name() >= "0013_" || !strings.HasSuffix(e.Name(), ".sql") {
+			continue
+		}
+		body, _ := migrationsFS.ReadFile("migrations/" + e.Name())
+		if _, err := w.ExecContext(ctx, string(body)); err != nil {
+			t.Fatalf("%s: %v", e.Name(), err)
+		}
+		_, _ = w.ExecContext(ctx, `INSERT INTO schema_migrations VALUES (?, 'x')`, e.Name())
+	}
+	for _, q := range []string{
+		`INSERT INTO orgs (id, name, created_at) VALUES ('o1', 'Acme', 'x')`,
+		`INSERT INTO connections (id, org_id, kind, provider, name, config) VALUES ('c1', 'o1', 'repo', 'gitea', 'g', '{"a":1}'), ('c2', 'o1', 'publisher', 'coolify', 'p', '{}')`,
+		`INSERT INTO recipes (id, org_id, name, created_at) VALUES ('r1', 'o1', 'Web', 'x')`,
+	} {
+		if _, err := w.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	var refs int
+	if err := w.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_foreign_key_list('recipe_versions') WHERE "table" = 'connections'`).Scan(&refs); err != nil || refs == 0 {
+		t.Fatalf("recipe_versions deveria referenciar connections: %d %v", refs, err)
+	}
+	if _, err := w.ExecContext(ctx, `INSERT INTO recipe_versions (id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, created_at)
+		VALUES ('v1', 'r1', 1, 'c1', 'c2', '', 'x')`); err != nil {
+		t.Skipf("colunas de recipe_versions mudaram; ajuste o teste: %v", err)
+	}
+
+	if err := d.Migrate(ctx); err != nil {
+		t.Fatalf("migrar: %v", err)
+	}
+	var cfg string
+	if err := w.QueryRowContext(ctx, `SELECT config FROM connections WHERE id = 'c1'`).Scan(&cfg); err != nil || cfg != `{"a":1}` {
+		t.Fatalf("conexão perdida: %q %v", cfg, err)
+	}
+	var fk int
+	if err := w.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&fk); err != nil || fk != 0 {
+		t.Fatalf("referências quebradas: %d %v", fk, err)
+	}
+	if _, err := w.ExecContext(ctx, `INSERT INTO connections (id, org_id, kind, provider, name) VALUES ('c3', 'o1', 'access', 'cloudflare', 'cf')`); err != nil {
+		t.Fatalf("novo tipo deve ser aceito: %v", err)
+	}
+	if _, err := w.ExecContext(ctx, `INSERT INTO connections (id, org_id, kind, provider, name) VALUES ('c4', 'o1', 'outro', 'cloudflare', 'x')`); err == nil {
+		t.Fatal("tipo desconhecido deve continuar recusado")
+	}
+	// apagar uma conexão em uso continua barrado pela chave estrangeira
+	if _, err := w.ExecContext(ctx, `DELETE FROM connections WHERE id = 'c1'`); err == nil {
+		t.Fatal("conexão em uso não pode ser apagada")
 	}
 }

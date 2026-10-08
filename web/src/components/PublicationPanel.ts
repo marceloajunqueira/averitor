@@ -29,7 +29,7 @@ interface LogView {
   unavailable: boolean;
 }
 
-/** Gestão da publicação de um app: resumo e ações, variáveis, histórico com logs, logs do app e (admin) acesso. */
+/** Gestão da publicação de um app: resumo e ações, variáveis, histórico com logs, logs do app e acesso. */
 @customElement('publication-panel')
 export class PublicationPanel extends LitElement {
   static override styles = [
@@ -115,7 +115,6 @@ export class PublicationPanel extends LitElement {
   ];
 
   @property() appId = '';
-  @property({ type: Boolean }) admin = false;
 
   @state() private tab: Tab = 'summary';
   @state() private sum: PublicationSummary | null = null;
@@ -299,7 +298,7 @@ export class PublicationPanel extends LitElement {
       ...(s.capabilities.envs ? [['env', 'publication.tab.env'] as [Tab, string]] : []),
       ['history', 'publication.tab.history'],
       ...(s.capabilities.appLogs ? [['applog', 'publication.tab.applog'] as [Tab, string]] : []),
-      ...(this.admin ? [['access', 'publication.tab.access'] as [Tab, string]] : []),
+      ['access', 'publication.tab.access'],
     ];
     return html`
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}

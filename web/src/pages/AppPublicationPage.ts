@@ -8,7 +8,7 @@ import { pageStyles } from '../components/ui';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
-/** Gestão da publicação de um app: o admin vê tudo; o membro liberado, sem a aba de acesso (o servidor também confere). */
+/** Gestão da publicação de um app: o admin vê tudo; o membro liberado também define o acesso, menos tornar o app público (o servidor confere). */
 @customElement('app-publication-page')
 export class AppPublicationPage extends LitElement {
   static override styles = pageStyles;
@@ -42,7 +42,7 @@ export class AppPublicationPage extends LitElement {
       </div>
       <h1>${t('publication.title')}${this.name ? html`: ${this.name}` : nothing}</h1>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <publication-panel .appId=${this.params.id ?? ''} .admin=${admin}></publication-panel>
+      <publication-panel .appId=${this.params.id ?? ''}></publication-panel>
     `;
   }
 }

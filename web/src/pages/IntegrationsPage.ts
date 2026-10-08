@@ -44,6 +44,8 @@ const FIELD_LABELS: Record<string, string> = {
   ownerType: 'integrations.field.github_org',
   org: 'integrations.field.github_org',
   baseUrl: 'integrations.field.github_url',
+  accountId: 'integrations.field.account_id',
+  sessionDuration: 'integrations.field.session_duration',
 };
 
 /** Integrações: catálogo de serviços por categoria (origem do código, destino de publicação e provedores de login). */

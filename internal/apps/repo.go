@@ -33,6 +33,10 @@ const (
 	VisibilityPublic    = "public"
 	// VisibilityUnmanaged marca apps anteriores à gestão pelo portal: a proteção fica fora do Craftero.
 	VisibilityUnmanaged = "unmanaged"
+
+	// Quem entra num app protegido: administradores mais as áreas escolhidas, ou mais as pessoas liberadas por e-mail.
+	AccessAreas  = "areas"
+	AccessEmails = "emails"
 )
 
 // App é um produto criado a partir de uma Receita.
@@ -57,6 +61,7 @@ type App struct {
 	PublicationMgmtEnabled bool   // libera a gestão da publicação aos membros da área
 	Visibility             string // protected, public ou unmanaged
 	PinnedCommit           string // vazio = segue o ramo publicado
+	AccessMode             string // areas ou emails (quem entra no app protegido); público é Visibility = public
 }
 
 // Workspace é o ambiente de edição único do app.
@@ -81,14 +86,14 @@ func NewRepo(d *db.DB) *Repo { return &Repo{db: d} }
 
 const appCols = `id, org_id, area_id, COALESCE(folder_id, ''), COALESCE(ai_key_id, ''), recipe_id, recipe_version_id, name, repo_ref, publisher_ref,
 	public_url, terminal_enabled, last_publication_status, COALESCE(last_publication_at, ''), COALESCE(created_by, ''), created_at,
-	publication_mgmt_enabled, visibility, pinned_commit`
+	publication_mgmt_enabled, visibility, pinned_commit, access_mode`
 
 func scanApp(row interface{ Scan(...any) error }) (*App, error) {
 	var a App
 	var term, mgmt int
 	if err := row.Scan(&a.ID, &a.OrgID, &a.AreaID, &a.FolderID, &a.AIKeyID, &a.RecipeID, &a.RecipeVersionID, &a.Name, &a.RepoRef,
 		&a.PublisherRef, &a.PublicURL, &term, &a.LastPublicationStatus, &a.LastPublicationAt, &a.CreatedBy, &a.CreatedAt,
-		&mgmt, &a.Visibility, &a.PinnedCommit); err != nil {
+		&mgmt, &a.Visibility, &a.PinnedCommit, &a.AccessMode); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}

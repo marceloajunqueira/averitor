@@ -1,28 +1,63 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { api, del, errorMessage, get, put } from '../api/client';
-import type { AccessView, Settings } from '../api/types';
-import { icon } from './icons';
+import { api, errorMessage, get } from '../api/client';
+import type { AccessMode, AccessView } from '../api/types';
 import { pageStyles, textField } from './ui';
 import { t } from '../i18n';
 
-/** Acesso ao app publicado (só admin): visibilidade e pessoas liberadas por e-mail. */
+const MODES: AccessMode[] = ['areas', 'emails', 'public'];
+
+/** Quebra o texto do campo em e-mails (um por linha, ou separados por vírgula, ponto e vírgula ou espaço). */
+function parseEmails(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.split(/[\s,;]+/)) {
+    const e = raw.trim().toLowerCase();
+    if (e && !out.includes(e)) out.push(e);
+  }
+  return out;
+}
+
+/** Quem pode abrir o app publicado: áreas escolhidas, e-mails específicos ou público (só o administrador). */
 @customElement('access-panel')
 export class AccessPanel extends LitElement {
   static override styles = [
     pageStyles,
     css`
-      ul.grants {
-        list-style: none;
-        padding: 0;
+      .modes {
+        display: grid;
+        gap: 12px;
         margin: 8px 0;
+      }
+      .mode {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 4px 12px;
+        align-items: start;
+        padding: 12px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+      }
+      .mode[data-selected='true'] {
+        border-color: var(--md-sys-color-primary);
+      }
+      .mode[data-disabled='true'] {
+        opacity: 0.7;
+      }
+      .mode input {
+        margin-top: 4px;
+        accent-color: var(--md-sys-color-primary);
+      }
+      .mode .body {
+        display: grid;
+        gap: 8px;
+      }
+      .mode label.title {
         display: grid;
         gap: 4px;
       }
-      ul.grants li {
-        display: flex;
-        align-items: center;
-        gap: 8px;
+      .areas {
+        display: grid;
+        gap: 4px;
       }
     `,
   ];
@@ -30,9 +65,9 @@ export class AccessPanel extends LitElement {
   @property() appId = '';
 
   @state() private view: AccessView | null = null;
-  @state() private revocationMinutes = 5;
-  @state() private email = '';
-  @state() private askPublic = false;
+  @state() private mode: AccessMode = 'areas';
+  @state() private areaIds: string[] = [];
+  @state() private emailsText = '';
   @state() private confirmed = false;
   @state() private error = '';
   @state() private busy = false;
@@ -48,54 +83,83 @@ export class AccessPanel extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.view = await get<AccessView>(this.base);
-      const s = await get<Settings>('/api/v1/settings');
-      this.revocationMinutes = s.revocationMinutes || 5;
+      const v = await get<AccessView>(this.base);
+      this.view = v;
+      this.mode = v.mode;
+      this.areaIds = v.areas.filter((a) => a.selected).map((a) => a.id);
+      this.emailsText = v.emails.join('\n');
+      this.confirmed = false;
     } catch (e) {
       this.error = errorMessage(e);
     }
   }
 
-  private async run(fn: () => Promise<unknown>): Promise<boolean> {
+  private get dirty(): boolean {
+    const v = this.view;
+    if (!v) return false;
+    const sel = v.areas.filter((a) => a.selected).map((a) => a.id);
+    return (
+      this.mode !== v.mode ||
+      [...this.areaIds].sort().join() !== [...sel].sort().join() ||
+      parseEmails(this.emailsText).sort().join() !== [...v.emails].sort().join()
+    );
+  }
+
+  private get canSave(): boolean {
+    const v = this.view;
+    if (!v || this.busy || !this.dirty) return false;
+    if (this.mode === 'public') return v.canPublic && this.confirmed;
+    return this.areaIds.length > 0;
+  }
+
+  private async save(): Promise<void> {
     this.busy = true;
     try {
-      await fn();
+      await api('PUT', this.base, {
+        mode: this.mode,
+        areaIds: this.areaIds,
+        emails: parseEmails(this.emailsText),
+        confirm: this.confirmed,
+      });
       this.error = '';
       await this.load();
       this.dispatchEvent(new CustomEvent('changed', { bubbles: true, composed: true }));
-      return true;
     } catch (e) {
       this.error = errorMessage(e);
-      return false;
     } finally {
       this.busy = false;
     }
   }
 
-  private async setVisibility(visibility: 'protected' | 'public'): Promise<void> {
-    const ok = await this.run(() =>
-      api(
-        'PUT',
-        this.base,
-        visibility === 'public' ? { visibility, confirm: true } : { visibility },
-      ),
-    );
-    if (ok) {
-      this.askPublic = false;
-      this.confirmed = false;
+  private async retry(): Promise<void> {
+    this.busy = true;
+    try {
+      await api('POST', `${this.base}/sync`);
+      this.error = '';
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.busy = false;
+    }
+    try {
+      this.view = await get<AccessView>(this.base);
+    } catch {
+      /* o estado anterior continua na tela */
     }
   }
 
-  private async grant(): Promise<void> {
-    const email = this.email.trim();
-    if (!email) return;
-    if (await this.run(() => put(`${this.base}/grants`, { email }))) this.email = '';
+  private toggleArea(id: string, on: boolean): void {
+    this.areaIds = on ? [...this.areaIds, id] : this.areaIds.filter((x) => x !== id);
   }
 
   override render() {
     const v = this.view;
     if (!v)
-      return html`${this.error ? html`<p class="error" role="alert">${this.error}</p>` : html`<p class="muted">${t('publication.loading')}</p>`}`;
+      return html`${
+        this.error
+          ? html`<p class="error" role="alert">${this.error}</p>`
+          : html`<p class="muted">${t('publication.loading')}</p>`
+      }`;
     return html`
       <h2>${t('access.title')}</h2>
       ${v.external ? html`<p class="muted">${t('access.external')}</p>` : nothing}
@@ -106,41 +170,18 @@ export class AccessPanel extends LitElement {
 
   private renderBody(v: AccessView) {
     return html`
-      ${v.loginConfigured ? nothing : html`<p class="warning" role="alert">${t('access.login_not_configured')}</p>`}
-      ${this.renderVisibility(v)} ${v.visibility === 'protected' ? this.renderGrants(v) : nothing}
-    `;
-  }
-
-  private renderVisibility(v: AccessView) {
-    if (v.visibility === 'unmanaged')
-      return html`<div class="form">
-        <p class="muted">${t('access.unmanaged')}</p>
-        <div class="toolbar">
-          <md-filled-button
-            ?disabled=${this.busy}
-            @click=${() => void this.setVisibility('protected')}
-            >${t('access.make_managed')}</md-filled-button
-          >
-        </div>
-      </div>`;
-    if (v.visibility === 'public')
-      return html`<div class="form">
-        <div><span class="chip warn">${t('access.badge_public')}</span></div>
-        <p class="warning" role="alert">${t('access.public_warning')}</p>
-        <div class="toolbar">
-          <md-filled-button
-            ?disabled=${this.busy}
-            @click=${() => void this.setVisibility('protected')}
-            >${t('access.make_protected')}</md-filled-button
-          >
-        </div>
-      </div>`;
-    return html`<div class="form">
-      <div><span class="chip ok">${t('publication.visibility.protected')}</span></div>
-      <p class="muted">${t('access.protected_hint')}</p>
       ${
-        this.askPublic
-          ? html`<div class="warning" role="alertdialog" aria-label=${t('access.public')}>
+        v.provider === 'gateway' && !v.loginConfigured
+          ? html`<p class="warning" role="alert">${t('access.login_not_configured')}</p>`
+          : nothing
+      }
+      <p class="muted">${t('access.hint')}</p>
+      <div class="modes" role="radiogroup" aria-label=${t('access.title')}>
+        ${MODES.map((m) => this.renderMode(v, m))}
+      </div>
+      ${
+        this.mode === 'public' && v.canPublic
+          ? html`<div class="warning" role="alertdialog" aria-label=${t('access.mode.public')}>
               <p>${t('access.public_warning')}</p>
               <label class="check"
                 ><md-checkbox
@@ -149,66 +190,85 @@ export class AccessPanel extends LitElement {
                 ></md-checkbox
                 >${t('access.public_confirm')}</label
               >
-              <div class="toolbar">
-                <md-filled-button
-                  ?disabled=${this.busy || !this.confirmed}
-                  @click=${() => void this.setVisibility('public')}
-                  >${t('access.public')}</md-filled-button
-                >
-                <md-text-button
-                  @click=${() => {
-                    this.askPublic = false;
-                    this.confirmed = false;
-                  }}
-                  >${t('common.cancel')}</md-text-button
-                >
-              </div>
             </div>`
-          : html`<div class="toolbar">
-              <md-outlined-button @click=${() => (this.askPublic = true)}
-                >${t('access.public')}</md-outlined-button
-              >
-            </div>`
+          : nothing
       }
+      <div class="toolbar">
+        <md-filled-button ?disabled=${!this.canSave} @click=${() => void this.save()}
+          >${t('common.save')}</md-filled-button
+        >
+      </div>
+      ${this.renderSync(v)}
+    `;
+  }
+
+  private renderMode(v: AccessView, m: AccessMode) {
+    const locked = m === 'public' && !v.canPublic;
+    const selected = this.mode === m;
+    return html`<div class="mode" data-selected=${selected} data-disabled=${locked}>
+      <input
+        type="radio"
+        id="mode-${m}"
+        name="mode"
+        .checked=${selected}
+        ?disabled=${locked || this.busy}
+        @change=${() => (this.mode = m)}
+      />
+      <span class="body">
+        <label for="mode-${m}" class="title"
+          ><strong>${t(`access.mode.${m}`)}</strong>
+          <span class="muted">${t(`access.mode.${m}.hint`)}</span></label
+        >
+        ${locked ? html`<span class="muted">${t('access.public_admin_only')}</span>` : nothing}
+        ${selected && m === 'areas' ? this.renderAreas(v) : nothing}
+        ${selected && m === 'emails' ? this.renderEmails(v) : nothing}
+      </span>
     </div>`;
   }
 
-  private renderGrants(v: AccessView) {
-    return html`
-      <h2>${t('access.grants')}</h2>
-      <p class="muted">${t('access.members', { n: v.members })}</p>
-      ${
-        v.grants.length === 0
-          ? html`<p class="muted">${t('access.grants_empty')}</p>`
-          : html`<ul class="grants">
-              ${v.grants.map(
-                (g) =>
-                  html`<li>
-                    <span>${g.email}</span>
-                    ${g.grantedBy ? html`<span class="muted">${t('access.granted_by', { name: g.grantedBy })}</span>` : nothing}
-                    <button
-                      class="ibtn danger"
-                      aria-label=${t('access.grant_remove', { email: g.email })}
-                      title=${t('access.grant_remove', { email: g.email })}
-                      ?disabled=${this.busy}
-                      @click=${() => void this.run(() => del(`${this.base}/grants/${encodeURIComponent(g.email)}`))}
-                    >
-                      ${icon('trash', 18)}
-                    </button>
-                  </li>`,
-              )}
-            </ul>`
-      }
+  private renderAreas(v: AccessView) {
+    return html`<span class="areas">
+      ${v.areas.map(
+        (a) =>
+          html`<label class="check"
+            ><md-checkbox
+              ?checked=${this.areaIds.includes(a.id)}
+              ?disabled=${a.locked || this.busy}
+              @change=${(e: Event) => this.toggleArea(a.id, (e.target as HTMLInputElement).checked)}
+            ></md-checkbox
+            >${a.name}${a.locked ? html` <span class="muted">${t('access.area_locked')}</span>` : nothing}</label
+          >`,
+      )}
+      <span class="muted">${t('access.members', { n: v.members })}</span>
+    </span>`;
+  }
+
+  private renderEmails(v: AccessView) {
+    void v;
+    return html`<span class="areas">
+      ${textField(t('access.emails'), this.emailsText, (val) => (this.emailsText = val), {
+        rows: 6,
+        supporting: t('access.emails_hint'),
+      })}
+    </span>`;
+  }
+
+  private renderSync(v: AccessView) {
+    const s = v.sync;
+    if (!s) return nothing;
+    const cls = s.state === 'synced' ? 'ok' : s.state === 'error' ? 'bad' : 'busy';
+    return html`<h2>${t('access.sync.title')}</h2>
       <div class="toolbar">
-        ${textField(t('access.grant_email'), this.email, (val) => (this.email = val), { type: 'email' })}
-        <md-filled-button
-          ?disabled=${this.busy || this.email.trim() === ''}
-          @click=${() => void this.grant()}
-          >${t('access.grant_add')}</md-filled-button
-        >
+        <span class="chip ${cls}">${t(`access.sync.${s.state}`)}</span>
+        ${
+          s.state !== 'synced'
+            ? html`<md-outlined-button ?disabled=${this.busy} @click=${() => void this.retry()}
+                >${t('access.sync.retry')}</md-outlined-button
+              >`
+            : nothing
+        }
       </div>
-      <p class="muted">${t('access.revocation_note', { minutes: this.revocationMinutes })}</p>
-    `;
+      ${s.error ? html`<p class="error" role="alert">${s.error}</p>` : nothing}`;
   }
 }
 

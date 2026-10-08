@@ -35,14 +35,25 @@ describe('menu lateral', () => {
 });
 
 describe('catálogo de integrações', () => {
-  it('cobre as três categorias e todo item tem logotipo e descrição', () => {
+  it('cobre as quatro categorias e todo item tem logotipo e descrição', () => {
     expect(new Set(CATALOG.map((i) => i.category))).toEqual(
-      new Set(['repo', 'publisher', 'identity']),
+      new Set(['repo', 'publisher', 'access', 'identity']),
     );
     for (const i of CATALOG) {
       expect(i.logo, i.id).toBeTruthy();
       expect(i.desc, i.id).toMatch(/^integrations\.desc\./);
     }
+  });
+
+  it('Cloudflare Zero Trust pede a conta e o token, e a duração da sessão é opcional', () => {
+    const cf = byId('cloudflare');
+    const v = initialValues(cf);
+    expect(v.sessionDuration).toBe('24h');
+    expect(missingField(cf, v, false)).toBe('integrations.field.account_id');
+    expect(missingField(cf, { ...v, accountId: 'a'.repeat(32) }, false)).toBe(
+      'integrations.field.token',
+    );
+    expect(missingField(cf, { ...v, accountId: 'a'.repeat(32), credentials: 'x' }, false)).toBe('');
   });
 
   it('GitHub registra o App por manifesto: a organização é opcional (vazio = conta pessoal)', () => {
@@ -62,10 +73,14 @@ describe('catálogo de integrações', () => {
     expect(missingField(gh, v, false)).toBe('integrations.field.private_key');
     v.credentials = '-----BEGIN RSA PRIVATE KEY-----';
     expect(missingField(gh, v, false)).toBe('');
-    expect(missingField(gh, { org: 'acme', authMode: 'token' }, false)).toBe('integrations.field.token');
+    expect(missingField(gh, { org: 'acme', authMode: 'token' }, false)).toBe(
+      'integrations.field.token',
+    );
     // a organização é um recurso pago do GitHub: com token, vazio usa a conta do dono do token
     expect(missingField(gh, { authMode: 'token', credentials: 'ghp' }, false)).toBe('');
-    expect(buildPayload(gh, { authMode: 'token', org: '', credentials: 'ghp' }, { org: 'velha' }).config).toEqual({});
+    expect(
+      buildPayload(gh, { authMode: 'token', org: '', credentials: 'ghp' }, { org: 'velha' }).config,
+    ).toEqual({});
   });
 
   it('o modo de registro por manifesto só existe ao criar', () => {
@@ -79,7 +94,12 @@ describe('catálogo de integrações', () => {
     expect(missingField(g, v, false)).toBe('integrations.field.allowed_domains');
     expect(missingField(g, { ...v, enabled: 'false' }, false)).toBe('');
     const p = buildPayload(g, { ...v, allowedEmailDomains: 'acme.com', enabled: 'true' });
-    expect(p.config).toEqual({ clientId: 'Iv1.x', allowedEmailDomains: ['acme.com'], enabled: true, preset: 'github' });
+    expect(p.config).toEqual({
+      clientId: 'Iv1.x',
+      allowedEmailDomains: ['acme.com'],
+      enabled: true,
+      preset: 'github',
+    });
     const off = buildPayload(g, { ...v, enabled: 'false' }, { baseUrl: 'https://api.github.com' });
     expect(off.config.enabled).toBe(false);
   });

@@ -18,6 +18,8 @@ const (
 	KindRepo      = "repo"
 	KindPublisher = "publisher"
 	KindIdentity  = "identity"
+	// KindAccess é o provedor que controla quem abre os apps publicados (Cloudflare Zero Trust).
+	KindAccess = "access"
 )
 
 var (
@@ -33,6 +35,7 @@ var providersByKind = map[string][]string{
 	KindRepo:      {"gitea", "github"},
 	KindPublisher: {"coolify"},
 	KindIdentity:  {"oidc", "github"},
+	KindAccess:    {"cloudflare"},
 }
 
 // Connection é o que a API mostra; credenciais aparecem só como HasCredentials.

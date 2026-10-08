@@ -60,10 +60,9 @@ function mockFetch(routes: Record<string, unknown>) {
   return calls;
 }
 
-async function mount(admin: boolean): Promise<PublicationPanel> {
+async function mount(): Promise<PublicationPanel> {
   const el = document.createElement('publication-panel') as PublicationPanel;
   el.appId = 'app1';
-  el.admin = admin;
   document.body.append(el);
   await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Falhou'));
   return el;
@@ -88,7 +87,7 @@ describe('publication-panel', () => {
   });
 
   it('mostra falha com etapa, log guardado, versão fixada e aviso de público', async () => {
-    const el = await mount(true);
+    const el = await mount();
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('npm ERR! build quebrou'));
     const text = el.shadowRoot!.textContent!;
     expect(text).toContain('Falhou na etapa: Construindo');
@@ -100,13 +99,10 @@ describe('publication-panel', () => {
     expect(text).toContain('Voltar a seguir o código mais recente');
   });
 
-  it('só o admin tem a aba de acesso', async () => {
-    const admin = await mount(true);
-    expect(admin.shadowRoot!.querySelector('#tab-access')).not.toBeNull();
-    document.body.innerHTML = '';
-    const member = await mount(false);
-    expect(member.shadowRoot!.querySelector('#tab-access')).toBeNull();
-    expect(member.shadowRoot!.querySelector('#tab-summary')?.getAttribute('aria-selected')).toBe(
+  it('a aba de acesso aparece para quem gere a publicação', async () => {
+    const el = await mount();
+    expect(el.shadowRoot!.querySelector('#tab-access')).not.toBeNull();
+    expect(el.shadowRoot!.querySelector('#tab-summary')?.getAttribute('aria-selected')).toBe(
       'true',
     );
   });

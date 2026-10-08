@@ -302,16 +302,18 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, publicationHistory);
       case p === "/apps/app1/publication/access":
         return json(route, {
-          visibility: "protected",
-          grants: [
-            {
-              email: "ana@acme.com",
-              grantedBy: "admin@acme.com",
-              createdAt: "2026-01-01T00:00:00Z",
-            },
+          external: false,
+          provider: "cloudflare",
+          mode: "emails",
+          areas: [
+            { id: "a1", name: "Financeiro", selected: true, locked: false },
+            { id: "a2", name: "Vendas", selected: false, locked: false },
           ],
+          emails: ["ana@acme.com"],
+          canPublic: true,
           members: 3,
-          loginConfigured: true,
+          loginConfigured: false,
+          sync: { state: "synced", syncedAt: "2026-01-01T00:00:00Z" },
         });
       case p === "/apps/app1/publication/app-log":
         return json(route, { text: "servidor ouvindo na porta 3000" });

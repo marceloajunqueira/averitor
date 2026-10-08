@@ -28,6 +28,15 @@ export const LOGOS: Record<string, Logo> = {
       },
     ],
   },
+  cloudflare: {
+    title: 'Cloudflare',
+    paths: [
+      {
+        d: 'M17.5 19H7a5 5 0 0 1-.9-9.92A6 6 0 0 1 17.6 8.6 5.2 5.2 0 0 1 17.5 19z',
+        fill: '#F38020',
+      },
+    ],
+  },
   coolify: {
     title: 'Coolify',
     paths: [

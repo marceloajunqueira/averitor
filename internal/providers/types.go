@@ -230,3 +230,21 @@ type Deployment struct {
 type IdentityReporter interface {
 	Identity(ctx context.Context) (string, error)
 }
+
+// AccessSpec é a política de acesso de um app no provedor de acesso (Cloudflare Zero Trust): quem pode abrir o host.
+type AccessSpec struct {
+	Name   string   // nome da aplicação no provedor
+	Host   string   // host do app, sem esquema
+	Public bool     // qualquer pessoa entra (bypass), sem login
+	Emails []string // quem entra quando não é público (minúsculas, sem repetição)
+}
+
+// RemoteAccess guarda o que o provedor de acesso criou para um app; vazio = ainda não existe lá.
+type RemoteAccess struct{ AppID, PolicyID string }
+
+// AccessProvider cria e mantém a proteção de um host no provedor de acesso; Ensure é idempotente.
+type AccessProvider interface {
+	Test(ctx context.Context) error
+	Ensure(ctx context.Context, spec AccessSpec, cur RemoteAccess) (RemoteAccess, error)
+	Remove(ctx context.Context, cur RemoteAccess) error
+}

@@ -29,7 +29,7 @@ export interface Integration {
   /** Id do catálogo (não é o da conexão). */
   id: string;
   category: ConnectionKind;
-  /** Provedor no servidor (gitea, github, coolify, oidc). */
+  /** Provedor no servidor (gitea, github, coolify, cloudflare, oidc). */
   provider: string;
   /** Chave do logotipo em LOGOS. */
   logo: string;
@@ -191,6 +191,45 @@ export const CATALOG: Integration[] = [
     ],
   },
   {
+    id: 'cloudflare',
+    category: 'access',
+    provider: 'cloudflare',
+    logo: 'cloudflare',
+    desc: 'integrations.desc.cloudflare',
+    defaults: { sessionDuration: '24h', enabled: 'true' },
+    fields: [
+      {
+        key: 'accountId',
+        label: 'integrations.field.account_id',
+        hint: 'integrations.hint.account_id',
+        required: true,
+      },
+      {
+        key: 'sessionDuration',
+        label: 'integrations.field.session_duration',
+        hint: 'integrations.hint.session_duration',
+        placeholder: '24h',
+      },
+      {
+        key: 'credentials',
+        label: 'integrations.field.token',
+        hint: 'integrations.hint.cloudflare_token',
+        type: 'password',
+        required: true,
+      },
+      {
+        key: 'enabled',
+        label: 'integrations.field.access_enabled',
+        type: 'select',
+        bool: true,
+        options: [
+          ['true', 'integrations.enabled.on'],
+          ['false', 'integrations.enabled.off'],
+        ],
+      },
+    ],
+  },
+  {
     id: 'login-github',
     category: 'identity',
     provider: 'github',
@@ -294,7 +333,7 @@ export const CATALOG: Integration[] = [
   },
 ];
 
-export const CATEGORIES: ConnectionKind[] = ['repo', 'publisher', 'identity'];
+export const CATEGORIES: ConnectionKind[] = ['repo', 'publisher', 'access', 'identity'];
 
 /** Item do catálogo que corresponde a uma conexão já cadastrada (para mostrar o logotipo e abrir a edição). */
 export function integrationOf(c: Connection): Integration {

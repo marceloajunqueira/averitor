@@ -38,6 +38,7 @@ import (
 	"github.com/craftero/craftero/internal/metrics"
 	"github.com/craftero/craftero/internal/orgctx"
 	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/providers/access/cloudflare"
 	"github.com/craftero/craftero/internal/providers/publisher/coolify"
 	"github.com/craftero/craftero/internal/providers/repo/gitea"
 	"github.com/craftero/craftero/internal/providers/repo/github"
@@ -140,6 +141,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	registry.RegisterRepo("gitea", gitea.New)
 	registry.RegisterRepo("github", github.New)
 	registry.RegisterPublisher("coolify", coolify.New)
+	registry.RegisterAccess("cloudflare", cloudflare.New)
 	registry.SetIdentityTester(auth.TestIdentity)
 	alertSvc := alerts.New(d)
 	settingsSvc := settings.New(d)
@@ -196,18 +198,32 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
 	}
-	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec,
-		DefaultVisibility: func(ctx context.Context, orgID string) string {
-			if !cfg.GatewayEnabled() {
-				return apps.VisibilityUnmanaged // sem gateway, o acesso é controlado por fora
-			}
-			return apps.VisibilityProtected
-		}}
+	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
 	// sem CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
-	externalAccess := func(context.Context, string) bool { return !cfg.GatewayEnabled() }
+	// provedor de acesso externo (Cloudflare Zero Trust): a primeira conexão do tipo access que está ligada
+	accessConn := func(ctx context.Context, orgID string) *connections.Connection {
+		list, err := connSvc.List(ctx, orgID, connections.KindAccess)
+		if err != nil {
+			return nil
+		}
+		for i := range list {
+			var c struct {
+				Enabled *bool `json:"enabled"`
+			}
+			_ = json.Unmarshal(list[i].Config, &c)
+			if c.Enabled == nil || *c.Enabled {
+				return &list[i]
+			}
+		}
+		return nil
+	}
+	// sem gateway e sem provedor de acesso, o acesso aos apps é controlado por fora e o Craftero não mexe nele
+	externalAccess := func(ctx context.Context, orgID string) bool {
+		return !cfg.GatewayEnabled() && accessConn(ctx, orgID) == nil
+	}
 	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess}
 	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
 
@@ -345,12 +361,39 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}
 	}
-	accessAPI := &api.AppAccessAPI{Svc: accessSvc, Apps: appRepo, Settings: settingsSvc, Logins: appLogins, Keys: gwKeys, Token: cfg.GatewayToken,
+	accessSyncer := &appaccess.Syncer{DB: d, Svc: accessSvc, Log: log,
+		Provider: func(ctx context.Context, orgID string) (providers.AccessProvider, string, error) {
+			c := accessConn(ctx, orgID)
+			if c == nil {
+				return nil, "", nil
+			}
+			p, err := registry.Access(ctx, orgID, c.ID)
+			return p, c.Provider, err
+		}}
+	accessSvc.ProviderName = func(ctx context.Context, orgID string) string {
+		if c := accessConn(ctx, orgID); c != nil {
+			return c.Provider
+		}
+		if cfg.GatewayEnabled() {
+			return "gateway"
+		}
+		return ""
+	}
+	accessSvc.OnChange = func(orgID, appID string) {
+		go func() {
+			if err := accessSyncer.SyncApp(ctx, orgID, appID); err != nil && ctx.Err() == nil {
+				log.Warn("não foi possível sincronizar o acesso do app", "app", appID, "err", err)
+			}
+		}()
+	}
+	deleter.AccessRemover = accessSyncer.Remove
+	accessAPI := &api.AppAccessAPI{Syncer: accessSyncer, Svc: accessSvc, Apps: appRepo, Settings: settingsSvc, Logins: appLogins, Keys: gwKeys, Token: cfg.GatewayToken,
 		Heartbeats: heartbeats, PublicURL: cfg.PublicURL, Secure: strings.HasPrefix(strings.ToLower(cfg.PublicURL), "https://"), Audit: auditRec, Log: log}
-	publicationAPI.Extra = append(publicationAPI.Extra, accessAPI.MountAdmin)
+	publicationAPI.Extra = append(publicationAPI.Extra, accessAPI.MountManage)
 	publicationAPI.Heartbeats = heartbeats
 
 	sched := scheduler.New(15*time.Second, log)
+	sched.Register("sincronizar-acesso", time.Minute, func(ctx context.Context) error { return accessSyncer.SyncAll(ctx, org.OrgID) })
 	sched.Register("saude-acesso-apps", time.Minute, (&scheduler.GatewayJob{
 		DB: d, Alerts: alertSvc, External: externalAccess, GatewayAlive: heartbeats.Alive,
 		ProtectedApps: func(ctx context.Context, orgID string) (int, error) {
