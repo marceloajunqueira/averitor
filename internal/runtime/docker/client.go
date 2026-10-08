@@ -341,6 +341,7 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		_, _ = c.cli.ContainerRemove(ctx, existing.Container.ID, client.ContainerRemoveOptions{Force: true})
 	}
 
+	init := true
 	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/craftero"}
 	for _, m := range spec.Mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
@@ -353,6 +354,7 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 			Resources:   container.Resources{Memory: spec.MemoryB, NanoCPUs: spec.NanoCPUs},
 			CapDrop:     []string{"ALL"},
 			SecurityOpt: []string{"no-new-privileges"},
+			Init:        &init, // recolhe os processos do pip que terminam em segundo plano
 		},
 		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{netName: {}}},
 		Name:             name,

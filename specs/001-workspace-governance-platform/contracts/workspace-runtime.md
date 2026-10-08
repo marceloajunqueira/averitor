@@ -1,7 +1,8 @@
 # Contrato: Runtime do Workspace
 
 Define o que o Craftero entrega ao contêiner do workspace e o que a imagem `craftero-workspace` deve fazer. O objetivo é que
-o start seja rápido e que nada seja instalado ou baixado (FR-026d, Princípio VI).
+o start seja rápido: a imagem é mínima (Python, git e o editor) e nada é baixado no start além do repositório e das
+dependências Python do app, instaladas em segundo plano pelo entrypoint (FR-026d, Princípio VI).
 
 ## Contêiner
 
@@ -50,7 +51,10 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
    code-server fica habilitado e a extensão Zoo Code sai da lista de extensões.
    Renderiza `settings.json` do code-server a partir de `CRAFTERO_EDITOR_CONFIG` e aponta o Zoo Code para
    `/run/craftero/zoo-settings.json` (`zoo-code.autoImportSettingsPath`).
-5. Inicia `code-server --auth none --bind-addr 0.0.0.0:13337 --locale pt-br` com
+5. Se o repositório tem `requirements.txt`, instala as dependências em segundo plano com `pip install --user` (pacotes em
+   `~/.local`, que persiste; o editor não espera). Só reinstala quando o hash do arquivo muda (`~/.craftero/requirements.sha256`);
+   o andamento fica em `~/.craftero/deps.status` (`installing`, `done`, `failed`) e a saída em `~/.craftero/deps.log`.
+6. Inicia `code-server --auth none --bind-addr 0.0.0.0:13337 --locale pt-br` com
    `--extensions-dir /home/craftero/.local/share/code-server/extensions` (extensões do usuário, no diretório do app),
    as extensões baseline da imagem (`/opt/extensions`, registradas em `extensions.json`) e
    `--user-data-dir /home/craftero/.local/share/code-server`. **Não** executa `apt`, `curl | sh`, nem instala extensões.

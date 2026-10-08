@@ -1,5 +1,6 @@
 # Imagem do ambiente de edição do Craftero: code-server + Zoo Code + pacote pt-BR.
-# Tudo é instalado no build; o start não baixa nem instala nada (contracts/workspace-runtime.md).
+# Imagem mínima: só Python, git e o editor. As dependências Python de cada app (requirements.txt) são instaladas
+# pelo entrypoint ao ligar o ambiente, em ~/.local, que persiste entre as ligações (contracts/workspace-runtime.md).
 # Build: docker build -t craftero-workspace workspace-image/
 
 FROM debian:bookworm-slim
@@ -10,13 +11,14 @@ LABEL craftero.image="1" \
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl wget git openssh-client ripgrep jq locales procps unzip xz-utils bzip2 \
-      python3 python3-pip python3-venv python3-dev gcc libc6-dev make nodejs npm \
+      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
+      python3 python3-pip python3-venv \
  && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 
 # code-server (versão fixa)
-RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "${CODE_SERVER_VERSION}"
+RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "${CODE_SERVER_VERSION}" \
+ && rm -rf /root/.cache /tmp/*
 
 # usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
 RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
@@ -58,7 +60,9 @@ RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint
 
 # O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
 # em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
+# PIP_NO_CACHE_DIR: o cache do pip não pode crescer dentro do disco do app.
 ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 USER craftero
 WORKDIR /home/craftero

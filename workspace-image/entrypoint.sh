@@ -1,6 +1,6 @@
 #!/bin/bash
-# Entrypoint do ambiente de edição. Só prepara o diretório do app, renderiza configuração e inicia o
-# code-server: não instala nada e não baixa nada além do repositório (contracts/workspace-runtime.md).
+# Entrypoint do ambiente de edição. Prepara o diretório do app, renderiza a configuração, instala em segundo plano as
+# dependências Python do app (requirements.txt) e inicia o code-server (contracts/workspace-runtime.md).
 set -euo pipefail
 
 APP="${CRAFTERO_APP:?CRAFTERO_APP não definido}"
@@ -109,6 +109,28 @@ if [ -f /opt/extensions/extensions.json ]; then
     echo "aviso: não foi possível registrar as extensões da imagem" >&2
   fi
 fi
+
+# 4c. dependências Python do app: instala o requirements.txt do repositório em segundo plano, sem atrasar o editor.
+# Só reinstala quando o arquivo muda (o hash fica em ~/.craftero); os pacotes ficam em ~/.local, que persiste.
+# O andamento fica em ~/.craftero/deps.status (installing, done ou failed) e a saída do pip em deps.log.
+DEPS_DIR="$HOME_DIR/.craftero"
+install_deps() {
+  local req="$WORKDIR/requirements.txt" sum
+  if [ ! -f "$req" ]; then rm -f "$DEPS_DIR/deps.status"; return 0; fi
+  sum=$(sha256sum "$req" | cut -d' ' -f1)
+  if [ "$(cat "$DEPS_DIR/requirements.sha256" 2>/dev/null)" = "$sum" ]; then
+    echo done > "$DEPS_DIR/deps.status"
+    return 0
+  fi
+  echo installing > "$DEPS_DIR/deps.status"
+  if timeout 1200 python3 -m pip install --user --no-input -r "$req" > "$DEPS_DIR/deps.log" 2>&1; then
+    echo "$sum" > "$DEPS_DIR/requirements.sha256"
+    echo done > "$DEPS_DIR/deps.status"
+  else
+    echo failed > "$DEPS_DIR/deps.status"
+  fi
+}
+install_deps &
 
 # 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
 exec code-server \
