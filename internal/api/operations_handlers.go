@@ -27,6 +27,10 @@ type OperationsAPI struct {
 	Alerts   *alerts.Service
 	Queue    *jobs.Queue
 	Now      func() time.Time
+	// HostMemory devolve a memória total e a disponível do servidor; padrão: /proc/meminfo.
+	HostMemory func() (total, available uint64, err error)
+	// HostCPU devolve o uso de CPU da máquina (0 a 100) e o número de núcleos; padrão: /proc/stat.
+	HostCPU func() (percent float64, cores int, err error)
 }
 
 // Mount registra as rotas.
@@ -49,6 +53,7 @@ type workspaceOps struct {
 	TTLEndsAt      string         `json:"ttlEndsAt,omitempty"`
 	MemBytes       int64          `json:"memBytes"`
 	CPUMillis      int64          `json:"cpuMillis"`
+	CPULimitMillis int64          `json:"cpuLimitMillis"`
 	DiskBytes      int64          `json:"diskBytes"`
 	DiskLimitBytes int64          `json:"diskLimitBytes"`
 	WorkspaceID    string         `json:"workspaceId"`
@@ -61,9 +66,18 @@ type operationsResponse struct {
 	Workspaces []workspaceOps `json:"workspaces"`
 }
 
+// serverOps: memBytes e cpuMillis são do processo do Craftero; hostTotalBytes e hostUsedBytes, do servidor inteiro.
+// sharedHostCPU guarda a leitura anterior de /proc/stat entre as chamadas do painel.
+var sharedHostCPU = &metrics.HostCPU{}
+
 type serverOps struct {
-	MemBytes  int64 `json:"memBytes"`
-	CPUMillis int64 `json:"cpuMillis"`
+	MemBytes       int64 `json:"memBytes"`
+	CPUMillis      int64 `json:"cpuMillis"`
+	HostTotalBytes int64 `json:"hostTotalBytes"`
+	HostUsedBytes  int64 `json:"hostUsedBytes"`
+	// HostCPUPercent é o uso de CPU da máquina inteira (0 a 100) e HostCPUs, o número de núcleos.
+	HostCPUPercent float64 `json:"hostCpuPercent"`
+	HostCPUs       int     `json:"hostCpus"`
 }
 
 func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +103,20 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	hostMem := a.HostMemory
+	if hostMem == nil {
+		hostMem = metrics.ReadHostMemory
+	}
+	if total, avail, err := hostMem(); err == nil && total > 0 {
+		resp.Server.HostTotalBytes, resp.Server.HostUsedBytes = int64(total), int64(total-min(avail, total))
+	}
+	hostCPU := a.HostCPU
+	if hostCPU == nil {
+		hostCPU = sharedHostCPU.Percent
+	}
+	if pct, cores, err := hostCPU(); err == nil && cores > 0 {
+		resp.Server.HostCPUPercent, resp.Server.HostCPUs = pct, cores
 	}
 	for _, ws := range wss {
 		app, err := a.Apps.Get(ctx, org, ws.AppID)
@@ -118,6 +146,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		if ver, err := a.Recipes.GetVersion(ctx, app.RecipeVersionID); err == nil {
 			if res, err := recipes.ParseResources(ver.Resources); err == nil {
 				row.DiskLimitBytes = int64(res.DiskMB) << 20
+				row.CPULimitMillis = int64(res.CPUs * 1000)
 			}
 		}
 		resp.Workspaces = append(resp.Workspaces, row)

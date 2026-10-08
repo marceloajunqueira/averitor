@@ -112,7 +112,9 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	ghapi := &GitHubAppAPI{Conns: conns, Audit: au, PublicURL: "https://craftero.test", MasterKey: bytes.Repeat([]byte{8}, 32),
 		AfterConnectionCreated: func(ctx context.Context, orgID string) { _, _ = seeder.EnsureDefault(ctx, orgID) }}
 	brapi := &BrandingAPI{Svc: &branding.Service{DB: d}, Audit: au}
-	opapi := &OperationsAPI{DB: d, Apps: e.apps, Areas: e.areas, Recipes: e.rec, Settings: set, Lock: e.lock, Alerts: e.alerts}
+	opapi := &OperationsAPI{DB: d, Apps: e.apps, Areas: e.areas, Recipes: e.rec, Settings: set, Lock: e.lock, Alerts: e.alerts,
+		HostMemory: func() (uint64, uint64, error) { return 22 << 30, 6 << 30, nil },
+		HostCPU:    func() (float64, int, error) { return 37.5, 8, nil }}
 
 	e.h = Router(Deps{
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas,

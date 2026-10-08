@@ -90,9 +90,16 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 	if out.Running != 1 || out.Max != 20 || len(out.Workspaces) != 1 || out.Server.MemBytes != 90<<20 {
 		t.Fatalf("operações = %s", rr.Body)
 	}
+	// a memória do servidor é a da máquina (total e em uso), e não só a do processo do Craftero
+	if out.Server.HostTotalBytes != 22<<30 || out.Server.HostUsedBytes != 16<<30 {
+		t.Fatalf("memória do servidor = %+v", out.Server)
+	}
+	if out.Server.HostCPUPercent != 37.5 || out.Server.HostCPUs != 8 {
+		t.Fatalf("CPU do servidor = %+v", out.Server)
+	}
 	w0 := out.Workspaces[0]
 	if w0.AppName != "orcamento" || w0.AreaName != "Financeiro" || w0.State != "running" || w0.MemBytes != 300<<20 || w0.CPUMillis != 250 ||
-		w0.DiskBytes != 120<<20 || w0.DiskLimitBytes != 300<<20 || w0.TTLStartedAt == "" || w0.TTLEndsAt == "" {
+		w0.DiskBytes != 120<<20 || w0.DiskLimitBytes != 300<<20 || w0.CPULimitMillis != 1000 || w0.TTLStartedAt == "" || w0.TTLEndsAt == "" {
 		t.Fatalf("workspace = %+v", w0)
 	}
 

@@ -3,12 +3,20 @@ import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
 import { icon, type IconName } from '../components/icons';
-import { iconButton, pageStyles } from '../components/ui';
+import { filterSelect, iconButton, pageStyles, statCard } from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
 const mb = (b: number) => `${Math.round(b / (1024 * 1024))} MB`;
+const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+const gb = (b: number) => (b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+type Sort = 'default' | 'memory' | 'disk' | 'cpu';
+
+/** Uso de CPU do ambiente em % do limite da Receita (100% = o limite inteiro; sem limite conhecido, de 1 CPU). */
+const cpuPercent = (w: WorkspaceOps) =>
+  (w.cpuMillis / (w.cpuLimitMillis > 0 ? w.cpuLimitMillis : 1000)) * 100;
 
 /** Painel de operação: estado, quem usa, ligados/máximo, início do TTL e consumo de cada ambiente. */
 @customElement('operations-page')
@@ -96,6 +104,7 @@ export class OperationsPage extends LitElement {
   @state() private history: Sample[] = [];
   @state() private queue: QueueStats[] = [];
   @state() private selected = '';
+  @state() private sort: Sort = 'default';
   @state() private error = '';
   private timer: number | undefined;
 
@@ -159,19 +168,18 @@ export class OperationsPage extends LitElement {
     </div>`;
   }
 
-  private stat(ico: IconName, label: string, value: string, sub = '') {
-    return html`<div class="stat">
-      <span class="ico">${icon(ico, 22)}</span>
-      <div>
-        <div class="label">${label}</div>
-        <div class="value">${value}</div>
-        ${sub ? html`<div class="sub">${sub}</div>` : nothing}
-      </div>
-    </div>`;
+  private sorted(list: WorkspaceOps[]): WorkspaceOps[] {
+    const key: Record<Sort, (w: WorkspaceOps) => number> = {
+      default: () => 0,
+      memory: (w) => w.memBytes,
+      disk: (w) => w.diskBytes,
+      cpu: cpuPercent,
+    };
+    return [...list].sort((a, b) => key[this.sort](b) - key[this.sort](a));
   }
 
   private workspace(w: WorkspaceOps) {
-    const pct =
+    const diskPct =
       w.diskLimitBytes > 0 ? Math.min(100, Math.round((w.diskBytes / w.diskLimitBytes) * 100)) : 0;
     return html`<div class="ws">
       <div class="ws-head">
@@ -190,15 +198,17 @@ export class OperationsPage extends LitElement {
           >${icon('memory', 16)}${mb(w.memBytes)}</span
         >
         <span class="m"
-          ><span class="sr">${t('operations.ws.cpu')}</span>${icon('speed', 16)}${w.cpuMillis}
-          m</span
+          ><span class="sr">${t('operations.ws.cpu')}</span>${icon('speed', 16)}<span
+            title=${t('operations.ws.cpu_title', { limit: (w.cpuLimitMillis || 1000) / 1000 })}
+            >${pct(cpuPercent(w))}</span
+          ></span
         >
         <span class="m"
           ><span class="sr">${t('operations.ws.disk')}</span>${icon('disk', 16)}${mb(w.diskBytes)} /
           ${mb(w.diskLimitBytes)}</span
         >
       </div>
-      <div class="bar" role="presentation"><span style="width:${pct}%"></span></div>
+      <div class="bar" role="presentation"><span style="width:${diskPct}%"></span></div>
       ${w.inUseBy ? html`<span class="m small">${icon('person', 16)}${t('my_apps.in_use_by', { name: w.inUseBy })}</span>` : nothing}
       ${w.ttlEndsAt ? html`<span class="m small muted">${icon('clock', 16)}${t('operations.ttl_ends', { when: new Date(w.ttlEndsAt).toLocaleString() })}</span>` : nothing}
       <div class="ws-foot">
@@ -222,11 +232,32 @@ export class OperationsPage extends LitElement {
       <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="stats">
-        ${this.stat('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
-        ${this.stat('memory', t('operations.stat.memory'), mb(o.server.memBytes))}
-        ${this.stat('speed', t('operations.stat.cpu'), `${o.server.cpuMillis} m`)}
+        ${statCard('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
+        ${
+          o.server.hostTotalBytes > 0
+            ? statCard(
+                'memory',
+                t('operations.stat.memory'),
+                `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`,
+                t('operations.stat.memory_craftero', { size: mb(o.server.memBytes) }),
+              )
+            : statCard('memory', t('operations.stat.memory'), mb(o.server.memBytes))
+        }
+        ${
+          o.server.hostCpus > 0
+            ? statCard(
+                'speed',
+                t('operations.stat.cpu'),
+                pct(o.server.hostCpuPercent),
+                t('operations.stat.cpu_detail', {
+                  cores: o.server.hostCpus,
+                  craftero: pct(o.server.cpuMillis / (o.server.hostCpus * 10)),
+                }),
+              )
+            : statCard('speed', t('operations.stat.cpu'), pct(o.server.cpuMillis / 10))
+        }
         ${this.queue.map((q) =>
-          this.stat(
+          statCard(
             queueIcons[q.class] ?? 'build',
             t(`operations.queue.${q.class}`),
             `${q.running}/${q.limit}`,
@@ -235,7 +266,24 @@ export class OperationsPage extends LitElement {
         )}
       </div>
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
-      <div class="ws-grid">${o.workspaces.map((w) => this.workspace(w))}</div>
+      ${
+        o.workspaces.length > 1
+          ? html`<div class="filters">
+              ${filterSelect(
+                t('operations.sort'),
+                this.sort,
+                [
+                  ['default', t('operations.sort.default')],
+                  ['memory', t('operations.sort.memory')],
+                  ['disk', t('operations.sort.disk')],
+                  ['cpu', t('operations.sort.cpu')],
+                ],
+                (v) => (this.sort = v as Sort),
+              )}
+            </div>`
+          : nothing
+      }
+      <div class="ws-grid">${this.sorted(o.workspaces).map((w) => this.workspace(w))}</div>
     `;
   }
 }
