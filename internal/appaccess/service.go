@@ -32,6 +32,9 @@ type Service struct {
 	LoginConfigured func(ctx context.Context, orgID string) bool
 	// Upstream devolve o endereço por onde o destino de publicação recebe o tráfego do app ("" = o gateway não encaminha).
 	Upstream func(ctx context.Context, orgID string, app *apps.App) string
+	// External (opcional) diz se a proteção dos apps é feita fora do Craftero (CRAFTERO_GATEWAY_* ausentes): sem gateway, sem
+	// visibilidade nem concessões, e o snapshot sai vazio.
+	External func(ctx context.Context, orgID string) bool
 	// PollEvery é de quanto em quanto tempo a espera longa do snapshot reavalia o acesso (padrão 2 s).
 	PollEvery time.Duration
 
@@ -82,8 +85,13 @@ func (s *Service) AppByHost(ctx context.Context, orgID, host string) (*apps.App,
 	return nil, apps.ErrNotFound
 }
 
+func (s *Service) external(ctx context.Context, orgID string) bool {
+	return s.External != nil && s.External(ctx, orgID)
+}
+
 // View é o que a tela de acesso mostra.
 type View struct {
+	External        bool    `json:"external"`
 	Visibility      string  `json:"visibility"`
 	Grants          []Grant `json:"grants"`
 	Members         int     `json:"members"`
@@ -100,7 +108,7 @@ func (s *Service) Access(ctx context.Context, orgID string, app *apps.App) (*Vie
 	if err != nil {
 		return nil, err
 	}
-	return &View{Visibility: app.Visibility, Grants: grants, Members: len(members), LoginConfigured: s.loginConfigured(ctx, orgID)}, nil
+	return &View{External: s.external(ctx, orgID), Visibility: app.Visibility, Grants: grants, Members: len(members), LoginConfigured: s.loginConfigured(ctx, orgID)}, nil
 }
 
 func (s *Service) loginConfigured(ctx context.Context, orgID string) bool {
@@ -109,6 +117,9 @@ func (s *Service) loginConfigured(ctx context.Context, orgID string) bool {
 
 // SetVisibility troca a visibilidade. "public" exige confirm; "unmanaged" não é aceito como destino.
 func (s *Service) SetVisibility(ctx context.Context, orgID, actorID string, app *apps.App, vis string, confirm bool) error {
+	if s.external(ctx, orgID) {
+		return ErrExternalMode
+	}
 	switch vis {
 	case apps.VisibilityProtected:
 	case apps.VisibilityPublic:
@@ -130,6 +141,9 @@ func (s *Service) SetVisibility(ctx context.Context, orgID, actorID string, app 
 
 // Grant concede o acesso ao e-mail. O domínio precisa estar entre os autorizados do login dos apps (se houver lista).
 func (s *Service) Grant(ctx context.Context, orgID, actorID string, app *apps.App, email string) error {
+	if s.external(ctx, orgID) {
+		return ErrExternalMode
+	}
 	e, err := NormalizeEmail(email)
 	if err != nil {
 		return err
@@ -206,6 +220,9 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 	grants, err := s.Repo.ByOrg(ctx, orgID)
 	if err != nil {
 		return nil, "", err
+	}
+	if s.external(ctx, orgID) {
+		list = nil
 	}
 	snap := &gateway.Snapshot{GeneratedAt: time.Now().UTC().Format(time.RFC3339), SessionHours: st.AppSessionHours,
 		RevocationMinutes: st.RevocationMinutes, Routes: map[string]gateway.Route{}}

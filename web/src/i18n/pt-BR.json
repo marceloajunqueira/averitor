@@ -566,7 +566,7 @@
   "publication.address": "Endereço",
   "publication.visibility.protected": "Protegido",
   "publication.visibility.public": "Público",
-  "publication.visibility.unmanaged": "Sem gestão do Craftero",
+  "publication.visibility.unmanaged": "Acesso controlado fora do Craftero",
   "publication.gateway.receiving": "Protegido e recebendo tráfego",
   "publication.gateway.idle": "Sem tráfego recente pelo gateway",
   "publication.pinned": "Versão fixada: {commit}. Novos envios ao repositório não são publicados.",
@@ -723,8 +723,10 @@
   "audit.action.app.publication_mgmt": "Gestão da publicação liberada ou bloqueada",
   "audit.action.settings.app_login": "Login dos apps alterado",
   "alert.publication_failed_stage": "A publicação de {app} falhou na etapa: {stage}",
-  "alert.app_login_reason.gateway_not_configured": "O gateway não está configurado.",
   "alert.app_login_reason.login_not_configured": "Escolha o login dos apps em Configurações.",
   "alert.app_login_reason.login_discovery_failed": "O provedor de login não respondeu.",
-  "alert.app_login_reason.gateway_silent": "O gateway parou de avisar."
+  "alert.app_login_reason.gateway_silent": "O gateway parou de avisar.",
+  "access.external": "O gateway não está em uso neste servidor: o acesso aos apps é controlado fora do Craftero (por exemplo, Cloudflare Access).",
+  "error.access.external": "O gateway não está em uso neste servidor; o acesso aos apps é controlado fora do Craftero.",
+  "settings.gateway_off": "O gateway de acesso aos apps não está em uso neste servidor (faltam CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY): o acesso aos apps é controlado fora do Craftero, por exemplo pelo Cloudflare Access, e o login dos apps não é necessário."
 }

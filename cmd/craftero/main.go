@@ -196,11 +196,19 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
 	}
-	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec}
+	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec,
+		DefaultVisibility: func(ctx context.Context, orgID string) string {
+			if !cfg.GatewayEnabled() {
+				return apps.VisibilityUnmanaged // sem gateway, o acesso é controlado por fora
+			}
+			return apps.VisibilityProtected
+		}}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
-	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine}
+	// sem CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
+	externalAccess := func(context.Context, string) bool { return !cfg.GatewayEnabled() }
+	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess}
 	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
 
 	lock := &workspaces.Lock{DB: d}
@@ -277,7 +285,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
 		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
-	publicationAPI := &api.PublicationAPI{Apps: appRepo, Areas: areaRepo, Env: envSvc, Pubs: pubSvc,
+	publicationAPI := &api.PublicationAPI{Apps: appRepo, Areas: areaRepo, Env: envSvc, Pubs: pubSvc, External: externalAccess,
 		PushedBy: func(r *http.Request, pushID string) string {
 			return pushSvc.Name(r.Context(), r.PathValue("id"), pushID)
 		}}
@@ -303,7 +311,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 		return c
 	}
-	accessSvc := &appaccess.Service{Repo: appaccess.NewRepo(d), DB: d, Apps: appRepo, Areas: areaRepo, Users: us, Settings: settingsSvc, Audit: auditRec,
+	accessSvc := &appaccess.Service{External: externalAccess, Repo: appaccess.NewRepo(d), DB: d, Apps: appRepo, Areas: areaRepo, Users: us, Settings: settingsSvc, Audit: auditRec,
 		Domains: func(ctx context.Context, orgID string) ([]string, error) {
 			c := appLoginConn(ctx, orgID)
 			if c == nil {
@@ -344,7 +352,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 	sched := scheduler.New(15*time.Second, log)
 	sched.Register("saude-acesso-apps", time.Minute, (&scheduler.GatewayJob{
-		DB: d, Alerts: alertSvc, GatewayEnabled: cfg.GatewayEnabled(), GatewayAlive: heartbeats.Alive,
+		DB: d, Alerts: alertSvc, External: externalAccess, GatewayAlive: heartbeats.Alive,
 		ProtectedApps: func(ctx context.Context, orgID string) (int, error) {
 			var n int
 			err := d.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM apps WHERE org_id = ? AND visibility = 'protected'`, orgID).Scan(&n)

@@ -228,3 +228,38 @@ test("o painel de publicação é acessível em todas as abas", async ({
     ).toEqual([]);
   }
 });
+
+test("sem o gateway em uso, o painel de acesso só informa e as configurações escondem o login dos apps", async ({
+  page,
+}) => {
+  await mockApi(page, state(admin));
+  await page.route("**/api/v1/apps/app1/publication/access", (r) =>
+    r.fulfill({
+      json: {
+        external: true,
+        visibility: "unmanaged",
+        grants: [],
+        members: 3,
+        loginConfigured: false,
+      },
+    }),
+  );
+  await page.goto("/apps/app1/publication");
+  await page.getByRole("tab", { name: "Acesso" }).click();
+  await expect(page.getByText(/controlado fora do Craftero/)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Tornar público" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText(/login dos apps não está configurado/),
+  ).toHaveCount(0);
+
+  await page.route("**/api/v1/gateway/status", (r) =>
+    r.fulfill({ json: { enabled: false } }),
+  );
+  await page.goto("/admin/settings");
+  await expect(
+    page.getByText(/gateway de acesso aos apps não está em uso/),
+  ).toBeVisible();
+  await expect(page.getByText("Duração da sessão nos apps")).toHaveCount(0);
+});

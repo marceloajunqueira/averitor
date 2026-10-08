@@ -74,6 +74,10 @@ dependência e registre aqui.
 
 ## 5. Acesso aos apps publicados (gateway)
 
+Só se aplica a quem usa o gateway do Craftero (`deploy/compose.coolify.gateway.yaml`). Com a proteção externa (Cloudflare Access
+ou similar), use `deploy/compose.coolify.yaml`, sem `CRAFTERO_GATEWAY_*`; o gateway fica desligado sozinho e nada deste bloco é
+necessário.
+
 - [ ] `CRAFTERO_GATEWAY_TOKEN` (16+ caracteres) e `CRAFTERO_GATEWAY_KEY` (32+ caracteres) definidos, **iguais** no Craftero e no
   gateway; guardados fora do repositório. Rotação: trocar nos dois serviços e reiniciar ambos (encerra as sessões dos apps).
 - [ ] Topologia conferida (`deploy/README.md`, "Acesso aos apps publicados"): os endereços dos apps apontam para o ingresso e

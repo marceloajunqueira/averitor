@@ -323,3 +323,51 @@ func TestInternalGatewaySnapshotAndHeartbeat(t *testing.T) {
 		t.Fatalf("heartbeat = %d %s", rr.Code, sum())
 	}
 }
+
+func TestExternalAccessModeTurnsTheGatewayOff(t *testing.T) {
+	e := newPubAPIEnv(t)
+	e.external = true
+	path := e.path("/publication/access")
+
+	got := e.call("GET", path, e.admin, "")
+	if got.Code != 200 || !strings.Contains(got.Body.String(), `"external":true`) {
+		t.Fatalf("acesso = %d %s", got.Code, got.Body)
+	}
+	for name, rr := range map[string]*httptest.ResponseRecorder{
+		"visibilidade": e.call("PUT", path, e.admin, `{"visibility":"public","confirm":true}`),
+		"concessão":    e.call("PUT", path+"/grants", e.admin, `{"email":"ana@acme.com"}`),
+	} {
+		if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "access.external") {
+			t.Fatalf("%s = %d %s", name, rr.Code, rr.Body)
+		}
+	}
+	// o app aparece sem gestão de acesso, e não "protegido" por algo que não está no caminho
+	_ = e.apps.SetPublicationMgmtEnabled(context.Background(), e.app.ID, true)
+	if sum := e.call("GET", e.path("/publication"), e.admin, ""); !strings.Contains(sum.Body.String(), `"visibility":"unmanaged"`) || strings.Contains(sum.Body.String(), `"gateway"`) {
+		t.Fatalf("resumo = %s", sum.Body)
+	}
+	// o gateway (se alguém o subir) não recebe nenhuma rota
+	snap := e.raw("GET", "/internal/gateway/snapshot", bearer)
+	if snap.Code != 200 || strings.Contains(snap.Body.String(), appHost) {
+		t.Fatalf("snapshot = %d %s", snap.Code, snap.Body)
+	}
+	// o login dos apps não é oferecido a ninguém
+	e.external = false
+	if rr := e.call("PUT", path, e.admin, `{"visibility":"protected"}`); rr.Code != http.StatusNoContent {
+		t.Fatalf("voltando ao gateway = %d %s", rr.Code, rr.Body)
+	}
+}
+
+func TestGatewayStatusFollowsTheEnvironmentConfiguration(t *testing.T) {
+	e := newPubAPIEnv(t)
+	if rr := e.call("GET", "/api/v1/gateway/status", e.admin, ""); rr.Code != 200 || !strings.Contains(rr.Body.String(), `"enabled":true`) {
+		t.Fatalf("com token e chave = %d %s", rr.Code, rr.Body)
+	}
+	e.access.Token = ""
+	if rr := e.call("GET", "/api/v1/gateway/status", e.admin, ""); !strings.Contains(rr.Body.String(), `"enabled":false`) {
+		t.Fatalf("sem token = %s", rr.Body)
+	}
+	if rr := e.call("GET", "/api/v1/gateway/status", e.maria, ""); rr.Code != http.StatusForbidden {
+		t.Fatalf("só o admin vê = %d", rr.Code)
+	}
+}

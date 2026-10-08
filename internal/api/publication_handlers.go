@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -29,6 +30,8 @@ type PublicationAPI struct {
 	Extra []func(mux *http.ServeMux, g Guards, a *PublicationAPI)
 	// PushedBy devolve quem fez o push de uma publicação (opcional).
 	PushedBy func(r *http.Request, pushID string) string
+	// External (opcional) diz que o gateway não está em uso: o acesso é controlado por fora e o app aparece sem gestão.
+	External func(ctx context.Context, orgID string) bool
 	// Heartbeats (opcional) alimenta o indicador "recebendo tráfego" do gateway.
 	Heartbeats *appaccess.Heartbeats
 }
@@ -229,6 +232,12 @@ func (a *PublicationAPI) summary(w http.ResponseWriter, r *http.Request, app *ap
 	if t, err := a.Pubs.Targets.ForApp(r.Context(), app); err == nil {
 		c := t.Publisher.Capabilities()
 		out.Capabilities = capsDTO{Envs: c.Envs, Restart: c.Restart, AppLogs: c.AppLogs, PinnedCommit: c.PinnedCommit, DeploymentLog: c.DeploymentLog}
+	}
+	if a.External != nil && a.External(r.Context(), app.OrgID) {
+		out.Visibility = apps.VisibilityUnmanaged
+		out.Gateway = nil
+		apierr.WriteJSON(w, http.StatusOK, out)
+		return
 	}
 	if a.Heartbeats != nil && (app.Visibility == apps.VisibilityProtected || app.Visibility == apps.VisibilityPublic) {
 		out.Gateway = &gatewayDTO{ReceivingTraffic: a.Heartbeats.Receiving(gateway.HostOf(app.PublicURL), 10*time.Minute)}

@@ -98,7 +98,14 @@ export class AccessPanel extends LitElement {
       return html`${this.error ? html`<p class="error" role="alert">${this.error}</p>` : html`<p class="muted">${t('publication.loading')}</p>`}`;
     return html`
       <h2>${t('access.title')}</h2>
+      ${v.external ? html`<p class="muted">${t('access.external')}</p>` : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${v.external ? nothing : this.renderBody(v)}
+    `;
+  }
+
+  private renderBody(v: AccessView) {
+    return html`
       ${v.loginConfigured ? nothing : html`<p class="warning" role="alert">${t('access.login_not_configured')}</p>`}
       ${this.renderVisibility(v)} ${v.visibility === 'protected' ? this.renderGrants(v) : nothing}
     `;

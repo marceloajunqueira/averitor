@@ -55,8 +55,8 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | não (acrescente ao compose) | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `CRAFTERO_BOOTSTRAP_TOKEN` estiver definida. |
 | `CRAFTERO_BOOTSTRAP_TOKEN` | sim, sem OIDC | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Assim que um provedor fica ativo, o primeiro acesso deixa de funcionar. Depois disso pode remover a variável. |
 | `CRAFTERO_PROVISION_CONCURRENCY`, `CRAFTERO_START_CONCURRENCY`, `CRAFTERO_STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
-| `CRAFTERO_GATEWAY_TOKEN` | para apps protegidos | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Craftero e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
-| `CRAFTERO_GATEWAY_KEY` | para apps protegidos | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
+| `CRAFTERO_GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Craftero e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
+| `CRAFTERO_GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
 | `CRAFTERO_GATEWAY_CONTROL_URL`, `CRAFTERO_GATEWAY_CONSOLE_URL`, `CRAFTERO_GATEWAY_LISTEN`, `CRAFTERO_GATEWAY_SECURE_COOKIES`, `CRAFTERO_GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Craftero, endereço público do Craftero (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
 | `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
 | `CRAFTERO_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |
@@ -86,7 +86,9 @@ Os apps nascem **protegidos**: só entram admins, membros da área do app e pess
 feito por um provedor próprio dos apps (Google, Microsoft 365 ou outro OpenID Connect), independente do login do Craftero. O
 admin torna um app **público** só com confirmação, no painel de acesso do app.
 
-O gateway (`craftero gateway`, serviço `gateway` do `compose.coolify.yaml`) é um processo separado e sem banco. Ele busca no
+O gateway (`craftero gateway`, serviço `gateway` do `deploy/compose.coolify.gateway.yaml`) é um processo separado e sem banco.
+Para usá-lo, no Coolify troque o **Docker Compose Location** do recurso para `/deploy/compose.coolify.gateway.yaml` (o arquivo
+padrão `compose.coolify.yaml` não o inclui) e preencha `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY`. Ele busca no
 Craftero um *snapshot* do acesso (quem entra em cada host), guarda uma cópia em `/data/gateway/snapshot.json` e encaminha as
 requisições ao destino de publicação. Por isso:
 
@@ -94,6 +96,35 @@ requisições ao destino de publicação. Por isso:
   (o login passa pelo Craftero) e o gateway segue com o último snapshot, sem ver mudanças de acesso até o Craftero voltar.
 - **Revogação**: retirar uma pessoa vale em segundos com o Craftero no ar (o gateway espera mudanças) e, no pior caso, no prazo
   de **revogação** definido em Configurações (padrão 5 minutos), porque a autorização é reavaliada no snapshot a cada requisição.
+
+### Gateway ligado ou desligado (automático)
+
+O gateway só é usado quando `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY` estão **as duas** definidas (não há opção em
+Configurações). Por isso há dois arquivos de compose, e você escolhe no Coolify em **Docker Compose Location**:
+
+| Arquivo | Gateway | Quando usar |
+|---|---|---|
+| `deploy/compose.coolify.yaml` (padrão) | Não tem o serviço nem as variáveis | A proteção dos apps é feita por fora (por exemplo, túnel do Cloudflare com Access) ou os apps não precisam de login |
+| `deploy/compose.coolify.gateway.yaml` | Serviço `gateway` e as duas variáveis | O Craftero controla o acesso aos apps (login Google ou Microsoft, lista por e-mail) |
+
+Sem o gateway em uso:
+- os apps novos nascem **sem gestão de acesso** (`unmanaged`) e aparecem assim no portal, mesmo que estejam marcados como
+  protegidos no banco;
+- o painel de acesso só informa que o controle é externo, as rotas de visibilidade e concessões respondem `access.external`,
+  e as Configurações escondem o login dos apps;
+- não há alerta de "login dos apps indisponível";
+- variáveis, progresso, logs, histórico, reiniciar, voltar versão e publicar continuam iguais.
+
+Para ligar o gateway depois, troque o arquivo, defina as duas variáveis e proteja os apps existentes um a um no painel de
+acesso. Definir só uma das duas impede o Craftero de subir (erro de configuração).
+
+### Com o gateway e um túnel do Cloudflare
+
+Se quiser que o Craftero controle o acesso (login Google ou Microsoft, lista por e-mail) mesmo usando túnel, o túnel passa a
+encaminhar o domínio dos apps ao gateway em vez do Traefik: no Cloudflare Zero Trust, o *public hostname*
+`*.apps.exemplo.com` aponta para `http://gateway:8081` (se o `cloudflared` estiver na rede `coolify`) ou para o endereço do
+host e a porta 8081. Desligue o Access desses hostnames para não pedir login duas vezes, e feche o Traefik a conexões que não
+venham do gateway.
 
 Topologia e requisitos de rede:
 

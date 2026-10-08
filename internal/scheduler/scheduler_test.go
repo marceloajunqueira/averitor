@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/craftero/craftero/internal/alerts"
 	"github.com/craftero/craftero/internal/db/dbtest"
 	"github.com/craftero/craftero/internal/settings"
 )
@@ -122,5 +123,33 @@ func TestRetentionJobPurgesPublicationsAndPushesWithOrgSettings(t *testing.T) {
 	}
 	if gotKeep != 25 || !gotOlder.Equal(now.AddDate(0, 0, -10)) || gotBefore != now.AddDate(0, -6, 0).Format(time.RFC3339Nano) {
 		t.Fatalf("keep=%d older=%v before=%s", gotKeep, gotOlder, gotBefore)
+	}
+}
+
+func TestGatewayJobDoesNotAlertWhenTheGatewayIsNotInUse(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	al := alerts.New(d)
+	external := false
+	job := &GatewayJob{DB: d, Alerts: al,
+		ProtectedApps: func(context.Context, string) (int, error) { return 3, nil },
+		LoginProblem:  func(context.Context, string) string { return "login_not_configured" },
+		External:      func(context.Context, string) bool { return external }}
+	if err := job.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := al.List(context.Background(), org, true, 10); len(list) != 1 {
+		t.Fatalf("com o gateway em uso e o login quebrado deve alertar: %+v", list)
+	}
+	d2 := dbtest.Open(t)
+	org2 := dbtest.SeedOrg(t, d2)
+	al2 := alerts.New(d2)
+	external = true
+	job.DB, job.Alerts = d2, al2
+	if err := job.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := al2.List(context.Background(), org2, true, 10); len(list) != 0 {
+		t.Fatalf("sem gateway em uso não alerta: %+v", list)
 	}
 }

@@ -292,6 +292,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
           publicationLogMaxKB: 256,
           publicationsPerApp: 50,
         });
+      case p === "/gateway/status":
+        return json(route, { enabled: true });
       case p === "/apps/app1/publication":
         return json(route, publicationSummary);
       case p === "/apps/app1/publication/env":

@@ -59,6 +59,7 @@ const (
 	CodeAccessPublicNeedsConfirm   = "access.public_requires_confirm"
 	CodeAccessEmailInvalid         = "access.email_invalid"
 	CodeAccessDomainNotAllowed     = "access.domain_not_allowed"
+	CodeAccessExternal             = "access.external"
 	CodeSettingsAppLoginInvalid    = "settings.app_login_invalid"
 	CodeAppLoginNotConfigured      = "app.login_not_configured"
 	CodePublicationNotCreated      = "publication.not_created"

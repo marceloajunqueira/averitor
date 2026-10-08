@@ -60,6 +60,7 @@ func (a *AppAccessAPI) consoleCookie() string {
 // MountAdmin registra as rotas de admin junto das da gestão da publicação (PublicationAPI.Extra).
 func (a *AppAccessAPI) MountAdmin(mux *http.ServeMux, g Guards, pa *PublicationAPI) {
 	adm := func(h appHandler) http.Handler { return g.Admin(pa.adminApp(h)) }
+	mux.Handle("GET /api/v1/gateway/status", g.Admin(http.HandlerFunc(a.status)))
 	mux.Handle("GET /api/v1/apps/{id}/publication/access", adm(a.get))
 	mux.Handle("PUT /api/v1/apps/{id}/publication/access", adm(a.putVisibility))
 	mux.Handle("PUT /api/v1/apps/{id}/publication/access/grants", adm(a.putGrant))
@@ -84,6 +85,8 @@ func accessErr(w http.ResponseWriter, err error) {
 		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessPublicNeedsConfirm, nil))
 	case errors.Is(err, appaccess.ErrBadVisibility):
 		apierr.Write(w, apierr.BadRequest("", map[string]any{"field": "visibility"}))
+	case errors.Is(err, appaccess.ErrExternalMode):
+		apierr.Write(w, apierr.Conflict(apierr.CodeAccessExternal, nil))
 	case errors.Is(err, appaccess.ErrGrantNotFound):
 		apierr.Write(w, apierr.NotFound())
 	default:
@@ -92,6 +95,12 @@ func accessErr(w http.ResponseWriter, err error) {
 }
 
 // ---- admin ----
+
+// status diz se o gateway está em uso (CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY definidos); a tela de Configurações
+// só mostra os campos do login dos apps quando está.
+func (a *AppAccessAPI) status(w http.ResponseWriter, _ *http.Request) {
+	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"enabled": a.Enabled()})
+}
 
 func (a *AppAccessAPI) get(w http.ResponseWriter, r *http.Request, app *apps.App) {
 	v, err := a.Svc.Access(r.Context(), app.OrgID, app)

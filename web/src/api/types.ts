@@ -330,6 +330,7 @@ export interface AccessGrant {
 }
 
 export interface AccessView {
+  external: boolean;
   visibility: Visibility;
   grants: AccessGrant[];
   members: number;

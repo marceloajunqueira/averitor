@@ -113,6 +113,21 @@ func TestCreateValidatesAndStarts(t *testing.T) {
 		t.Fatalf("nada além do primeiro deve iniciar: %v", st.calls)
 	}
 
+	// o app nasce protegido; com a proteção externa configurada, nasce sem gestão do gateway
+	if res.App.Visibility != VisibilityProtected {
+		t.Fatalf("visibilidade padrão = %q", res.App.Visibility)
+	}
+	svc.DefaultVisibility = func(context.Context, string) string { return VisibilityUnmanaged }
+	ext, err := svc.Create(ctx, org, "", CreateInput{Name: "externo", AreaID: fin.ID, RecipeID: rec.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Repo.Get(ctx, org, ext.App.ID); got.Visibility != VisibilityUnmanaged {
+		t.Fatalf("visibilidade com proteção externa = %q", got.Visibility)
+	}
+	svc.DefaultVisibility = nil
+	st.calls = st.calls[:1]
+
 	// falha ao iniciar o provisionamento não deixa app órfão
 	st.err = errors.New("fila indisponível")
 	if _, err := svc.Create(ctx, org, "", CreateInput{Name: "outro", AreaID: fin.ID, RecipeID: rec.ID}); err == nil {

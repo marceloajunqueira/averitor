@@ -20,6 +20,7 @@ var (
 	ErrBadVisibility      = errors.New("visibilidade inválida")
 	ErrLoginNotConfigured = errors.New("o login dos apps não está configurado")
 	ErrGrantNotFound      = errors.New("concessão não encontrada")
+	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Craftero")
 	emailRe               = regexp.MustCompile(`^[a-z0-9._%+\-]+@[a-z0-9\-]+(\.[a-z0-9\-]+)+$`)
 )
 

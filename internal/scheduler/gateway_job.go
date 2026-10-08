@@ -17,9 +17,10 @@ type GatewayJob struct {
 	ProtectedApps func(ctx context.Context, orgID string) (int, error)
 	// LoginProblem devolve o motivo de o login dos apps não funcionar ("" = funciona).
 	LoginProblem func(ctx context.Context, orgID string) string
-	// GatewayEnabled diz se o gateway está configurado; GatewayAlive, se avisou dentro do prazo.
-	GatewayEnabled bool
-	GatewayAlive   func(within time.Duration) bool
+	// GatewayAlive diz se o gateway avisou dentro do prazo.
+	GatewayAlive func(within time.Duration) bool
+	// External (opcional) diz que o gateway não está em uso (CRAFTERO_GATEWAY_* ausentes): não há o que vigiar.
+	External func(ctx context.Context, orgID string) bool
 	// Grace é o tempo de silêncio do gateway tolerado (padrão 3 min).
 	Grace time.Duration
 }
@@ -45,6 +46,9 @@ func (j *GatewayJob) Run(ctx context.Context) error {
 		grace = 3 * time.Minute
 	}
 	for _, org := range orgs {
+		if j.External != nil && j.External(ctx, org) {
+			continue
+		}
 		n, err := j.ProtectedApps(ctx, org)
 		if err != nil {
 			return err
@@ -53,15 +57,11 @@ func (j *GatewayJob) Run(ctx context.Context) error {
 			continue
 		}
 		reason := ""
-		if !j.GatewayEnabled {
-			reason = "gateway_not_configured"
-		} else {
-			if j.LoginProblem != nil {
-				reason = j.LoginProblem(ctx, org)
-			}
-			if reason == "" && j.GatewayAlive != nil && !j.GatewayAlive(grace) {
-				reason = "gateway_silent"
-			}
+		if j.LoginProblem != nil {
+			reason = j.LoginProblem(ctx, org)
+		}
+		if reason == "" && j.GatewayAlive != nil && !j.GatewayAlive(grace) {
+			reason = "gateway_silent"
 		}
 		if reason != "" {
 			if err := j.Alerts.Create(ctx, alerts.Alert{OrgID: org, Kind: alerts.KindAppLoginDown, Severity: alerts.SeverityHigh,

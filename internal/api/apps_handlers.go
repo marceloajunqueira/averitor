@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -18,6 +19,8 @@ type AppsAPI struct {
 	Svc    *apps.Service
 	Areas  *areas.Repo
 	Engine *provisioning.Engine
+	// External (opcional) diz que o gateway não está em uso: os apps aparecem sem gestão de acesso.
+	External func(ctx context.Context, orgID string) bool
 	// Lock, se definido, informa quem está com o editor aberto.
 	Lock *workspaces.Lock
 }
@@ -61,6 +64,9 @@ func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string
 		PublicURL: app.PublicURL, TerminalEnabled: app.TerminalEnabled, PublicationMgmtEnabled: app.PublicationMgmtEnabled,
 		Visibility: app.Visibility, PinnedCommit: app.PinnedCommit, LastPublicationStatus: app.LastPublicationStatus,
 		LastPublicationAt: app.LastPublicationAt, CreatedAt: app.CreatedAt,
+	}
+	if a.External != nil && a.External(r.Context(), app.OrgID) {
+		d.Visibility = apps.VisibilityUnmanaged
 	}
 	ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID)
 	if err == nil {

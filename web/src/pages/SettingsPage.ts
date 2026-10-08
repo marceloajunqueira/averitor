@@ -24,6 +24,7 @@ export class SettingsPage extends LitElement {
   @state() private saved = false;
   @state() private logins: Connection[] = [];
   @state() private copied = false;
+  @state() private gateway = false;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -35,6 +36,7 @@ export class SettingsPage extends LitElement {
       this.s = await get<Settings>('/api/v1/settings');
       const all = await get<Connection[]>('/api/v1/connections?kind=identity');
       this.logins = all.filter((c) => c.provider === 'oidc');
+      this.gateway = (await get<{ enabled: boolean }>('/api/v1/gateway/status')).enabled;
     } catch (e) {
       this.error = errorMessage(e);
     }
@@ -82,6 +84,33 @@ export class SettingsPage extends LitElement {
     });
   }
 
+  /** Campos que só valem com o gateway do Craftero: login dos apps, retorno do login e duração das sessões. */
+  private renderGateway(s: Settings) {
+    return html`
+      ${selectField(
+        t('settings.app_login'),
+        s.appLoginConnectionId,
+        [
+          ['', t('settings.app_login_none')],
+          ...this.logins.map((c) => [c.id, c.name] as [string, string]),
+        ],
+        (v) => this.patch({ appLoginConnectionId: v }),
+      )}
+      <span class="muted">${t('settings.app_login_hint')}</span>
+      <div class="row">
+        ${textField(t('settings.app_callback'), this.callbackUrl, () => undefined)}
+        <md-outlined-button @click=${() => void this.copyCallback()}
+          >${t('publication.copy')}</md-outlined-button
+        >
+        ${this.copied ? html`<span class="ok" role="status">${t('publication.copied')}</span>` : nothing}
+      </div>
+      <div class="row">
+        ${this.num(t('settings.app_session_hours'), 'appSessionHours', t('settings.hours'))}
+        ${this.num(t('settings.revocation_minutes'), 'revocationMinutes', t('settings.minutes'))}
+      </div>
+    `;
+  }
+
   override render() {
     const s = this.s;
     if (!s)
@@ -113,27 +142,7 @@ export class SettingsPage extends LitElement {
       <section>
         <div class="form">
           <h2>${t('settings.apps_access')}</h2>
-          ${selectField(
-            t('settings.app_login'),
-            s.appLoginConnectionId,
-            [
-              ['', t('settings.app_login_none')],
-              ...this.logins.map((c) => [c.id, c.name] as [string, string]),
-            ],
-            (v) => this.patch({ appLoginConnectionId: v }),
-          )}
-          <span class="muted">${t('settings.app_login_hint')}</span>
-          <div class="row">
-            ${textField(t('settings.app_callback'), this.callbackUrl, () => undefined)}
-            <md-outlined-button @click=${() => void this.copyCallback()}
-              >${t('publication.copy')}</md-outlined-button
-            >
-            ${this.copied ? html`<span class="ok" role="status">${t('publication.copied')}</span>` : nothing}
-          </div>
-          <div class="row">
-            ${this.num(t('settings.app_session_hours'), 'appSessionHours', t('settings.hours'))}
-            ${this.num(t('settings.revocation_minutes'), 'revocationMinutes', t('settings.minutes'))}
-          </div>
+          ${this.gateway ? this.renderGateway(s) : html`<p class="muted">${t('settings.gateway_off')}</p>`}
           <h2>${t('settings.publications')}</h2>
           <div class="row">
             ${this.num(t('settings.pub_retention_days'), 'publicationLogRetentionDays', t('settings.days'))}

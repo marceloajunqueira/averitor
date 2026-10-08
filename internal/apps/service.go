@@ -106,6 +106,8 @@ type Service struct {
 	DefaultImage string
 	Starter      Starter
 	Audit        *audit.Recorder
+	// DefaultVisibility (opcional) escolhe a visibilidade dos apps novos; vazio = protegido.
+	DefaultVisibility func(ctx context.Context, orgID string) string
 }
 
 // CreateInput é o que o admin informa.
@@ -218,6 +220,9 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 	app := &App{
 		OrgID: orgID, AreaID: area.ID, FolderID: in.FolderID, AIKeyID: in.AIKeyID, RecipeID: rec.ID, RecipeVersionID: ver.ID,
 		Name: in.Name, RepoRef: "{}", PublisherRef: "{}", CreatedBy: actorID,
+	}
+	if s.DefaultVisibility != nil {
+		app.Visibility = s.DefaultVisibility(ctx, orgID)
 	}
 	if err := s.Repo.Create(ctx, app); err != nil {
 		if errors.Is(err, ErrNameTaken) {

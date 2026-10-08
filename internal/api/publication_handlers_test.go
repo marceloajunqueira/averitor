@@ -127,6 +127,7 @@ type pubAPIEnv struct {
 	idp        *fakeIDP
 	keys       *gateway.Keys
 	domains    []string
+	external   bool
 	heartbeats *appaccess.Heartbeats
 }
 
@@ -192,9 +193,11 @@ func newPubAPIEnv(t *testing.T) *pubAPIEnv {
 	e.accessSvc = &appaccess.Service{Repo: appaccess.NewRepo(d), DB: d, Apps: e.apps, Areas: e.areas, Users: us, Settings: set, Audit: au,
 		Domains:         func(context.Context, string) ([]string, error) { return e.domains, nil },
 		LoginConfigured: func(context.Context, string) bool { return true },
+		External:        func(context.Context, string) bool { return e.external },
 		Upstream:        func(context.Context, string, *apps.App) string { return "http://coolify-proxy:80" }, PollEvery: time.Millisecond}
 	e.access = &AppAccessAPI{Svc: e.accessSvc, Apps: e.apps, Settings: set, Logins: auth.StaticLogins{IDP: e.idp, Domains: func(context.Context, string) ([]string, error) { return e.domains, nil }}, Keys: e.keys, Token: gatewayToken,
 		Heartbeats: e.heartbeats, PublicURL: "https://craftero.test", Secure: true, Audit: au}
+	papi.External = func(context.Context, string) bool { return e.external }
 	papi.Extra = append(papi.Extra, e.access.MountAdmin)
 	papi.Heartbeats = e.heartbeats
 	e.h = Router(Deps{Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas,
