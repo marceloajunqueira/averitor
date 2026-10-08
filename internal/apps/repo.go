@@ -306,6 +306,13 @@ func (r *Repo) CountRunning(ctx context.Context, orgID string) (int, error) {
 	return n, err
 }
 
+// CountRunningExcept conta os ambientes ligados ou iniciando, menos o indicado.
+func (r *Repo) CountRunningExcept(ctx context.Context, orgID, workspaceID string) (int, error) {
+	var n int
+	err := r.db.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM workspaces WHERE org_id = ? AND id <> ? AND state IN ('starting', 'running')`, orgID, workspaceID).Scan(&n)
+	return n, err
+}
+
 // SetWorkspaceRuntime atualiza estado, contêiner e rede; containerID e networkName vazios limpam os campos.
 func (r *Repo) SetWorkspaceRuntime(ctx context.Context, id, state, containerID, networkName string) error {
 	_, err := r.db.Write.ExecContext(ctx, `UPDATE workspaces SET state = ?, container_id = ?, network_name = ? WHERE id = ?`,

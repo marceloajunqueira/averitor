@@ -200,7 +200,7 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 			}
 			return nil, err
 		}
-		if err := s.checkCapacity(ctx, u.OrgID, app, st); err != nil {
+		if err := s.checkCapacity(ctx, u.OrgID, app, ws, st); err != nil {
 			return nil, err
 		}
 	}
@@ -280,7 +280,7 @@ func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.Ap
 		if err != nil {
 			return err
 		}
-		if err := s.checkCapacity(ctx, orgID, app, st); err != nil { // a vaga pode ter acabado enquanto esperava na fila
+		if err := s.checkCapacity(ctx, orgID, app, ws, st); err != nil { // a vaga pode ter acabado enquanto esperava na fila
 			_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")
 			return err
 		}
@@ -392,11 +392,12 @@ func (s *Service) enqueueStop(ctx context.Context, orgID, appID, reason string) 
 	return nil
 }
 
-func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, st *settings.Settings) error {
+// checkCapacity não conta o próprio ambiente: ao esperar na fila ele já está "starting" e se bloquearia sozinho.
+func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, st *settings.Settings) error {
 	if st.MaxRunning <= 0 {
 		return nil
 	}
-	n, err := s.Apps.CountRunning(ctx, orgID)
+	n, err := s.Apps.CountRunningExcept(ctx, orgID, ws.ID)
 	if err != nil {
 		return err
 	}
@@ -780,7 +781,7 @@ func (s *Service) Resume(ctx context.Context, admin *users.User, appID string) e
 	if err != nil {
 		return err
 	}
-	if err := s.checkCapacity(ctx, admin.OrgID, app, st); err != nil {
+	if err := s.checkCapacity(ctx, admin.OrgID, app, ws, st); err != nil {
 		return err
 	}
 	// sem janela aberta, a contagem do TTL começa já: um ambiente ligado à mão não fica para sempre
@@ -828,7 +829,7 @@ func (s *Service) OpenTerminal(ctx context.Context, u *users.User, appID string)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.checkCapacity(ctx, u.OrgID, app, st); err != nil {
+		if err := s.checkCapacity(ctx, u.OrgID, app, ws, st); err != nil {
 			return nil, err
 		}
 		if err := s.launch(ctx, u.OrgID, app, ws, nil, nil); err != nil {

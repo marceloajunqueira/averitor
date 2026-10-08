@@ -12,6 +12,7 @@ import (
 
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/jobs"
+	"github.com/craftero/craftero/internal/workspaces"
 )
 
 func (e *wsEnv) extraApp(t *testing.T, name string) *apps.App {
@@ -82,6 +83,31 @@ func TestStartsBeyondTheLimitWaitInTheQueueAndNoneIsLost(t *testing.T) {
 	}
 	if !contains(e.dock.execs, "name=Maria Silva") {
 		t.Fatalf("a identidade do commit deve ser gravada depois da ligação: %v", e.dock.execs)
+	}
+}
+
+func TestTheLastFreeSlotIsUsableByAQueuedStart(t *testing.T) {
+	e := newWSEnv(t)
+	cur, _ := e.set.Get(e.ctx, e.org)
+	_, _ = e.set.Save(e.ctx, e.org, settingsUpdateWith(cur, func(s *settingsT) { s.MaxRunning = 2 }))
+	e.svc.Queue = &jobs.Queue{DefaultLimit: 1}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.svc.Queue.Start(ctx)
+
+	other := e.extraApp(t, "outro")
+	ows, _ := e.apps.WorkspaceByApp(e.ctx, other.ID)
+	_ = e.apps.SetWorkspaceRuntime(e.ctx, ows.ID, apps.StateRunning, "c", "n")
+
+	// 1 ligado de 2: o ambiente que espera na fila já conta como "iniciando" e não pode se bloquear sozinho
+	if err := e.svc.Resume(e.ctx, e.admin, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.waitStatus(t, e.app.ID, "running")
+
+	third := e.extraApp(t, "terceiro")
+	if err := e.svc.Resume(e.ctx, e.admin, third.ID); !errors.Is(err, workspaces.ErrCapacityFull) {
+		t.Fatalf("com 2 de 2 ligados o pedido deve ser recusado na hora: %v", err)
 	}
 }
 
