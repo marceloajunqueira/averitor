@@ -127,3 +127,18 @@ test('o editor ocupa a área toda ao lado do menu e tem cabeçalho com o nome e 
   await header.getByRole('button', { name: 'Voltar' }).click();
   await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
 });
+
+test('o voltar do editor leva à lista mesmo depois de navegar dentro do iframe', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Abrir' }).first().click();
+  const frame = page.locator('editor-frame-page iframe');
+  await expect(frame).toBeVisible();
+  await expect(page.frameLocator('iframe[title="Editor"]').getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
+  await frame.evaluate((f: HTMLIFrameElement) => {
+    f.contentWindow!.history.pushState({}, '', '/w/orcamento/outra');
+    f.contentWindow!.history.pushState({}, '', '/w/orcamento/mais-uma');
+  });
+  await page.locator('editor-frame-page header').getByRole('button', { name: 'Voltar' }).click();
+  await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
+});

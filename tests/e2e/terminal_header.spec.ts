@@ -31,7 +31,7 @@ test('no editor o menu do admin some e sobra só o cabeçalho com o botão de vo
   await page.goto('/admin/apps');
   await expect(page.locator('admin-shell aside')).toBeVisible();
   await page.evaluate(() => {
-    history.pushState({}, '', '/open/app1');
+    history.pushState({ from: '/admin/apps' }, '', '/open/app1');
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
   const frame = page.locator('editor-frame-page iframe');

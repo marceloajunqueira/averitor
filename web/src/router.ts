@@ -1,4 +1,4 @@
-import { withBase } from './base';
+import { stripBase, withBase } from './base';
 
 /** Roteador mínimo por History API; as páginas se registram com um padrão e um elemento. */
 export interface Route {
@@ -39,6 +39,11 @@ export function matchRoute(path: string): Match | undefined {
 }
 
 export function navigate(path: string): void {
-  history.pushState({}, '', withBase(path));
+  history.pushState({ from: stripBase(location.pathname) + location.search }, '', withBase(path));
   window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** A página de onde a pessoa chegou a esta (o histórico do navegador pode ter entradas de iframes no meio). */
+export function cameFrom(): string | undefined {
+  return (history.state as { from?: string } | null)?.from || undefined;
 }

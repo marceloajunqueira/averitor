@@ -5,9 +5,9 @@ import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
 import '../components/ChatBar';
 import { currentLocale, t } from '../i18n';
-import { fetchAppName, fullPageStyles, goBack, pageHeader } from '../components/full-page';
+import { fetchAppName, fullPageStyles, pageHeader } from '../components/full-page';
 import { activityBar } from '../components/ui';
-import { navigate, registerRoute } from '../router';
+import { cameFrom, navigate, registerRoute } from '../router';
 
 const HEARTBEAT_MS = 15000;
 const READY_POLL_MS = 2000;
@@ -319,8 +319,10 @@ export class EditorFramePage extends LitElement {
     return 0.1 + 0.85 * (1 - Math.exp(-elapsed / TYPICAL_START_MS));
   }
 
+  // history.back() andaria no histórico do iframe do agente, que compartilha o da página
   private back(): void {
-    goBack(() => navigate('/'));
+    const from = cameFrom();
+    navigate(from && !from.startsWith('/open/') ? from : '/');
   }
 
   private renderBody() {
