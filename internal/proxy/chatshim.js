@@ -72,4 +72,47 @@
   if (location.pathname.indexOf(P) === 0) {
     history.replaceState(history.state, '', (location.pathname.slice(P.length) || '/') + location.search + location.hash);
   }
+
+  // A pessoa não escolhe projeto: o ambiente tem uma pasta só (a do app). A raiz da interface, que lista projetos e
+  // abre o navegador de pastas do contêiner, é trocada pela conversa dessa pasta.
+  var home = null;
+  function projectHome() {
+    if (home !== null) return home;
+    home = '';
+    try {
+      var x = new XMLHttpRequest();
+      x.open('GET', '/path', false);
+      x.send();
+      var dir = x.status === 200 && JSON.parse(x.responseText).directory;
+      if (dir) {
+        var b64 = btoa(unescape(encodeURIComponent(dir))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        home = '/' + b64 + '/session';
+      }
+    } catch (e) {
+      /* sem a pasta, a interface segue como veio */
+    }
+    return home;
+  }
+  function toRoot(url) {
+    if (url === undefined || url === null) return false;
+    try {
+      var u = new URL(String(url), location.href);
+      return u.origin === O && u.pathname === '/';
+    } catch (e) {
+      return false;
+    }
+  }
+  ['pushState', 'replaceState'].forEach(function (name) {
+    var native = history[name];
+    history[name] = function (state, title, url) {
+      if (toRoot(url) && projectHome()) url = home;
+      return native.call(this, state, title, url);
+    };
+  });
+  if (location.pathname === '/' && projectHome()) history.replaceState(history.state, '', home);
+
+  // Sem escolha de projeto: esconde o seletor e o botão da lista de projetos (o rótulo do botão segue o idioma da interface).
+  var css = document.createElement('style');
+  css.textContent = '[data-action="prompt-project"],button[aria-label="Home"],button[aria-label="Início"]{display:none!important}';
+  document.documentElement.appendChild(css);
 })();
