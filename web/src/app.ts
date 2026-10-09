@@ -160,12 +160,16 @@ export class CrafteroApp extends LitElement {
     }
   }
 
-  /** Formas de entrar oferecidas na tela de login. */
-  private async loadLogins(): Promise<void> {
+  /** Formas de entrar oferecidas na tela de login; com só uma, segue direto para ela (exceto após erro ou saída). */
+  private async loadLogins(autoRedirect = true): Promise<void> {
     try {
       this.logins = await get<LoginOption[]>('/auth/providers');
     } catch {
       this.logins = [];
+    }
+    const failed = new URLSearchParams(location.search).has('login_error');
+    if (autoRedirect && !failed && this.logins.length === 1) {
+      location.assign(withBase('/auth/login'));
     }
   }
 
@@ -184,7 +188,7 @@ export class CrafteroApp extends LitElement {
   private async logout(): Promise<void> {
     await post('/auth/logout');
     this.me = null;
-    void this.loadLogins();
+    void this.loadLogins(false);
   }
 
   override render() {

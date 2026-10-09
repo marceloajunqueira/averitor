@@ -72,6 +72,10 @@ func (f *fakeCoolify) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, f.apps)
 	case p == "/applications/private-deploy-key" && r.Method == "POST":
 		f.creates["app"]++
+		if repo, _ := body["git_repository"].(string); !strings.HasPrefix(repo, "git@") && !strings.HasPrefix(repo, "https://") && !strings.HasPrefix(repo, "http://") && !strings.HasPrefix(repo, "git://") {
+			writeJSON(w, 422, map[string]any{"message": "Validation failed.", "errors": map[string][]string{"git_repository": {"formato inválido"}}})
+			return
+		}
 		for _, need := range []string{"project_uuid", "server_uuid", "private_key_uuid", "git_repository", "git_branch", "build_pack"} {
 			if body[need] == nil || body[need] == "" {
 				writeJSON(w, 422, map[string]string{"message": need + " ausente"})

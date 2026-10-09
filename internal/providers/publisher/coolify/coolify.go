@@ -156,7 +156,7 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 	}
 	body := map[string]any{
 		"project_uuid": spec.Project.UUID, "server_uuid": server, "environment_name": a.environ,
-		"private_key_uuid": keyID, "git_repository": spec.Repo.SSHURL, "git_branch": spec.Branch,
+		"private_key_uuid": keyID, "git_repository": gitRepository(spec.Repo.SSHURL), "git_branch": spec.Branch,
 		"build_pack": "dockercompose", "docker_compose_location": compose, "ports_exposes": port,
 		"name": spec.Name, "instant_deploy": spec.InstantDeploy,
 		"description": "Criado pelo Craftero (" + appMarker + spec.AppID + ")",
@@ -166,6 +166,24 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 		return providers.RemoteApp{}, err
 	}
 	return providers.RemoteApp{UUID: created.UUID, Name: spec.Name}, nil
+}
+
+// gitRepository converte ssh://git@host[:porta]/org/repo.git (formato do Gitea) em git@host[:porta]/org/repo.git,
+// pois o Coolify só aceita URLs que começam com https://, http://, git:// ou git@.
+func gitRepository(sshURL string) string {
+	u, err := url.Parse(sshURL)
+	if err != nil || u.Scheme != "ssh" || u.Host == "" {
+		return sshURL
+	}
+	user := u.User.Username()
+	if user == "" {
+		user = "git"
+	}
+	path := strings.TrimPrefix(u.Path, "/")
+	if u.Port() != "" {
+		return user + "@" + u.Hostname() + ":" + u.Port() + "/" + path
+	}
+	return user + "@" + u.Hostname() + ":" + path
 }
 
 // SetDomain define o domínio do serviço "app" do compose. O Coolify só aceita o domínio depois de carregar o
