@@ -361,6 +361,18 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 		return &PreviewResult{State: PreviewRunning, URL: url}, nil
 	}
 	if found.LocalOnly != 0 {
+		// o app só aceita conexões locais: o Craftero põe de pé um encaminhador dentro do ambiente, uma vez por clique
+		s.previewMu.Lock()
+		since, tried := s.previewSince[app.ID]
+		s.previewMu.Unlock()
+		if tried && s.now().Sub(since) < previewTimeout {
+			return &PreviewResult{State: PreviewStarting}, nil
+		}
+		if start && s.startForward(ctx, app, found.LocalOnly) == nil {
+			s.markPreview(app.ID)
+			s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "forwarded"})
+			return &PreviewResult{State: PreviewStarting}, nil
+		}
 		return &PreviewResult{State: PreviewLocalOnly}, nil
 	}
 	if cmd == "" || ver.PreviewPort == 0 {

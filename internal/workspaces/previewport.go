@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -155,17 +156,70 @@ func (s *Service) findPreview(ctx context.Context, app *apps.App, ver *recipes.V
 			return previewTarget{Port: p}
 		}
 	}
-	for _, p := range []int{hint, ver.PreviewPort} { // a porta esperada existe, mas só em localhost
-		for _, l := range local {
-			if p != 0 && p == l {
-				return previewTarget{LocalOnly: p}
-			}
+	// o app escuta só em localhost (a porta esperada ou a única em escuta): o encaminhador, se já está de pé, o alcança
+	var cands []int
+	for _, p := range []int{hint, ver.PreviewPort} {
+		if p != 0 && slices.Contains(local, p) && !slices.Contains(cands, p) {
+			cands = append(cands, p)
 		}
 	}
-	if len(local) == 1 && hint == 0 {
-		return previewTarget{LocalOnly: local[0]}
+	if len(cands) == 0 && hint == 0 && len(local) == 1 {
+		cands = local
+	}
+	for _, l := range cands {
+		if f := forwardPort(l); usable(f) {
+			return previewTarget{Port: f}
+		}
+	}
+	if len(cands) > 0 {
+		return previewTarget{LocalOnly: cands[0]}
 	}
 	return previewTarget{}
+}
+
+// forwardPort é a porta, aberta a toda a rede do ambiente, em que o encaminhador repassa a de um app que escuta só em localhost.
+func forwardPort(local int) int {
+	if local+10000 <= 65535 {
+		return local + 10000
+	}
+	return local - 10000
+}
+
+// forwarder repassa conexões de 0.0.0.0:dst para localhost:src (IPv4 ou IPv6); é só biblioteca padrão do Python.
+const forwarder = `import asyncio, sys
+src, dst = int(sys.argv[1]), int(sys.argv[2])
+async def pipe(r, w):
+    try:
+        while True:
+            d = await r.read(65536)
+            if not d:
+                break
+            w.write(d)
+            await w.drain()
+    except Exception:
+        pass
+    finally:
+        w.close()
+async def handle(cr, cw):
+    try:
+        ur, uw = await asyncio.open_connection('localhost', src)
+    except Exception:
+        cw.close()
+        return
+    await asyncio.gather(pipe(cr, uw), pipe(ur, cw))
+async def main():
+    s = await asyncio.start_server(handle, '0.0.0.0', dst)
+    await s.serve_forever()
+asyncio.run(main())
+`
+
+// startForward põe de pé, dentro do ambiente, o encaminhador do app que escuta só em localhost; sem efeito se já roda.
+func (s *Service) startForward(ctx context.Context, app *apps.App, local int) error {
+	const script = `mkdir -p "$HOME/.craftero"; pidf="$HOME/.craftero/forward-$2.pid"; ` +
+		`pid=$(cat "$pidf" 2>/dev/null); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then exit 0; fi; ` +
+		`setsid python3 -c "$3" "$1" "$2" >"$HOME/.craftero/forward.log" 2>&1 </dev/null & echo $! > "$pidf"`
+	_, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", strconv.Itoa(local), strconv.Itoa(forwardPort(local)), forwarder}, nil)
+	return err
 }
 
 // PreviewPortFor devolve a porta do app da prévia para o proxy (0 se não achou); o resultado vale por alguns segundos

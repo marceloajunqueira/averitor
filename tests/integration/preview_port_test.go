@@ -3,6 +3,9 @@ package integration
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,16 +79,96 @@ func TestPreviewIgnoresTheAgentPortAndSystemPorts(t *testing.T) {
 	}
 }
 
-func TestPreviewExplainsAnAppThatListensOnlyOnLocalhost(t *testing.T) {
+func TestPreviewForwardsAnAppThatListensOnlyOnLocalhost(t *testing.T) {
 	e := previewEnv(t, 8501, procHeader+procLine(13337, false)+procLine(8501, true))
-	for _, start := range []bool{false, true} {
-		if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, start); res.State != workspaces.PreviewLocalOnly {
-			t.Fatalf("start=%v: %+v", start, res)
+	rt := e.svc.Runtime.(*localRuntime)
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, false); res.State != workspaces.PreviewLocalOnly {
+		t.Fatalf("sondar não inicia nada = %+v", res)
+	}
+	if len(rt.forwards) != 0 {
+		t.Fatalf("o encaminhador só sobe ao clicar: %v", rt.forwards)
+	}
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewStarting || len(rt.forwards) != 1 || rt.forwards[0] != "8501>18501" {
+		t.Fatalf("clicar sobe o encaminhador = %+v %v", res, rt.forwards)
+	}
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewStarting || len(rt.forwards) != 1 {
+		t.Fatalf("não sobe duas vezes enquanto espera = %+v %v", res, rt.forwards)
+	}
+	// o encaminhador abriu a porta 18501 para a rede do ambiente: a prévia segue por ela
+	rt.listing = procHeader + procLine(13337, false) + procLine(8501, true) + procLine(18501, false)
+	e.svc.Probe = func(_ context.Context, addr string) bool { return strings.HasSuffix(addr, ":18501") }
+	res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, false)
+	if res.State != workspaces.PreviewRunning || e.svc.PreviewPortFor(e.ctx, e.app) != 18501 {
+		t.Fatalf("depois do encaminhador = %+v porta %d", res, e.svc.PreviewPortFor(e.ctx, e.app))
+	}
+	// qualquer porta que escute só em localhost, sem dica nem Receita, também é encaminhada
+	e2 := previewEnv(t, 0, procHeader+procLine(13337, false)+procLine(5000, true))
+	if res, _ := e2.svc.Preview(e2.ctx, e2.maria, e2.app.ID, true); res.State != workspaces.PreviewStarting {
+		t.Fatalf("flask em 127.0.0.1 = %+v", res)
+	}
+	if got := e2.svc.Runtime.(*localRuntime).forwards; len(got) != 1 || got[0] != "5000>15000" {
+		t.Fatalf("encaminhador = %v", got)
+	}
+}
+
+func TestPreviewReportsLocalOnlyWhenTheForwarderCannotStart(t *testing.T) {
+	e := previewEnv(t, 8501, procHeader+procLine(13337, false)+procLine(8501, true))
+	e.svc.Runtime.(*localRuntime).realForward = true
+	t.Setenv("PATH", t.TempDir()) // sem python3 nem sh de verdade: o comando falha
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewLocalOnly {
+		t.Fatalf("sem como encaminhar = %+v", res)
+	}
+}
+
+func TestForwarderReallyRelaysALocalhostOnlyApp(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 não instalado")
+	}
+	var local int
+	for {
+		if local = freePort(t); local+10000 <= 65535 {
+			break
 		}
 	}
-	// qualquer porta que escute só em localhost, sem dica nem Receita, também é explicada
-	e2 := previewEnv(t, 0, procHeader+procLine(13337, false)+procLine(5000, true))
-	if res, _ := e2.svc.Preview(e2.ctx, e2.maria, e2.app.ID, false); res.State != workspaces.PreviewLocalOnly {
-		t.Fatalf("flask em 127.0.0.1 = %+v", res)
+	app := http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", local), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("oi " + r.URL.Path))
+	})}
+	go func() { _ = app.ListenAndServe() }()
+	t.Cleanup(func() { _ = app.Close() })
+
+	e := previewEnv(t, local, "")
+	rt := e.svc.Runtime.(*localRuntime)
+	rt.realForward, rt.listing, rt.onlyPorts = true, "", []int{local, local + 10000}
+	e.svc.Probe = nil
+	t.Cleanup(func() {
+		if pid := strings.TrimSpace(e.read(t, fmt.Sprintf(".craftero/forward-%d.pid", local+10000))); pid != "" {
+			_ = exec.Command("kill", pid).Run()
+		}
+	})
+	waitFor := func(want string) *workspaces.PreviewResult {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, want == "start")
+			if res.State == workspaces.PreviewRunning || time.Now().After(deadline) {
+				return res
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+	if res := waitFor("start"); res.State != workspaces.PreviewRunning {
+		t.Fatalf("a prévia não abriu pelo encaminhador: %+v", res)
+	}
+	port := e.svc.PreviewPortFor(e.ctx, e.app)
+	if port != local+10000 {
+		t.Fatalf("porta = %d, esperava %d", port, local+10000)
+	}
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/caminho", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if string(b) != "oi /caminho" {
+		t.Fatalf("o encaminhador devolveu %q", b)
 	}
 }

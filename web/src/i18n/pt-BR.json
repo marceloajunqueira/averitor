@@ -887,7 +887,7 @@
   "error.preview.failed": "O app não abriu a tempo.",
   "preview.starting": "Iniciando o app…",
   "preview.unconfigured": "Não encontrei um app rodando neste ambiente. Peça à IA, na conversa, para iniciar o app e abra de novo.",
-  "preview.local_only": "O app está rodando, mas só aceita conexões de dentro do ambiente. Peça à IA para iniciar o app escutando em 0.0.0.0 e tente de novo.",
+  "preview.local_only": "O app está rodando, mas só aceita conexões de dentro do ambiente, e não consegui encaminhá-lo. Peça à IA para iniciar o app escutando em 0.0.0.0 e tente de novo.",
   "preview.failed": "O app não abriu a tempo. Peça à IA, no editor, para corrigir e tente de novo.",
   "preview.retry": "Tentar de novo",
   "preview.need_editor": "Abra o ambiente pelo editor antes de ver o app."

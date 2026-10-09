@@ -887,7 +887,7 @@
   "error.preview.failed": "The app did not open in time.",
   "preview.starting": "Starting the app…",
   "preview.unconfigured": "I could not find an app running in this workspace. Ask the AI, in the chat, to start the app and open it again.",
-  "preview.local_only": "The app is running, but it only accepts connections from inside the workspace. Ask the AI to start the app listening on 0.0.0.0 and try again.",
+  "preview.local_only": "The app is running, but it only accepts connections from inside the workspace, and I could not forward it. Ask the AI to start the app listening on 0.0.0.0 and try again.",
   "preview.failed": "The app did not open in time. Ask the AI, in the editor, to fix it and try again.",
   "preview.retry": "Try again",
   "preview.need_editor": "Open the workspace from the editor before viewing the app."
