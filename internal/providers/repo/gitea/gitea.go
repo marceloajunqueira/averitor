@@ -18,6 +18,8 @@ const name = "gitea"
 type Adapter struct {
 	http *providers.HTTP
 	tok  string
+	// sshHost (host[:porta]) substitui o endereço SSH que o Gitea informa; vazio = usa o do Gitea
+	sshHost string
 }
 
 // New é o construtor registrado no Registry.
@@ -26,7 +28,13 @@ func New(cfg providers.Config) (providers.RepoProvider, error) {
 		return nil, fmt.Errorf("conexão %q sem endereço", cfg.Name)
 	}
 	h := http.Header{"Authorization": []string{"token " + cfg.Token}}
-	return &Adapter{http: providers.NewHTTP(name, cfg.BaseURL, h), tok: cfg.Token}, nil
+	ssh := strings.TrimSpace(cfg.Setting("sshHost"))
+	if ssh != "" {
+		if u, err := url.Parse("ssh://" + ssh); err != nil || u.Hostname() == "" || u.Path != "" || u.User != nil {
+			return nil, fmt.Errorf("conexão %q: sshHost inválido (use host ou host:porta)", cfg.Name)
+		}
+	}
+	return &Adapter{http: providers.NewHTTP(name, cfg.BaseURL, h), tok: cfg.Token, sshHost: ssh}, nil
 }
 
 func (a *Adapter) Name() string { return name }
@@ -154,8 +162,21 @@ type repo struct {
 	} `json:"owner"`
 }
 
-func (r repo) remote() providers.RemoteRepo {
-	return providers.RemoteRepo{Owner: r.Owner.Login, Name: r.Name, SSHURL: r.SSHURL, WebURL: r.HTMLURL, DefaultBranch: r.DefaultBranch}
+func (a *Adapter) remote(r repo) providers.RemoteRepo {
+	return providers.RemoteRepo{Owner: r.Owner.Login, Name: r.Name, SSHURL: a.sshURL(r), WebURL: r.HTMLURL, DefaultBranch: r.DefaultBranch}
+}
+
+// sshURL devolve ssh://git@host[:porta]/dono/repo.git; com sshHost configurado, troca o host informado pelo Gitea
+// (por exemplo, o público atrás de um túnel) pelo alcançável de dentro da rede do servidor.
+func (a *Adapter) sshURL(r repo) string {
+	if a.sshHost == "" {
+		return r.SSHURL
+	}
+	user := "git"
+	if u, err := url.Parse(r.SSHURL); err == nil && u.Scheme == "ssh" && u.User.Username() != "" {
+		user = u.User.Username()
+	}
+	return "ssh://" + user + "@" + a.sshHost + "/" + url.PathEscape(r.Owner.Login) + "/" + url.PathEscape(r.Name) + ".git"
 }
 
 func repoPath(r providers.RemoteRepo) string {
@@ -170,7 +191,7 @@ func (a *Adapter) EnsureRepo(ctx context.Context, spec providers.RepoSpec) (prov
 		return providers.RemoteRepo{}, err
 	}
 	if status == http.StatusOK {
-		return r.remote(), nil
+		return a.remote(r), nil
 	}
 	if status != http.StatusNotFound {
 		return providers.RemoteRepo{}, &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "ensure_repo", Err: fmt.Errorf("status %d", status)}
@@ -180,7 +201,7 @@ func (a *Adapter) EnsureRepo(ctx context.Context, spec providers.RepoSpec) (prov
 	if err := a.http.Expect(ctx, "ensure_repo", http.MethodPost, "/api/v1/orgs/"+url.PathEscape(spec.Area.Org)+"/repos", body, &r, http.StatusCreated); err != nil {
 		return providers.RemoteRepo{}, err
 	}
-	return r.remote(), nil
+	return a.remote(r), nil
 }
 
 func (a *Adapter) SeedFiles(ctx context.Context, rr providers.RemoteRepo, files []providers.File) error {
@@ -315,7 +336,7 @@ func (a *Adapter) TransferRepo(ctx context.Context, rr providers.RemoteRepo, to 
 	if err := a.http.Expect(ctx, "transfer_repo", http.MethodGet, "/api/v1/repos/"+url.PathEscape(to.Org)+"/"+url.PathEscape(rr.Name), nil, &r); err != nil {
 		return providers.RemoteRepo{}, err
 	}
-	return r.remote(), nil
+	return a.remote(r), nil
 }
 
 const maxReadFile = 1 << 20

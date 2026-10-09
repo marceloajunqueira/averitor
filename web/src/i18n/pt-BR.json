@@ -471,6 +471,8 @@
   "workspace.activity.delete.queued": "Na fila para excluir (posição {position})",
   "operations.queue.delete": "Excluir apps",
   "integrations.field.domain_scheme": "Prefixo do endereço (esquema)",
+  "integrations.field.ssh_host": "Endereço SSH do Gitea (opcional)",
+  "integrations.hint.ssh_host": "Host (ou host:porta) usado nas URLs git@ dos repositórios, alcançável pelo Coolify. Use quando o Gitea informa um endereço público sem SSH, por exemplo atrás de um túnel da Cloudflare: informe o nome interno, como gitea.",
   "integrations.hint.domain_scheme": "Como o app é cadastrado no destino: https (padrão) ou http. Use http se o tráfego chega ao servidor pela porta 80, por exemplo atrás de um túnel da Cloudflare.",
   "operations.stat.running": "Ambientes ligados",
   "operations.stat.memory": "Memória do servidor",

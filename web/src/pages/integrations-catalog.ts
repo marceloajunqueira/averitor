@@ -140,6 +140,12 @@ export const CATALOG: Integration[] = [
         required: true,
       },
       {
+        key: 'sshHost',
+        label: 'integrations.field.ssh_host',
+        hint: 'integrations.hint.ssh_host',
+        placeholder: 'gitea',
+      },
+      {
         key: 'credentials',
         label: 'integrations.field.token',
         hint: 'integrations.hint.token',

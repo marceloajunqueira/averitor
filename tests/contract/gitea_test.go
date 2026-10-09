@@ -78,6 +78,25 @@ func TestGiteaCreatesFromScratchThenRepeatsWithoutDuplicating(t *testing.T) {
 	}
 }
 
+func TestGiteaSSHHostOverridesAddressReportedByGitea(t *testing.T) {
+	_, srv := newFakeGitea("tok")
+	defer srv.Close()
+	p, err := gitea.New(providers.Config{Name: "g", BaseURL: srv.URL, Token: "tok", Raw: []byte(`{"sshHost":"gitea"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := provisionRepo(context.Background(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.SSHURL != "ssh://git@gitea/financeiro/orcamento.git" {
+		t.Fatalf("SSHURL = %q", repo.SSHURL)
+	}
+	if _, err := gitea.New(providers.Config{Name: "g", BaseURL: srv.URL, Raw: []byte(`{"sshHost":"git@x/y"}`)}); err == nil {
+		t.Fatal("sshHost inválido deve falhar")
+	}
+}
+
 func TestGiteaResumesAfterMidwayFailure(t *testing.T) {
 	f, srv := newFakeGitea("tok")
 	defer srv.Close()
