@@ -164,7 +164,10 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             repoConnectionId: "c1",
             publisherConnectionId: "c2",
             agentsMd: "# regras",
-            initialFiles: [],
+            initialFiles: [
+              { path: "compose.yaml", content: "services: {}" },
+              { path: "app/main.py", content: 'print("oi")' },
+            ],
             editorConfig: {},
             approvalPolicy: "safe",
             approvalLists: {},

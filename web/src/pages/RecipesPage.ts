@@ -2,15 +2,12 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { del, errorMessage, get, post, put } from '../api/client';
 import type { AgentId, AgentInfo, Area, Connection, EditorConfig, Recipe } from '../api/types';
+import '../components/recipe-files';
+import type { InitialFile, RecipeFiles } from '../components/recipe-files';
 import '../components/zoo-editor';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
-
-interface InitialFile {
-  path: string;
-  content: string;
-}
 
 const toFiles = (raw: unknown): InitialFile[] =>
   Array.isArray(raw)
@@ -133,11 +130,6 @@ export class RecipesPage extends LitElement {
     if (this.draft) this.draft = { ...this.draft, ...patch };
   }
 
-  private setFile(i: number, patch: Partial<InitialFile>): void {
-    if (this.draft)
-      this.set({ files: this.draft.files.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
-  }
-
   /** Copia os arquivos iniciais de outra Receita (ponto de partida para quem cria uma nova). */
   private copyFiles(recipeId: string): void {
     const from = this.recipes.find((r) => r.id === recipeId);
@@ -174,6 +166,12 @@ export class RecipesPage extends LitElement {
   }
 
   private async save(): Promise<void> {
+    // o arquivo aberto no editor de arquivos entra na lista antes de montar o envio
+    const files = this.renderRoot.querySelector<RecipeFiles>('recipe-files');
+    if (files && !files.flush()) {
+      this.error = t('recipes.file_unsaved_invalid');
+      return;
+    }
     const d = this.draft;
     if (!d) return;
     const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
@@ -327,35 +325,20 @@ export class RecipesPage extends LitElement {
       <fieldset class="agent">
         <legend>${t('recipes.files')}</legend>
         <p class="hint">${t('recipes.files_hint')}</p>
-        ${d.files.map(
-          (f, i) =>
-            html`<div class="form">
-              ${textField(t('recipes.file_path'), f.path, (v) => this.setFile(i, { path: v }), { placeholder: 'compose.yaml' })}
-              ${textField(t('recipes.file_content'), f.content, (v) => this.setFile(i, { content: v }), { type: 'textarea', rows: 8 })}
-              <div class="toolbar">
-                <md-text-button
-                  @click=${() => this.set({ files: d.files.filter((_, j) => j !== i) })}
-                  >${t('recipes.file_remove')}</md-text-button
-                >
-              </div>
-            </div>`,
-        )}
-        <div class="toolbar">
-          <md-outlined-button
-            @click=${() => this.set({ files: [...d.files, { path: '', content: '' }] })}
-            >${t('recipes.file_add')}</md-outlined-button
-          >
-          ${
-            donors.length
-              ? selectField(
-                  t('recipes.files_copy'),
-                  '',
-                  [['', '—'], ...donors.map((r): [string, string] => [r.id, r.name])],
-                  (v) => this.copyFiles(v),
-                )
-              : nothing
-          }
-        </div>
+        ${
+          donors.length
+            ? selectField(
+                t('recipes.files_copy'),
+                '',
+                [['', '—'], ...donors.map((r): [string, string] => [r.id, r.name])],
+                (v) => this.copyFiles(v),
+              )
+            : nothing
+        }
+        <recipe-files
+          .files=${d.files}
+          @files-change=${(e: CustomEvent<InitialFile[]>) => this.set({ files: e.detail })}
+        ></recipe-files>
       </fieldset>
     `;
   }

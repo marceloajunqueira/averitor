@@ -368,9 +368,7 @@ export class EditorFramePage extends LitElement {
 
   override render() {
     const actions =
-      this.phase === 'ready' && this.ui === 'chat'
-        ? [html`<chat-bar .appId=${this.params.id ?? ''}></chat-bar>`]
-        : [];
+      this.phase === 'ready' ? [html`<chat-bar .appId=${this.params.id ?? ''}></chat-bar>`] : [];
     return html`${pageHeader(this.appName, () => this.back(), actions)}
       <div class="body">${this.renderBody()}</div>`;
   }

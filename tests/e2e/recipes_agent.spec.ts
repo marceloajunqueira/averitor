@@ -23,7 +23,7 @@ test('Receitas: escolher o GitHub Copilot esconde a política do Zoo Code e grav
   await page.getByRole('option', { name: 'GitHub Copilot' }).click();
   await expect(page.getByText('Usa o chat de IA do próprio code-server')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Aprovação das ações da IA' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect
     .poll(() => (rec.body().editorConfig as { agent?: string } | undefined)?.agent)
     .toBe('github-copilot');
@@ -59,21 +59,63 @@ test('Receitas: o JSON do Zoo Code pode ser personalizado pelos parâmetros e pe
     '5',
   );
 
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect
     .poll(() => (rec.body().editorConfig as { zoo?: { k?: string } } | undefined)?.zoo?.k)
     .toBe('{{ai.model}}');
   expect((rec.body().editorConfig as { agent?: string }).agent).toBe('zoo-code');
 });
 
-test('Receitas: arquivos iniciais podem ser adicionados e vão na nova versão', async ({ page }) => {
+test('Receitas: arquivos iniciais aparecem em árvore e o conteúdo abre ao escolher o arquivo', async ({ page }) => {
   const rec = await openEditor(page);
-  await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
-  await page.getByRole('textbox', { name: 'Caminho do arquivo' }).fill('compose.yaml');
-  await page.getByRole('textbox', { name: 'Conteúdo' }).fill('services:\n  app:\n    build: .\n');
-  await page.getByRole('button', { name: 'Adicionar arquivo' }).click(); // linha sem caminho não vai
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  const tree = page.getByRole('tree', { name: 'Arquivos iniciais da Receita' });
+  await expect(tree.getByRole('treeitem', { name: 'app' })).toBeVisible();
+  await expect(tree.getByRole('treeitem', { name: 'compose.yaml' })).toBeVisible();
+  const content = page.getByRole('textbox', { name: 'Conteúdo' });
+  await expect(content).toHaveValue('services: {}');
+
+  await tree.getByRole('treeitem', { name: 'main.py' }).click();
+  await expect(page.getByRole('textbox', { name: 'Caminho do arquivo' })).toHaveValue('app/main.py');
+  await expect(content).toHaveValue('print("oi")');
+  const save = page.getByRole('button', { name: 'Salvar arquivo' });
+  await expect(save).toBeDisabled();
+  await content.fill('print("mudou")');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(save).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect
     .poll(() => rec.body().initialFiles)
-    .toEqual([{ path: 'compose.yaml', content: 'services:\n  app:\n    build: .\n' }]);
+    .toEqual([
+      { path: 'compose.yaml', content: 'services: {}' },
+      { path: 'app/main.py', content: 'print("mudou")' },
+    ]);
+});
+
+test('Receitas: novo arquivo, caminho inválido bloqueia e salvar a Receita leva o arquivo aberto', async ({ page }) => {
+  const rec = await openEditor(page);
+  await page.getByRole('button', { name: 'Novo arquivo' }).click();
+  const path = page.getByRole('textbox', { name: 'Caminho do arquivo' });
+  await expect(path).toHaveValue('novo-arquivo.txt');
+  await path.fill('compose.yaml');
+  await expect(page.getByText('Já existe um arquivo com esse caminho.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salvar arquivo' })).toBeDisabled();
+  await path.fill('Dockerfile');
+  await page.getByRole('textbox', { name: 'Conteúdo' }).fill('FROM python:3.12-slim\n');
+  // sem clicar em "Salvar arquivo": salvar a Receita leva o arquivo aberto
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect
+    .poll(() => (rec.body().initialFiles as { path: string }[] | undefined)?.map((f) => f.path))
+    .toEqual(['compose.yaml', 'app/main.py', 'Dockerfile']);
+});
+
+test('Receitas: excluir um arquivo pede confirmação e tira o arquivo da lista', async ({ page }) => {
+  const rec = await openEditor(page);
+  page.on('dialog', (d) => void d.accept());
+  await page.getByRole('treeitem', { name: 'main.py' }).click();
+  await page.getByRole('button', { name: 'Excluir arquivo' }).click();
+  await expect(page.getByRole('treeitem', { name: 'main.py' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect.poll(() => (rec.body().initialFiles as unknown[] | undefined)?.length).toBe(1);
 });
