@@ -59,6 +59,31 @@ test('o admin liberar o bloqueio mostra o aviso na janela de quem estava usando'
   await expect(page.getByText('O administrador liberou este ambiente.')).toBeVisible();
 });
 
+test('janela fechada por queda de conexão é refeita sem aviso e sem recarregar a interface', async ({ page }) => {
+  await page.clock.install();
+  await mockApi(page);
+  let opens = 0;
+  await page.route('**/api/v1/my/apps/app1/open', (r) => {
+    opens += 1;
+    return r.fulfill({ json: { url: '/w/orcamento/', windowId: `w${opens}`, started: opens === 1 } });
+  });
+  let beats = 0;
+  await page.route('**/w/orcamento/_heartbeat', (r) => {
+    beats += 1;
+    return r.fulfill({ json: beats === 1 ? { open: false, reason: 'disconnect' } : { open: true } });
+  });
+  await page.goto('/open/app1');
+  const frame = page.frameLocator('iframe[title="Editor"]');
+  await expect(frame.getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => opens).toBe(2);
+  await expect(page.getByText('A conexão foi perdida')).toHaveCount(0);
+  await expect(frame.getByRole('heading', { name: 'code-server' })).toBeVisible();
+  await page.clock.fastForward(16_000);
+  await expect.poll(() => beats).toBeGreaterThan(1);
+  await expect(page.getByText('A conexão foi perdida')).toHaveCount(0);
+});
+
 test('com o ambiente na fila, a pessoa vê a posição e o editor abre quando chega a vez', async ({ page }) => {
   await mockApi(page);
   let calls = 0;

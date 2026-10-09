@@ -151,12 +151,87 @@ func TestPreviewAppDownRedirectsNavigationToThePreviewPage(t *testing.T) {
 	if _, err := e.d.Write.ExecContext(e.ctx, `UPDATE recipe_versions SET preview_port=1 WHERE id=?`, e.app.RecipeVersionID); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("GET", "/w/orcamento/preview/", nil)
-	r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	nav := httptest.NewRequest("GET", "/w/orcamento/preview/", nil)
+	nav.Header.Set("Accept", "text/html,application/xhtml+xml")
 	rec := httptest.NewRecorder()
-	e.px.ServeHTTP(rec, asMaria(e, r))
+	e.px.ServeHTTP(rec, asMaria(e, nav))
+	tokenURL := rec.Header().Get("Location")
+	if rec.Code != http.StatusFound || !strings.HasPrefix(tokenURL, "/w/orcamento/preview/~/") {
+		t.Fatalf("a navegação segue para o endereço com token = %d %s", rec.Code, tokenURL)
+	}
+	r := httptest.NewRequest("GET", tokenURL, nil)
+	r.Header.Set("Accept", "text/html,application/xhtml+xml")
+	rec = httptest.NewRecorder()
+	e.px.ServeHTTP(rec, orgOnly(e, r))
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/preview/"+e.app.ID {
 		t.Fatalf("app fora do ar = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+// orgOnly manda o pedido como a página da prévia o faz: sem cookie de sessão, só com a organização do endereço.
+func orgOnly(e *proxyEnv, r *http.Request) *http.Request {
+	return r.WithContext(orgctx.With(r.Context(), e.org))
+}
+
+func TestPreviewTokenAuthenticatesThePageRequestsWithoutTheSessionCookie(t *testing.T) {
+	e := newPreviewEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		if r.URL.Path == "/vai" {
+			http.Redirect(w, r, "/destino", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("app:" + r.URL.Path))
+	})
+	e.px.Now = e.clock
+	nav := httptest.NewRequest("GET", "/w/orcamento/preview/dados/x?q=1", nil)
+	nav.Header.Set("Sec-Fetch-Mode", "navigate")
+	nav.Header.Set("Sec-Fetch-Dest", "document")
+	rec := httptest.NewRecorder()
+	e.px.ServeHTTP(rec, asMaria(e, nav))
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusFound || !strings.HasPrefix(loc, "/w/orcamento/preview/~/") || !strings.HasSuffix(loc, "/dados/x?q=1") {
+		t.Fatalf("navegação = %d %s", rec.Code, loc)
+	}
+	// um pedido da página (sem navegação) da pessoa logada segue direto, como antes
+	if rr := e.do(e.maria, "GET", "/w/orcamento/preview/dados/x", ""); rr.Code != 200 || rr.Body.String() != "app:/dados/x" {
+		t.Fatalf("pedido comum = %d %q", rr.Code, rr.Body)
+	}
+	base := loc[:strings.Index(loc, "/dados/x")]
+	page := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", base+path, nil)
+		r.Header.Set("Origin", "null")
+		rec := httptest.NewRecorder()
+		e.px.ServeHTTP(rec, orgOnly(e, r))
+		return rec
+	}
+	if rr := page("/static/app.js"); rr.Code != 200 || rr.Body.String() != "app:/static/app.js" || rr.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("com token, sem sessão = %d %q %v", rr.Code, rr.Body, rr.Header())
+	}
+	if rr := page("/vai"); rr.Header().Get("Location") != base+"/destino" {
+		t.Errorf("o redirecionamento do app fica sob o token: %q", rr.Header().Get("Location"))
+	}
+	r := httptest.NewRequest("GET", base, nil)
+	noSlash := httptest.NewRecorder()
+	e.px.ServeHTTP(noSlash, orgOnly(e, r))
+	if noSlash.Code != http.StatusMovedPermanently || noSlash.Header().Get("Location") != base+"/" {
+		t.Errorf("sem a barra final = %d %s", noSlash.Code, noSlash.Header().Get("Location"))
+	}
+
+	// token adulterado, vencido ou de ambiente parado: nada passa
+	bad := strings.Replace(base, "~/", "~/x", 1)
+	r = httptest.NewRequest("GET", bad+"/x", nil)
+	rec = httptest.NewRecorder()
+	e.px.ServeHTTP(rec, orgOnly(e, r))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("token adulterado = %d", rec.Code)
+	}
+	_ = e.svc.Stop(e.ctx, e.org, "", e.app.ID, "teste")
+	if rr := page("/x"); rr.Code != http.StatusServiceUnavailable {
+		t.Errorf("ambiente parado = %d", rr.Code)
+	}
+	e.advance(13 * time.Hour)
+	if rr := page("/x"); rr.Code != http.StatusUnauthorized {
+		t.Errorf("token vencido = %d", rr.Code)
 	}
 }
 

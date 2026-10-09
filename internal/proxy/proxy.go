@@ -48,9 +48,13 @@ type Proxy struct {
 	Now  func() time.Time
 	// Base é o prefixo público do Craftero (vazio na raiz); entra nos redirecionamentos para o navegador.
 	Base string
+	// Secret (a chave mestra) assina os tokens da prévia; vazio gera uma chave aleatória por processo.
+	Secret []byte
 
 	mu       sync.Mutex
 	lastSeen map[string]time.Time
+	keyOnce  sync.Once
+	key      []byte
 }
 
 func (p *Proxy) now() time.Time {
@@ -88,6 +92,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	slug, sub, hasSlash := strings.Cut(rest, "/")
 	if slug == "" {
 		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	if token, tail, ok := previewTokenPath(sub); ok {
+		p.previewByToken(w, r, slug, token, tail)
 		return
 	}
 	u, ok := auth.FromContext(r.Context())
@@ -154,8 +162,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(sub, "preview/") {
+		if isNavigation(r) {
+			p.redirectToPreviewToken(w, r, app, u.ID, strings.TrimPrefix(sub, "preview"))
+			return
+		}
 		p.noteActivity(r, ws.ID, u.ID) // toda requisição da prévia conta como atividade, até os arquivos estáticos
-		p.preview(w, r, app, slug)
+		p.preview(w, r, app, slug, "")
 		return
 	}
 	if r.Method != http.MethodGet || sub == "" || !strings.Contains(sub, ".") {

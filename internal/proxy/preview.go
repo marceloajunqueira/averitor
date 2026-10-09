@@ -12,6 +12,7 @@ import (
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/orgctx"
 )
 
 // previewCSP isola o app da prévia: sem allow-same-origin a página tem origem opaca e não alcança a API do Craftero
@@ -47,8 +48,9 @@ func injectHTMLScript(resp *http.Response, script string) error {
 	return nil
 }
 
-// preview encaminha /w/{slug}/preview/... para a porta de prévia do app, na rede do ambiente.
-func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, slug string) {
+// preview encaminha /w/{slug}/preview/... para a porta de prévia do app, na rede do ambiente. Com token, o caminho
+// público é /w/{slug}/preview/~/{token}/..., e o prefixo inteiro é removido antes de chegar ao app.
+func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, slug, token string) {
 	port := 0
 	if p.Recipes != nil {
 		if ver, err := p.Recipes.GetVersion(r.Context(), app.RecipeVersionID); err == nil {
@@ -60,6 +62,9 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 		return
 	}
 	prefix := "/w/" + slug + "/preview"
+	if token != "" {
+		prefix += "/" + previewTokenMark + "/" + token
+	}
 	host := p.Addr(app.ID)
 	if i := strings.LastIndex(host, ":"); i > 0 {
 		host = host[:i]
@@ -69,9 +74,9 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
-			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, "/w/"+slug+"/preview")
+			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, prefix)
 			if pr.In.URL.RawPath != "" {
-				pr.Out.URL.RawPath = strings.TrimPrefix(pr.In.URL.RawPath, "/w/"+slug+"/preview")
+				pr.Out.URL.RawPath = strings.TrimPrefix(pr.In.URL.RawPath, prefix)
 			}
 			pr.Out.Host = pr.In.Host
 			pr.SetXForwarded()
@@ -125,4 +130,58 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 		},
 	}
 	rp.ServeHTTP(w, r)
+}
+
+// redirectToPreviewToken troca a navegação autenticada pelo cookie por um endereço com token (ver previewtoken.go).
+func (p *Proxy) redirectToPreviewToken(w http.ResponseWriter, r *http.Request, app *apps.App, userID, tail string) {
+	loc := p.Base + "/w/" + app.Name + "/preview/" + previewTokenMark + "/" + p.signPreview(app.ID, userID) + tail
+	if r.URL.RawQuery != "" {
+		loc += "?" + r.URL.RawQuery
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, loc, http.StatusFound)
+}
+
+// previewByToken atende os pedidos da página da prévia, que não levam o cookie de sessão: o token vale só para o app
+// dele e enquanto a pessoa que o recebeu ainda segura o editor.
+func (p *Proxy) previewByToken(w http.ResponseWriter, r *http.Request, slug, token, tail string) {
+	if tail == "/" && !strings.HasSuffix(r.URL.Path, "/") { // os endereços relativos do app precisam da barra final
+		http.Redirect(w, r, p.Base+r.URL.Path+"/", http.StatusMovedPermanently)
+		return
+	}
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	app, err := p.Apps.GetByName(r.Context(), orgID, slug)
+	if err != nil {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	appID, userID, ok := p.verifyPreview(token)
+	if !ok || appID != app.ID {
+		apierr.Write(w, apierr.Unauthorized())
+		return
+	}
+	ws, err := p.Apps.WorkspaceByApp(r.Context(), app.ID)
+	if err != nil {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	if ws.State != apps.StateRunning {
+		deny(w, http.StatusServiceUnavailable, "workspace.not_running", nil)
+		return
+	}
+	holder, err := p.Lock.Current(r.Context(), ws.ID)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if holder == nil || holder.UserID != userID {
+		apierr.Write(w, apierr.Forbidden())
+		return
+	}
+	p.noteActivity(r, ws.ID, userID)
+	p.preview(w, r, app, slug, token)
 }

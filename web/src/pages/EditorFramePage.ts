@@ -73,12 +73,29 @@ export class EditorFramePage extends LitElement {
   private timer: number | undefined;
   private unbind: (() => void) | undefined;
   private cancelled = false;
+  // sem janela no servidor de propósito (a aba ficou em segundo plano e a janela fechou por inatividade): volta ao ficar visível
+  private dormant = false;
+  private reopening = false;
 
   private readonly onPageHide = () => this.sendClose();
+  private readonly onWake = () => {
+    if (document.visibilityState === 'hidden' || this.phase !== 'ready') return;
+    if (this.open) void this.heartbeat();
+    else {
+      this.dormant = false;
+      void this.reopen();
+    }
+  };
+  private readonly onPageShow = (e: PageTransitionEvent) => {
+    if (e.persisted) this.onWake();
+  };
 
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('pagehide', this.onPageHide);
+    window.addEventListener('pageshow', this.onPageShow);
+    window.addEventListener('online', this.onWake);
+    document.addEventListener('visibilitychange', this.onWake);
     void fetchAppName(this.params.id ?? '').then((n) => (this.appName = n));
     this.ticker = window.setInterval(() => (this.now = Date.now()), 500);
     void this.start();
@@ -88,16 +105,19 @@ export class EditorFramePage extends LitElement {
     this.cancelled = true;
     window.clearInterval(this.ticker);
     window.removeEventListener('pagehide', this.onPageHide);
+    window.removeEventListener('pageshow', this.onPageShow);
+    window.removeEventListener('online', this.onWake);
+    document.removeEventListener('visibilitychange', this.onWake);
     window.clearInterval(this.timer);
     this.unbind?.();
     this.sendClose();
     super.disconnectedCallback();
   }
 
-  private async start(): Promise<void> {
+  private async start(opened?: OpenResult): Promise<void> {
     const id = this.params.id;
     try {
-      const res = await post<OpenResult>(`/api/v1/my/apps/${id}/open`);
+      const res = opened ?? (await post<OpenResult>(`/api/v1/my/apps/${id}/open`));
       this.open = { ...res, url: withBase(res.url) };
       this.ui = res.ui ?? 'ide';
     } catch (e) {
@@ -105,6 +125,7 @@ export class EditorFramePage extends LitElement {
       return;
     }
     // o heartbeat começa já: a vez na fila pode demorar mais que o prazo da janela sem sinal
+    window.clearInterval(this.timer);
     this.timer = window.setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
     if (this.open.started && !(await this.waitForStart(id))) return;
     this.markWaiting();
@@ -181,7 +202,10 @@ export class EditorFramePage extends LitElement {
   }
 
   private async heartbeat(): Promise<void> {
-    if (!this.open) return;
+    if (!this.open) {
+      if (this.phase === 'ready' && !this.dormant) void this.reopen();
+      return;
+    }
     const active = this.active;
     this.active = false;
     try {
@@ -189,14 +213,52 @@ export class EditorFramePage extends LitElement {
         windowId: this.open.windowId,
         active,
       });
-      if (!st.open && this.phase === 'ready') this.closed(st.reason ?? 'closed');
+      if (!st.open && this.phase === 'ready') this.lost(st.reason ?? 'closed');
     } catch (e) {
-      if (
-        this.phase === 'ready' &&
-        e instanceof ApiError &&
-        (e.status === 404 || e.status === 409 || e.status === 503)
-      )
+      if (this.phase !== 'ready' || !(e instanceof ApiError)) return;
+      if (e.status === 404) this.lost('disconnect');
+      else if (e.status === 409 || e.status === 503)
         this.closed(e.status === 503 ? 'stopped' : 'closed');
+    }
+  }
+
+  /**
+   * O servidor fechou a janela sem a pessoa pedir. Quem trabalha com o agente sai da aba e volta depois, e isso não pode
+   * interromper nada: a janela é refeita por baixo, com a interface do agente intacta. Só os motivos que a pessoa precisa
+   * saber (admin liberou, ambiente pausado, acesso removido) viram aviso.
+   */
+  private lost(reason: string): void {
+    if (reason === 'disconnect' || reason === 'closed' || reason === 'user') {
+      this.open = null;
+      void this.reopen();
+    } else if (reason === 'idle' && document.visibilityState === 'hidden') {
+      this.open = null;
+      this.dormant = true; // volta quando a aba ficar visível
+    } else this.closed(reason);
+  }
+
+  private async reopen(): Promise<void> {
+    if (this.reopening || this.cancelled) return;
+    this.reopening = true;
+    try {
+      const res = await post<OpenResult>(`/api/v1/my/apps/${this.params.id}/open`);
+      if (this.cancelled) return;
+      this.dormant = false;
+      if (res.started) {
+        // o ambiente desligou enquanto a pessoa estava fora: liga de novo e recarrega a interface
+        this.src = '';
+        this.phase = 'opening';
+        this.now = Date.now();
+        window.clearInterval(this.ticker);
+        this.ticker = window.setInterval(() => (this.now = Date.now()), 500);
+        void this.start(res);
+        return;
+      }
+      this.open = { ...res, url: withBase(res.url) };
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 0)) this.fail(e); // sem rede: tenta de novo no próximo heartbeat
+    } finally {
+      this.reopening = false;
     }
   }
 
@@ -216,6 +278,7 @@ export class EditorFramePage extends LitElement {
     });
     navigator.sendBeacon(`${this.open.url}_close`, blob);
     this.open = null;
+    this.dormant = true; // a página pode voltar do cache (pageshow): aí a janela é refeita
   }
 
   private fail(e: unknown): void {
