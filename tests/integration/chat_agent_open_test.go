@@ -89,13 +89,13 @@ func TestOpenCodeBlocksWhenTheKeyDoesNotFit(t *testing.T) {
 		reason  string
 	}{
 		"sem chave": {func(e *wsEnv) { _ = e.apps.SetAIKey(e.ctx, e.app.ID, "") }, workspaces.ReasonKeyMissing},
-		"azure": {func(e *wsEnv) {
-			k, err := e.ai.Create(e.ctx, e.org, aikeys.Input{Name: "Azure", AI: aikeys.AI{BaseURL: "https://x.openai.azure.com", Model: "m"}, APIKey: "k"})
+		"contexto pequeno": {func(e *wsEnv) {
+			k, err := e.ai.Create(e.ctx, e.org, aikeys.Input{Name: "Pequena", AI: aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "m", ContextWindow: 4000}, APIKey: "k"})
 			if err != nil {
 				panic(err)
 			}
 			_ = e.apps.SetAIKey(e.ctx, e.app.ID, k.ID)
-		}, workspaces.ReasonKeyUnsupported},
+		}, workspaces.ReasonContextSmall},
 	} {
 		e := newWSEnv(t)
 		e.useAgent(t, recipes.AgentOpenCode)

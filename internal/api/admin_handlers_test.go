@@ -388,11 +388,11 @@ func TestRecipeCheckWarnsAboutKeysThatDoNotFitTheAgent(t *testing.T) {
 	if code, out := check(oc.ID); code != 200 || !strings.Contains(out, `"agent.key_missing"`) {
 		t.Fatalf("sem chave = %d %s", code, out)
 	}
-	azure := e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Azure", "baseUrl": "https://x.openai.azure.com", "model": "m", "apiKey": "k"})
-	azureKey := decodeJSON[struct{ ID string }](t, azure)
-	_ = e.apps.SetAIKey(ctx, app.ID, azureKey.ID)
-	if code, out := check(oc.ID); code != 200 || !strings.Contains(out, `"agent.key_unsupported"`) {
-		t.Fatalf("chave Azure = %d %s", code, out)
+	foundry := e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Foundry", "baseUrl": "https://x.services.ai.azure.com", "model": "m", "apiKey": "k"})
+	foundryKey := decodeJSON[struct{ ID string }](t, foundry)
+	_ = e.apps.SetAIKey(ctx, app.ID, foundryKey.ID)
+	if code, out := check(oc.ID); code != 200 || strings.Contains(out, `"agent.`) {
+		t.Fatalf("chave Foundry serve = %d %s", code, out)
 	}
 	small := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Pequena", "baseUrl": "https://llm.acme.com/v1", "model": "m", "apiKey": "k", "contextWindow": 4000}))
 	_ = e.apps.SetAIKey(ctx, app.ID, small.ID)

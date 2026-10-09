@@ -59,7 +59,7 @@ var agents = []AgentSpec{
 	{ID: AgentZoo, Kind: KindIDE, ReadyPath: "/healthz", KeyKinds: []string{KeyOpenAI, KeyAzure, KeyFoundry},
 		DescriptionKey: "recipes.agent.zoo-code.desc", Released: true},
 	{ID: AgentCopilot, Kind: KindIDE, ReadyPath: "/healthz", DescriptionKey: "recipes.agent.github-copilot.desc", Released: true},
-	{ID: AgentOpenCode, Kind: KindChat, ImageSuffix: "-opencode", ReadyPath: "/global/health", KeyKinds: []string{KeyOpenAI}, MinContext: 32000,
+	{ID: AgentOpenCode, Kind: KindChat, ImageSuffix: "-opencode", ReadyPath: "/global/health", KeyKinds: []string{KeyOpenAI, KeyAzure, KeyFoundry}, MinContext: 32000,
 		DescriptionKey: "recipes.agent.opencode.desc", ActionAudit: ActionAuditFull},
 	{ID: AgentOpenHands, Kind: KindChat, ImageSuffix: "-openhands", ReadyPath: "/", KeyKinds: []string{KeyOpenAI},
 		DescriptionKey: "recipes.agent.openhands.desc", ActionAudit: ActionAuditFiles},

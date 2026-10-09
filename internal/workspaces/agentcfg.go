@@ -151,6 +151,12 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		modelCfg = append(modelCfg, kv{"limit", ordered{{"context", in.AI.ContextWindow}, {"output", out}}})
 	}
 	const provider = "craftero"
+	// O cadastro guarda só o endereço do recurso Azure; a API compatível com a OpenAI fica em /openai/v1.
+	options := ordered{{"baseURL", in.AI.BaseURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}
+	if aikeys.IsAzure(in.AI.BaseURL) {
+		options = ordered{{"baseURL", aikeys.AzureV1URL(in.AI.BaseURL)}, {"apiKey", "{file:" + AIKeyPath + "}"},
+			{"headers", ordered{{"api-key", "{file:" + AIKeyPath + "}"}}}}
+	}
 	// A regra de leitura nega /run/craftero/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
 	cfg := ordered{
 		{"autoupdate", false},
@@ -160,7 +166,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		{"provider", ordered{{provider, ordered{
 			{"npm", "@ai-sdk/openai-compatible"},
 			{"name", "Craftero"},
-			{"options", ordered{{"baseURL", in.AI.BaseURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}},
+			{"options", options},
 			{"models", ordered{{model, modelCfg}}},
 		}}}},
 		{"permission", ordered{

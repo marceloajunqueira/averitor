@@ -338,7 +338,7 @@
   "ai_keys.name": "Key name",
   "ai_keys.name_hint": "How it appears when creating an app.",
   "ai_keys.url": "Model address",
-  "ai_keys.url_hint": "OpenAI API compatible. For Azure OpenAI or Foundry, enter only the resource address (https://name.openai.azure.com), without /openai/v1: Zoo Code adds the path itself.",
+  "ai_keys.url_hint": "OpenAI API compatible. For Azure OpenAI or Foundry, enter only the resource address (https://name.openai.azure.com), without /openai/v1: Zoo Code and OpenCode add the path themselves.",
   "ai_keys.model": "Model name",
   "ai_keys.secret": "Access key",
   "ai_keys.secret_hint": "Paste the key provided by the AI service.",

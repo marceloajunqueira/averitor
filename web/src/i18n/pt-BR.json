@@ -338,7 +338,7 @@
   "ai_keys.name": "Nome da chave",
   "ai_keys.name_hint": "Como ela aparece ao criar um app.",
   "ai_keys.url": "Endereço do modelo",
-  "ai_keys.url_hint": "Compatível com a API da OpenAI. No Azure OpenAI ou Foundry informe só o endereço do recurso (https://nome.openai.azure.com), sem /openai/v1: o Zoo Code acrescenta o caminho sozinho.",
+  "ai_keys.url_hint": "Compatível com a API da OpenAI. No Azure OpenAI ou Foundry informe só o endereço do recurso (https://nome.openai.azure.com), sem /openai/v1: o Zoo Code e o OpenCode acrescentam o caminho sozinhos.",
   "ai_keys.model": "Nome do modelo",
   "ai_keys.secret": "Chave de acesso",
   "ai_keys.secret_hint": "Cole a chave fornecida pelo serviço de IA.",

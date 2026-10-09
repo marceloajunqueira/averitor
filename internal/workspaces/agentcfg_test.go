@@ -31,6 +31,20 @@ func renderFiles(t *testing.T, in RenderInput) map[string]AgentFile {
 	return out
 }
 
+func TestOpenCodeUsesTheAzureV1Address(t *testing.T) {
+	in := openCodeInput(recipes.ApprovalSafe)
+	in.AI.BaseURL = "https://recurso.services.ai.azure.com"
+	cfg := string(renderFiles(t, in)["opencode.json"].Data)
+	for _, want := range []string{`"baseURL": "https://recurso.services.ai.azure.com/openai/v1"`, `"api-key": "{file:/run/craftero/ai-key}"`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("faltou %s em:\n%s", want, cfg)
+		}
+	}
+	if strings.Contains(cfg, "sk-super-secreta") {
+		t.Error("a chave não pode ir no JSON")
+	}
+}
+
 func TestOpenCodeConfigSafeAndFull(t *testing.T) {
 	for _, policy := range []string{recipes.ApprovalSafe, recipes.ApprovalFull} {
 		files := renderFiles(t, openCodeInput(policy))
