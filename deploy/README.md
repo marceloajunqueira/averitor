@@ -57,6 +57,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_PROVISION_CONCURRENCY`, `CRAFTERO_START_CONCURRENCY`, `CRAFTERO_STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
 | `CRAFTERO_GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Craftero e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
 | `CRAFTERO_GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
+| `CRAFTERO_GATEWAY_TRAEFIK`, `CRAFTERO_APPS_DOMAIN`, `CRAFTERO_CERT_RESOLVER` | só com `compose.coolify.gateway.yaml`, sem túnel | `CRAFTERO_GATEWAY_TRAEFIK=true` liga as etiquetas do Traefik no gateway (padrão `false`); `CRAFTERO_APPS_DOMAIN` é o sufixo dos apps (por exemplo, `apps.exemplo.com`); `CRAFTERO_CERT_RESOLVER` é o resolvedor do Traefik (padrão `letsencrypt`). Veja "Com o gateway e o Traefik do Coolify, sem túnel". |
 | `CRAFTERO_GATEWAY_CONTROL_URL`, `CRAFTERO_GATEWAY_CONSOLE_URL`, `CRAFTERO_GATEWAY_LISTEN`, `CRAFTERO_GATEWAY_SECURE_COOKIES`, `CRAFTERO_GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Craftero, endereço público do Craftero (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
 | `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
 | `CRAFTERO_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |
@@ -180,6 +181,35 @@ Topologia e requisitos de rede:
 
 O indicador "Protegido e recebendo tráfego" do painel de acesso e o alerta "login dos apps indisponível" (gateway sem avisar por
 3 minutos, ou provedor de login sem resposta) dependem do aviso periódico (*heartbeat*) que o gateway envia ao Craftero.
+
+### Com o gateway e o Traefik do Coolify, sem túnel
+
+Sem Cloudflare, o Traefik do Coolify é o ingresso: ele termina o TLS e entrega os apps ao gateway, que valida o login e
+encaminha de volta ao próprio Traefik pela rede interna. O gateway não precisa de certificado (fala HTTP na porta 8081).
+
+```mermaid
+flowchart LR
+  U[Usuário] -->|443| T[Traefik: TLS]
+  T -->|"*.apps.exemplo.com"| G[gateway: login e regras]
+  G -->|"rede interna, porta 80"| P[Traefik: rota do app]
+  P --> A[App]
+```
+
+1. **DNS**: um registro curinga `*.apps.exemplo.com` apontando para o IP do servidor.
+2. **Certificado curinga**: no Coolify, em *Servers → Proxy → Configuration*, configure no Traefik o desafio **DNS-01** do seu
+   provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `CRAFTERO_CERT_RESOLVER` (padrão `letsencrypt`).
+3. **Variáveis do Craftero**: `CRAFTERO_GATEWAY_TRAEFIK=true` e `CRAFTERO_APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
+   `http://`). Elas ligam as etiquetas do serviço `gateway` em `compose.coolify.gateway.yaml`.
+4. **Destino de publicação** (Integrações, conexão do Coolify): **sufixo de domínio** `apps.exemplo.com`, **esquema do domínio**
+   `http` e **Endereço do destino para o gateway** `http://coolify-proxy:80`. Com `http`, o Coolify cria só a rota da porta 80
+   (sem redirecionamento nem certificado por app); o Craftero continua guardando e devolvendo a pessoa ao endereço `https://`.
+5. **Feche a porta 80 do servidor para a internet** (firewall, ou removendo o mapeamento `80:80` da configuração do proxy no
+   Coolify). Aberta, quem souber o IP chama o app direto, com o cabeçalho `Host`, e pula o login. O gateway a alcança pela
+   rede `coolify`, sem passar pelo host.
+
+O Craftero e o Coolify seguem nos próprios domínios, normalmente pela 443. Sem o Cloudflare, não há esconder o IP de origem,
+WAF nem proteção contra DDoS na borda. As etiquetas usam a sintaxe `HostRegexp` do Traefik v3 e a prioridade alta faz o
+gateway vencer a rota do app na 443; confira com um app de teste antes de usar em produção.
 
 ## Rede por ambiente
 

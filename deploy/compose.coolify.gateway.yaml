@@ -93,6 +93,17 @@ services:
     networks: [default, coolify]
     labels:
       - traefik.docker.network=coolify
+      # Ingresso sem túnel: com CRAFTERO_GATEWAY_TRAEFIK=true, o Traefik do Coolify termina o TLS dos apps (certificado curinga,
+      # que exige o desafio DNS-01 no proxy) e manda tudo de *.CRAFTERO_APPS_DOMAIN ao gateway (deploy/README.md).
+      - traefik.enable=${CRAFTERO_GATEWAY_TRAEFIK:-false}
+      - "traefik.http.routers.craftero-gateway.rule=HostRegexp(`^[^.]+\\.${CRAFTERO_APPS_DOMAIN:-apps.invalid}$$`)"
+      - traefik.http.routers.craftero-gateway.priority=10000
+      - traefik.http.routers.craftero-gateway.entrypoints=https
+      - traefik.http.routers.craftero-gateway.tls=true
+      - traefik.http.routers.craftero-gateway.tls.certresolver=${CRAFTERO_CERT_RESOLVER:-letsencrypt}
+      - traefik.http.routers.craftero-gateway.tls.domains[0].main=${CRAFTERO_APPS_DOMAIN:-apps.invalid}
+      - traefik.http.routers.craftero-gateway.tls.domains[0].sans=*.${CRAFTERO_APPS_DOMAIN:-apps.invalid}
+      - traefik.http.services.craftero-gateway.loadbalancer.server.port=8081
     deploy:
       resources:
         limits:
