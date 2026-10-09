@@ -21,6 +21,7 @@ var patterns = []*regexp.Regexp{
 	regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}\b`),
 	regexp.MustCompile(`(?i)(authorization:\s*(?:bearer|token|basic)\s+)[^\s"']+`),
 	regexp.MustCompile(`(?i)(://[^/\s:@]+:)[^/\s@]+(@)`),
+	regexp.MustCompile(`LS0tLS1CRUdJTi[A-Za-z0-9+/=]*`), // chave privada em base64 ("-----BEGIN" codificado)
 }
 
 // Masker troca valores de segredos por "***" em textos de log.

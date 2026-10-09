@@ -65,3 +65,15 @@ test('Receitas: o JSON do Zoo Code pode ser personalizado pelos parâmetros e pe
     .toBe('{{ai.model}}');
   expect((rec.body().editorConfig as { agent?: string }).agent).toBe('zoo-code');
 });
+
+test('Receitas: arquivos iniciais podem ser adicionados e vão na nova versão', async ({ page }) => {
+  const rec = await openEditor(page);
+  await page.getByRole('button', { name: 'Adicionar arquivo' }).click();
+  await page.getByRole('textbox', { name: 'Caminho do arquivo' }).fill('compose.yaml');
+  await page.getByRole('textbox', { name: 'Conteúdo' }).fill('services:\n  app:\n    build: .\n');
+  await page.getByRole('button', { name: 'Adicionar arquivo' }).click(); // linha sem caminho não vai
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect
+    .poll(() => rec.body().initialFiles)
+    .toEqual([{ path: 'compose.yaml', content: 'services:\n  app:\n    build: .\n' }]);
+});

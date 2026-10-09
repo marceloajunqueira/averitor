@@ -20,7 +20,7 @@ func setupAppEnv(t *testing.T) (*adminEnv, string, string) {
 	pub := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
 	area := decodeJSON[idJSON](t, e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "Financeiro"}))
 	rec := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, map[string]any{
-		"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID,
+		"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles,
 	}))
 	return e, area.ID, rec.ID
 }

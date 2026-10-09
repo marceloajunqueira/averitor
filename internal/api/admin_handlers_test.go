@@ -257,7 +257,7 @@ func TestRecipeLifecycleViaAPI(t *testing.T) {
 	}
 
 	area, _ := e.areas.Create(context.Background(), e.org, "Financeiro")
-	body := map[string]any{"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "agentsMd": "v1"}
+	body := map[string]any{"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles, "agentsMd": "v1"}
 	rr := e.call("POST", "/api/v1/recipes", e.admin, body)
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", rr.Code, rr.Body)
@@ -269,7 +269,7 @@ func TestRecipeLifecycleViaAPI(t *testing.T) {
 	if again := e.call("POST", "/api/v1/recipes", e.admin, body); again.Code != http.StatusConflict || !strings.Contains(again.Body.String(), "recipe.name_taken") {
 		t.Fatalf("nome repetido = %d %s", again.Code, again.Body)
 	}
-	verBody := map[string]any{"repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "agentsMd": "v2"}
+	verBody := map[string]any{"repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles, "agentsMd": "v2"}
 	if v := e.call("POST", "/api/v1/recipes/"+web.ID+"/versions", e.admin, verBody); v.Code != http.StatusCreated || !strings.Contains(v.Body.String(), `"version":2`) {
 		t.Fatalf("nova versão = %d %s", v.Code, v.Body)
 	}
@@ -302,7 +302,7 @@ func TestChangeAppRecipeEndpoint(t *testing.T) {
 	pub := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
 	area, _ := e.areas.Create(ctx, e.org, "Financeiro")
 	mk := func(name, policy string) recipeJSON {
-		rr := e.call("POST", "/api/v1/recipes", e.admin, map[string]any{"name": name, "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "approvalPolicy": policy})
+		rr := e.call("POST", "/api/v1/recipes", e.admin, map[string]any{"name": name, "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles, "approvalPolicy": policy})
 		return decodeJSON[recipeJSON](t, rr)
 	}
 	a, b := mk("A", "safe"), mk("B", "full")
@@ -371,7 +371,7 @@ func TestRecipeCheckWarnsAboutKeysThatDoNotFitTheAgent(t *testing.T) {
 	pub := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
 	area, _ := e.areas.Create(ctx, e.org, "Financeiro")
 	body := func(name, agent string) map[string]any {
-		return map[string]any{"name": name, "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "editorConfig": map[string]any{"agent": agent}}
+		return map[string]any{"name": name, "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles, "editorConfig": map[string]any{"agent": agent}}
 	}
 	zoo := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, body("Zoo", "zoo-code")))
 	oc := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, body("OpenCode", "opencode")))

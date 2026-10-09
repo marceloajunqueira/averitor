@@ -33,3 +33,10 @@ func TestMaskerEmptyInput(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestMaskHidesAPrivateKeyPrintedAsBase64(t *testing.T) {
+	got := NewMasker(nil).Mask("echo 'LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0KYjNCbGJu' | base64 -d")
+	if strings.Contains(got, "LS0tLS1CRUdJTi") || !strings.Contains(got, "| base64 -d") {
+		t.Fatalf("mask = %s", got)
+	}
+}

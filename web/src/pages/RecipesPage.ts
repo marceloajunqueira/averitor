@@ -7,6 +7,19 @@ import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
+interface InitialFile {
+  path: string;
+  content: string;
+}
+
+const toFiles = (raw: unknown): InitialFile[] =>
+  Array.isArray(raw)
+    ? raw.map((f: { path?: unknown; content?: unknown }) => ({
+        path: String(f?.path ?? ''),
+        content: String(f?.content ?? ''),
+      }))
+    : [];
+
 interface Draft {
   id: string; // vazio ao criar
   name: string;
@@ -24,7 +37,8 @@ interface Draft {
   startCommand: string;
   previewPort: string;
   areaIds: string[];
-  keep: Pick<Recipe, 'initialFiles' | 'editorConfig' | 'approvalLists'>;
+  files: InitialFile[];
+  keep: Pick<Recipe, 'editorConfig' | 'approvalLists'>;
 }
 
 const emptyDraft = (repo = '', pub = ''): Draft => ({
@@ -44,7 +58,8 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   startCommand: '',
   previewPort: '',
   areaIds: [],
-  keep: { initialFiles: [], editorConfig: {} as EditorConfig, approvalLists: {} },
+  files: [],
+  keep: { editorConfig: {} as EditorConfig, approvalLists: {} },
 });
 
 @customElement('recipes-page')
@@ -105,8 +120,8 @@ export class RecipesPage extends LitElement {
       startCommand: r.startCommand,
       previewPort: r.previewPort ? String(r.previewPort) : '',
       areaIds: [...r.areaIds],
+      files: toFiles(r.initialFiles),
       keep: {
-        initialFiles: r.initialFiles,
         editorConfig: r.editorConfig,
         approvalLists: r.approvalLists,
       },
@@ -116,6 +131,24 @@ export class RecipesPage extends LitElement {
 
   private set(patch: Partial<Draft>): void {
     if (this.draft) this.draft = { ...this.draft, ...patch };
+  }
+
+  private setFile(i: number, patch: Partial<InitialFile>): void {
+    if (this.draft)
+      this.set({ files: this.draft.files.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
+  }
+
+  /** Copia os arquivos iniciais de outra Receita (ponto de partida para quem cria uma nova). */
+  private copyFiles(recipeId: string): void {
+    const from = this.recipes.find((r) => r.id === recipeId);
+    if (from) this.set({ files: toFiles(from.initialFiles) });
+  }
+
+  /** Nova Receita: já com os arquivos iniciais da primeira Receita que os tem (eles são obrigatórios). */
+  private startNew(): void {
+    const draft = emptyDraft(this.repos[0]?.id, this.pubs[0]?.id);
+    const donor = this.recipes.find((r) => toFiles(r.initialFiles).length > 0);
+    this.draft = { ...draft, files: donor ? toFiles(donor.initialFiles) : [] };
   }
 
   /** Busca o modelo padrão do JSON do Zoo Code (e os placeholders); replace troca o JSON em edição por ele. */
@@ -156,7 +189,7 @@ export class RecipesPage extends LitElement {
       startCommand: d.startCommand,
       previewPort: num(d.previewPort) ?? 0,
       resources: { memoryMB: num(d.memoryMB), cpus: num(d.cpus), diskMB: num(d.diskMB) },
-      initialFiles: d.keep.initialFiles,
+      initialFiles: d.files.filter((f) => f.path.trim() !== ''),
       editorConfig,
       approvalLists: d.keep.approvalLists,
     };
@@ -212,9 +245,7 @@ export class RecipesPage extends LitElement {
     const blocked = this.repos.length === 0 || this.pubs.length === 0;
     return html`
       <div class="toolbar">
-        <md-filled-button
-          ?disabled=${blocked}
-          @click=${() => (this.draft = emptyDraft(this.repos[0]?.id, this.pubs[0]?.id))}
+        <md-filled-button ?disabled=${blocked} @click=${() => this.startNew()}
           >${t('recipes.new')}</md-filled-button
         >
         ${blocked ? html`<span class="muted">${t('recipes.need_connections')}</span>` : nothing}
@@ -290,6 +321,45 @@ export class RecipesPage extends LitElement {
     `;
   }
 
+  private renderFiles(d: Draft) {
+    const donors = this.recipes.filter((r) => r.id !== d.id && toFiles(r.initialFiles).length > 0);
+    return html`
+      <fieldset class="agent">
+        <legend>${t('recipes.files')}</legend>
+        <p class="hint">${t('recipes.files_hint')}</p>
+        ${d.files.map(
+          (f, i) =>
+            html`<div class="form">
+              ${textField(t('recipes.file_path'), f.path, (v) => this.setFile(i, { path: v }), { placeholder: 'compose.yaml' })}
+              ${textField(t('recipes.file_content'), f.content, (v) => this.setFile(i, { content: v }), { type: 'textarea', rows: 8 })}
+              <div class="toolbar">
+                <md-text-button
+                  @click=${() => this.set({ files: d.files.filter((_, j) => j !== i) })}
+                  >${t('recipes.file_remove')}</md-text-button
+                >
+              </div>
+            </div>`,
+        )}
+        <div class="toolbar">
+          <md-outlined-button
+            @click=${() => this.set({ files: [...d.files, { path: '', content: '' }] })}
+            >${t('recipes.file_add')}</md-outlined-button
+          >
+          ${
+            donors.length
+              ? selectField(
+                  t('recipes.files_copy'),
+                  '',
+                  [['', '—'], ...donors.map((r): [string, string] => [r.id, r.name])],
+                  (v) => this.copyFiles(v),
+                )
+              : nothing
+          }
+        </div>
+      </fieldset>
+    `;
+  }
+
   private renderForm(d: Draft) {
     const conns = (l: Connection[]): [string, string][] => l.map((c) => [c.id, c.name]);
     return html`
@@ -321,6 +391,7 @@ export class RecipesPage extends LitElement {
                 : nothing
           }
         </fieldset>
+        ${this.renderFiles(d)}
         <div class="row">
           ${textField(t('recipes.memory'), d.memoryMB, (v) => this.set({ memoryMB: v }), { type: 'number' })}
           ${textField(t('recipes.cpus'), d.cpus, (v) => this.set({ cpus: v }), { type: 'number' })}

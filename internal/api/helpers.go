@@ -66,6 +66,8 @@ func domainErr(err error) error {
 		return apierr.NotFound()
 	case errors.Is(err, recipes.ErrNameTaken):
 		return apierr.Conflict(apierr.CodeRecipeNameTaken, nil)
+	case errors.Is(err, recipes.ErrInitialFilesRequired):
+		return apierr.BadRequest(apierr.CodeRecipeNeedsFiles, nil)
 	case errors.Is(err, recipes.ErrInvalid):
 		return apierr.BadRequest(apierr.CodeRecipeInvalid, nil)
 	case errors.Is(err, connections.ErrNameUsed):

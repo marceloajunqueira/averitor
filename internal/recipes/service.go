@@ -91,6 +91,9 @@ func (s *Service) validate(ctx context.Context, orgID string, spec VersionSpec) 
 	if err != nil {
 		return err
 	}
+	if err := ValidateInitialFiles(spec.InitialFiles); err != nil {
+		return err
+	}
 	if !agentReleased(cfg.Agent) {
 		return fmt.Errorf("%w: agente de código ainda não liberado", ErrInvalid)
 	}

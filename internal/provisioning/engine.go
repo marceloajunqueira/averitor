@@ -460,6 +460,7 @@ func (e *Engine) Events(ctx context.Context, runID string) ([]EventView, error) 
 		if err := rows.Scan(&v.At, &v.Level, &v.Step, &v.Message); err != nil {
 			return nil, err
 		}
+		v.Message = providers.Redact(v.Message) // eventos gravados antes de uma regra nova de mascaramento
 		out = append(out, v)
 	}
 	return out, rows.Err()

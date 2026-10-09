@@ -75,3 +75,20 @@ func TestRedactHidesTokensKeysAndBearerHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactHidesAPrivateKeyPrintedAsBase64(t *testing.T) {
+	blob := "LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0KYjNCbGJuTnphQzFyWlhrdGRqRUFBQUFBQkc1dmJtVUFBQUFFYm05dVpR"
+	in := "docker exec c bash -c 'echo '" + blob + "' | base64 -d | tee /root/.ssh/id_rsa'"
+	got := Redact(in)
+	if strings.Contains(got, "LS0tLS1CRUdJTi") || !strings.Contains(got, "| base64 -d | tee /root/.ssh/id_rsa") {
+		t.Fatalf("a chave vazou ou o texto em volta se perdeu: %s", got)
+	}
+}
+
+func TestTailSnippetKeepsTheEndWhereTheCauseIs(t *testing.T) {
+	long := strings.Repeat("x", 3000) + " fatal: Remote branch main not found in upstream origin"
+	got := TailSnippet([]byte(long), 200)
+	if !strings.HasSuffix(got, "Remote branch main not found in upstream origin") || !strings.HasPrefix(got, "…") {
+		t.Fatalf("snippet = %q", got)
+	}
+}

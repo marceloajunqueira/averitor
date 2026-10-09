@@ -223,6 +223,9 @@ func (a *Adapter) SetDomain(ctx context.Context, app providers.RemoteApp, host s
 				if strings.Contains(st.Message, "Repository not found") || strings.Contains(st.Message, "Could not read from remote repository") {
 					msg += " [o Coolify não acessa o repositório: se o app já existia no Coolify de uma tentativa anterior, ele guarda uma chave de acesso antiga; exclua esse app no Coolify e peça nova tentativa]"
 				}
+				if strings.Contains(st.Message, "Remote branch") && strings.Contains(st.Message, "not found") {
+					msg += " [o repositório está vazio e não tem a branch principal: coloque na Receita os arquivos iniciais (Dockerfile e compose.yaml) ou faça um primeiro commit, e peça nova tentativa]"
+				}
 				return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "set_domain", Err: errors.New(msg)}
 			}
 		}
@@ -303,7 +306,7 @@ func logTail(raw string, n int) string {
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
-	return providers.Snippet([]byte(strings.Join(lines, " | ")), 1500)
+	return providers.TailSnippet([]byte(strings.Join(lines, " | ")), 1500)
 }
 
 func (a *Adapter) DeleteApp(ctx context.Context, app providers.RemoteApp) error {

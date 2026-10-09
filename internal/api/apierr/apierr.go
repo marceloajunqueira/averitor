@@ -32,6 +32,7 @@ const (
 
 	CodeRecipeNameTaken     = "recipe.name_taken"
 	CodeRecipeInvalid       = "recipe.invalid"
+	CodeRecipeNeedsFiles    = "recipe.initial_files_required"
 	CodeConnectionNameTaken = "connection.name_taken"
 	CodeConnectionInUse     = "connection.in_use"
 	CodeConnectionInvalid   = "connection.invalid"

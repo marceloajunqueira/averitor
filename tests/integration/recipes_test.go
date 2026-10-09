@@ -54,7 +54,8 @@ func newRecipeEnv(t *testing.T) *recipeEnv {
 }
 
 func (e *recipeEnv) spec(agents string) recipes.VersionSpec {
-	return recipes.VersionSpec{RepoConnectionID: e.repoID, PublisherConnectionID: e.pubID, AgentsMD: agents}
+	return recipes.VersionSpec{RepoConnectionID: e.repoID, PublisherConnectionID: e.pubID, AgentsMD: agents,
+		InitialFiles: `[{"path":"compose.yaml","content":"services: {}"}]`}
 }
 
 func TestRecipeVersioningDoesNotChangeExistingApps(t *testing.T) {

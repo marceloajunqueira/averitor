@@ -57,7 +57,7 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 	repo := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "g"}))
 	pub := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
 	rec := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, map[string]any{
-		"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "resources": map[string]any{"diskMB": 300},
+		"name": "Web", "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles, "resources": map[string]any{"diskMB": 300},
 	}))
 	v, _ := e.rec.LatestVersion(ctx, rec.ID)
 	app := &apps.App{OrgID: e.org, AreaID: area.ID, RecipeID: rec.ID, RecipeVersionID: v.ID, Name: "orcamento"}

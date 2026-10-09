@@ -30,7 +30,7 @@ func TestRecipePreviewPortAndAgentValidationViaAPI(t *testing.T) {
 	}
 
 	base := func(extra map[string]any) map[string]any {
-		b := map[string]any{"name": "Prévia " + t.Name(), "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID}
+		b := map[string]any{"name": "Prévia " + t.Name(), "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "initialFiles": testInitialFiles}
 		for k, v := range extra {
 			b[k] = v
 		}

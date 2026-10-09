@@ -193,3 +193,24 @@ func TestSetDomainHintsAtAStaleAccessKeyWhenCoolifyCannotReadTheRepository(t *te
 		t.Fatalf("erro = %v", err)
 	}
 }
+
+func TestSetDomainShowsTheCauseAtTheEndOfALongLogAndHintsAtAnEmptyRepository(t *testing.T) {
+	key := "LS0tLS1CRUdJTiBPUEVOU1NIIFBSSVZBVEUgS0VZLS0tLS0K" + strings.Repeat("QUJD", 600)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPatch {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		out := "Deployment failed: Command execution failed (exit code 128): docker exec c bash -c 'echo '" + key + "' | base64 -d' | fatal: Remote branch main not found in upstream origin"
+		logs, _ := json.Marshal([]map[string]any{{"output": out, "hidden": false}})
+		body, _ := json.Marshal(map[string]any{"deployments": []map[string]any{{"status": "failed", "logs": string(logs)}}})
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	err := newTestAdapter(t, srv).SetDomain(context.Background(), providers.RemoteApp{UUID: "abc"}, "x.apps.acme.com")
+	if err == nil || strings.Contains(err.Error(), "LS0tLS1CRUdJTi") || !strings.Contains(err.Error(), "Remote branch main not found") || !strings.Contains(err.Error(), "o repositório está vazio") {
+		t.Fatalf("erro = %v", err)
+	}
+}
