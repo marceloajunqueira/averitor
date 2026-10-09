@@ -2,12 +2,15 @@
 package api
 
 import (
+	"context"
 	"html"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+
+	"golang.org/x/oauth2"
 
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/areas"
@@ -24,6 +27,10 @@ type Deps struct {
 	BootstrapMail string
 	Org           orgctx.Resolver
 	Logins        auth.Logins // provedores de login e domínios de e-mail autorizados em cada um
+	// GitTokens guarda o token OAuth de quem entra (opcional; só recebe token quando o login tem gitAccess ligado).
+	GitTokens interface {
+		Save(ctx context.Context, orgID, userID, connectionID string, tok *oauth2.Token) error
+	}
 	// SetupToken habilita o primeiro acesso (POST /auth/setup) enquanto não há provedor de login ativo; vazio desliga.
 	SetupToken string
 	Sessions   *auth.Sessions

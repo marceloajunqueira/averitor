@@ -3,6 +3,7 @@
 package proxy
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httputil"
@@ -28,6 +29,10 @@ type Proxy struct {
 	Areas   *areas.Repo
 	Lock    *workspaces.Lock
 	Windows *workspaces.Windows
+	// Git, se definido, renova no ambiente o token de git de quem detém o editor (a cada batida da janela).
+	Git interface {
+		SyncGit(ctx context.Context, orgID string, app *apps.App, u *users.User)
+	}
 	// Addr devolve host:porta do editor do app na rede do ambiente (docker.Addr).
 	Addr func(appID string) string
 	Now  func() time.Time
@@ -106,7 +111,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch sub {
 	case "_heartbeat":
-		p.heartbeat(w, r, u, ws)
+		p.heartbeat(w, r, u, app, ws)
 		return
 	case "_close":
 		p.closeWindow(w, r, u)
@@ -149,7 +154,7 @@ type windowBody struct {
 	Active   bool   `json:"active"`
 }
 
-func (p *Proxy) heartbeat(w http.ResponseWriter, r *http.Request, u *users.User, ws *apps.Workspace) {
+func (p *Proxy) heartbeat(w http.ResponseWriter, r *http.Request, u *users.User, app *apps.App, ws *apps.Workspace) {
 	if r.Method != http.MethodPost {
 		deny(w, http.StatusMethodNotAllowed, apierr.CodeBadRequest, nil)
 		return
@@ -172,6 +177,8 @@ func (p *Proxy) heartbeat(w http.ResponseWriter, r *http.Request, u *users.User,
 	if st.Open {
 		if h, err := p.Lock.Current(r.Context(), ws.ID); err == nil && (h == nil || h.UserID != u.ID) {
 			st = workspaces.HeartbeatState{Open: false, Reason: workspaces.ReasonTakeover}
+		} else if err == nil && p.Git != nil && ws.State == apps.StateRunning {
+			p.Git.SyncGit(r.Context(), u.OrgID, app, u)
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, st)

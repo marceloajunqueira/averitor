@@ -22,6 +22,8 @@ type Identity struct {
 	// EmailVerified diz se o provedor garante que a pessoa controla o e-mail (claim email_verified verdadeiro, ou provedor
 	// que não envia a claim mas gerencia os e-mails, como o Microsoft 365 de um tenant).
 	EmailVerified bool
+	// Token é o token OAuth do login; só vem preenchido quando o provedor foi montado com KeepToken (uso no git por HTTPS).
+	Token *oauth2.Token
 }
 
 // IdentityProvider isola o provedor de login (Gitea via OIDC na v1; outros depois).
@@ -36,6 +38,18 @@ type OIDC struct {
 	verifier *oidc.IDTokenVerifier
 	// AssumeVerified trata um e-mail sem a claim email_verified como verificado (Microsoft 365); com a claim, vale o que ela diz.
 	AssumeVerified bool
+	// KeepToken devolve o token OAuth em Identity.Token (o ambiente de edição o usa no git, em nome da pessoa).
+	KeepToken bool
+}
+
+// TokenRefresher renova o token OAuth guardado de um login.
+type TokenRefresher interface {
+	Refresh(ctx context.Context, tok *oauth2.Token) (*oauth2.Token, error)
+}
+
+// Refresh troca o refresh token por um access token novo.
+func (o *OIDC) Refresh(ctx context.Context, tok *oauth2.Token) (*oauth2.Token, error) {
+	return o.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: tok.RefreshToken}).Token()
 }
 
 // NewOIDC descobre o emissor e monta o cliente OAuth2; redirectURL é a URL de callback do Craftero.
@@ -96,7 +110,11 @@ func (o *OIDC) Exchange(ctx context.Context, code, nonce string) (Identity, erro
 	if claims.EmailVerified == nil {
 		verified = o.AssumeVerified
 	}
-	return Identity{Subject: idt.Subject, Email: claims.Email, Name: name, EmailVerified: verified}, nil
+	id := Identity{Subject: idt.Subject, Email: claims.Email, Name: name, EmailVerified: verified}
+	if o.KeepToken {
+		id.Token = tok
+	}
+	return id, nil
 }
 
 // RandomToken gera um valor aleatório seguro em base64 sem padding (para state e nonce).

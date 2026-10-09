@@ -2,7 +2,9 @@ package workspaces
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,6 +97,12 @@ type DiskGuard interface {
 
 var _ DiskGuard = (*scheduler.DiskDeps)(nil)
 
+// GitCredentials entrega o token OAuth da pessoa para o git do ambiente (o envio sai em nome dela).
+type GitCredentials interface {
+	Enabled(ctx context.Context, orgID string) bool
+	Access(ctx context.Context, orgID, userID string) (token string, ok bool, err error)
+}
+
 // Service abre, inicia e para os ambientes, respeitando acesso, capacidade, disco e bloqueio.
 type Service struct {
 	Apps     *apps.Repo
@@ -116,9 +124,15 @@ type Service struct {
 	// Queue é a fila dos processos pesados: ligar e desligar ambientes entram nela e só alguns rodam ao mesmo
 	// tempo. Sem fila, tudo roda na hora, dentro da requisição.
 	Queue *jobs.Queue
+	// Git, quando definido e ligado, faz o git do ambiente usar HTTPS com o token de quem detém o editor, em vez da
+	// chave de implantação do app.
+	Git GitCredentials
 
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
+
+	gitMu   sync.Mutex
+	gitSeen map[string]string // app -> pessoa e hash do último token gravado no ambiente
 }
 
 func (s *Service) now() time.Time {
@@ -213,6 +227,7 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 		if err := s.writeIdentity(ctx, app.ID, u); err != nil {
 			return fmt.Errorf("gravar identidade do commit: %w", err)
 		}
+		s.SyncGit(ctx, u.OrgID, app, u)
 		return nil
 	}
 	if starting {
@@ -421,6 +436,68 @@ func repoURL(app *apps.App) string {
 	return ref.SSHURL
 }
 
+// gitHTTPSURL é o endereço HTTPS do repositório quando o git do ambiente deve usar o token da pessoa; vazio = usa SSH.
+func (s *Service) gitHTTPSURL(ctx context.Context, orgID string, app *apps.App) string {
+	if s.Git == nil || !s.Git.Enabled(ctx, orgID) {
+		return ""
+	}
+	var ref struct {
+		WebURL string `json:"webUrl"`
+	}
+	_ = json.Unmarshal([]byte(app.RepoRef), &ref)
+	web := strings.TrimRight(ref.WebURL, "/")
+	if web == "" {
+		return ""
+	}
+	return web + ".git"
+}
+
+func (s *Service) forgetGit(appID string) {
+	s.gitMu.Lock()
+	defer s.gitMu.Unlock()
+	delete(s.gitSeen, appID)
+}
+
+// SyncGit grava no ambiente o token de quem detém o editor (ou apaga o do detentor anterior). Só toca o ambiente quando
+// a pessoa ou o token mudou. Falhas não impedem o uso do editor: o envio de alterações é que não funciona.
+func (s *Service) SyncGit(ctx context.Context, orgID string, app *apps.App, u *users.User) {
+	if s.gitHTTPSURL(ctx, orgID, app) == "" {
+		return
+	}
+	token, ok, err := s.Git.Access(ctx, orgID, u.ID)
+	if err != nil {
+		slog.Warn("não foi possível obter o token do git da pessoa", "app", app.Name, "err", err)
+		return
+	}
+	sum := sha256.Sum256([]byte(token))
+	state := u.ID + ":" + hex.EncodeToString(sum[:])
+	if !ok {
+		state = u.ID + ":none"
+	}
+	s.gitMu.Lock()
+	same := s.gitSeen[app.ID] == state
+	s.gitMu.Unlock()
+	if same {
+		return
+	}
+	script := `rm -f "$HOME/.craftero/git-token"`
+	var stdin []byte
+	if ok {
+		script = `mkdir -p "$HOME/.craftero" && umask 077 && cat > "$HOME/.craftero/git-token.tmp" && mv -f "$HOME/.craftero/git-token.tmp" "$HOME/.craftero/git-token"`
+		stdin = []byte(token)
+	}
+	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script}, stdin); err != nil {
+		slog.Warn("não foi possível gravar o token do git no ambiente", "app", app.Name, "err", err)
+		return
+	}
+	s.gitMu.Lock()
+	if s.gitSeen == nil {
+		s.gitSeen = map[string]string{}
+	}
+	s.gitSeen[app.ID] = state
+	s.gitMu.Unlock()
+}
+
 func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace) error {
 	fail := func(err error) error {
 		_ = CleanupRunDir(s.Runtime, app.ID)
@@ -457,16 +534,23 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		}
 	}
 	var keyPEM string
-	if pair, err := s.Keys.Get(ctx, app.ID, provisioning.KeyWrite); err == nil {
-		keyPEM = pair.PrivatePEM
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return fail(err)
+	httpsURL := s.gitHTTPSURL(ctx, orgID, app)
+	if httpsURL == "" { // com HTTPS o envio sai com o token da pessoa e a chave de escrita do app não entra no ambiente
+		if pair, err := s.Keys.Get(ctx, app.ID, provisioning.KeyWrite); err == nil {
+			keyPEM = pair.PrivatePEM
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fail(err)
+		}
 	}
 	mounts, err := PrepareMounts(s.Runtime, app, ver, zoo, keyPEM)
 	if err != nil {
 		return fail(err)
 	}
 	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR", "CRAFTERO_AGENT=" + cfg.Agent}
+	if httpsURL != "" {
+		env = append(env, "CRAFTERO_GIT_HTTPS_URL="+httpsURL)
+	}
+	s.forgetGit(app.ID)
 	if ver.EditorConfig != "" {
 		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
 	}

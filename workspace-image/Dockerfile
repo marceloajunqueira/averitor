@@ -56,7 +56,8 @@ RUN set -eu; \
 # /usr/local/bin vem antes de /usr/bin no PATH: este wrapper de git aplica a identidade de quem está usando
 COPY git-identity-wrapper.sh /usr/local/bin/git
 COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
-RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint
+COPY git-credential-craftero.sh /usr/local/bin/git-credential-craftero
+RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint /usr/local/bin/git-credential-craftero
 
 # O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
 # em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.

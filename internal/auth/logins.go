@@ -73,6 +73,8 @@ type identityConfig struct {
 	ClientID            string   `json:"clientId"`
 	Preset              string   `json:"preset"`
 	AllowedEmailDomains []string `json:"allowedEmailDomains"`
+	// GitAccess guarda o token OAuth de quem entra, para o ambiente de edição enviar ao Gitea em nome da pessoa.
+	GitAccess bool `json:"gitAccess"`
 }
 
 func parseIdentity(c connections.Connection) (identityConfig, error) {
@@ -85,6 +87,20 @@ func parseIdentity(c connections.Connection) (identityConfig, error) {
 }
 
 func (c identityConfig) enabled() bool { return c.Enabled == nil || *c.Enabled }
+
+// GitAccessEnabled diz se a organização tem algum login ligado que guarda o token OAuth da pessoa para o git.
+func GitAccessEnabled(ctx context.Context, conns ConnectionSource, orgID string) bool {
+	list, err := conns.List(ctx, orgID, connections.KindIdentity)
+	if err != nil {
+		return false
+	}
+	for _, c := range list {
+		if cfg, err := parseIdentity(c); err == nil && cfg.enabled() && cfg.GitAccess && c.Provider == "oidc" {
+			return true
+		}
+	}
+	return false
+}
 
 const discoveryTimeout = 15 * time.Second
 
@@ -141,7 +157,8 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 		return nil, nil, err
 	}
 	sum := sha256.Sum256([]byte(secret))
-	fp := c.Provider + "|" + cfg.Issuer + "|" + cfg.BaseURL + "|" + cfg.ClientID + "|" + hex.EncodeToString(sum[:])
+	keep := cfg.GitAccess && !l.ForApps
+	fp := c.Provider + "|" + cfg.Issuer + "|" + cfg.BaseURL + "|" + cfg.ClientID + "|" + hex.EncodeToString(sum[:]) + "|" + fmt.Sprint(keep)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -159,6 +176,7 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 			return nil, nil, err
 		}
 		o.AssumeVerified = cfg.Preset == "microsoft"
+		o.KeepToken = keep
 		idp = o
 	}
 	if l.cache == nil {

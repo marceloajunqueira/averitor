@@ -145,6 +145,11 @@ func (h *handlers) callback(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	if id.Token != nil && h.GitTokens != nil {
+		if err := h.GitTokens.Save(r.Context(), orgID, u.ID, pc.Value, id.Token); err != nil {
+			h.Log.Warn("não foi possível guardar o token do Gitea da pessoa", "err", err)
+		}
+	}
 	cookie, exp, err := h.Sessions.Create(r.Context(), u.ID, r.UserAgent())
 	if err != nil {
 		apierr.Write(w, err)

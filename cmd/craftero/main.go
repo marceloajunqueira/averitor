@@ -33,6 +33,7 @@ import (
 	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/diag"
 	"github.com/craftero/craftero/internal/gateway"
+	"github.com/craftero/craftero/internal/gittokens"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/logging"
 	"github.com/craftero/craftero/internal/metrics"
@@ -147,6 +148,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	settingsSvc := settings.New(d)
 	aiKeySvc := aikeys.New(d, sealer, nil)
 	logins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/auth/callback"}
+	gitTokens := &gittokens.Store{DB: d, Sealer: sealer, Logins: logins, Conns: connSvc}
 	legacyDomains, err := settingsSvc.LegacyAllowedDomains(ctx, org.OrgID)
 	if err != nil {
 		return err
@@ -232,7 +234,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
-		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue,
+		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
@@ -253,7 +255,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			log.Warn("não foi possível encerrar as janelas de quem saiu da área", "err", err)
 		}
 	}
-	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Addr: docker.Addr, Base: cfg.BasePath}
+	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath}
 	targets := &publications.Resolver{Apps: appRepo, Recipes: recipeRepo, Providers: registry}
 	envRepo := appenv.NewRepo(d, sealer)
 	pubSvc := &publications.Service{
@@ -427,7 +429,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Addr: cfg.ListenAddr,
 		Handler: inflight.Wrap(api.Router(api.Deps{
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
-			Org: org, Logins: logins, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
+			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
 			SessionTTL: sessionTTL,
 			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},

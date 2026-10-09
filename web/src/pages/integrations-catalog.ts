@@ -288,7 +288,21 @@ export const CATALOG: Integration[] = [
     logo: 'gitea',
     preset: 'gitea',
     desc: 'integrations.desc.login_gitea',
-    fields: loginFields('integrations.hint.issuer_gitea'),
+    defaults: { gitAccess: 'false' },
+    fields: [
+      ...loginFields('integrations.hint.issuer_gitea'),
+      {
+        key: 'gitAccess',
+        label: 'integrations.field.git_access',
+        hint: 'integrations.hint.git_access',
+        type: 'select',
+        bool: true,
+        options: [
+          ['true', 'integrations.enabled.on'],
+          ['false', 'integrations.enabled.off'],
+        ],
+      },
+    ],
   },
   {
     id: 'login-google',

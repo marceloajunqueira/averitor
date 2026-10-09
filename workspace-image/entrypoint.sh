@@ -18,8 +18,19 @@ mkdir -p "$HOME_DIR/.craftero" "$HOME_DIR/.ssh" "$DATA_DIR/User" "$DATA_DIR/exte
 chmod 700 "$HOME_DIR/.ssh"
 
 # 2. chave de implantação de escrita do repositório, se ainda não existir
-if [ ! -f "$HOME_DIR/.ssh/id_ed25519" ] && [ -f /run/craftero/deploy-key ]; then
-  install -m 600 /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519"
+CRED_HELPER=/usr/local/bin/git-credential-craftero
+if [ -n "${CRAFTERO_GIT_HTTPS_URL:-}" ]; then
+  # git por HTTPS com o token de quem usa o editor (o Craftero o grava em ~/.craftero/git-token); sem chave SSH do app
+  REPO_URL="$CRAFTERO_GIT_HTTPS_URL"
+  printf '%s\n' "$REPO_URL" | sed -E 's#^https?://([^/]+)/.*#\1#' > "$HOME_DIR/.craftero/git-host"
+  rm -f "$HOME_DIR/.ssh/id_ed25519"
+  $GIT config --global --replace-all credential.helper "$CRED_HELPER"
+else
+  rm -f "$HOME_DIR/.craftero/git-host" "$HOME_DIR/.craftero/git-token"
+  $GIT config --global --unset credential.helper "$CRED_HELPER" 2>/dev/null || true
+  if [ ! -f "$HOME_DIR/.ssh/id_ed25519" ] && [ -f /run/craftero/deploy-key ]; then
+    install -m 600 /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519"
+  fi
 fi
 if [ ! -f "$HOME_DIR/.ssh/config" ]; then
   cat > "$HOME_DIR/.ssh/config" <<'SSHCFG'
@@ -37,6 +48,8 @@ if [ ! -d "$WORKDIR/.git" ]; then
   $GIT -C "$WORKDIR" init -q -b main
   $GIT -C "$WORKDIR" remote add origin "$REPO_URL"
 fi
+# a pasta persiste entre execuções: mantém o origin igual ao endereço atual do app (pode ter mudado na conexão)
+$GIT -C "$WORKDIR" remote set-url origin "$REPO_URL"
 if ! $GIT -C "$WORKDIR" rev-parse -q --verify HEAD >/dev/null 2>&1; then
   if $GIT -C "$WORKDIR" fetch -q origin main; then
     $GIT -C "$WORKDIR" reset -q --mixed origin/main
