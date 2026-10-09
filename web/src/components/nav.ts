@@ -41,3 +41,14 @@ export const NAV: NavSection[] = [
 
 /** O sino do topo leva aos alertas (a página não está no menu lateral). */
 export const ALERTS_HREF = '/admin/alerts';
+
+/** Menu do user: só o que ele pode abrir. */
+export const USER_NAV: NavSection[] = [
+  {
+    title: '',
+    items: [{ href: '/my', label: 'nav.apps', icon: 'apps' }],
+  },
+];
+
+/** Menu lateral do perfil: o admin vê tudo; o user, só os itens que ele pode usar. */
+export const navFor = (role: string): NavSection[] => (role === 'admin' ? NAV : USER_NAV);

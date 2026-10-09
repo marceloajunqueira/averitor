@@ -8,7 +8,7 @@ import {
   integrationOf,
   missingField,
 } from '../src/pages/integrations-catalog';
-import { NAV } from '../src/components/nav';
+import { NAV, navFor } from '../src/components/nav';
 import type { Connection } from '../src/api/types';
 
 const byId = (id: string) => CATALOG.find((i) => i.id === id)!;
@@ -31,6 +31,12 @@ describe('menu lateral', () => {
     expect(all).not.toContain('/admin/alerts');
     expect(all).not.toContain('/admin/branding');
     expect(all).not.toContain('/admin/connections');
+  });
+
+  it('o user só vê os apps dele; o admin vê o menu completo', () => {
+    const hrefs = (role: string) => navFor(role).flatMap((s) => s.items.map((i) => i.href));
+    expect(hrefs('user')).toEqual(['/my']);
+    expect(navFor('admin')).toBe(NAV);
   });
 });
 

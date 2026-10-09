@@ -11,7 +11,6 @@ import { stripBase, withBase } from './base';
 import { matchRoute, navigate, type Match } from './router';
 import { applyBrand } from './theme/brand';
 import './components/AdminShell';
-import './components/UserShell';
 import './pages/AIKeysPage';
 import './pages/AlertsPage';
 import './pages/AppDeniedPage';
@@ -202,23 +201,14 @@ export class CrafteroApp extends LitElement {
     }
     if (!this.me) return this.renderLogin();
     const page = this.renderPage();
-    if (this.me.user.role === 'admin') {
-      return html`<admin-shell
-        .brand=${this.brand}
-        .me=${this.me}
-        .unread=${this.unread}
-        .path=${this.path}
-        @go=${(e: CustomEvent<string>) => navigate(e.detail)}
-        @logout=${() => void this.logout()}
-        >${page}</admin-shell
-      >`;
-    }
-    return html`<user-shell
+    return html`<admin-shell
       .brand=${this.brand}
       .me=${this.me}
+      .unread=${this.unread}
       .path=${this.path}
+      @go=${(e: CustomEvent<string>) => navigate(e.detail)}
       @logout=${() => void this.logout()}
-      >${page}</user-shell
+      >${page}</admin-shell
     >`;
   }
 

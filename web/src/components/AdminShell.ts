@@ -6,7 +6,7 @@ import type { Brand } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { icon } from './icons';
-import { ALERTS_HREF as ALERTS, NAV, type NavItem } from './nav';
+import { ALERTS_HREF as ALERTS, navFor, type NavItem } from './nav';
 
 /**
  * Moldura do admin no padrão Material Design: menu de navegação à esquerda (fixo em telas largas, deslizante em
@@ -332,7 +332,9 @@ export class AdminShell extends LitElement {
   }
 
   private active(href: string): boolean {
-    return this.path === href || this.path.startsWith(`${href}/`);
+    // a página inicial do user é a lista dos apps dele
+    const path = this.me.user.role !== 'admin' && this.path === '/' ? '/my' : this.path;
+    return path === href || path.startsWith(`${href}/`);
   }
 
   private link(item: NavItem) {
@@ -358,7 +360,7 @@ export class AdminShell extends LitElement {
         <aside class=${this.drawerOpen ? 'open' : ''} id="drawer">
           <div class="brand">${this.brandMark()}</div>
           <nav aria-label=${t('a11y.main_nav')}>
-            ${NAV.map(
+            ${navFor(user.role).map(
               (section, i) => html`
                 ${i > 0 ? html`<hr />` : nothing}
                 ${section.title ? html`<div class="headline" role="presentation">${t(section.title)}</div>` : nothing}
@@ -368,16 +370,20 @@ export class AdminShell extends LitElement {
           </nav>
           <div class="account">
             <div class="person">
-              <a
-                class="icon-button"
-                href=${withBase(ALERTS)}
-                aria-current=${this.active(ALERTS) ? 'page' : 'false'}
-                aria-label=${this.unread > 0 ? t('alerts.unread', { n: this.unread }) : t('nav.alerts')}
-                @click=${(e: MouseEvent) => this.go(e, ALERTS)}
-              >
-                ${icon('bell', 22)}
-                ${this.unread > 0 ? html`<span class="badge" aria-hidden="true">${this.unread > 99 ? '99+' : this.unread}</span>` : nothing}
-              </a>
+              ${
+                user.role === 'admin'
+                  ? html`<a
+                      class="icon-button"
+                      href=${withBase(ALERTS)}
+                      aria-current=${this.active(ALERTS) ? 'page' : 'false'}
+                      aria-label=${this.unread > 0 ? t('alerts.unread', { n: this.unread }) : t('nav.alerts')}
+                      @click=${(e: MouseEvent) => this.go(e, ALERTS)}
+                    >
+                      ${icon('bell', 22)}
+                      ${this.unread > 0 ? html`<span class="badge" aria-hidden="true">${this.unread > 99 ? '99+' : this.unread}</span>` : nothing}
+                    </a>`
+                  : nothing
+              }
               <span class="text">
                 <span class="name">${user.name || user.email}</span>
                 <span class="role">${t(`role.${user.role}`)}</span>
