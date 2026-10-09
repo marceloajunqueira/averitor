@@ -10,7 +10,7 @@ import { registerRoute } from '../router';
 const POLL_MS = 1500;
 const TIMEOUT_MS = 70_000;
 
-type Phase = 'starting' | 'unconfigured' | 'failed' | 'error';
+type Phase = 'starting' | 'unconfigured' | 'local_only' | 'failed' | 'error';
 
 /**
  * "Ver o app": inicia o app da prévia (uma vez), acompanha em linguagem simples e, com ele no ar, troca para
@@ -73,7 +73,7 @@ export class PreviewPage extends LitElement {
           location.replace(withBase(res.url));
           return;
         }
-        if (res.state === 'unconfigured' || res.state === 'failed') {
+        if (res.state === 'unconfigured' || res.state === 'failed' || res.state === 'local_only') {
           this.phase = res.state;
           return;
         }
@@ -102,6 +102,11 @@ export class PreviewPage extends LitElement {
         </div>`;
       case 'unconfigured':
         return html`<div class="box"><span role="status">${t('preview.unconfigured')}</span></div>`;
+      case 'local_only':
+        return html`<div class="box">
+          <span class="error" role="alert">${t('preview.local_only')}</span>
+          <md-filled-button @click=${() => void this.run()}>${t('preview.retry')}</md-filled-button>
+        </div>`;
       case 'failed':
         return html`<div class="box">
           <span class="error" role="alert">${t('preview.failed')}</span>

@@ -60,6 +60,7 @@ Antes de codificar do zero, avalie se há modelos ou bibliotecas de código aber
   `~/.craftero/deps.log`. Depois de editar o `requirements.txt`, instale na hora com `pip install -r requirements.txt`.
   **Nunca** baixe nem compile o Python por conta própria.
 - Apps Streamlit: execute na porta 8501 (`streamlit run app.py --server.port=8501`). Encerre instâncias anteriores (`pkill -f streamlit`) para não dar conflito de porta.
+- Para o botão "Ver o app" funcionar, o app precisa escutar em `0.0.0.0` (nunca só em `127.0.0.1`, que é o padrão do Flask). Se o app usar outra porta que não a 8501, grave-a em `.craftero/preview.json`, na pasta do app, por exemplo `{"port": 5000}`.
 - No `compose.yaml`, nunca publique portas no servidor (`ports:`): isso trava a publicação quando outro app já usa a mesma porta. Use `expose:` com a porta do app.
 - **Nunca** publique em serviços externos por conta própria. Todo teste fica aqui dentro.
 - Confirme que o app abre e que a funcionalidade principal funciona antes de dizer que está "pronto para publicar".

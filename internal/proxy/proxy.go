@@ -50,6 +50,8 @@ type Proxy struct {
 	Base string
 	// Secret (a chave mestra) assina os tokens da prévia; vazio gera uma chave aleatória por processo.
 	Secret []byte
+	// PreviewPort (opcional) acha a porta do app da prévia no ambiente; sem ela (ou com 0), vale a porta da Receita.
+	PreviewPort func(ctx context.Context, app *apps.App) int
 
 	mu       sync.Mutex
 	lastSeen map[string]time.Time

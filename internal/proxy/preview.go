@@ -57,6 +57,11 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 			port = ver.PreviewPort
 		}
 	}
+	if p.PreviewPort != nil { // a porta do app vence a da Receita (ver workspaces.PreviewPortFor)
+		if found := p.PreviewPort(r.Context(), app); found != 0 {
+			port = found
+		}
+	}
 	if port == 0 {
 		apierr.Write(w, apierr.NotFound())
 		return

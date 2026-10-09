@@ -154,7 +154,13 @@ describe('página da prévia', () => {
   it('Receita sem comando de início explica o que fazer', async () => {
     mockFetch({ [`POST ${base}/preview`]: { body: { state: 'unconfigured' } } });
     const el = await mount();
-    await vi.waitFor(() => expect(text(el)).toContain('ainda não diz como iniciar o app'));
+    await vi.waitFor(() => expect(text(el)).toContain('Não encontrei um app rodando'));
+  });
+
+  it('app que escuta só em localhost explica o que pedir à IA', async () => {
+    mockFetch({ [`POST ${base}/preview`]: { body: { state: 'local_only' } } });
+    const el = await mount();
+    await vi.waitFor(() => expect(text(el)).toContain('só aceita conexões de dentro do ambiente'));
   });
 
   it('falha ao abrir oferece tentar de novo', async () => {

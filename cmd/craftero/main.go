@@ -263,7 +263,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			log.Warn("não foi possível encerrar as janelas de quem saiu da área", "err", err)
 		}
 	}
-	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Recipes: recipeRepo, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath, Secret: cfg.SecretKey}
+	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Recipes: recipeRepo, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath, Secret: cfg.SecretKey, PreviewPort: wsSvc.PreviewPortFor}
 	targets := &publications.Resolver{Apps: appRepo, Recipes: recipeRepo, Providers: registry}
 	envRepo := appenv.NewRepo(d, sealer)
 	pubSvc := &publications.Service{

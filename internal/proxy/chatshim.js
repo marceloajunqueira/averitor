@@ -74,24 +74,27 @@
   }
 
   // A pessoa não escolhe projeto: o ambiente tem uma pasta só (a do app). A raiz da interface, que lista projetos e
-  // abre o navegador de pastas do contêiner, é trocada pela conversa dessa pasta.
-  var home = null;
-  function projectHome() {
-    if (home !== null) return home;
-    home = '';
+  // abre o navegador de pastas do contêiner, é trocada pela sessão mais recente dessa pasta (ou por uma nova, se não há).
+  var dir = null;
+  function getJSON(path) {
     try {
       var x = new XMLHttpRequest();
-      x.open('GET', '/path', false);
+      x.open('GET', path, false);
       x.send();
-      var dir = x.status === 200 && JSON.parse(x.responseText).directory;
-      if (dir) {
-        var b64 = btoa(unescape(encodeURIComponent(dir))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-        home = '/' + b64 + '/session';
-      }
+      return x.status === 200 ? JSON.parse(x.responseText) : null;
     } catch (e) {
-      /* sem a pasta, a interface segue como veio */
+      return null;
     }
-    return home;
+  }
+  function projectHome() {
+    if (dir === null) {
+      var info = getJSON('/path');
+      dir = (info && info.directory) || '';
+    }
+    if (!dir) return '';
+    var b64 = btoa(unescape(encodeURIComponent(dir))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    var last = getJSON('/session?roots=true&limit=1&directory=' + encodeURIComponent(dir));
+    return '/' + b64 + '/session' + (last && last[0] && last[0].id ? '/' + last[0].id : '');
   }
   function toRoot(url) {
     if (url === undefined || url === null) return false;
@@ -105,14 +108,27 @@
   ['pushState', 'replaceState'].forEach(function (name) {
     var native = history[name];
     history[name] = function (state, title, url) {
-      if (toRoot(url) && projectHome()) url = home;
-      return native.call(this, state, title, url);
+      var home = toRoot(url) ? projectHome() : '';
+      return native.call(this, state, title, home || url);
     };
   });
-  if (location.pathname === '/' && projectHome()) history.replaceState(history.state, '', home);
+  var start = location.pathname === '/' ? projectHome() : '';
+  if (start) history.replaceState(history.state, '', start);
 
   // Sem escolha de projeto: esconde o seletor e o botão da lista de projetos (o rótulo do botão segue o idioma da interface).
   var css = document.createElement('style');
   css.textContent = '[data-action="prompt-project"],button[aria-label="Home"],button[aria-label="Início"]{display:none!important}';
   document.documentElement.appendChild(css);
+
+  // O painel lateral abre na Revisão (alterações do Git), vazia até a primeira mudança; a pessoa quer ver os arquivos da
+  // pasta. Ao aparecer o painel sem outra aba, abre a aba de arquivos uma vez (o último botão da barra é o "+").
+  new MutationObserver(function () {
+    var tab = document.getElementById('session-side-panel-review-tab');
+    var list = tab && tab.closest('[role="tablist"]');
+    if (!list || list.dataset.crafteroFiles) return;
+    list.dataset.crafteroFiles = '1';
+    if (list.querySelectorAll('[data-slot="tabs-trigger-wrapper"]').length > 1) return;
+    var add = list.querySelectorAll('button[data-component="icon-button-v2"]');
+    if (add.length > 1) add[add.length - 1].click();
+  }).observe(document.documentElement, { childList: true, subtree: true });
 })();

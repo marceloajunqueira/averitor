@@ -396,7 +396,7 @@ export interface SaveResult {
 }
 
 export interface PreviewState {
-  state: 'starting' | 'running' | 'unconfigured' | 'failed' | 'stopped';
+  state: 'starting' | 'running' | 'unconfigured' | 'failed' | 'stopped' | 'local_only';
   url?: string;
 }
 

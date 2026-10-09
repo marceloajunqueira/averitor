@@ -89,7 +89,7 @@ test('"Ver o app" abre a página da prévia em janela nova', async ({ page }) =>
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Ver o app' }).click()]);
   await popup.waitForLoadState();
   await expect(popup).toHaveURL(/\/preview\/app1$/);
-  await expect(popup.getByText('ainda não diz como iniciar o app')).toBeVisible();
+  await expect(popup.getByText('Não encontrei um app rodando')).toBeVisible();
   expect(calls.previewPosts).toBe(1);
   const axe = await new AxeBuilder({ page: popup }).withTags(TAGS).analyze();
   expect(axe.violations, axe.violations.map((v) => v.id).join(', ')).toEqual([]);

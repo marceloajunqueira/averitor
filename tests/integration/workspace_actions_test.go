@@ -20,9 +20,29 @@ import (
 type localRuntime struct {
 	*fakeDocker
 	home string
+	// listing simula /proc/net/tcp do ambiente (vazio por padrão: o computador do teste tem portas que não são do app).
+	listing string
+	// onlyPort (opcional) usa o /proc/net/tcp de verdade, mas só com a linha dessa porta.
+	onlyPort int
 }
 
 func (l *localRuntime) ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error) {
+	if strings.Contains(strings.Join(cmd, " "), "/proc/net/tcp") {
+		hint, _ := os.ReadFile(filepath.Join(l.home, "orcamento", ".craftero", "preview.json"))
+		listing := l.listing
+		if l.onlyPort > 0 {
+			listing = ""
+			for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
+				raw, _ := os.ReadFile(f)
+				for _, line := range strings.Split(string(raw), "\n") {
+					if strings.Contains(line, fmt.Sprintf(":%04X ", l.onlyPort)) {
+						listing += line + "\n"
+					}
+				}
+			}
+		}
+		return listing + "---craftero---\n" + string(hint), nil
+	}
 	args := make([]string, len(cmd))
 	for i, a := range cmd {
 		args[i] = strings.ReplaceAll(a, "/home/craftero", l.home)
@@ -266,7 +286,8 @@ func TestPreviewStartsOnceAndReportsRunningQuickly(t *testing.T) {
 	}
 	e := newActionsEnv(t)
 	port := freePort(t)
-	e.setPreview(t, "python3 -m http.server {{preview.port}} --bind 127.0.0.1", port)
+	e.setPreview(t, "python3 -m http.server {{preview.port}} --bind 0.0.0.0", port)
+	e.svc.Runtime.(*localRuntime).onlyPort = port
 	t.Cleanup(func() {
 		if pid := strings.TrimSpace(e.read(t, ".craftero/preview.pid")); pid != "" {
 			_ = exec.Command("kill", pid).Run()

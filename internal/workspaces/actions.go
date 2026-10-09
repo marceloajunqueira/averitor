@@ -41,6 +41,7 @@ const (
 	PreviewUnconfigured = "unconfigured"
 	PreviewFailed       = "failed"
 	PreviewStopped      = "stopped"
+	PreviewLocalOnly    = "local_only" // o app roda, mas escuta só em localhost e o Craftero não o alcança
 )
 
 const (
@@ -352,12 +353,15 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	}
 	cmd := strings.TrimSpace(ver.StartCommand)
 	url := "/w/" + app.Name + "/preview/"
-	addr := s.previewAddr(app.ID, ver.PreviewPort)
-	if ver.PreviewPort != 0 && s.portOpen(ctx, addr) {
+	found := s.rememberPreview(app.ID, s.findPreview(ctx, app, ver))
+	if found.Port != 0 {
 		if start {
 			s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "already_running"})
 		}
 		return &PreviewResult{State: PreviewRunning, URL: url}, nil
+	}
+	if found.LocalOnly != 0 {
+		return &PreviewResult{State: PreviewLocalOnly}, nil
 	}
 	if cmd == "" || ver.PreviewPort == 0 {
 		if start {

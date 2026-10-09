@@ -138,6 +138,8 @@ type Service struct {
 
 	previewMu    sync.Mutex
 	previewSince map[string]time.Time // app -> quando a prévia foi iniciada
+	portMu       sync.Mutex
+	portCache    map[string]portEntry // app -> porta achada para a prévia (PreviewPortFor)
 
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
