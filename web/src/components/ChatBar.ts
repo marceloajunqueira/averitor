@@ -1,0 +1,293 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { ApiError, errorMessage, get, post } from '../api/client';
+import type { Changes, PublicationSimple, SaveResult } from '../api/types';
+import { withBase } from '../base';
+import { t } from '../i18n';
+
+const POLL_MS = 5000;
+const POLL_MAX_MS = 10 * 60 * 1000;
+
+type Phase = 'idle' | 'loading' | 'confirm' | 'saving' | 'done';
+
+/**
+ * Ações do ambiente de um agente de conversa, na barra fina do editor: ver o app, salvar no repositório e o estado da
+ * publicação. Nada é inserido dentro do iframe do agente.
+ */
+@customElement('chat-bar')
+export class ChatBar extends LitElement {
+  static override styles = css`
+    :host {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .chip.live {
+      color: var(--md-sys-color-primary);
+      border-color: var(--md-sys-color-primary);
+    }
+    .chip.failed {
+      color: var(--md-sys-color-error);
+      border-color: var(--md-sys-color-error);
+    }
+    .panel {
+      position: fixed;
+      top: calc(var(--shell-top, 64px) + 40px);
+      right: 12px;
+      z-index: 5;
+      width: min(440px, 92vw);
+      max-height: 60vh;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 16px;
+      display: grid;
+      gap: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 500;
+    }
+    .panel ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 4px;
+      font-size: 0.85rem;
+    }
+    .panel li span {
+      color: var(--md-sys-color-on-surface-variant);
+      margin-left: 8px;
+    }
+    .panel .row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .error {
+      color: var(--md-sys-color-error);
+    }
+  `;
+
+  @property({ attribute: false }) appId = '';
+
+  /** Intervalo do acompanhamento da publicação (ajustável nos testes). */
+  static pollMs = POLL_MS;
+
+  @state() private phase: Phase = 'idle';
+  @state() private changes: Changes | null = null;
+  @state() private message = '';
+  @state() private messageKind: 'ok' | 'error' | 'conflict' = 'ok';
+  @state() private pub: PublicationSimple | null = null;
+  @state() private notice = '';
+  @state() private copied = false;
+  private pollTimer: number | undefined;
+  private pollUntil = 0;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.loadInitial();
+  }
+
+  override disconnectedCallback(): void {
+    window.clearInterval(this.pollTimer);
+    super.disconnectedCallback();
+  }
+
+  private get base(): string {
+    return `/api/v1/my/apps/${this.appId}`;
+  }
+
+  /** Uma vez, quando o ambiente fica pronto: o aviso do agente e o estado da publicação. */
+  private async loadInitial(): Promise<void> {
+    try {
+      this.notice = (await get<Changes>(`${this.base}/changes`)).notice;
+    } catch {
+      /* sem aviso: a barra segue funcionando */
+    }
+    await this.refreshPublication();
+  }
+
+  private async refreshPublication(): Promise<void> {
+    try {
+      this.pub = await get<PublicationSimple>(`${this.base}/publication`);
+    } catch {
+      this.pub = null; // 404: o app ainda não foi publicado
+    }
+  }
+
+  private watchPublication(): void {
+    window.clearInterval(this.pollTimer);
+    this.pollUntil = Date.now() + POLL_MAX_MS;
+    this.pollTimer = window.setInterval(() => {
+      void this.refreshPublication().then(() => {
+        const done = this.pub?.state === 'live' || this.pub?.state === 'failed';
+        if (done || Date.now() > this.pollUntil) window.clearInterval(this.pollTimer);
+      });
+    }, ChatBar.pollMs);
+  }
+
+  private viewApp(): void {
+    window.open(withBase(`/preview/${this.appId}`), '_blank', 'noopener,noreferrer');
+  }
+
+  private async startSave(): Promise<void> {
+    this.phase = 'loading';
+    this.message = '';
+    try {
+      this.changes = await get<Changes>(`${this.base}/changes`);
+    } catch (e) {
+      this.finish(errorMessage(e), 'error');
+      return;
+    }
+    if (this.changes.count === 0 && this.changes.ahead === 0)
+      this.finish(t('chat.save.nothing'), 'ok');
+    else this.phase = 'confirm';
+  }
+
+  private async confirmSave(): Promise<void> {
+    this.phase = 'saving';
+    try {
+      const res = await post<SaveResult>(`${this.base}/save`);
+      if (res.result === 'pushed') {
+        this.finish(t('chat.save.pushed'), 'ok');
+        this.pub = { state: 'queued' };
+        this.watchPublication();
+      } else this.finish(t('chat.save.nothing'), 'ok');
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'repo.conflict')
+        this.finish(t('chat.save.conflict'), 'conflict');
+      else if (e instanceof ApiError && e.code === 'repo.unreachable')
+        this.finish(t('chat.save.unreachable'), 'error');
+      else this.finish(errorMessage(e), 'error');
+    }
+  }
+
+  private finish(message: string, kind: 'ok' | 'error' | 'conflict'): void {
+    this.message = message;
+    this.messageKind = kind;
+    this.phase = 'done';
+  }
+
+  private close(): void {
+    this.phase = 'idle';
+    this.message = '';
+    this.copied = false;
+  }
+
+  private async copyPrompt(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(t('chat.conflict_prompt'));
+      this.copied = true;
+    } catch {
+      this.copied = false;
+    }
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.key === 'Escape') this.close();
+  }
+
+  private renderPanel() {
+    if (this.phase === 'idle' && !this.notice) return nothing;
+    const files = this.changes?.files ?? [];
+    return html`<div
+      class="panel"
+      role="dialog"
+      aria-label=${t('chat.save.title')}
+      @keydown=${(e: KeyboardEvent) => this.onKey(e)}
+    >
+      ${
+        this.notice && this.phase === 'idle'
+          ? html`<p role="status">${t(`agent.notice.${this.notice}`)}</p>
+              <div class="row">
+                <md-text-button @click=${() => (this.notice = '')}
+                  >${t('chat.notice.dismiss')}</md-text-button
+                >
+              </div>`
+          : nothing
+      }
+      ${
+        this.phase === 'loading' || this.phase === 'saving'
+          ? html`<p role="status">${t('chat.save.saving')}</p>`
+          : nothing
+      }
+      ${
+        this.phase === 'confirm'
+          ? html`<h2>${t('chat.save.title')}</h2>
+              <p>${t('chat.save.files', { n: this.changes?.count ?? 0 })}</p>
+              <ul>
+                ${files.map(
+                  (f) => html`<li>${f.path}<span>${t(`chat.save.status.${f.status}`)}</span></li>`,
+                )}
+              </ul>
+              <div class="row">
+                <md-text-button @click=${() => this.close()}>${t('common.cancel')}</md-text-button>
+                <md-filled-button @click=${() => void this.confirmSave()}
+                  >${t('chat.save.confirm')}</md-filled-button
+                >
+              </div>`
+          : nothing
+      }
+      ${
+        this.phase === 'done'
+          ? html`<p
+                role=${this.messageKind === 'ok' ? 'status' : 'alert'}
+                class=${this.messageKind === 'ok' ? '' : 'error'}
+              >
+                ${this.message}
+              </p>
+              <div class="row">
+                ${
+                  this.messageKind === 'conflict'
+                    ? html`<md-outlined-button @click=${() => void this.copyPrompt()}
+                        >${this.copied ? t('chat.save.copied') : t('chat.save.copy_prompt')}</md-outlined-button
+                      >`
+                    : nothing
+                }
+                <md-text-button @click=${() => this.close()}>${t('chat.close')}</md-text-button>
+              </div>`
+          : nothing
+      }
+    </div>`;
+  }
+
+  override render() {
+    const busy = this.phase === 'loading' || this.phase === 'saving';
+    return html`
+      <md-text-button @click=${() => this.viewApp()}>${t('chat.view_app')}</md-text-button>
+      <md-text-button ?disabled=${busy} @click=${() => void this.startSave()}
+        >${t('chat.save')}</md-text-button
+      >
+      ${
+        this.pub
+          ? html`<span class="chip ${this.pub.state}" role="status"
+              >${t('chat.pub.label', { state: t(`chat.pub.${this.pub.state}`) })}</span
+            >`
+          : nothing
+      }
+      ${this.renderPanel()}
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'chat-bar': ChatBar;
+  }
+}

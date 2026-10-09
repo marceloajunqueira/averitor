@@ -15,6 +15,26 @@ import (
 // (publicada por .github/workflows/workspace-image.yml).
 const DefaultWorkspaceImage = "ghcr.io/marceloajunqueira/craftero-workspace:latest"
 
+// Sufixos do nome da imagem dos agentes de conversa (recipes.AgentSpec.ImageSuffix).
+const (
+	ImageSuffixOpenCode  = "-opencode"
+	ImageSuffixOpenHands = "-openhands"
+)
+
+// AgentImage deriva o nome da imagem de um agente inserindo o sufixo no nome, antes da etiqueta ou do digest:
+// ghcr.io/dono/craftero-workspace:latest + -opencode = ghcr.io/dono/craftero-workspace-opencode:latest.
+func AgentImage(base, suffix string) string {
+	if suffix == "" {
+		return base
+	}
+	start := strings.LastIndex(base, "/") + 1
+	if i := strings.IndexAny(base[start:], ":@"); i >= 0 {
+		cut := start + i
+		return base[:cut] + suffix + base[cut:]
+	}
+	return base + suffix
+}
+
 // Config reúne tudo que é definido na instalação; o restante fica em org_settings.
 type Config struct {
 	ListenAddr   string
@@ -30,7 +50,14 @@ type Config struct {
 	WorkspaceUID        int
 	DockerHost          string
 	WorkspaceImage      string // imagem do ambiente de edição; também usada no contêiner auxiliar do diretório
-	OIDC                OIDC
+	// WorkspaceImageOpenCode e WorkspaceImageOpenHands são as imagens dos agentes de conversa: a variável de ambiente, se definida,
+	// ou a imagem padrão com o sufixo do agente.
+	WorkspaceImageOpenCode  string
+	WorkspaceImageOpenHands string
+	// EnabledAgents lista (CRAFTERO_ENABLE_AGENTS, separados por vírgula) os agentes de código ainda em validação que o admin
+	// pode escolher nesta instalação, por exemplo "opencode".
+	EnabledAgents []string
+	OIDC          OIDC
 	// Limites de processos pesados ao mesmo tempo; o excedente espera na fila.
 	ProvisionConcurrency int // criação de apps (repositório, publicação, imagem)
 	StartConcurrency     int // ligar ambientes
@@ -51,6 +78,17 @@ const MinGatewayKeyBytes = 32
 // GatewayEnabled diz se o acesso aos apps publicados (gateway) está configurado.
 func (c *Config) GatewayEnabled() bool {
 	return c.GatewayToken != "" && len(c.GatewayKey) >= MinGatewayKeyBytes
+}
+
+// ImageForSuffix devolve a imagem padrão do ambiente do agente com o sufixo de imagem informado (vazio = agentes com code-server).
+func (c *Config) ImageForSuffix(suffix string) string {
+	switch suffix {
+	case ImageSuffixOpenCode:
+		return c.WorkspaceImageOpenCode
+	case ImageSuffixOpenHands:
+		return c.WorkspaceImageOpenHands
+	}
+	return AgentImage(c.WorkspaceImage, suffix)
 }
 
 // OIDC é o provedor de login inicial (Conexões `identity` cadastradas depois são adicionais).
@@ -87,7 +125,14 @@ func Load(getenv func(string) string) (*Config, error) {
 		WorkspaceImage: get("CRAFTERO_WORKSPACE_IMAGE", DefaultWorkspaceImage),
 	}
 	c.DataHostPath = get("CRAFTERO_DATA_HOST_PATH", c.DataDir)
+	c.WorkspaceImageOpenCode = get("CRAFTERO_WORKSPACE_IMAGE_OPENCODE", AgentImage(c.WorkspaceImage, ImageSuffixOpenCode))
+	c.WorkspaceImageOpenHands = get("CRAFTERO_WORKSPACE_IMAGE_OPENHANDS", AgentImage(c.WorkspaceImage, ImageSuffixOpenHands))
 	c.DataHostPathAuto = strings.TrimSpace(getenv("CRAFTERO_DATA_HOST_PATH")) == ""
+	for _, id := range strings.Split(getenv("CRAFTERO_ENABLE_AGENTS"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			c.EnabledAgents = append(c.EnabledAgents, id)
+		}
+	}
 
 	c.PublicURL = strings.TrimRight(required("CRAFTERO_PUBLIC_URL"), "/")
 	if u, err := url.Parse(c.PublicURL); err == nil {

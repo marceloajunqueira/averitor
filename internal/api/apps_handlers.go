@@ -11,6 +11,7 @@ import (
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/workspaces"
 )
 
@@ -33,6 +34,7 @@ type appDTO struct {
 	FolderID               string                `json:"folderId,omitempty"`
 	AIKeyID                string                `json:"aiKeyId,omitempty"`
 	RecipeID               string                `json:"recipeId"`
+	Agent                  string                `json:"agent"`
 	PublicURL              string                `json:"publicUrl"`
 	TerminalEnabled        bool                  `json:"terminalEnabled"`
 	PublicationMgmtEnabled bool                  `json:"publicationMgmtEnabled"`
@@ -113,12 +115,14 @@ func (a *AppsAPI) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]appDTO, 0, len(list))
+	agents := map[string]string{}
 	for _, app := range list {
 		d, err := a.dto(r, app, names, true)
 		if err != nil {
 			writeErr(w, err)
 			return
 		}
+		d.Agent = a.agentOf(r, app.RecipeVersionID, agents)
 		out = append(out, d)
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
@@ -140,7 +144,26 @@ func (a *AppsAPI) get(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	d.Agent = a.agentOf(r, app.RecipeVersionID, map[string]string{})
 	apierr.WriteJSON(w, http.StatusOK, d)
+}
+
+// agentOf devolve o agente de código da versão da Receita em que o app está (zoo-code quando a versão não diz); cache guarda o
+// resultado por versão durante uma listagem.
+func (a *AppsAPI) agentOf(r *http.Request, versionID string, cache map[string]string) string {
+	if v, ok := cache[versionID]; ok {
+		return v
+	}
+	agent := recipes.AgentZoo
+	if a.Svc.Recipes != nil {
+		if ver, err := a.Svc.Recipes.GetVersion(r.Context(), versionID); err == nil {
+			if cfg, err := recipes.ParseEditorConfig(ver.EditorConfig); err == nil {
+				agent = cfg.Agent
+			}
+		}
+	}
+	cache[versionID] = agent
+	return agent
 }
 
 func (a *AppsAPI) create(w http.ResponseWriter, r *http.Request) {

@@ -41,6 +41,9 @@ type Windows struct {
 	Lock     *Lock
 	Settings *settings.Service
 	Now      Clock
+	// OnLastClosed (opcional) roda quando a última janela do ambiente fecha; o serviço do ambiente o usa para auditar o
+	// que a IA fez (Service.OnLastWindowClosed).
+	OnLastClosed func(ctx context.Context, wsID string)
 }
 
 func (w *Windows) now() time.Time {
@@ -163,6 +166,9 @@ func (w *Windows) settle(ctx context.Context, wsID string) error {
 		return err
 	}
 	if open == 0 {
+		if w.OnLastClosed != nil {
+			w.OnLastClosed(ctx, wsID)
+		}
 		var cur sql.NullString
 		if err := w.DB.Read.QueryRowContext(ctx, `SELECT ttl_started_at FROM workspaces WHERE id=?`, wsID).Scan(&cur); err != nil {
 			return err

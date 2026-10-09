@@ -22,6 +22,13 @@ var initialFS embed.FS
 // Name é o nome da Receita semeada.
 const Name = "Padrão"
 
+// StartCommand e PreviewPort dizem como iniciar o app inicial (Streamlit) para a prévia; a migração 0014 aplica os mesmos valores
+// às Receitas padrão já criadas.
+const (
+	StartCommand = "streamlit run app.py --server.port={{preview.port}} --server.address=0.0.0.0 --server.headless=true"
+	PreviewPort  = 8501
+)
+
 // File é um arquivo inicial do repositório; AGENTS.md nunca aparece aqui (vem só da Receita).
 type File struct {
 	Path    string `json:"path"`
@@ -59,6 +66,7 @@ func Spec(repoConnID, publisherConnID string) (recipes.VersionSpec, error) {
 	return recipes.VersionSpec{
 		RepoConnectionID: repoConnID, PublisherConnectionID: publisherConnID,
 		AgentsMD: agentsMD, InitialFiles: string(raw), ApprovalPolicy: recipes.ApprovalSafe,
+		StartCommand: StartCommand, PreviewPort: PreviewPort,
 	}, nil
 }
 

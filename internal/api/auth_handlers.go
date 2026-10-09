@@ -11,6 +11,7 @@ import (
 
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/orgctx"
 	"github.com/craftero/craftero/internal/users"
 )
@@ -176,7 +177,8 @@ type meResponse struct {
 		Name  string `json:"name"`
 		Role  string `json:"role"`
 	} `json:"user"`
-	Areas []areaDTO `json:"areas"`
+	Areas    []areaDTO `json:"areas"`
+	Language string    `json:"language"`
 }
 
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +190,12 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 	var resp meResponse
 	resp.User.ID, resp.User.Email, resp.User.Name, resp.User.Role = u.ID, u.Email, u.Name, u.Role
 	resp.Areas = []areaDTO{}
+	resp.Language = i18n.Default
+	if h.Settings != nil {
+		if st, err := h.Settings.Get(r.Context(), u.OrgID); err == nil {
+			resp.Language = st.Language
+		}
+	}
 	if h.Areas != nil {
 		list, err := h.Areas.ListForUser(r.Context(), u.OrgID, u.ID)
 		if u.Role == users.RoleAdmin && err == nil {

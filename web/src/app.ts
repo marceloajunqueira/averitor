@@ -6,7 +6,7 @@ import type { Brand, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
 import { textField } from './components/ui';
-import { t } from './i18n';
+import { setLocale, t } from './i18n';
 import { stripBase, withBase } from './base';
 import { matchRoute, navigate, type Match } from './router';
 import { applyBrand } from './theme/brand';
@@ -26,6 +26,7 @@ import './pages/EditorFramePage';
 import './pages/MyAppsPage';
 import './pages/NoAreaPage';
 import './pages/OperationsPage';
+import './pages/PreviewPage';
 import './pages/lazy';
 import './pages/RecipesPage';
 import './pages/SecurityPage';
@@ -147,6 +148,7 @@ export class CrafteroApp extends LitElement {
   private async loadMe(): Promise<void> {
     try {
       this.me = await fetchMe();
+      if (this.me.language) setLocale(this.me.language);
       await this.refreshBrand();
       window.clearInterval(this.brandTimer);
       this.brandTimer = window.setInterval(() => void this.refreshBrand(), BRAND_REFRESH_MS);

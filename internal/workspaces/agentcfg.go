@@ -1,0 +1,182 @@
+package workspaces
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+
+	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/craftero/craftero/internal/recipes"
+)
+
+// Caminhos dos arquivos dos agentes de conversa dentro do contêiner.
+const (
+	AIKeyPath         = "/run/craftero/ai-key"
+	OpenCodeConfigDir = "/run/craftero"
+	OpenCodeConfig    = "/run/craftero/opencode.json"
+)
+
+// RenderInput é tudo de que o gerador de configuração de um agente precisa; o mesmo conteúdo gera os mesmos bytes.
+type RenderInput struct {
+	AI         aikeys.AI
+	APIKey     string
+	Policy     string // recipes.ApprovalSafe ou recipes.ApprovalFull
+	ListsJSON  string // approval_lists da versão da Receita
+	Language   string
+	AppName    string
+	ProjectDir string
+}
+
+// AgentFile é um arquivo que o Craftero entrega ao ambiente em /run/craftero/.
+type AgentFile struct {
+	Name string
+	Data []byte
+	Mode os.FileMode
+}
+
+// Renderer gera os arquivos de configuração de um agente de conversa.
+type Renderer func(RenderInput) ([]AgentFile, error)
+
+// renderers é indexado pelo ID do agente (o registro está em recipes.Agents).
+var renderers = map[string]Renderer{
+	recipes.AgentOpenCode: renderOpenCode,
+}
+
+// RenderAgent gera os arquivos do agente de conversa; agentes sem gerador devolvem erro.
+func RenderAgent(agentID string, in RenderInput) ([]AgentFile, error) {
+	r, ok := renderers[agentID]
+	if !ok {
+		return nil, fmt.Errorf("o agente %q não tem gerador de configuração", agentID)
+	}
+	if in.AI.BaseURL == "" || in.APIKey == "" {
+		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
+	}
+	return r(in)
+}
+
+// kv e ordered mantêm a ordem das regras: no OpenCode a última regra que casa vence, então a ordem é parte do significado.
+type kv struct {
+	K string
+	V any
+}
+type ordered []kv
+
+func (o ordered) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, e := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(e.K)
+		v, err := json.Marshal(e.V)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(v)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// commandRules devolve as regras de comando do OpenCode: padrão geral, liberados e, por último, negados (a lista deny nunca libera nada).
+func commandRules(policy string, lists approvalLists) ordered {
+	rules := ordered{}
+	seen := map[string]bool{}
+	add := func(pattern, action string) {
+		if seen[pattern+"\x00"+action] {
+			return
+		}
+		seen[pattern+"\x00"+action] = true
+		rules = append(rules, kv{pattern, action})
+	}
+	var allow []string
+	if policy == recipes.ApprovalFull {
+		add("*", "allow")
+	} else {
+		add("*", "ask")
+		allow = append(append([]string{}, safeAllowed...), lists.Allow...)
+	}
+	for _, c := range sortedUnique(allow) {
+		add(c, "allow")
+		add(c+" *", "allow")
+	}
+	deny := append(append([]string{}, safeDenied...), lists.Deny...)
+	if policy == recipes.ApprovalFull {
+		deny = append([]string{}, lists.Deny...)
+	}
+	deny = append(deny, "*/run/craftero/*", "*/run/craftero")
+	for _, c := range sortedUnique(deny) {
+		add(c, "deny")
+	}
+	return rules
+}
+
+func sortedUnique(in []string) []string {
+	set := map[string]bool{}
+	for _, s := range in {
+		if s != "" {
+			set[s] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for s := range set {
+		out = append(out, s)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func renderOpenCode(in RenderInput) ([]AgentFile, error) {
+	var lists approvalLists
+	if in.ListsJSON != "" {
+		if err := json.Unmarshal([]byte(in.ListsJSON), &lists); err != nil {
+			return nil, fmt.Errorf("listas de aprovação inválidas: %w", err)
+		}
+	}
+	model := in.AI.Model
+	if model == "" {
+		model = "default"
+	}
+	modelCfg := ordered{{"name", model}}
+	if in.AI.ContextWindow > 0 {
+		out := 8192
+		if in.AI.ContextWindow < 32000 {
+			out = in.AI.ContextWindow / 4
+		}
+		modelCfg = append(modelCfg, kv{"limit", ordered{{"context", in.AI.ContextWindow}, {"output", out}}})
+	}
+	const provider = "craftero"
+	// A regra de leitura nega /run/craftero/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
+	cfg := ordered{
+		{"autoupdate", false},
+		{"share", "disabled"},
+		{"theme", "opencode"}, // tema escuro (FR-027); a interface web também é fixada no escuro pelo proxy
+		{"model", provider + "/" + model},
+		{"provider", ordered{{provider, ordered{
+			{"npm", "@ai-sdk/openai-compatible"},
+			{"name", "Craftero"},
+			{"options", ordered{{"baseURL", in.AI.BaseURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}},
+			{"models", ordered{{model, modelCfg}}},
+		}}}},
+		{"permission", ordered{
+			{"edit", "allow"},
+			{"bash", commandRules(in.Policy, lists)},
+			{"read", ordered{{"*", "allow"}, {"/run/craftero/*", "deny"}}},
+			{"webfetch", "ask"},
+			{"external_directory", "deny"},
+		}},
+	}
+	raw, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return []AgentFile{
+		{Name: "opencode.json", Data: append(raw, '\n'), Mode: 0o644},
+		{Name: "ai-key", Data: []byte(in.APIKey), Mode: 0o600},
+	}, nil
+}

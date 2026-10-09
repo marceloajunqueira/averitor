@@ -17,10 +17,13 @@ export interface Connection {
   lastTestOk?: boolean;
 }
 
+/** Agentes de código da Receita; opencode e openhands abrem só a conversa, sem o code-server. */
+export type AgentId = 'zoo-code' | 'github-copilot' | 'opencode' | 'openhands';
+
 /** Campo editor_config da Receita: ajustes do code-server, agente de código e o JSON completo do Zoo Code. */
 export interface EditorConfig {
   settings?: Record<string, unknown>;
-  agent?: 'zoo-code' | 'github-copilot';
+  agent?: AgentId;
   zoo?: Record<string, unknown>;
 }
 
@@ -39,6 +42,8 @@ export interface Recipe {
   resources: { memoryMB?: number; cpus?: number; diskMB?: number };
   image: string;
   startCommand: string;
+  /** Porta em que o app responde para a prévia (0 = não definida). */
+  previewPort?: number;
 }
 
 export interface AIKey {
@@ -78,6 +83,7 @@ export interface Settings {
   publicationLogRetentionDays: number;
   publicationLogMaxKB: number;
   publicationsPerApp: number;
+  language: string;
 }
 
 export interface AreaInfo extends Area {
@@ -126,6 +132,8 @@ export interface AppInfo {
   folderId?: string;
   aiKeyId?: string;
   recipeId: string;
+  /** Agente de código da versão da Receita em que o app está. */
+  agent?: AgentId;
   publicUrl: string;
   terminalEnabled: boolean;
   publicationMgmtEnabled: boolean;
@@ -189,6 +197,11 @@ export interface OpenResult {
   url: string;
   windowId: string;
   started: boolean;
+  agent?: AgentId;
+  /** ide: o ambiente abre o code-server; chat: abre só a interface de conversa do agente. */
+  ui?: 'ide' | 'chat';
+  /** A Receita define como iniciar o app (comando e porta) para o botão "Ver o app". */
+  preview?: boolean;
 }
 
 export interface Folder {
@@ -360,4 +373,42 @@ export interface AccessView {
   members: number;
   loginConfigured: boolean;
   sync?: AccessSync;
+}
+
+/** Arquivo diferente de origin/main, no resumo de "Salvar no repositório". */
+export interface ChangedFile {
+  path: string;
+  status: 'added' | 'modified' | 'deleted';
+}
+
+export interface Changes {
+  files: ChangedFile[];
+  count: number;
+  /** Commits locais ainda não enviados. */
+  ahead: number;
+  /** Código do aviso do agente (por exemplo, state_reset), ou vazio. */
+  notice: string;
+}
+
+export interface SaveResult {
+  result: 'pushed' | 'nothing';
+  commit?: string;
+}
+
+export interface PreviewState {
+  state: 'starting' | 'running' | 'unconfigured' | 'failed' | 'stopped';
+  url?: string;
+}
+
+export interface PublicationSimple {
+  state: 'queued' | 'building' | 'live' | 'failed';
+  at?: string;
+}
+
+/** Agente de código que o admin pode escolher na Receita (GET /api/v1/recipes/agents). */
+export interface AgentInfo {
+  id: AgentId;
+  kind: 'ide' | 'chat';
+  /** files: só os arquivos alterados são registrados (os comandos da IA não são). */
+  actionAudit?: 'full' | 'files';
 }

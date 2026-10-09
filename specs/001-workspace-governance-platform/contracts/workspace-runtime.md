@@ -29,6 +29,12 @@ dependências Python do app, instaladas em segundo plano pelo entrypoint (FR-026
 | `/home/craftero` | diretório do app | leitura e escrita | repositório clonado, dados do code-server, extensões do usuário, conversa com a IA, chaves de implantação |
 | `/home/craftero/{app}/AGENTS.md` | arquivo renderizado da Receita | **somente leitura** (`:ro`) | instruções da IA reaplicadas a cada start |
 | `/run/craftero/zoo-settings.json` | arquivo temporário do Craftero | somente leitura (0644 dentro de `/data/run/{appId}`, pasta 0700 do Craftero, apagada ao parar; 0600 não serviria, pois o dono é o uid do Craftero e o editor roda como uid 1000) | configuração do Zoo Code (modelo da organização + política de aprovação da Receita) |
+| `/run/craftero/deploy-key` | arquivo temporário do Craftero | somente leitura (mesma pasta e modo dos demais) | chave de implantação de escrita do app, copiada pelo entrypoint para `~/.ssh` (omitida quando o git usa o token HTTPS da pessoa) |
+
+> **Emenda (spec 003)**: os agentes de conversa (`opencode`, `openhands`) têm imagem, arquivos montados (`ai-key`, `opencode.json`,
+> `openhands.toml`), variáveis (`CRAFTERO_LOCALE`, `CRAFTERO_AGENT`) e entrypoints próprios, descritos em
+> [`specs/003-openhands-opencode-support/contracts/workspace-runtime.md`](../../003-openhands-opencode-support/contracts/workspace-runtime.md).
+> O que não está lá continua como neste documento.
 
 O AGENTS.md não é commitado: o entrypoint o adiciona a `.git/info/exclude` (comportamento igual ao do sistema anterior). A Receita e os
 arquivos iniciais nunca incluem `AGENTS.md`; se o repositório já o rastrear, o entrypoint usa

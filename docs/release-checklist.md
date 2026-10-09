@@ -36,6 +36,7 @@ CRAFTERO_MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
 | Data | Servidor | Varredura (pico) | Total | Observação |
 |---|---|---|---|---|
 | 2026-09-30 | 52 MB | 55 MB | 107 MB | 200 usuários, 500 apps, varredura de 300 arquivos; aarch64 |
+| 2026-10-09 | 56 MB | 62 MB | 118 MB | Com os agentes de conversa (spec 003): proxy com reescrita, ações do editor, i18n; aarch64 |
 
 ### Gateway de acesso aos apps
 
@@ -46,6 +47,37 @@ snapshot de **500 hosts × 50 e-mails** e aplica carga com 8 clientes; o pico de
 ```bash
 go test ./tests/memory/ -run Gateway -v
 ```
+
+## 2b. Agentes de conversa (spec 003)
+
+Medição por agente (a cada entrega; o plano de controle continua no orçamento acima, sem ambientes ligados):
+
+| Data | Agente (versão) | Ocioso | Depois de uma sessão com comandos | Observação |
+|---|---|---|---|---|
+| 2026-10-09 | OpenCode 1.18.35 | 373 MB | 579 MB | `opencode web`, aarch64, modelo falso; cabe no padrão de 1024 MB da Receita |
+
+Interfaces de terceiros (FR-017 e FR-027): o Craftero não altera a interface do agente; cada lacuna é registrada aqui como exceção documentada.
+
+Portões técnicos (detalhes em `specs/003-openhands-opencode-support/research.md`):
+
+| Portão | Resultado (2026-10-09) |
+|---|---|
+| G1: interface do OpenCode sob `/w/{slug}/` | Passa com a reescrita de HTML/CSS e o script do proxy (Chromium e teste em Go com o binário real) |
+| G3: Streamlit em `sandbox` | Passa com o script de compatibilidade da prévia; nada muda no comando da Receita padrão |
+| V1/V2/G4/G5: configuração, permissões, plugin de auditoria, precedência, tema, idioma | Passam; `OPENCODE_CONFIG_CONTENT` garante a política da Receita |
+| G2/V3/G1 (OpenHands), V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `CRAFTERO_ENABLE_AGENTS=opencode` |
+
+Imagens publicadas por `.github/workflows/workspace-image.yml`: `craftero-workspace` e `craftero-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
+
+| Agente (versão) | Verificação | Resultado | Exceção |
+|---|---|---|---|
+| OpenCode 1.18.35 | axe-core, WCAG 2.1 AA, tela inicial em tema escuro, atrás do proxy de `/w/{slug}/` | 1 violação: `aria-allowed-attr` (1 elemento) | Aceita: atributo ARIA não suportado em um elemento da interface do agente; fora do controle do Craftero. Repetir a cada atualização da versão fixada. |
+| OpenCode 1.18.35 | Idioma | A interface tem `pt-BR`; o proxy fixa o idioma pelo `?lang=` do quadro. Textos que o agente não traduz seguem em inglês. | Aceita (registro único com o tema e a acessibilidade) |
+| OpenCode 1.18.35 | Tema escuro | O proxy grava `opencode-color-scheme=dark` antes de a interface iniciar | Sem exceção |
+
+Isolamento da prévia: o app abre em uma janela de origem opaca (CSP `sandbox` sem `allow-same-origin`); o navegador ainda envia o cookie de
+sessão (mesmo site), então a API recusa qualquer pedido que mude estado vindo de `Origin: null` ou de outra origem
+(`internal/api/crossorigin.go`).
 
 ## 3. Impacto de cada dependência relevante
 

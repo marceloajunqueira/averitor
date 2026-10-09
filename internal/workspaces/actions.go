@@ -1,0 +1,457 @@
+package workspaces
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/i18n"
+	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/craftero/craftero/internal/users"
+)
+
+// Erros das ações da barra do editor (todos viram códigos estáveis da API).
+var (
+	ErrNotRunning      = &codedError{http.StatusServiceUnavailable, "workspace.not_running", "o ambiente está em pausa"}
+	ErrNotOpen         = &codedError{http.StatusConflict, "workspace.not_open", "abra o ambiente antes"}
+	ErrRepoConflict    = &codedError{http.StatusConflict, "repo.conflict", "o repositório avançou; o trabalho ficou no commit local"}
+	ErrRepoUnreachable = &codedError{http.StatusBadGateway, "repo.unreachable", "não foi possível falar com o repositório"}
+)
+
+// Resultados de Save (valem também no arquivo last-save.txt, que a IA lê).
+const (
+	SavePushed      = "pushed"
+	SaveNothing     = "nothing"
+	SaveConflict    = "conflict"
+	SaveUnreachable = "unreachable"
+)
+
+// Estados de Preview.
+const (
+	PreviewStarting     = "starting"
+	PreviewRunning      = "running"
+	PreviewUnconfigured = "unconfigured"
+	PreviewFailed       = "failed"
+	PreviewStopped      = "stopped"
+)
+
+const (
+	craftHome        = "/home/craftero"
+	lastSaveFile     = craftHome + "/.craftero/last-save.txt"
+	pubErrorFile     = craftHome + "/.craftero/last-publication-error.txt"
+	agentNoticeFile  = craftHome + "/.craftero/agent-notice.txt"
+	previewPIDFile   = craftHome + "/.craftero/preview.pid"
+	previewLogFile   = craftHome + "/.craftero/preview.log"
+	previewTimeout   = 60 * time.Second
+	maxChangedShown  = 200
+	publicationError = 4000 // caracteres do fim do log gravados para a IA
+)
+
+var noticeCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
+
+// FileChange é um arquivo diferente de origin/main.
+type FileChange struct {
+	Path   string `json:"path"`
+	Status string `json:"status"` // added, modified ou deleted
+}
+
+// Changes é o resumo do que falta salvar no repositório.
+type Changes struct {
+	Files  []FileChange `json:"files"`
+	Count  int          `json:"count"`
+	Ahead  int          `json:"ahead"`
+	Notice string       `json:"notice"`
+}
+
+// SaveResult é o resultado de Save.
+type SaveResult struct {
+	Result string `json:"result"`
+	Commit string `json:"commit,omitempty"`
+}
+
+// PreviewResult é o estado do app da prévia.
+type PreviewResult struct {
+	State string `json:"state"`
+	URL   string `json:"url,omitempty"`
+}
+
+func (s *Service) language(ctx context.Context, orgID string) string {
+	if s.Settings != nil {
+		if st, err := s.Settings.Get(ctx, orgID); err == nil {
+			return st.Language
+		}
+	}
+	return i18n.Default
+}
+
+// editing confere o que as ações da barra exigem: acesso ao app, ambiente ligado e o bloqueio de edição com a pessoa.
+func (s *Service) editing(ctx context.Context, u *users.User, appID string) (*apps.App, *apps.Workspace, error) {
+	app, err := s.Apps.Get(ctx, u.OrgID, appID)
+	if err != nil {
+		return nil, nil, err
+	}
+	ok, err := s.CanAccess(ctx, u, app)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ok {
+		return nil, nil, ErrNoAccess
+	}
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ws.State != apps.StateRunning {
+		return nil, nil, ErrNotRunning
+	}
+	holder, err := s.Lock.Current(ctx, ws.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch {
+	case holder == nil:
+		return nil, nil, ErrNotOpen
+	case holder.UserID != u.ID:
+		return nil, nil, &ErrInUse{Holder: *holder}
+	}
+	return app, ws, nil
+}
+
+// git roda o git no repositório do app como o usuário do ambiente; os argumentos vão em lista, sem shell.
+func (s *Service) git(ctx context.Context, app *apps.App, args ...string) (string, error) {
+	cmd := append([]string{"git", "-C", craftHome + "/" + app.Name}, args...)
+	return s.Runtime.ExecOutput(ctx, app.ID, "", cmd, nil)
+}
+
+// writeEnvFile grava (ou, com content vazio, remove) um arquivo em ~/.craftero do ambiente; o conteúdo vai por stdin.
+func (s *Service) writeEnvFile(ctx context.Context, appID, path, content string) error {
+	if content == "" {
+		_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"rm", "-f", path}, nil)
+		return err
+	}
+	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"tee", path}, []byte(content))
+	return err
+}
+
+func statusOf(code byte) string {
+	switch code {
+	case 'A':
+		return "added"
+	case 'D':
+		return "deleted"
+	}
+	return "modified"
+}
+
+// Changes compara o ambiente com origin/main: arquivos alterados (inclusive novos), commits ainda não enviados e o
+// aviso do agente (agent-notice.txt). Não lê o conteúdo dos arquivos.
+func (s *Service) Changes(ctx context.Context, u *users.User, appID string) (*Changes, error) {
+	app, _, err := s.editing(ctx, u, appID)
+	if err != nil {
+		return nil, err
+	}
+	out := s.changedFiles(ctx, app)
+	if notice, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"cat", agentNoticeFile}, nil); err == nil {
+		if code := strings.TrimSpace(notice); noticeCode.MatchString(code) {
+			out.Notice = code
+		}
+	}
+	return out, nil
+}
+
+// changedFiles lista o que difere de origin/main (arquivos alterados e novos, commits à frente), sem ler conteúdo.
+func (s *Service) changedFiles(ctx context.Context, app *apps.App) *Changes {
+	out := &Changes{Files: []FileChange{}}
+	seen := map[string]bool{}
+	add := func(path, status string) {
+		if path == "" || seen[path] {
+			return
+		}
+		seen[path] = true
+		out.Count++
+		if len(out.Files) < maxChangedShown {
+			out.Files = append(out.Files, FileChange{Path: path, Status: status})
+		}
+	}
+	if diff, err := s.git(ctx, app, "diff", "--name-status", "--no-renames", "-z", "origin/main"); err == nil {
+		parts := strings.Split(diff, "\x00")
+		for i := 0; i+1 < len(parts); i += 2 {
+			if parts[i] != "" {
+				add(parts[i+1], statusOf(parts[i][0]))
+			}
+		}
+	}
+	if untracked, err := s.git(ctx, app, "ls-files", "--others", "--exclude-standard", "-z"); err == nil {
+		for _, p := range strings.Split(untracked, "\x00") {
+			add(p, "added")
+		}
+	}
+	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/main..HEAD"); err == nil {
+		out.Ahead, _ = strconv.Atoi(strings.TrimSpace(n))
+	}
+	return out
+}
+
+func pathsOf(files []FileChange, max int) []string {
+	var out []string
+	for i, f := range files {
+		if i == max {
+			break
+		}
+		out = append(out, f.Path)
+	}
+	return out
+}
+
+// Save grava o trabalho no repositório: commit com a identidade de quem edita e envio só em avanço rápido. Se o
+// repositório avançou por outro caminho, não mescla: o trabalho fica no commit local e a IA é quem oferece a mesclagem.
+func (s *Service) Save(ctx context.Context, u *users.User, appID string) (*SaveResult, error) {
+	app, _, err := s.editing(ctx, u, appID)
+	if err != nil {
+		return nil, err
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+
+	pre := s.changedFiles(ctx, app) // o que será salvo, antes de o commit zerar a diferença
+	res, files, err := s.save(ctx, u, app)
+	details := map[string]any{"files": files, "result": res.Result}
+	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspaceSave, app.ID, details)
+	s.recordAgentActivity(ctx, u.OrgID, u.ID, app, pre)
+	if res.Result == SavePushed || res.Result == SaveConflict || res.Result == SaveUnreachable {
+		_ = s.writeEnvFile(ctx, app.ID, lastSaveFile, res.Result+"\nat="+s.now().UTC().Format(time.RFC3339)+"\n")
+	}
+	return res, err
+}
+
+func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*SaveResult, int, error) {
+	if _, err := s.git(ctx, app, "add", "-A"); err != nil {
+		return &SaveResult{Result: "error"}, 0, err
+	}
+	staged, err := s.git(ctx, app, "diff", "--cached", "--name-only", "-z")
+	if err != nil {
+		return &SaveResult{Result: "error"}, 0, err
+	}
+	files := 0
+	for _, p := range strings.Split(staged, "\x00") {
+		if p != "" {
+			files++
+		}
+	}
+	if files > 0 {
+		msg := i18n.T(s.language(ctx, u.OrgID), "commit.message", nil)
+		if _, err := s.git(ctx, app, "commit", "-q", "-m", msg); err != nil {
+			return &SaveResult{Result: "error"}, files, err
+		}
+	}
+	ahead := 0
+	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/main..HEAD"); err == nil {
+		ahead, _ = strconv.Atoi(strings.TrimSpace(n))
+	} else if files == 0 {
+		return &SaveResult{Result: SaveNothing}, 0, nil
+	}
+	if files == 0 && ahead == 0 {
+		return &SaveResult{Result: SaveNothing}, 0, nil
+	}
+	if _, err := s.git(ctx, app, "fetch", "-q", "origin", "main"); err != nil {
+		return &SaveResult{Result: SaveUnreachable}, files, ErrRepoUnreachable
+	}
+	if n, err := s.git(ctx, app, "rev-list", "--count", "HEAD..origin/main"); err == nil && strings.TrimSpace(n) != "0" {
+		return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
+	}
+	if _, err := s.git(ctx, app, "push", "-q", "origin", "HEAD:main"); err != nil {
+		if strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "rejected") {
+			return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
+		}
+		return &SaveResult{Result: SaveUnreachable}, files, ErrRepoUnreachable
+	}
+	sha, _ := s.git(ctx, app, "rev-parse", "--short", "HEAD")
+	return &SaveResult{Result: SavePushed, Commit: strings.TrimSpace(sha)}, files, nil
+}
+
+// SyncPublicationError mantém ~/.craftero/last-publication-error.txt igual à última publicação: com falha, grava o fim do
+// log já mascarado; com sucesso (ou sem publicação), apaga. Só faz algo com o ambiente ligado.
+func (s *Service) SyncPublicationError(ctx context.Context, appID string, failed bool, stage, logTail string) {
+	content := ""
+	if failed {
+		tail := []rune(strings.TrimSpace(logTail))
+		if len(tail) > publicationError {
+			tail = tail[len(tail)-publicationError:]
+		}
+		content = "failed_stage=" + stage + "\n" + string(tail) + "\n"
+	}
+	if err := s.writeEnvFile(ctx, appID, pubErrorFile, content); err != nil {
+		return // ambiente desligado: a sincronização acontece de novo ao ligar
+	}
+}
+
+// syncLatestPublication roda ao ligar o ambiente, para cobrir uma publicação que falhou com o ambiente desligado.
+func (s *Service) syncLatestPublication(ctx context.Context, appID string) {
+	if s.Publications == nil {
+		return
+	}
+	p, err := s.Publications.Latest(ctx, appID)
+	if err != nil {
+		return
+	}
+	if p == nil {
+		s.SyncPublicationError(ctx, appID, false, "", "")
+		return
+	}
+	if p.Final() && p.State == "failed" {
+		s.SyncPublicationError(ctx, appID, true, p.FailedStage, p.LogTail)
+	} else if p.State == "success" {
+		s.SyncPublicationError(ctx, appID, false, "", "")
+	}
+}
+
+func (s *Service) previewAddr(appID string, port int) string {
+	addr := docker.Addr(appID)
+	if s.Addr != nil {
+		addr = s.Addr(appID)
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+func (s *Service) portOpen(ctx context.Context, addr string) bool {
+	if s.Probe != nil {
+		return s.Probe(ctx, addr)
+	}
+	d := net.Dialer{Timeout: time.Second}
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
+// Preview diz se o app da prévia está de pé e, com start, o inicia uma única vez (a porta aberta pela IA ou por um clique
+// anterior conta como em execução). O comando é o start_command da Receita, executado só dentro do ambiente.
+func (s *Service) Preview(ctx context.Context, u *users.User, appID string, start bool) (*PreviewResult, error) {
+	app, _, err := s.editing(ctx, u, appID)
+	if err != nil {
+		return nil, err
+	}
+	ver, err := s.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return nil, err
+	}
+	cmd := strings.TrimSpace(ver.StartCommand)
+	url := "/w/" + app.Name + "/preview/"
+	addr := s.previewAddr(app.ID, ver.PreviewPort)
+	if ver.PreviewPort != 0 && s.portOpen(ctx, addr) {
+		if start {
+			s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "already_running"})
+		}
+		return &PreviewResult{State: PreviewRunning, URL: url}, nil
+	}
+	if cmd == "" || ver.PreviewPort == 0 {
+		if start {
+			s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "unconfigured"})
+		}
+		return &PreviewResult{State: PreviewUnconfigured}, nil
+	}
+	s.previewMu.Lock()
+	since, tried := s.previewSince[app.ID]
+	s.previewMu.Unlock()
+	if !start {
+		switch {
+		case tried && s.now().Sub(since) < previewTimeout:
+			return &PreviewResult{State: PreviewStarting}, nil
+		case tried:
+			return &PreviewResult{State: PreviewFailed}, nil
+		}
+		return &PreviewResult{State: PreviewStopped}, nil
+	}
+	if tried && s.now().Sub(since) < previewTimeout {
+		return &PreviewResult{State: PreviewStarting}, nil
+	}
+	if s.previewAlive(ctx, app.ID) {
+		s.markPreview(app.ID)
+		return &PreviewResult{State: PreviewStarting}, nil
+	}
+	rendered := recipes.RenderStartCommand(cmd, ver.PreviewPort, "/w/"+app.Name+"/preview")
+	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.craftero"; ` +
+		`setsid sh -c "$2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
+	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered}, nil); err != nil {
+		s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "failed"})
+		return &PreviewResult{State: PreviewFailed}, nil
+	}
+	s.markPreview(app.ID)
+	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "started"})
+	return &PreviewResult{State: PreviewStarting}, nil
+}
+
+func (s *Service) markPreview(appID string) {
+	s.previewMu.Lock()
+	defer s.previewMu.Unlock()
+	if s.previewSince == nil {
+		s.previewSince = map[string]time.Time{}
+	}
+	s.previewSince[appID] = s.now()
+}
+
+// previewAlive diz se o processo gravado em preview.pid ainda existe (evita uma segunda instância do app).
+func (s *Service) previewAlive(ctx context.Context, appID string) bool {
+	const script = `pid=$(cat "$1" 2>/dev/null) && [ -n "$pid" ] && kill -0 "$pid"`
+	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script, "sh", previewPIDFile}, nil)
+	return err == nil
+}
+
+// PublicationState é o estado simples da última publicação mostrado na barra do editor.
+type PublicationState struct {
+	State string `json:"state"` // queued, building, live ou failed
+	At    string `json:"at"`
+}
+
+// PublicationState devolve o estado da última publicação do app; 404 se o app nunca foi publicado.
+func (s *Service) PublicationState(ctx context.Context, u *users.User, appID string) (*PublicationState, error) {
+	app, _, err := s.editing(ctx, u, appID)
+	if err != nil {
+		return nil, err
+	}
+	if s.Publications != nil {
+		p, err := s.Publications.Latest(ctx, app.ID)
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			at := p.FinishedAt
+			if at == "" {
+				at = p.StartedAt
+			}
+			switch p.State {
+			case "queued":
+				return &PublicationState{State: "queued", At: at}, nil
+			case "success":
+				return &PublicationState{State: "live", At: at}, nil
+			case "failed":
+				return &PublicationState{State: "failed", At: at}, nil
+			}
+			return &PublicationState{State: "building", At: at}, nil
+		}
+	}
+	switch app.LastPublicationStatus {
+	case "success":
+		return &PublicationState{State: "live"}, nil
+	case "failed":
+		return &PublicationState{State: "failed"}, nil
+	case "running", "queued":
+		return &PublicationState{State: "building"}, nil
+	}
+	return nil, apierr.NotFound()
+}

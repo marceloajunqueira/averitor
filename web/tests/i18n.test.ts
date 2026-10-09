@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { registerCatalog, setLocale, t } from '../src/i18n';
 import { matchRoute, registerRoute } from '../src/router';
 import ptBR from '../src/i18n/pt-BR.json';
+import enUS from '../src/i18n/en-US.json';
+
+describe('catálogos', () => {
+  it('pt-BR e en-US têm as mesmas chaves e os mesmos parâmetros', () => {
+    const pt = ptBR as Record<string, string>;
+    const en = enUS as Record<string, string>;
+    expect(Object.keys(en).filter((k) => !(k in pt))).toEqual([]);
+    expect(Object.keys(pt).filter((k) => !(k in en))).toEqual([]);
+    const params = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+    for (const k of Object.keys(pt)) expect(params(en[k]!), k).toEqual(params(pt[k]!));
+  });
+
+  it('chave ausente no idioma atual cai para pt-BR', () => {
+    registerCatalog('xx-YY', { 'nav.logout': 'Sign out' });
+    expect(setLocale('xx-YY')).toBe('xx-YY');
+    expect(t('nav.logout')).toBe('Sign out');
+    expect(t('nav.home')).toBe('Início');
+    setLocale('pt-BR');
+  });
+});
 
 describe('i18n', () => {
   it('traduz com parâmetros e cai na chave quando falta', () => {

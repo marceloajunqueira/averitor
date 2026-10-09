@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/craftero/craftero/internal/aikeys"
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/recipes"
@@ -14,6 +15,8 @@ import (
 type RecipesAPI struct {
 	Svc     *recipes.Service
 	Updater *apps.RecipeUpdater
+	// AIKeys (opcional) permite avisar, antes de aplicar uma versão, que a chave de IA do app não serve ao agente dela.
+	AIKeys *aikeys.Service
 }
 
 type versionBody struct {
@@ -27,6 +30,7 @@ type versionBody struct {
 	Resources             json.RawMessage `json:"resources"`
 	Image                 string          `json:"image"`
 	StartCommand          string          `json:"startCommand"`
+	PreviewPort           int             `json:"previewPort"`
 }
 
 func (b versionBody) spec() recipes.VersionSpec {
@@ -34,7 +38,7 @@ func (b versionBody) spec() recipes.VersionSpec {
 		RepoConnectionID: b.RepoConnectionID, PublisherConnectionID: b.PublisherConnectionID,
 		AgentsMD: b.AgentsMD, InitialFiles: string(b.InitialFiles), EditorConfig: string(b.EditorConfig),
 		ApprovalPolicy: b.ApprovalPolicy, ApprovalLists: string(b.ApprovalLists), Resources: string(b.Resources),
-		Image: b.Image, StartCommand: b.StartCommand,
+		Image: b.Image, StartCommand: b.StartCommand, PreviewPort: b.PreviewPort,
 	}
 }
 
@@ -58,6 +62,7 @@ type versionDTO struct {
 	Resources             json.RawMessage `json:"resources"`
 	Image                 string          `json:"image"`
 	StartCommand          string          `json:"startCommand"`
+	PreviewPort           int             `json:"previewPort"`
 }
 
 func toVersionDTO(v *recipes.Version) versionDTO {
@@ -65,7 +70,7 @@ func toVersionDTO(v *recipes.Version) versionDTO {
 		RepoConnectionID: v.RepoConnectionID, PublisherConnectionID: v.PublisherConnectionID, AgentsMD: v.AgentsMD,
 		InitialFiles: json.RawMessage(v.InitialFiles), EditorConfig: json.RawMessage(v.EditorConfig),
 		ApprovalPolicy: v.ApprovalPolicy, ApprovalLists: json.RawMessage(v.ApprovalLists), Resources: json.RawMessage(v.Resources),
-		Image: v.Image, StartCommand: v.StartCommand,
+		Image: v.Image, StartCommand: v.StartCommand, PreviewPort: v.PreviewPort,
 	}
 }
 
@@ -81,10 +86,12 @@ func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/recipes", g.Admin(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/recipes", g.Admin(http.HandlerFunc(a.create)))
 	mux.Handle("GET /api/v1/recipes/zoo-template", g.Admin(http.HandlerFunc(a.zooTemplate)))
+	mux.Handle("GET /api/v1/recipes/agents", g.Admin(http.HandlerFunc(a.agents)))
 	mux.Handle("POST /api/v1/recipes/{id}/versions", g.Admin(http.HandlerFunc(a.newVersion)))
 	mux.Handle("PUT /api/v1/recipes/{id}/areas", g.Admin(http.HandlerFunc(a.setAreas)))
 	mux.Handle("DELETE /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.remove)))
 	mux.Handle("POST /api/v1/apps/{id}/recipe", g.Admin(http.HandlerFunc(a.changeAppRecipe)))
+	mux.Handle("POST /api/v1/apps/{id}/recipe/check", g.Admin(http.HandlerFunc(a.checkAppRecipe)))
 }
 
 func (a *RecipesAPI) list(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +103,22 @@ func (a *RecipesAPI) list(w http.ResponseWriter, r *http.Request) {
 	out := make([]recipeDTO, 0, len(details))
 	for _, d := range details {
 		out = append(out, toRecipeDTO(d.Recipe, d.Latest, d.AreaIDs))
+	}
+	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+// agents lista os agentes de código que o admin pode escolher (os que passaram nos portões técnicos).
+func (a *RecipesAPI) agents(w http.ResponseWriter, _ *http.Request) {
+	type agentDTO struct {
+		ID          string `json:"id"`
+		Kind        string `json:"kind"`
+		ActionAudit string `json:"actionAudit,omitempty"`
+	}
+	out := []agentDTO{}
+	for _, s := range recipes.Agents() {
+		if s.Released {
+			out = append(out, agentDTO{ID: s.ID, Kind: s.Kind, ActionAudit: s.ActionAudit})
+		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
 }

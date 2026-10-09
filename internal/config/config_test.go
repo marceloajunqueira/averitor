@@ -52,6 +52,21 @@ func TestLoadHostPathOverride(t *testing.T) {
 	}
 }
 
+func TestLoadEnabledAgents(t *testing.T) {
+	m := validEnv()
+	if c, _ := Load(env(m)); len(c.EnabledAgents) != 0 {
+		t.Fatalf("sem a variável nenhum agente em validação é liberado: %v", c.EnabledAgents)
+	}
+	m["CRAFTERO_ENABLE_AGENTS"] = " opencode, ,openhands "
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.EnabledAgents) != 2 || c.EnabledAgents[0] != "opencode" || c.EnabledAgents[1] != "openhands" {
+		t.Fatalf("EnabledAgents = %v", c.EnabledAgents)
+	}
+}
+
 func TestLoadRejectsInvalid(t *testing.T) {
 	cases := map[string]func(map[string]string){
 		"chave curta":  func(m map[string]string) { m["CRAFTERO_SECRET_KEY"] = "abc" },
@@ -145,5 +160,46 @@ func TestGatewayConfigIsOptionalButAllOrNothing(t *testing.T) {
 	m["CRAFTERO_GATEWAY_KEY"] = strings.Repeat("k", 32)
 	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "CRAFTERO_GATEWAY_TOKEN") {
 		t.Fatalf("chave sem token deve falhar: %v", err)
+	}
+}
+
+func TestAgentImageInsertsTheSuffixBeforeTheTagOrDigest(t *testing.T) {
+	for _, c := range []struct{ base, suffix, want string }{
+		{"ghcr.io/dono/craftero-workspace:latest", "-opencode", "ghcr.io/dono/craftero-workspace-opencode:latest"},
+		{"ghcr.io/dono/craftero-workspace:1.2", "-openhands", "ghcr.io/dono/craftero-workspace-openhands:1.2"},
+		{"craftero-workspace", "-opencode", "craftero-workspace-opencode"},
+		{"localhost:5000/ws", "-opencode", "localhost:5000/ws-opencode"},
+		{"localhost:5000/ws:2", "-opencode", "localhost:5000/ws-opencode:2"},
+		{"ghcr.io/dono/ws@sha256:abc", "-opencode", "ghcr.io/dono/ws-opencode@sha256:abc"},
+		{"ghcr.io/dono/ws:latest", "", "ghcr.io/dono/ws:latest"},
+	} {
+		if got := AgentImage(c.base, c.suffix); got != c.want {
+			t.Errorf("AgentImage(%q, %q) = %q, esperava %q", c.base, c.suffix, got, c.want)
+		}
+	}
+}
+
+func TestAgentImagesFollowTheDefaultImageUnlessOverridden(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.WorkspaceImageOpenCode != "ghcr.io/marceloajunqueira/craftero-workspace-opencode:latest" ||
+		c.WorkspaceImageOpenHands != "ghcr.io/marceloajunqueira/craftero-workspace-openhands:latest" {
+		t.Fatalf("derivação padrão: %q %q", c.WorkspaceImageOpenCode, c.WorkspaceImageOpenHands)
+	}
+	m := validEnv()
+	m["CRAFTERO_WORKSPACE_IMAGE"] = "registro.local/ws:7"
+	c, _ = Load(env(m))
+	if got := c.ImageForSuffix(ImageSuffixOpenCode); got != "registro.local/ws-opencode:7" {
+		t.Fatalf("derivada da padrão da instalação: %q", got)
+	}
+	if got := c.ImageForSuffix(""); got != "registro.local/ws:7" {
+		t.Fatalf("code-server usa a padrão: %q", got)
+	}
+	m["CRAFTERO_WORKSPACE_IMAGE_OPENCODE"] = "outro/opencode:9"
+	c, _ = Load(env(m))
+	if c.ImageForSuffix(ImageSuffixOpenCode) != "outro/opencode:9" || c.ImageForSuffix(ImageSuffixOpenHands) != "registro.local/ws-openhands:7" {
+		t.Fatalf("a variável explícita vence só para o seu agente: %q %q", c.ImageForSuffix(ImageSuffixOpenCode), c.ImageForSuffix(ImageSuffixOpenHands))
 	}
 }

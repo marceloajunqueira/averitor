@@ -51,6 +51,12 @@ export const fullPageStyles = css`
     font-weight: 400;
     color: var(--md-sys-color-on-surface-variant);
   }
+  header .actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+  }
   .body {
     flex: 1;
     min-height: 0;
@@ -58,13 +64,18 @@ export const fullPageStyles = css`
   }
 `;
 
-/** Cabeçalho discreto: um botão de voltar pequeno e o nome do app. */
-export function pageHeader(appName: string, onBack: () => void): TemplateResult {
+/** Cabeçalho discreto: um botão de voltar pequeno, o nome do app e, à direita, as ações do ambiente (se houver). */
+export function pageHeader(
+  appName: string,
+  onBack: () => void,
+  actions: TemplateResult[] = [],
+): TemplateResult {
   return html`<header>
     <button class="back" aria-label=${t('editor.back')} title=${t('editor.back')} @click=${onBack}>
       ${icon('back', 16)}
     </button>
     ${appName ? html`<h1>${appName}</h1>` : ''}
+    ${actions.length ? html`<div class="actions">${actions}</div>` : ''}
   </header>`;
 }
 

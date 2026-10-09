@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { del, errorMessage, get, post, put } from '../api/client';
-import type { Area, Connection, EditorConfig, Recipe } from '../api/types';
+import type { AgentId, AgentInfo, Area, Connection, EditorConfig, Recipe } from '../api/types';
 import '../components/zoo-editor';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
@@ -14,7 +14,7 @@ interface Draft {
   publisherConnectionId: string;
   agentsMd: string;
   approvalPolicy: 'safe' | 'full';
-  agent: 'zoo-code' | 'github-copilot';
+  agent: AgentId;
   zooCustom: boolean;
   zoo: Record<string, unknown> | null;
   memoryMB: string;
@@ -22,6 +22,7 @@ interface Draft {
   diskMB: string;
   image: string;
   startCommand: string;
+  previewPort: string;
   areaIds: string[];
   keep: Pick<Recipe, 'initialFiles' | 'editorConfig' | 'approvalLists'>;
 }
@@ -41,6 +42,7 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   diskMB: '',
   image: '',
   startCommand: '',
+  previewPort: '',
   areaIds: [],
   keep: { initialFiles: [], editorConfig: {} as EditorConfig, approvalLists: {} },
 });
@@ -53,6 +55,7 @@ export class RecipesPage extends LitElement {
   @state() private areas: Area[] = [];
   @state() private repos: Connection[] = [];
   @state() private pubs: Connection[] = [];
+  @state() private agentList: AgentInfo[] = [];
   @state() private draft: Draft | null = null;
   @state() private placeholders: string[] = [];
   @state() private error = '';
@@ -65,11 +68,13 @@ export class RecipesPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [recipes, conns, areas] = await Promise.all([
+      const [recipes, conns, areas, agentList] = await Promise.all([
         get<Recipe[]>('/api/v1/recipes'),
         get<Connection[]>('/api/v1/connections'),
         get<Area[]>('/api/v1/areas').catch(() => [] as Area[]),
+        get<AgentInfo[]>('/api/v1/recipes/agents').catch(() => [] as AgentInfo[]),
       ]);
+      this.agentList = Array.isArray(agentList) ? agentList : [];
       this.recipes = recipes;
       this.repos = conns.filter((c) => c.kind === 'repo');
       this.pubs = conns.filter((c) => c.kind === 'publisher');
@@ -98,6 +103,7 @@ export class RecipesPage extends LitElement {
       diskMB: String(r.resources.diskMB ?? ''),
       image: r.image,
       startCommand: r.startCommand,
+      previewPort: r.previewPort ? String(r.previewPort) : '',
       areaIds: [...r.areaIds],
       keep: {
         initialFiles: r.initialFiles,
@@ -148,6 +154,7 @@ export class RecipesPage extends LitElement {
       approvalPolicy: d.approvalPolicy,
       image: d.image,
       startCommand: d.startCommand,
+      previewPort: num(d.previewPort) ?? 0,
       resources: { memoryMB: num(d.memoryMB), cpus: num(d.cpus), diskMB: num(d.diskMB) },
       initialFiles: d.keep.initialFiles,
       editorConfig,
@@ -180,6 +187,15 @@ export class RecipesPage extends LitElement {
 
   private connName(list: Connection[], id: string): string {
     return list.find((c) => c.id === id)?.name ?? '—';
+  }
+
+  /** Agentes liberados pelo servidor; o da Receita em edição aparece mesmo que tenha saído da lista. */
+  private agentOptions(current: AgentId): [string, string][] {
+    const ids: string[] = this.agentList.length
+      ? this.agentList.map((a) => a.id)
+      : ['zoo-code', 'github-copilot'];
+    if (!ids.includes(current)) ids.push(current);
+    return ids.map((id) => [id, t(`recipes.agent.${id}`)]);
   }
 
   override render() {
@@ -288,16 +304,22 @@ export class RecipesPage extends LitElement {
         <fieldset class="agent">
           <legend>${t('recipes.agent_section')}</legend>
           <p class="muted">${t('recipes.editor_fixed')}</p>
-          ${selectField(
-            t('recipes.agent'),
-            d.agent,
-            [
-              ['zoo-code', t('recipes.agent.zoo-code')],
-              ['github-copilot', t('recipes.agent.github-copilot')],
-            ],
-            (v) => this.set({ agent: v as Draft['agent'] }),
+          ${selectField(t('recipes.agent'), d.agent, this.agentOptions(d.agent), (v) =>
+            this.set({ agent: v as Draft['agent'] }),
           )}
-          ${d.agent === 'github-copilot' ? html`<p class="hint">${t('recipes.agent.copilot_hint')}</p>` : this.renderZoo(d)}
+          <p class="hint">${t(`recipes.agent.${d.agent}.desc`)}</p>
+          ${
+            this.agentList.find((a) => a.id === d.agent)?.actionAudit === 'files'
+              ? html`<p class="hint" role="note">${t('recipes.agent.audit_files')}</p>`
+              : nothing
+          }
+          ${
+            d.agent === 'github-copilot'
+              ? html`<p class="hint">${t('recipes.agent.copilot_hint')}</p>`
+              : d.agent === 'zoo-code'
+                ? this.renderZoo(d)
+                : nothing
+          }
         </fieldset>
         <div class="row">
           ${textField(t('recipes.memory'), d.memoryMB, (v) => this.set({ memoryMB: v }), { type: 'number' })}
@@ -306,7 +328,8 @@ export class RecipesPage extends LitElement {
         </div>
         <div class="row">
           ${textField(t('recipes.image'), d.image, (v) => this.set({ image: v }), { supporting: t('recipes.image_hint') })}
-          ${textField(t('recipes.start_command'), d.startCommand, (v) => this.set({ startCommand: v }))}
+          ${textField(t('recipes.start_command'), d.startCommand, (v) => this.set({ startCommand: v }), { supporting: t('recipes.start_command_hint') })}
+          ${textField(t('recipes.preview_port'), d.previewPort, (v) => this.set({ previewPort: v }), { type: 'number', supporting: t('recipes.preview_port_hint') })}
         </div>
         <div>
           <strong>${t('recipes.available_in')}</strong>

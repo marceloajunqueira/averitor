@@ -316,6 +316,34 @@ type HTTPValidator struct {
 
 var azureSuffixes = []string{".openai.azure.com", ".cognitiveservices.azure.com", ".services.ai.azure.com"}
 
+// Tipos de endereço de chave de IA, usados para saber se um agente de código aceita a chave de um app.
+const (
+	KindOpenAI  = "openai"  // endpoint compatível com a API da OpenAI
+	KindAzure   = "azure"   // recurso Azure OpenAI
+	KindFoundry = "foundry" // Azure AI Foundry
+)
+
+const foundrySuffix = ".services.ai.azure.com"
+
+// Kind classifica o endereço: foundry para o sufixo .services.ai.azure.com, azure para .openai.azure.com e
+// .cognitiveservices.azure.com, e openai nos demais.
+func Kind(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return KindOpenAI
+	}
+	host := strings.ToLower(u.Hostname())
+	if strings.HasSuffix(host, foundrySuffix) {
+		return KindFoundry
+	}
+	for _, s := range azureSuffixes {
+		if strings.HasSuffix(host, s) {
+			return KindAzure
+		}
+	}
+	return KindOpenAI
+}
+
 // IsAzure diz se o endereço é de um recurso Azure OpenAI ou Azure AI Foundry.
 func IsAzure(baseURL string) bool {
 	u, err := url.Parse(baseURL)

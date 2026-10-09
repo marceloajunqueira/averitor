@@ -24,6 +24,10 @@ func harden(secure bool, log *slog.Logger, next http.Handler) http.Handler {
 				apierr.Write(w, apierr.New(http.StatusInternalServerError, apierr.CodeInternal, nil))
 			}
 		}()
+		if crossOriginWrite(r) {
+			apierr.Write(w, apierr.Forbidden())
+			return
+		}
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")

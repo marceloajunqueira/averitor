@@ -1,0 +1,81 @@
+package i18n
+
+import (
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+var paramRe = regexp.MustCompile(`\{([a-zA-Z]+)\}`)
+
+func keys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func TestCatalogsHaveTheSameKeysAndPlaceholders(t *testing.T) {
+	base := catalogs[PTBR]
+	for _, lang := range Languages() {
+		c := catalogs[lang]
+		if strings.Join(keys(c), ",") != strings.Join(keys(base), ",") {
+			t.Fatalf("%s tem chaves diferentes de pt-BR: %v x %v", lang, keys(c), keys(base))
+		}
+		for k, v := range c {
+			if strings.TrimSpace(v) == "" {
+				t.Errorf("%s/%s vazio", lang, k)
+			}
+			got := paramRe.FindAllString(v, -1)
+			want := paramRe.FindAllString(base[k], -1)
+			sort.Strings(got)
+			sort.Strings(want)
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Errorf("%s/%s usa parâmetros diferentes de pt-BR: %v x %v", lang, k, got, want)
+			}
+		}
+	}
+}
+
+func TestTranslatesFallsBackAndReplacesParams(t *testing.T) {
+	if got := T(PTBR, "commit.message", nil); got != "Alterações feitas no Craftero" {
+		t.Fatalf("pt-BR: %q", got)
+	}
+	if got := T(ENUS, "commit.message", nil); got != "Changes made in Craftero" {
+		t.Fatalf("en-US: %q", got)
+	}
+	if got := T("fr-FR", "commit.message", nil); got != "Alterações feitas no Craftero" {
+		t.Fatalf("idioma desconhecido cai para pt-BR: %q", got)
+	}
+	if got := T(PTBR, "nao.existe", nil); got != "nao.existe" {
+		t.Fatalf("chave ausente devolve a chave: %q", got)
+	}
+	app := T(ENUS, "agents.appendix", map[string]string{"language": T(ENUS, "language.name", nil)})
+	if !strings.Contains(app, "always reply in English") || strings.Contains(app, "{language}") {
+		t.Fatalf("apêndice em inglês: %q", app)
+	}
+	app = T(PTBR, "agents.appendix", map[string]string{"language": T(PTBR, "language.name", nil)})
+	if !strings.Contains(app, "responda sempre em português do Brasil") {
+		t.Fatalf("apêndice em português: %q", app)
+	}
+}
+
+func TestAppendixMentionsTheFilesTheAgentMustCheck(t *testing.T) {
+	for _, lang := range Languages() {
+		a := T(lang, "agents.appendix", nil)
+		for _, want := range []string{"~/.craftero/last-save.txt", "~/.craftero/last-publication-error.txt", "~/.craftero/agent-notice.txt", "/run/craftero/", "origin/main"} {
+			if !strings.Contains(a, want) {
+				t.Errorf("%s: o apêndice precisa citar %s", lang, want)
+			}
+		}
+	}
+}
+
+func TestValid(t *testing.T) {
+	if !Valid("pt-BR") || !Valid("en-US") || Valid("es") || Valid("") {
+		t.Fatal("idiomas válidos errados")
+	}
+}

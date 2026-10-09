@@ -1,5 +1,23 @@
 <!--
 Sync Impact Report
+- Version change: 1.2.0 → 1.2.1 (PATCH: esclarecimento de redação na exceção da spec 003)
+- Modified principles: II (a exceção das interfaces de terceiros embutidas passa a dizer que o texto
+  da interface própria segue o idioma do produto quando não há tradução no idioma do sistema, e
+  que isso também é registrado como exceção documentada; a regra de i18n continua valendo para
+  todo texto controlado pelo Craftero)
+- Added sections: none; Removed sections: none
+- Templates: nenhum modelo alterado
+- Follow-up TODOs: none
+- Histórico: 1.2.0 (2026-10-09) foi:
+- Version change: 1.1.0 → 1.2.0 (MINOR: orientação ampliada por exceção restrita, spec 003)
+- Modified principles: II (exceção: interfaces de terceiros embutidas no ambiente, como o editor e
+  os agentes de código, ficam sujeitas a tema escuro e a exceções de acessibilidade documentadas)
+- Modified sections: Restrições Técnicas e Operacionais (idioma padrão pt-BR, com escolha do admin
+  entre os idiomas entregues)
+- Added sections: none; Removed sections: none
+- Templates: nenhum modelo alterado
+- Follow-up TODOs: none
+- Histórico: 1.1.0 (2026-10-08) foi:
 - Version change: 1.0.0 → 1.1.0 (MINOR: orientação ampliada por exceções restritas, spec 002)
 - Modified principles: II (exceção: gestão limitada da publicação liberável a membros da área);
   IV (verificação de acesso por gateway separado do plano de controle); V (nada é público por
@@ -48,6 +66,13 @@ do Craftero e condição para ser self-hosted em servidores modestos.
 - Todo texto exibido MUST vir do mecanismo de internacionalização nativo (pt-BR completo como
   base); textos fixos no código são proibidos.
 - Toda interface MUST seguir Material Design em tema escuro e atender à WCAG 2.1 nível AA.
+  Exceção (spec 003): interfaces de terceiros embutidas no ambiente (o editor e os agentes de
+  código) MUST ser exibidas em tema escuro e MUST ter cada lacuna de acessibilidade que o
+  Craftero não puder corrigir registrada como exceção documentada (agente, versão e lacuna),
+  revista a cada atualização da versão do agente. O texto da interface própria desses agentes
+  que não tiver tradução no idioma do sistema segue o idioma do produto e MUST entrar no mesmo
+  registro. Os elementos controlados pelo Craftero
+  (barras, botões, avisos, mensagens e telas próprias) continuam sujeitos integralmente à regra.
 - Campos com valores conhecidos (área, Receita, pasta) MUST ser escolhidos em lista, nunca
   digitados livremente.
 
@@ -136,7 +161,9 @@ Justificativa: o produto nasce para uso interno e precisa poder virar produto co
   em um único servidor; metas de desempenho MUST ser validadas nesse porte.
 - Integrações da v1: Gitea (repositório e login), GitHub (repositório, com credencial da
   organização) e Coolify (publicação); modelos de IA via API compatível com OpenAI.
-- Idioma padrão pt-BR; perfis limitados a admin e user.
+- Idioma padrão pt-BR; o admin MAY escolher outro entre os idiomas entregues pela plataforma
+  (pt-BR e en-US na spec 003), e acrescentar um idioma MUST exigir apenas um novo catálogo de
+  textos; perfis limitados a admin e user.
 - Retenções padrão: auditoria 12 meses (configurável); métricas de operação 7 dias.
 
 ## Fluxo de Desenvolvimento e Qualidade
@@ -163,4 +190,4 @@ Justificativa: o produto nasce para uso interno e precisa poder virar produto co
   corrigidas antes das tarefas.
 - A conformidade MUST ser revisada a cada nova especificação e antes de cada entrega.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-08
+**Version**: 1.2.1 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-09

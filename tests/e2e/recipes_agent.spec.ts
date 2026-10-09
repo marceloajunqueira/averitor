@@ -17,11 +17,11 @@ test('Receitas: escolher o GitHub Copilot esconde a política do Zoo Code e grav
   page,
 }) => {
   const rec = await openEditor(page);
-  await expect(page.getByText('O editor é o code-server')).toBeVisible();
+  await expect(page.getByText('Escolha o agente de IA.')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Aprovação das ações da IA' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Agente' }).click();
   await page.getByRole('option', { name: 'GitHub Copilot' }).click();
-  await expect(page.getByText('Cada pessoa entra com a sua conta do GitHub')).toBeVisible();
+  await expect(page.getByText('Usa o chat de IA do próprio code-server')).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Aprovação das ações da IA' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect

@@ -5,6 +5,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -17,11 +18,18 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/users"
 	"github.com/craftero/craftero/internal/workspaces"
 )
 
 const activityThrottle = 5 * time.Second
+
+// readyTimeout limita a sonda de prontidão do agente.
+const readyTimeout = 2 * time.Second
+
+// defaultReadyPath é o caminho de prontidão do code-server, usado quando o agente do app não é conhecido.
+const defaultReadyPath = "/healthz"
 
 // Proxy implementa http.Handler para /w/.
 type Proxy struct {
@@ -29,6 +37,8 @@ type Proxy struct {
 	Areas   *areas.Repo
 	Lock    *workspaces.Lock
 	Windows *workspaces.Windows
+	// Recipes (opcional) permite achar o agente do app para sondar o caminho de prontidão dele; sem ele vale o do code-server.
+	Recipes *recipes.Repo
 	// Git, se definido, renova no ambiente o token de git de quem detém o editor (a cada batida da janela).
 	Git interface {
 		SyncGit(ctx context.Context, orgID string, app *apps.App, u *users.User)
@@ -135,10 +145,23 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, &workspaces.ErrInUse{Holder: *holder})
 		return
 	}
+	if sub == "_ready" {
+		p.ready(w, r, app)
+		return
+	}
+	if sub == "preview" {
+		http.Redirect(w, r, p.Base+"/w/"+slug+"/preview/", http.StatusMovedPermanently)
+		return
+	}
+	if strings.HasPrefix(sub, "preview/") {
+		p.noteActivity(r, ws.ID, u.ID) // toda requisição da prévia conta como atividade, até os arquivos estáticos
+		p.preview(w, r, app, slug)
+		return
+	}
 	if r.Method != http.MethodGet || sub == "" || !strings.Contains(sub, ".") {
 		p.noteActivity(r, ws.ID, u.ID)
 	}
-	p.forward(app, slug).ServeHTTP(w, r)
+	p.forward(app, slug, p.isChatAgent(r.Context(), app)).ServeHTTP(w, r)
 }
 
 func (p *Proxy) allowed(r *http.Request, u *users.User, app *apps.App) bool {
@@ -199,7 +222,7 @@ func (p *Proxy) closeWindow(w http.ResponseWriter, r *http.Request, u *users.Use
 
 // forward monta o proxy reverso do app: remove o prefixo, esconde o cookie de sessão do Craftero do editor e
 // reescreve redirecionamentos absolutos do editor para dentro do prefixo.
-func (p *Proxy) forward(app *apps.App, slug string) http.Handler {
+func (p *Proxy) forward(app *apps.App, slug string, chat bool) http.Handler {
 	prefix := "/w/" + slug
 	target := &url.URL{Scheme: "http", Host: p.Addr(app.ID)}
 	rp := &httputil.ReverseProxy{
@@ -213,12 +236,18 @@ func (p *Proxy) forward(app *apps.App, slug string) http.Handler {
 			pr.SetXForwarded()
 			pr.Out.Header.Set("X-Forwarded-Prefix", p.Base+prefix)
 			stripCookie(pr.Out, auth.CookieName)
+			if chat && wantsRewrite(pr.In.Header.Get("Accept")) {
+				pr.Out.Header.Set("Accept-Encoding", "identity") // HTML e CSS precisam chegar sem compressão para a reescrita
+			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			if loc := resp.Header.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
 				resp.Header.Set("Location", p.Base+prefix+loc)
 			}
 			resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
+			if chat {
+				return rewriteChat(resp, p.Base+prefix)
+			}
 			return nil
 		},
 		FlushInterval: -1,
@@ -237,4 +266,51 @@ func stripCookie(r *http.Request, name string) {
 			r.AddCookie(c)
 		}
 	}
+}
+
+// readyPath diz qual caminho do contêiner mostra que a interface do agente do app está de pé.
+func (p *Proxy) readyPath(ctx context.Context, app *apps.App) string {
+	if p.Recipes == nil {
+		return defaultReadyPath
+	}
+	ver, err := p.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return defaultReadyPath
+	}
+	cfg, err := recipes.ParseEditorConfig(ver.EditorConfig)
+	if err != nil {
+		return defaultReadyPath
+	}
+	if a, ok := recipes.Agent(cfg.Agent); ok && a.ReadyPath != "" {
+		return a.ReadyPath
+	}
+	return defaultReadyPath
+}
+
+// ready responde 200 quando a interface do agente já atende e 503 enquanto não; não conta como atividade da pessoa.
+func (p *Proxy) ready(w http.ResponseWriter, r *http.Request, app *apps.App) {
+	if r.Method != http.MethodGet {
+		deny(w, http.StatusMethodNotAllowed, apierr.CodeBadRequest, nil)
+		return
+	}
+	probe := &http.Client{
+		Timeout:       readyTimeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, "http://"+p.Addr(app.ID)+p.readyPath(r.Context(), app), nil)
+	if err != nil {
+		apierr.WriteJSON(w, http.StatusServiceUnavailable, map[string]bool{"ready": false})
+		return
+	}
+	ok := false
+	if resp, err := probe.Do(req); err == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<10))
+		_ = resp.Body.Close()
+		ok = resp.StatusCode >= 200 && resp.StatusCode < 400
+	}
+	if !ok {
+		apierr.WriteJSON(w, http.StatusServiceUnavailable, map[string]bool{"ready": false})
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"ready": true})
 }

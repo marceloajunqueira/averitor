@@ -84,7 +84,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	au := audit.New(d)
 	rsvc := &recipes.Service{Repo: e.rec, Areas: e.areas, Conns: conns, Audit: au}
 	seeder := &defaultrecipe.Seeder{Recipes: rsvc, Conns: conns, Flags: set}
-	ra := &RecipesAPI{Svc: rsvc, Updater: &apps.RecipeUpdater{Apps: e.apps, Recipes: e.rec, Audit: au}}
+	ra := &RecipesAPI{Svc: rsvc, AIKeys: aiKeys, Updater: &apps.RecipeUpdater{Apps: e.apps, Recipes: e.rec, Audit: au}}
 	ca := &ConnectionsAPI{Conns: conns, Settings: set, Audit: au,
 		AfterConnectionCreated: func(ctx context.Context, orgID string) { _, _ = seeder.EnsureDefault(ctx, orgID) }}
 
@@ -118,7 +118,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 		HostDisk:   func() (uint64, uint64, error) { return 500 << 30, 180 << 30, nil }}
 
 	e.h = Router(Deps{
-		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas,
+		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Settings: set,
 		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount},
 	})
 	return e
@@ -329,5 +329,95 @@ func TestUpstreamFailuresDoNotUse502BecauseCloudflareReplacesThatPage(t *testing
 	writeErr(rr, &providers.Error{Code: providers.CodeUnreachable, Provider: "coolify", Op: "test"})
 	if rr.Code == http.StatusBadGateway || rr.Code == http.StatusGatewayTimeout {
 		t.Fatalf("provedor fora do ar usou %d", rr.Code)
+	}
+}
+
+func TestSettingsLanguage(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), `"language":"pt-BR"`) {
+		t.Fatalf("padrão do /me = %s", me.Body)
+	}
+	if bad := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"language": "fr-FR"}); bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), `"field":"language"`) {
+		t.Fatalf("idioma inválido = %d %s", bad.Code, bad.Body)
+	}
+	if rr := e.call("PUT", "/api/v1/settings", e.user, map[string]any{"language": "en-US"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("não admin = %d", rr.Code)
+	}
+	if rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"language": "en-US"}); rr.Code != http.StatusOK {
+		t.Fatalf("put = %d %s", rr.Code, rr.Body)
+	}
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), `"language":"en-US"`) {
+		t.Fatalf("/me = %s", me.Body)
+	}
+	var details string
+	if err := e.d.Read.QueryRow(`SELECT details FROM audit_log WHERE action='settings.language'`).Scan(&details); err != nil || !strings.Contains(details, `"from":"pt-BR"`) || !strings.Contains(details, `"to":"en-US"`) {
+		t.Fatalf("auditoria = %q %v", details, err)
+	}
+	// Salvar sem mudar o idioma não gera outra auditoria.
+	e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"language": "en-US", "maxRunning": 3})
+	var n int
+	_ = e.d.Read.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action='settings.language'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("auditorias de idioma = %d", n)
+	}
+}
+
+func TestRecipeCheckWarnsAboutKeysThatDoNotFitTheAgent(t *testing.T) {
+	recipes.SetAgentReleased(recipes.AgentOpenCode, true)
+	t.Cleanup(func() { recipes.SetAgentReleased(recipes.AgentOpenCode, false) })
+	e := newAdminEnv(t, fakeValidator{})
+	ctx := context.Background()
+	repo := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "g"}))
+	pub := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
+	area, _ := e.areas.Create(ctx, e.org, "Financeiro")
+	body := func(name, agent string) map[string]any {
+		return map[string]any{"name": name, "areaIds": []string{area.ID}, "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "editorConfig": map[string]any{"agent": agent}}
+	}
+	zoo := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, body("Zoo", "zoo-code")))
+	oc := decodeJSON[recipeJSON](t, e.call("POST", "/api/v1/recipes", e.admin, body("OpenCode", "opencode")))
+	vz, _ := e.rec.LatestVersion(ctx, zoo.ID)
+	app := &apps.App{OrgID: e.org, AreaID: area.ID, RecipeID: zoo.ID, RecipeVersionID: vz.ID, Name: "orcamento"}
+	if err := e.apps.Create(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	check := func(recipeID string) (int, string) {
+		rr := e.call("POST", "/api/v1/apps/"+app.ID+"/recipe/check", e.admin, map[string]any{"recipeId": recipeID})
+		return rr.Code, rr.Body.String()
+	}
+
+	if code, out := check(oc.ID); code != 200 || !strings.Contains(out, `"agent.key_missing"`) {
+		t.Fatalf("sem chave = %d %s", code, out)
+	}
+	azure := e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Azure", "baseUrl": "https://x.openai.azure.com", "model": "m", "apiKey": "k"})
+	azureKey := decodeJSON[struct{ ID string }](t, azure)
+	_ = e.apps.SetAIKey(ctx, app.ID, azureKey.ID)
+	if code, out := check(oc.ID); code != 200 || !strings.Contains(out, `"agent.key_unsupported"`) {
+		t.Fatalf("chave Azure = %d %s", code, out)
+	}
+	small := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Pequena", "baseUrl": "https://llm.acme.com/v1", "model": "m", "apiKey": "k", "contextWindow": 4000}))
+	_ = e.apps.SetAIKey(ctx, app.ID, small.ID)
+	if code, out := check(oc.ID); code != 200 || !strings.Contains(out, `"agent.context_small"`) {
+		t.Fatalf("contexto pequeno = %d %s", code, out)
+	}
+	good := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/ai-keys", e.admin, map[string]any{"name": "Boa", "baseUrl": "https://llm.acme.com/v1", "model": "m", "apiKey": "k", "contextWindow": 128000}))
+	_ = e.apps.SetAIKey(ctx, app.ID, good.ID)
+	if code, out := check(oc.ID); code != 200 || strings.Contains(out, "agent.") && strings.Contains(out, `"code"`) {
+		t.Fatalf("chave compatível = %d %s", code, out)
+	}
+	if code, out := check(zoo.ID); code != 200 || !strings.Contains(out, `"warnings":[]`) {
+		t.Fatalf("agente com code-server não avisa = %d %s", code, out)
+	}
+	// os avisos não bloqueiam a troca
+	if rr := e.call("POST", "/api/v1/apps/"+app.ID+"/recipe", e.admin, map[string]any{"recipeId": oc.ID}); rr.Code != 200 {
+		t.Fatalf("a troca não é bloqueada pelo aviso: %d %s", rr.Code, rr.Body)
+	}
+	// só admin
+	for _, path := range []string{"/api/v1/apps/" + app.ID + "/recipe/check", "/api/v1/apps/" + app.ID + "/recipe", "/api/v1/recipes/" + zoo.ID + "/versions"} {
+		if rr := e.call("POST", path, e.user, map[string]any{"recipeId": oc.ID}); rr.Code != http.StatusForbidden {
+			t.Errorf("%s para user = %d", path, rr.Code)
+		}
+	}
+	if rr := e.call("POST", "/api/v1/apps/naoexiste/recipe/check", e.admin, map[string]any{"recipeId": oc.ID}); rr.Code != http.StatusNotFound {
+		t.Errorf("app inexistente = %d", rr.Code)
 	}
 }

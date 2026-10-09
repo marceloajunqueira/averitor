@@ -87,7 +87,14 @@ func (s *Service) validate(ctx context.Context, orgID string, spec VersionSpec) 
 			return fmt.Errorf("%w: %s não é JSON", ErrInvalid, name)
 		}
 	}
-	if _, err := ParseEditorConfig(spec.EditorConfig); err != nil {
+	cfg, err := ParseEditorConfig(spec.EditorConfig)
+	if err != nil {
+		return err
+	}
+	if !agentReleased(cfg.Agent) {
+		return fmt.Errorf("%w: agente de código ainda não liberado", ErrInvalid)
+	}
+	if err := ValidatePreview(spec.StartCommand, spec.PreviewPort); err != nil {
 		return err
 	}
 	if _, err := ParseResources(spec.Resources); err != nil {

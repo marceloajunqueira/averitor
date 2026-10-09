@@ -51,6 +51,8 @@ export class AlertsPage extends LitElement {
     }
     if (a.messageKey === 'alert.app_login_unavailable' && params.reason)
       return `${t(a.messageKey)} ${t(`alert.app_login_reason.${params.reason}`)}`;
+    if (a.messageKey === 'alert.agent_incompatible' && params.reason)
+      return `${t(a.messageKey, params)} ${t(`alert.agent_incompatible_reason.${params.reason}`)}`;
     return t(a.messageKey, params);
   }
 

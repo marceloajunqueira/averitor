@@ -9,11 +9,11 @@ import (
 )
 
 func TestZooSettingsTurnOnAzureOnlyForAzureAddresses(t *testing.T) {
-	azure, err := ZooSettings(aikeys.AI{BaseURL: "https://meu-recurso.openai.azure.com", Model: "gpt-4o"}, "k", "safe", "", nil)
+	azure, err := ZooSettings(aikeys.AI{BaseURL: "https://meu-recurso.openai.azure.com", Model: "gpt-4o"}, "k", "pt-BR", "safe", "", nil)
 	if err != nil || !strings.Contains(string(azure), `"openAiUseAzure": true`) || !strings.Contains(string(azure), `"openAiBaseUrl": "https://meu-recurso.openai.azure.com"`) {
 		t.Fatalf("azure: %v\n%s", err, azure)
 	}
-	other, err := ZooSettings(aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "m"}, "k", "safe", "", nil)
+	other, err := ZooSettings(aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "m"}, "k", "pt-BR", "safe", "", nil)
 	if err != nil || !strings.Contains(string(other), `"openAiUseAzure": false`) {
 		t.Fatalf("outro: %v\n%s", err, other)
 	}
@@ -23,7 +23,7 @@ func TestZooSettingsRendersACustomTemplateWithTypedPlaceholders(t *testing.T) {
 	custom := json.RawMessage(`{"globalSettings":{"language":"en","autoApprovalEnabled":false},
 		"profile":{"openAiApiKey":"{{ai.apiKey}}","openAiModelId":"{{ ai.model }}","note":"modelo {{ai.model}} em {{ai.baseUrl}}",
 		"contextWindow":"{{ai.contextWindow}}","supportsImages":"{{ai.supportsImages}}","openAiUseAzure":"{{ai.isAzure}}"}}`)
-	out, err := ZooSettings(aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "m", ContextWindow: 64000, SupportsImages: true}, "sk-1", "full", "", custom)
+	out, err := ZooSettings(aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "m", ContextWindow: 64000, SupportsImages: true}, "sk-1", "pt-BR", "full", "", custom)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestZooSettingsCarriesPricesAndPromptCacheFromTheKey(t *testing.T) {
 	out, err := ZooSettings(aikeys.AI{
 		BaseURL: "https://llm.acme.com/v1", Model: "m", ContextWindow: 64000,
 		InputPrice: 3, OutputPrice: 15, CacheReadsPrice: 0.3, CacheWritesPrice: 3.75, SupportsPromptCache: true,
-	}, "sk-1", "safe", "", nil)
+	}, "sk-1", "pt-BR", "safe", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

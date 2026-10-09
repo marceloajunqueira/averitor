@@ -1,0 +1,174 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ChatBar } from '../src/components/ChatBar';
+import type { PreviewPage } from '../src/pages/PreviewPage';
+import { setLocale } from '../src/i18n';
+
+// o jsdom não implementa ElementInternals por inteiro, que os botões e campos Material usam
+let ChatBarRef: typeof import('../src/components/ChatBar').ChatBar;
+beforeAll(async () => {
+  HTMLElement.prototype.attachInternals = function () {
+    return {
+      setFormValue() {},
+      setValidity() {},
+      checkValidity: () => true,
+      reportValidity: () => true,
+      form: null,
+      labels: [],
+      states: new Set<string>(),
+    } as unknown as ElementInternals;
+  };
+  setLocale('pt-BR');
+  ChatBarRef = (await import('../src/components/ChatBar')).ChatBar;
+  ChatBarRef.pollMs = 50;
+  await import('../src/components/ChatBar');
+  await import('../src/pages/PreviewPage');
+});
+
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+type Route = { status?: number; body: unknown };
+
+function mockFetch(routes: Record<string, Route | (() => Route)>) {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`;
+      calls.push(key);
+      const r = routes[key];
+      const route = typeof r === 'function' ? r() : r;
+      if (!route) return new Response('{"error":{"code":"not_found"}}', { status: 404 });
+      return new Response(JSON.stringify(route.body), { status: route.status ?? 200 });
+    }),
+  );
+  return calls;
+}
+
+const base = '/api/v1/my/apps/app1';
+const changes = {
+  files: [
+    { path: 'app.py', status: 'modified' },
+    { path: 'novo.py', status: 'added' },
+  ],
+  count: 2,
+  ahead: 0,
+  notice: '',
+};
+
+async function mountBar(): Promise<ChatBar> {
+  const el = document.createElement('chat-bar') as ChatBar;
+  el.appId = 'app1';
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+const text = (el: Element) => el.shadowRoot?.textContent?.replace(/\s+/g, ' ') ?? '';
+const click = async (el: Element, label: string) => {
+  const btn = [
+    ...(el.shadowRoot?.querySelectorAll('md-text-button,md-filled-button,md-outlined-button') ??
+      []),
+  ].find((b) => b.textContent?.trim() === label) as HTMLElement | undefined;
+  expect(btn, `botão ${label}`).toBeTruthy();
+  btn!.click();
+};
+
+describe('barra do agente de conversa', () => {
+  it('mostra as duas ações e o estado da publicação', async () => {
+    mockFetch({
+      [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } },
+      [`GET ${base}/publication`]: { body: { state: 'live' } },
+    });
+    const el = await mountBar();
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: no ar'));
+    expect(text(el)).toContain('Ver o app');
+    expect(text(el)).toContain('Salvar no repositório');
+  });
+
+  it('avisa quando a conversa anterior não pôde ser recuperada', async () => {
+    mockFetch({ [`GET ${base}/changes`]: { body: { ...changes, notice: 'state_reset' } } });
+    const el = await mountBar();
+    await vi.waitFor(() =>
+      expect(text(el)).toContain('A conversa anterior não pôde ser recuperada'),
+    );
+    await click(el, 'Entendi');
+    await vi.waitFor(() => expect(text(el)).not.toContain('A conversa anterior'));
+  });
+
+  it('mostra o resumo, salva e acompanha a publicação', async () => {
+    const calls = mockFetch({
+      [`GET ${base}/changes`]: { body: changes },
+      [`POST ${base}/save`]: { body: { result: 'pushed', commit: 'abc1234' } },
+      [`GET ${base}/publication`]: { body: { state: 'building' } },
+    });
+    const el = await mountBar();
+    await click(el, 'Salvar no repositório');
+    await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados: 2'));
+    expect(text(el)).toContain('app.py');
+    expect(text(el)).toContain('novo');
+    await click(el, 'Salvar');
+    await vi.waitFor(() => expect(text(el)).toContain('Trabalho salvo no repositório'));
+    expect(calls).toContain(`POST ${base}/save`);
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: publicando'));
+  });
+
+  it('sem mudanças não pede confirmação', async () => {
+    const calls = mockFetch({
+      [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } },
+    });
+    const el = await mountBar();
+    await click(el, 'Salvar no repositório');
+    await vi.waitFor(() => expect(text(el)).toContain('Não há nada novo para salvar'));
+    expect(calls).not.toContain(`POST ${base}/save`);
+  });
+
+  it('no conflito oferece copiar o pedido para a IA', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    mockFetch({
+      [`GET ${base}/changes`]: { body: changes },
+      [`POST ${base}/save`]: { status: 409, body: { error: { code: 'repo.conflict' } } },
+    });
+    const el = await mountBar();
+    await click(el, 'Salvar no repositório');
+    await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados'));
+    await click(el, 'Salvar');
+    await vi.waitFor(() => expect(text(el)).toContain('O repositório mudou por outro caminho'));
+    await click(el, 'Copiar pedido para a IA');
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('origin/main'));
+  });
+});
+
+describe('página da prévia', () => {
+  const mount = async (): Promise<PreviewPage> => {
+    const el = document.createElement('preview-page') as PreviewPage;
+    el.params = { id: 'app1' };
+    document.body.append(el);
+    await el.updateComplete;
+    return el;
+  };
+
+  it('Receita sem comando de início explica o que fazer', async () => {
+    mockFetch({ [`POST ${base}/preview`]: { body: { state: 'unconfigured' } } });
+    const el = await mount();
+    await vi.waitFor(() => expect(text(el)).toContain('ainda não diz como iniciar o app'));
+  });
+
+  it('falha ao abrir oferece tentar de novo', async () => {
+    mockFetch({ [`POST ${base}/preview`]: { body: { state: 'failed' } } });
+    const el = await mount();
+    await vi.waitFor(() => expect(text(el)).toContain('O app não abriu a tempo'));
+    expect(text(el)).toContain('Tentar de novo');
+  });
+
+  it('ambiente fechado manda abrir o editor antes', async () => {
+    mockFetch({
+      [`POST ${base}/preview`]: { status: 503, body: { error: { code: 'workspace.not_running' } } },
+    });
+    const el = await mount();
+    await vi.waitFor(() => expect(text(el)).toContain('Abra o ambiente pelo editor'));
+  });
+});

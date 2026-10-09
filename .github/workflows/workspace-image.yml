@@ -1,7 +1,8 @@
 name: Imagem do ambiente de edição
 
-# Publica a imagem do workspace (code-server + Zoo Code) no GitHub Container Registry, para o Craftero baixá-la sozinho
-# em vez de exigir um "docker build" no servidor. Roda quando a pasta workspace-image muda ou manualmente.
+# Publica as imagens dos ambientes de edição (code-server + Zoo Code e, a seguir, os agentes de conversa) no GitHub
+# Container Registry, para o Craftero baixá-las sozinho em vez de exigir um "docker build" no servidor. Roda quando a pasta
+# workspace-image muda ou manualmente.
 on:
   push:
     branches: [main]
@@ -15,11 +16,20 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # cada agente de conversa acrescenta a sua entrada (nome da imagem e Dockerfile)
+          - image: craftero-workspace
+            dockerfile: Dockerfile
+          - image: craftero-workspace-opencode
+            dockerfile: Dockerfile.opencode
     steps:
       - uses: actions/checkout@v4
 
       - name: Nome da imagem em minúsculas (o ghcr.io exige)
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/craftero-workspace" >> "$GITHUB_ENV"
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -34,10 +44,11 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: workspace-image
+          file: workspace-image/${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

@@ -15,6 +15,7 @@ export class ApiError extends Error {
 export interface Me {
   user: { id: string; email: string; name: string; role: 'admin' | 'user' };
   areas: { id: string; name: string; slug: string }[];
+  language?: string;
 }
 
 type Body = unknown;

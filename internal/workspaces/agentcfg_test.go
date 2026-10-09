@@ -1,0 +1,118 @@
+package workspaces
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/craftero/craftero/internal/recipes"
+)
+
+func openCodeInput(policy string) RenderInput {
+	return RenderInput{
+		AI:     aikeys.AI{BaseURL: "https://llm.acme.com/v1", Model: "gpt-4o", ContextWindow: 128000},
+		APIKey: "sk-super-secreta", Policy: policy, Language: "pt-BR", AppName: "orcamento",
+		ListsJSON: `{"allow":["make test"],"deny":["git push --force","make deploy"]}`,
+	}
+}
+
+func renderFiles(t *testing.T, in RenderInput) map[string]AgentFile {
+	t.Helper()
+	files, err := RenderAgent(recipes.AgentOpenCode, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]AgentFile{}
+	for _, f := range files {
+		out[f.Name] = f
+	}
+	return out
+}
+
+func TestOpenCodeConfigSafeAndFull(t *testing.T) {
+	for _, policy := range []string{recipes.ApprovalSafe, recipes.ApprovalFull} {
+		files := renderFiles(t, openCodeInput(policy))
+		cfgFile, key := files["opencode.json"], files["ai-key"]
+		var cfg map[string]any
+		if err := json.Unmarshal(cfgFile.Data, &cfg); err != nil {
+			t.Fatalf("%s: JSON inválido: %v", policy, err)
+		}
+		if cfg["autoupdate"] != false || cfg["share"] != "disabled" || cfg["theme"] == "" || cfg["model"] != "craftero/gpt-4o" {
+			t.Errorf("%s: cfg = %v", policy, cfg)
+		}
+		opts := cfg["provider"].(map[string]any)["craftero"].(map[string]any)["options"].(map[string]any)
+		if opts["baseURL"] != "https://llm.acme.com/v1" || opts["apiKey"] != "{file:"+AIKeyPath+"}" {
+			t.Errorf("%s: options = %v", policy, opts)
+		}
+		if bytes.Contains(cfgFile.Data, []byte("sk-super-secreta")) {
+			t.Errorf("%s: o segredo não pode ir em opencode.json", policy)
+		}
+		if string(key.Data) != "sk-super-secreta" || key.Mode != 0o600 || cfgFile.Mode != 0o644 {
+			t.Errorf("%s: modos = %v %v", policy, key.Mode, cfgFile.Mode)
+		}
+	}
+}
+
+func TestOpenCodePermissionsFollowThePolicy(t *testing.T) {
+	bash := func(policy string) map[string]string {
+		var cfg struct {
+			Permission struct {
+				Bash map[string]string `json:"bash"`
+			} `json:"permission"`
+		}
+		if err := json.Unmarshal(renderFiles(t, openCodeInput(policy))["opencode.json"].Data, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		return cfg.Permission.Bash
+	}
+	safe, full := bash(recipes.ApprovalSafe), bash(recipes.ApprovalFull)
+	if safe["*"] != "ask" || safe["git status"] != "allow" || safe["make test *"] != "allow" {
+		t.Errorf("safe = %v", safe)
+	}
+	if full["*"] != "allow" || full["git status"] != "" {
+		t.Errorf("full = %v", full)
+	}
+	for name, rules := range map[string]map[string]string{"safe": safe, "full": full} {
+		if rules["make deploy"] != "deny" || rules["git push --force"] != "deny" || rules["*/run/craftero/*"] != "deny" {
+			t.Errorf("%s: a lista deny não virou negação: %v", name, rules)
+		}
+		for pattern, action := range rules {
+			if action == "allow" && (pattern == "make deploy" || strings.HasPrefix(pattern, "make deploy ")) {
+				t.Errorf("%s: deny virou permissão: %s", name, pattern)
+			}
+		}
+	}
+}
+
+func TestOpenCodeDenyComesLastAndOutputIsDeterministic(t *testing.T) {
+	in := openCodeInput(recipes.ApprovalSafe)
+	a, b := renderFiles(t, in)["opencode.json"].Data, renderFiles(t, in)["opencode.json"].Data
+	if !bytes.Equal(a, b) {
+		t.Fatal("o mesmo RenderInput precisa gerar os mesmos bytes")
+	}
+	// a última regra que casa vence: toda negação vem depois de qualquer permissão
+	text := string(a)
+	start := strings.Index(text, `"bash"`)
+	block := text[start : start+strings.Index(text[start:], "}")]
+	if strings.LastIndex(block, `": "allow"`) > strings.Index(block, `"make deploy": "deny"`) {
+		t.Error("as negações precisam vir depois das permissões")
+	}
+}
+
+func TestRenderAgentErrors(t *testing.T) {
+	if _, err := RenderAgent("zoo-code", openCodeInput("safe")); err == nil {
+		t.Error("agente sem gerador deveria falhar")
+	}
+	in := openCodeInput("safe")
+	in.APIKey = ""
+	if _, err := RenderAgent(recipes.AgentOpenCode, in); err == nil {
+		t.Error("sem chave deveria falhar")
+	}
+	in = openCodeInput("safe")
+	in.ListsJSON = "{"
+	if _, err := RenderAgent(recipes.AgentOpenCode, in); err == nil {
+		t.Error("listas inválidas deveriam falhar")
+	}
+}

@@ -93,3 +93,25 @@ func TestPublicationDefaultsAndRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestLanguageDefaultsAndValidation(t *testing.T) {
+	s, org := newSvc(t)
+	if v, _ := s.Get(context.Background(), org); v.Language != "pt-BR" {
+		t.Fatalf("padrão = %q", v.Language)
+	}
+	// JSON antigo, sem o campo, vale pt-BR.
+	if err := s.store(context.Background(), org, keyGeneral, []byte(`{"maxRunning":5}`)); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := s.Get(context.Background(), org); v.Language != "pt-BR" || v.MaxRunning != 5 {
+		t.Fatalf("legado = %+v", v)
+	}
+	if v, err := s.Save(context.Background(), org, Settings{Language: "en-US"}); err != nil || v.Language != "en-US" {
+		t.Fatalf("en-US = %+v %v", v, err)
+	}
+	_, err := s.Save(context.Background(), org, Settings{Language: "fr-FR"})
+	var fe *FieldError
+	if !errors.As(err, &fe) || fe.Field != "language" || !errors.Is(err, ErrInvalid) {
+		t.Fatalf("fr-FR = %v", err)
+	}
+}

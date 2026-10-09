@@ -21,7 +21,7 @@ async function mockApi(page: Page, heartbeat: object = { open: true }) {
   await page.route('**/api/v1/my/apps', (r) => r.fulfill({ json: myApps }));
   await page.route('**/api/v1/my/apps/app1/open', (r) => r.fulfill({ json: { url: '/w/orcamento/', windowId: 'w1', started: true } }));
   await page.route('**/api/v1/my/apps/app1/status', (r) => r.fulfill({ json: { state: 'running' } }));
-  await page.route('**/w/orcamento/healthz', (r) => r.fulfill({ json: { status: 'alive' } }));
+  await page.route('**/w/orcamento/_ready', (r) => r.fulfill({ json: { ready: true } }));
   await page.route(/\/w\/orcamento\/(\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'text/html', body: '<html><body><h1>code-server</h1></body></html>' }),
   );

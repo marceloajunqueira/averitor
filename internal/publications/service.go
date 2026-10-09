@@ -27,6 +27,9 @@ type Service struct {
 	SecretValues func(ctx context.Context, appID string) ([]string, error)
 	// Preflight (opcional) recusa publicar enquanto faltam variáveis obrigatórias; devolve o erro a mostrar.
 	Preflight func(ctx context.Context, appID string) error
+	// OnFinished (opcional) roda depois que o resultado foi gravado; o ambiente de edição o usa para sincronizar o
+	// arquivo com o último erro de publicação.
+	OnFinished func(ctx context.Context, p Publication, res Result)
 	// Poll e Timeout: de quanto em quanto tempo consulta o destino (padrão 5 s) e quanto espera (padrão 10 min).
 	Poll    time.Duration
 	Timeout time.Duration
@@ -278,6 +281,9 @@ func (s *Service) finish(ctx context.Context, t *Target, p *Publication, res Res
 			details["pushId"] = p.PushID
 		}
 		_ = s.Audit.Record(ctx, audit.Entry{OrgID: p.OrgID, ActorID: p.CreatedBy, Action: "publication.finished", TargetType: "app", TargetID: p.AppID, Details: details})
+	}
+	if s.OnFinished != nil && res.State != StateCancelled {
+		s.OnFinished(ctx, *p, res)
 	}
 }
 

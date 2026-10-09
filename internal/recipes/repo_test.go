@@ -131,3 +131,30 @@ func TestImageOrFollowsTheInstallationDefaultUnlessTheRecipeSetsOne(t *testing.T
 		t.Fatal("sem nenhuma, vale o padrão embutido")
 	}
 }
+
+func TestPreviewPortIsStoredPerVersionAndDefaultsToZero(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	c := seedConn(t, d, org)
+	r := NewRepo(d)
+	ctx := context.Background()
+	rec, v1, err := r.Create(ctx, org, "Painel", VersionSpec{RepoConnectionID: c, PublisherConnectionID: c})
+	if err != nil || v1.PreviewPort != 0 || v1.StartCommand != "" {
+		t.Fatalf("padrão: %+v %v", v1, err)
+	}
+	v2, err := r.AddVersion(ctx, rec.ID, VersionSpec{RepoConnectionID: c, PublisherConnectionID: c,
+		StartCommand: "streamlit run app.py --server.port={{preview.port}}", PreviewPort: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := r.GetVersion(ctx, v2.ID)
+	if got.PreviewPort != 8501 || got.StartCommand == "" {
+		t.Fatalf("a versão 2 perdeu a prévia: %+v", got)
+	}
+	if old, _ := r.GetVersion(ctx, v1.ID); old.PreviewPort != 0 {
+		t.Fatal("a versão 1 não pode mudar")
+	}
+	if latest, _ := r.LatestVersion(ctx, rec.ID); latest.PreviewPort != 8501 {
+		t.Fatalf("última versão: %+v", latest)
+	}
+}

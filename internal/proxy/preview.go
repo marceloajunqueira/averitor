@@ -1,0 +1,128 @@
+package proxy
+
+import (
+	_ "embed"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/auth"
+)
+
+// previewCSP isola o app da prévia: sem allow-same-origin a página tem origem opaca e não alcança a API do Craftero
+// com a sessão da pessoa nem o armazenamento da SPA (FR-022).
+const previewCSP = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
+
+// previewShim dá cookie e armazenamento em memória à página da prévia: sem origem (sandbox), ler document.cookie ou
+// localStorage lança SecurityError, e apps como o Streamlit deixam de abrir (portão G3, research.md).
+//
+//go:embed previewshim.js
+var previewShim string
+
+// injectHTMLScript põe script no início do <head> de uma resposta HTML sem compressão; as demais passam sem alteração.
+func injectHTMLScript(resp *http.Response, script string) error {
+	if resp.Header.Get("Content-Encoding") != "" || resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		return nil
+	}
+	raw, whole, err := readCapped(resp)
+	if err != nil || !whole {
+		return err
+	}
+	tag := "<script>" + script + "</script>"
+	body := string(raw)
+	if loc := headOpen.FindStringIndex(body); loc != nil {
+		body = body[:loc[1]] + tag + body[loc[1]:]
+	} else {
+		body = tag + body
+	}
+	resp.Header.Del("Etag")
+	resp.Header.Set("Content-Length", strconv.Itoa(len(body)))
+	resp.ContentLength = int64(len(body))
+	resp.Body = io.NopCloser(strings.NewReader(body))
+	return nil
+}
+
+// preview encaminha /w/{slug}/preview/... para a porta de prévia do app, na rede do ambiente.
+func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, slug string) {
+	port := 0
+	if p.Recipes != nil {
+		if ver, err := p.Recipes.GetVersion(r.Context(), app.RecipeVersionID); err == nil {
+			port = ver.PreviewPort
+		}
+	}
+	if port == 0 {
+		apierr.Write(w, apierr.NotFound())
+		return
+	}
+	prefix := "/w/" + slug + "/preview"
+	host := p.Addr(app.ID)
+	if i := strings.LastIndex(host, ":"); i > 0 {
+		host = host[:i]
+	}
+	target := &url.URL{Scheme: "http", Host: host + ":" + strconv.Itoa(port)}
+	publicBase := p.Base + prefix
+	rp := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, "/w/"+slug+"/preview")
+			if pr.In.URL.RawPath != "" {
+				pr.Out.URL.RawPath = strings.TrimPrefix(pr.In.URL.RawPath, "/w/"+slug+"/preview")
+			}
+			pr.Out.Host = pr.In.Host
+			pr.SetXForwarded()
+			pr.Out.Header.Set("X-Forwarded-Prefix", publicBase)
+			if strings.Contains(pr.In.Header.Get("Accept"), "text/html") {
+				pr.Out.Header.Set("Accept-Encoding", "identity") // o HTML precisa chegar sem compressão para receber o script
+			}
+			stripCookie(pr.Out, auth.CookieName)
+			// a página em sandbox envia Origin: null; os apps comparam Origin com Host
+			if pr.In.Header.Get("Origin") == "null" {
+				scheme := "http"
+				if pr.In.TLS != nil || pr.In.Header.Get("X-Forwarded-Proto") == "https" {
+					scheme = "https"
+				}
+				pr.Out.Header.Set("Origin", scheme+"://"+pr.In.Host)
+			}
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			h := resp.Header
+			h.Set("Content-Security-Policy", previewCSP)
+			h.Set("Referrer-Policy", "no-referrer")
+			h.Set("Cross-Origin-Opener-Policy", "same-origin")
+			h.Set("Access-Control-Allow-Origin", "*")
+			h.Del("Access-Control-Allow-Credentials")
+			if loc := h.Get("Location"); strings.HasPrefix(loc, "/") && !strings.HasPrefix(loc, "//") {
+				h.Set("Location", publicBase+loc)
+			}
+			// cookies do app valem só dentro do prefixo da prévia e nunca para o domínio todo
+			if set := h.Values("Set-Cookie"); len(set) > 0 {
+				h.Del("Set-Cookie")
+				for _, raw := range set {
+					c, err := http.ParseSetCookie(raw)
+					if err != nil {
+						continue
+					}
+					c.Domain = ""
+					c.Path = publicBase + "/" + strings.TrimPrefix(c.Path, "/")
+					h.Add("Set-Cookie", c.String())
+				}
+			}
+			return injectHTMLScript(resp, previewShim)
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, req *http.Request, _ error) {
+			// app fora do ar: quem navega volta para a página que explica e inicia a prévia
+			if strings.Contains(req.Header.Get("Accept"), "text/html") {
+				http.Redirect(w, req, p.Base+"/preview/"+app.ID, http.StatusFound)
+				return
+			}
+			w.WriteHeader(http.StatusBadGateway)
+		},
+	}
+	rp.ServeHTTP(w, r)
+}

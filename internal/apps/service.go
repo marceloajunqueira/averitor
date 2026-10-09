@@ -102,8 +102,9 @@ type Service struct {
 	Areas   *areas.Repo
 	Recipes *recipes.Repo
 	AIKeys  AIKeys // opcional
-	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria.
+	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
 	DefaultImage string
+	ImageFor     func(suffix string) string
 	Starter      Starter
 	Audit        *audit.Recorder
 	// DefaultVisibility (opcional) escolhe a visibilidade dos apps novos; vazio = protegido.
@@ -230,7 +231,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		}
 		return nil, err
 	}
-	ws := &Workspace{OrgID: orgID, AppID: app.ID, DataPath: "/data/workspaces/" + app.ID, State: StatePreparing, ImageVersion: ver.ImageOr(s.DefaultImage)}
+	ws := &Workspace{OrgID: orgID, AppID: app.ID, DataPath: "/data/workspaces/" + app.ID, State: StatePreparing, ImageVersion: ver.ImageFor(s.DefaultImage, s.ImageFor)}
 	if err := s.Repo.CreateWorkspace(ctx, ws); err != nil {
 		_ = s.Repo.Delete(ctx, orgID, app.ID)
 		return nil, err

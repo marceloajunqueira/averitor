@@ -1,0 +1,47 @@
+# Imagem do ambiente de edição com o OpenCode (agente de conversa, sem code-server).
+# Mesma base, usuário e preparo comum da imagem principal (lib/common.sh); a interface do agente serve em :13337
+# (contracts/workspace-runtime.md). Build: docker build -f workspace-image/Dockerfile.opencode -t craftero-workspace-opencode workspace-image/
+
+FROM debian:bookworm-slim
+
+# versão fixa, verificada no portão G1/G4 (specs/003-openhands-opencode-support/research.md)
+ARG OPENCODE_VERSION=1.18.35
+LABEL craftero.image="1" \
+      org.opencontainers.image.source="https://github.com/marceloajunqueira/craftero"
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
+      python3 python3-pip python3-venv \
+ && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+
+# OpenCode (binário da release, versão fixa)
+RUN set -eu; \
+    case "$(dpkg --print-architecture)" in amd64) ARCH=x64 ;; arm64) ARCH=arm64 ;; *) echo "arquitetura sem build do OpenCode" >&2; exit 1 ;; esac; \
+    curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v${OPENCODE_VERSION}/opencode-linux-${ARCH}.tar.gz" -o /tmp/opencode.tgz; \
+    tar -xzf /tmp/opencode.tgz -C /usr/local/bin opencode; \
+    chmod 0755 /usr/local/bin/opencode; \
+    rm -f /tmp/opencode.tgz; \
+    /usr/local/bin/opencode --version
+
+# usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
+RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
+
+# /usr/local/bin vem antes de /usr/bin no PATH: este wrapper de git aplica a identidade de quem está usando
+COPY git-identity-wrapper.sh /usr/local/bin/git
+COPY entrypoint-opencode.sh /usr/local/bin/craftero-entrypoint
+COPY lib/common.sh /usr/local/lib/craftero/common.sh
+COPY opencode/craftero-audit.js /usr/local/share/craftero/opencode-audit.js
+COPY git-credential-craftero.sh /usr/local/bin/git-credential-craftero
+RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint /usr/local/bin/git-credential-craftero \
+ && chmod 0644 /usr/local/lib/craftero/common.sh /usr/local/share/craftero/opencode-audit.js
+
+# O Debian bloqueia "pip install" fora de um venv (PEP 668); o ambiente é isolado e descartável (ver a imagem principal).
+ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+USER craftero
+WORKDIR /home/craftero
+EXPOSE 13337
+ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]

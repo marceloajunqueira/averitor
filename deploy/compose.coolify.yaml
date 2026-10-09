@@ -40,6 +40,11 @@ services:
       CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
       CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
+      # Agentes de conversa: em branco, a imagem é derivada da padrão (craftero-workspace-opencode); CRAFTERO_ENABLE_AGENTS=opencode
+      # libera, nesta instalação, um agente ainda em validação.
+      CRAFTERO_WORKSPACE_IMAGE_OPENCODE: ${CRAFTERO_WORKSPACE_IMAGE_OPENCODE:-}
+      CRAFTERO_WORKSPACE_IMAGE_OPENHANDS: ${CRAFTERO_WORKSPACE_IMAGE_OPENHANDS:-}
+      CRAFTERO_ENABLE_AGENTS: ${CRAFTERO_ENABLE_AGENTS:-}
       CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
       # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do
       # admin para cadastrar o login em Integrações (por exemplo, o GitHub). Deixa de valer quando um login fica ativo.

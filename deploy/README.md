@@ -62,7 +62,12 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `CRAFTERO_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |
 | `CRAFTERO_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
 | `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/craftero-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
+| `CRAFTERO_WORKSPACE_IMAGE_OPENCODE`, `CRAFTERO_WORKSPACE_IMAGE_OPENHANDS` | não | Imagem padrão de cada agente de conversa. Em branco, o nome é **derivado** de `CRAFTERO_WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/craftero-workspace:latest` vira `ghcr.io/dono/craftero-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence os dois. O workflow `workspace-image.yml` publica as imagens. |
+| `CRAFTERO_ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 1024 MB da Receita comporta. |
 | `CRAFTERO_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `craftero` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
+
+O idioma do sistema (`pt-BR`, o padrão, ou `en-US`) não é variável de ambiente: o admin escolhe em **Configurações**, e vale para o
+Craftero, para o editor e para os textos que o Craftero escreve nos apps.
 
 ## docker-socket-proxy
 

@@ -159,6 +159,13 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
+	for _, id := range cfg.EnabledAgents {
+		if _, ok := recipes.Agent(id); !ok {
+			log.Warn("CRAFTERO_ENABLE_AGENTS cita um agente desconhecido", "agent", id)
+			continue
+		}
+		recipes.SetAgentReleased(id, true)
+	}
 	recipeSvc := &recipes.Service{Repo: recipeRepo, Areas: areaRepo, Conns: connSvc, Audit: auditRec}
 	seeder := &defaultrecipe.Seeder{Recipes: recipeSvc, Conns: connSvc, Flags: settingsSvc}
 	seedDefault := func(ctx context.Context, orgID string) {
@@ -187,7 +194,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 
 	stepDeps := &provisioning.StepDeps{
-		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage,
+		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
 	}
 	queue := &jobs.Queue{
@@ -200,7 +207,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
 	}
-	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Starter: engine, Audit: auditRec}
+	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Starter: engine, Audit: auditRec}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
@@ -233,10 +240,11 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	appsAPI.Lock = lock
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
-		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
+		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
 		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
+	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
 			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
@@ -255,7 +263,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			log.Warn("não foi possível encerrar as janelas de quem saiu da área", "err", err)
 		}
 	}
-	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath}
+	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Recipes: recipeRepo, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath}
 	targets := &publications.Resolver{Apps: appRepo, Recipes: recipeRepo, Providers: registry}
 	envRepo := appenv.NewRepo(d, sealer)
 	pubSvc := &publications.Service{
@@ -264,6 +272,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	envSvc := &appenv.Service{Repo: envRepo, Targets: targets, Pubs: pubSvc, Audit: auditRec, Alerts: alertSvc}
 	pubSvc.Preflight = envSvc.Preflight
+	wsSvc.Publications = pubSvc.Repo
+	pubSvc.OnFinished = func(ctx context.Context, p publications.Publication, res publications.Result) {
+		wsSvc.SyncPublicationError(ctx, p.AppID, res.State == publications.StateFailed, res.FailedStage, res.LogTail)
+	}
 	stepDeps.DetectEnv = func(ctx context.Context, orgID, appID string) error {
 		_, err := envSvc.Detect(ctx, orgID, appID)
 		return err
@@ -299,7 +311,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
 	}
 
-	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
+	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, AIKeys: aiKeySvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
 		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
@@ -429,7 +441,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Addr: cfg.ListenAddr,
 		Handler: inflight.Wrap(api.Router(api.Deps{
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
-			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Web: webFS,
+			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Settings: settingsSvc, Web: webFS,
 			SessionTTL: sessionTTL,
 			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},

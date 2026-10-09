@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Agentes de código disponíveis no code-server.
+// Agentes de código dos ambientes com code-server (os de conversa estão em agents.go).
 const (
 	AgentZoo     = "zoo-code"
 	AgentCopilot = "github-copilot"
@@ -37,12 +37,14 @@ func ParseEditorConfig(raw string) (EditorConfig, error) {
 			return c, fmt.Errorf("%w: editor", ErrInvalid)
 		}
 	}
-	switch c.Agent {
-	case "":
+	if c.Agent == "" {
 		c.Agent = AgentZoo
-	case AgentZoo, AgentCopilot:
-	default:
+	}
+	if _, ok := Agent(c.Agent); !ok {
 		return c, fmt.Errorf("%w: agente de código", ErrInvalid)
+	}
+	if c.Agent != AgentZoo {
+		c.Zoo = nil // o modelo do Zoo Code só vale para o zoo-code
 	}
 	if string(c.Zoo) == "null" {
 		c.Zoo = nil

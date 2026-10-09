@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/i18n"
 )
 
 const keyGeneral = "general"
@@ -32,6 +33,9 @@ type Settings struct {
 	PublicationLogRetentionDays int    `json:"publicationLogRetentionDays"`
 	PublicationLogMaxKB         int    `json:"publicationLogMaxKB"`
 	PublicationsPerApp          int    `json:"publicationsPerApp"`
+
+	// Language é o idioma do Craftero e dos ambientes (spec 003); ausente nos JSONs antigos vale pt-BR.
+	Language string `json:"language"`
 }
 
 // Defaults são os valores da instalação.
@@ -40,6 +44,7 @@ func Defaults() Settings {
 		TTLMinutes: 4 * 60, WindowIdleMinutes: 60, GraceMinutes: 5,
 		MaxRunning: 20, AuditRetentionMonths: 12, MetricsRetentionDays: 7,
 		AppSessionHours: 8, RevocationMinutes: 5, PublicationLogRetentionDays: 30, PublicationLogMaxKB: 256, PublicationsPerApp: 50,
+		Language: i18n.Default,
 	}
 }
 
@@ -114,6 +119,12 @@ func normalize(st *Settings) error {
 	fill(&st.PublicationLogRetentionDays, def.PublicationLogRetentionDays)
 	fill(&st.PublicationLogMaxKB, def.PublicationLogMaxKB)
 	fill(&st.PublicationsPerApp, def.PublicationsPerApp)
+	if st.Language == "" {
+		st.Language = def.Language
+	}
+	if !i18n.Valid(st.Language) {
+		return &FieldError{Field: "language", Reason: "idioma não entregue"}
+	}
 	for _, f := range []struct {
 		name     string
 		v        int

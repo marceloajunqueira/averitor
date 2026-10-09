@@ -3,7 +3,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
 import type { OpenResult, StartStatus } from '../api/types';
 import { withBase } from '../base';
-import { t } from '../i18n';
+import '../components/ChatBar';
+import { currentLocale, t } from '../i18n';
 import { fetchAppName, fullPageStyles, goBack, pageHeader } from '../components/full-page';
 import { activityBar } from '../components/ui';
 import { navigate, registerRoute } from '../router';
@@ -63,6 +64,8 @@ export class EditorFramePage extends LitElement {
   @state() private position = 0;
   @state() private appName = '';
   @state() private now = Date.now();
+  @state() private ui: 'ide' | 'chat' = 'ide';
+  @state() private retryable = false;
   private waitingSince = 0;
   private ticker: number | undefined;
   private open: OpenResult | null = null;
@@ -96,6 +99,7 @@ export class EditorFramePage extends LitElement {
     try {
       const res = await post<OpenResult>(`/api/v1/my/apps/${id}/open`);
       this.open = { ...res, url: withBase(res.url) };
+      this.ui = res.ui ?? 'ide';
     } catch (e) {
       this.fail(e);
       return;
@@ -108,7 +112,7 @@ export class EditorFramePage extends LitElement {
     const deadline = Date.now() + READY_TIMEOUT_MS;
     while (!this.cancelled && Date.now() < deadline) {
       try {
-        await get(`${base}healthz`);
+        await get(`${base}_ready`);
         break;
       } catch {
         await new Promise((r) => setTimeout(r, READY_POLL_MS));
@@ -120,11 +124,15 @@ export class EditorFramePage extends LitElement {
       window.clearInterval(this.ticker);
       this.phase = 'error';
       this.message = t('editor.timeout');
+      this.retryable = true;
       return;
     }
     const name = base.split('/').filter(Boolean)[1] ?? '';
     window.clearInterval(this.ticker);
-    this.src = `${base}?folder=/home/craftero/${encodeURIComponent(name)}&lang=pt-br`;
+    this.src =
+      this.ui === 'chat'
+        ? `${base}?lang=${currentLocale() === 'pt-BR' ? 'br' : 'en'}`
+        : `${base}?folder=/home/craftero/${encodeURIComponent(name)}&lang=${currentLocale() === 'pt-BR' ? 'pt-br' : 'en'}`;
     this.phase = 'ready';
     await this.updateComplete;
     this.trackActivity();
@@ -214,11 +222,27 @@ export class EditorFramePage extends LitElement {
     window.clearInterval(this.timer);
     window.clearInterval(this.ticker);
     this.phase = 'error';
+    this.retryable = false;
     if (e instanceof ApiError && e.code === 'workspace.in_use') {
       this.message = t('error.workspace.in_use_by', { name: String(e.params.user ?? '') });
+    } else if (e instanceof ApiError && e.code === 'agent.incompatible') {
+      this.message = t(`error.agent.incompatible.${String(e.params.reason ?? 'key_missing')}`);
     } else {
       this.message = errorMessage(e);
+      this.retryable = e instanceof ApiError && e.code === 'workspace.start_failed';
     }
+  }
+
+  /** "Tentar de novo" depois de uma falha ao ligar o ambiente. */
+  private retry(): void {
+    this.phase = 'opening';
+    this.message = '';
+    this.retryable = false;
+    this.cancelled = false;
+    this.now = Date.now();
+    window.clearInterval(this.ticker);
+    this.ticker = window.setInterval(() => (this.now = Date.now()), 500);
+    void this.start();
   }
 
   private markWaiting(): void {
@@ -264,6 +288,13 @@ export class EditorFramePage extends LitElement {
         return html`<div class="notice ${this.phase === 'error' ? 'error' : ''}">
           <div>
             <span role="alert">${this.message}</span>
+            ${
+              this.retryable
+                ? html`<md-filled-button @click=${() => this.retry()}
+                    >${t('editor.retry')}</md-filled-button
+                  >`
+                : ''
+            }
             <md-text-button @click=${() => this.back()}>${t('editor.back')}</md-text-button>
           </div>
         </div>`;
@@ -271,7 +302,11 @@ export class EditorFramePage extends LitElement {
   }
 
   override render() {
-    return html`${pageHeader(this.appName, () => this.back())}
+    const actions =
+      this.phase === 'ready' && this.ui === 'chat'
+        ? [html`<chat-bar .appId=${this.params.id ?? ''}></chat-bar>`]
+        : [];
+    return html`${pageHeader(this.appName, () => this.back(), actions)}
       <div class="body">${this.renderBody()}</div>`;
   }
 }

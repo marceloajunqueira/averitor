@@ -257,3 +257,26 @@ func TestPricesAndPromptCachePersistAndRejectNegatives(t *testing.T) {
 		t.Fatalf("preço negativo deveria ser inválido: %v", err)
 	}
 }
+
+func TestKindClassifiesTheEndpoint(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://api.openai.com/v1":                 KindOpenAI,
+		"http://localhost:11434/v1":                 KindOpenAI,
+		"https://llm.interno.com/v1":                KindOpenAI,
+		"https://acme.openai.azure.com":             KindAzure,
+		"https://acme.cognitiveservices.azure.com/": KindAzure,
+		"https://ACME.Services.AI.Azure.com/models": KindFoundry,
+		"https://acme.services.ai.azure.com":        KindFoundry,
+		"https://openai.azure.com.evil.example/v1":  KindOpenAI,
+		"::não é url":                               KindOpenAI,
+	} {
+		if got := Kind(url); got != want {
+			t.Errorf("Kind(%q) = %q, esperava %q", url, got, want)
+		}
+	}
+	for _, url := range []string{"https://acme.openai.azure.com", "https://acme.services.ai.azure.com", "https://x.cognitiveservices.azure.com"} {
+		if !IsAzure(url) {
+			t.Errorf("IsAzure(%q) deveria continuar verdadeiro", url)
+		}
+	}
+}

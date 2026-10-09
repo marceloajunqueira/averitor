@@ -211,6 +211,7 @@ export class AppsPage extends LitElement {
   @state() private stateFilter = '';
   @state() private selected: string[] = [];
   @state() private bulkBusy = false;
+  @state() private bulkRecipe: { items: { app: AppInfo; warnings: string[] }[] } | null = null;
   @state() private bulkDelete: {
     keepRepo: boolean;
     keepPublication: boolean;
@@ -373,6 +374,43 @@ export class AppsPage extends LitElement {
     await this.finishBulk(failed);
   }
 
+  /** Verifica, app por app, o que a versão mais recente da Receita de cada um não atende, antes de pedir a confirmação. */
+  private async bulkRecipeCheck(list: AppInfo[]): Promise<void> {
+    this.bulkBusy = true;
+    const items: { app: AppInfo; warnings: string[] }[] = [];
+    const failed: string[] = [];
+    for (const a of list) {
+      try {
+        const res = await post<{ warnings: { code: string }[] }>(
+          `/api/v1/apps/${a.id}/recipe/check`,
+          { recipeId: a.recipeId },
+        );
+        items.push({ app: a, warnings: res.warnings.map((w) => w.code) });
+      } catch {
+        failed.push(a.name);
+      }
+    }
+    this.bulkBusy = false;
+    this.bulkRecipe = items.length > 0 ? { items } : null;
+    if (failed.length > 0) this.error = t('apps.bulk_failed', { names: failed.join(', ') });
+  }
+
+  private async bulkRecipeApply(): Promise<void> {
+    const d = this.bulkRecipe;
+    if (!d) return;
+    this.bulkBusy = true;
+    const failed: string[] = [];
+    for (const { app } of d.items) {
+      try {
+        await post(`/api/v1/apps/${app.id}/recipe`, { recipeId: app.recipeId });
+      } catch {
+        failed.push(app.name);
+      }
+    }
+    this.bulkRecipe = null;
+    await this.finishBulk(failed);
+  }
+
   private async bulkRemove(list: AppInfo[]): Promise<void> {
     const d = this.bulkDelete;
     if (!d) return;
@@ -521,6 +559,11 @@ export class AppsPage extends LitElement {
                   (${startable.length})</md-outlined-button
                 >
                 <md-outlined-button
+                  ?disabled=${chosen.length === 0 || this.bulkBusy}
+                  @click=${() => void this.bulkRecipeCheck(chosen)}
+                  >${t('apps.bulk_apply_recipe')} (${chosen.length})</md-outlined-button
+                >
+                <md-outlined-button
                   class="danger"
                   ?disabled=${removable.length === 0 || this.bulkBusy}
                   @click=${() => (this.bulkDelete = { keepRepo: false, keepPublication: false, typed: '' })}
@@ -533,6 +576,42 @@ export class AppsPage extends LitElement {
             : nothing
         }
       </div>
+      ${
+        this.bulkRecipe && chosen.length > 0
+          ? html`<div class="form bulk-delete">
+              <h2>${t('apps.bulk_recipe_title', { n: this.bulkRecipe.items.length })}</h2>
+              <p class="muted">${t('apps.bulk_recipe_hint')}</p>
+              <ul>
+                ${this.bulkRecipe.items.map(
+                  ({ app, warnings }) =>
+                    html`<li>
+                      <strong>${app.name}</strong>
+                      ${
+                        warnings.length === 0
+                          ? html`<span class="muted">${t('apps.bulk_recipe_ok')}</span>`
+                          : warnings.map(
+                              (w) =>
+                                html`<span class="warn" role="note"
+                                  >${t(`apps.warning.${w}`)}</span
+                                >`,
+                            )
+                      }
+                    </li>`,
+                )}
+              </ul>
+              <div class="toolbar">
+                <md-filled-button
+                  ?disabled=${this.bulkBusy}
+                  @click=${() => void this.bulkRecipeApply()}
+                  >${t('apps.bulk_recipe_confirm')}</md-filled-button
+                >
+                <md-text-button @click=${() => (this.bulkRecipe = null)}
+                  >${t('common.cancel')}</md-text-button
+                >
+              </div>
+            </div>`
+          : nothing
+      }
       ${
         d && chosen.length > 0
           ? html`<div class="form bulk-delete">
@@ -699,6 +778,7 @@ export class AppsPage extends LitElement {
             <div class="title">
               <strong>${a.name}</strong>
               <span class="chip ${tone}">${label}</span>
+              <span class="chip">${t(`recipes.agent.${a.agent ?? 'zoo-code'}`)}</span>
               ${a.visibility === 'public' ? html`<span class="chip warn">${t('apps.badge_public')}</span>` : nothing}
             </div>
             <div class="sub">

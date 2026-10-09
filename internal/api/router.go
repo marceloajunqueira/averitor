@@ -16,6 +16,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/craftero/craftero/internal/settings"
 	"github.com/craftero/craftero/internal/users"
 )
 
@@ -35,7 +36,8 @@ type Deps struct {
 	SetupToken string
 	Sessions   *auth.Sessions
 	Users      *users.Store
-	Areas      *areas.Repo // opcional: alimenta a lista de áreas do /me
+	Areas      *areas.Repo       // opcional: alimenta a lista de áreas do /me
+	Settings   *settings.Service // opcional: alimenta o idioma do /me
 	Web        fs.FS
 	Proxy      http.Handler // proxy do editor em /w/ (opcional)
 	Terminal   http.Handler // terminal por WebSocket em /t/ (opcional)

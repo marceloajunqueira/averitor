@@ -138,6 +138,9 @@ func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
 	if a.Audit != nil && prev != nil && prev.AppLoginConnectionID != v.AppLoginConnectionID {
 		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "settings.app_login", TargetType: "settings", Details: map[string]any{"connectionId": v.AppLoginConnectionID}})
 	}
+	if a.Audit != nil && prev != nil && prev.Language != v.Language {
+		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: audit.ActionSettingsLanguage, TargetType: "settings", Details: map[string]any{"from": prev.Language, "to": v.Language}})
+	}
 	if a.Audit != nil {
 		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "settings.update", TargetType: "settings"})
 	}

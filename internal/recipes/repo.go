@@ -45,6 +45,7 @@ type Version struct {
 	Resources             string
 	Image                 string
 	StartCommand          string
+	PreviewPort           int
 	CreatedAt             string
 }
 
@@ -60,6 +61,7 @@ type VersionSpec struct {
 	Resources             string
 	Image                 string
 	StartCommand          string
+	PreviewPort           int
 }
 
 func (s VersionSpec) withDefaults() VersionSpec {
@@ -115,14 +117,14 @@ func insertVersion(ctx context.Context, tx *sql.Tx, recipeID string, n int, spec
 		RepoConnectionID: spec.RepoConnectionID, PublisherConnectionID: spec.PublisherConnectionID,
 		AgentsMD: spec.AgentsMD, InitialFiles: spec.InitialFiles, EditorConfig: spec.EditorConfig,
 		ApprovalPolicy: spec.ApprovalPolicy, ApprovalLists: spec.ApprovalLists, Resources: spec.Resources,
-		Image: spec.Image, StartCommand: spec.StartCommand, CreatedAt: db.Now(),
+		Image: spec.Image, StartCommand: spec.StartCommand, PreviewPort: spec.PreviewPort, CreatedAt: db.Now(),
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO recipe_versions
 		(id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
-		 editor_config, approval_policy, approval_lists, resources, image, start_command, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.ID, v.RecipeID, v.Version, v.RepoConnectionID, v.PublisherConnectionID, v.AgentsMD, v.InitialFiles,
-		v.EditorConfig, v.ApprovalPolicy, v.ApprovalLists, v.Resources, v.Image, v.StartCommand, v.CreatedAt)
+		v.EditorConfig, v.ApprovalPolicy, v.ApprovalLists, v.Resources, v.Image, v.StartCommand, v.PreviewPort, v.CreatedAt)
 	return v, err
 }
 
@@ -195,12 +197,12 @@ func (r *Repo) ForArea(ctx context.Context, orgID, areaID string) ([]Recipe, err
 }
 
 const verCols = `id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
-	editor_config, approval_policy, approval_lists, resources, image, start_command, created_at`
+	editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port, created_at`
 
 func scanVersion(row interface{ Scan(...any) error }) (*Version, error) {
 	var v Version
 	if err := row.Scan(&v.ID, &v.RecipeID, &v.Version, &v.RepoConnectionID, &v.PublisherConnectionID, &v.AgentsMD,
-		&v.InitialFiles, &v.EditorConfig, &v.ApprovalPolicy, &v.ApprovalLists, &v.Resources, &v.Image, &v.StartCommand, &v.CreatedAt); err != nil {
+		&v.InitialFiles, &v.EditorConfig, &v.ApprovalPolicy, &v.ApprovalLists, &v.Resources, &v.Image, &v.StartCommand, &v.PreviewPort, &v.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -285,13 +287,14 @@ func (r *Repo) Delete(ctx context.Context, orgID, id string) error {
 // FallbackImage é a imagem usada quando nem a Receita nem a instalação (CRAFTERO_WORKSPACE_IMAGE) definem uma.
 const FallbackImage = config.DefaultWorkspaceImage
 
-// ImageOr devolve a imagem da versão; sem imagem própria, a padrão da instalação (def) ou, na falta dela, FallbackImage.
-func (v *Version) ImageOr(def string) string {
+// ImageOr devolve a imagem da versão; sem imagem própria, agentDefault (a imagem padrão do agente, calculada por quem chama
+// com config.AgentImage) ou, na falta dela, FallbackImage.
+func (v *Version) ImageOr(agentDefault string) string {
 	switch {
 	case v.Image != "":
 		return v.Image
-	case def != "":
-		return def
+	case agentDefault != "":
+		return agentDefault
 	}
 	return FallbackImage
 }

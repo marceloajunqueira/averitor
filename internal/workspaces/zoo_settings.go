@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/recipes"
 )
 
@@ -143,8 +144,8 @@ func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
 }
 
 // ZooSettings monta o arquivo de importação do Zoo Code: o modelo personalizado da Receita (custom, se houver) ou o
-// padrão da política de aprovação, com a chave de IA do app.
-func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
+// padrão da política de aprovação (no idioma lang do Craftero), com a chave de IA do app.
+func ZooSettings(ai aikeys.AI, apiKey, lang, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
 	if ai.BaseURL == "" || apiKey == "" {
 		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
 	}
@@ -159,5 +160,14 @@ func ZooSettings(ai aikeys.AI, apiKey string, policy, listsJSON string, custom j
 	if err != nil {
 		return nil, err
 	}
+	tpl["globalSettings"].(map[string]any)["language"] = ZooLanguage(lang)
 	return RenderZoo(tpl, ai, apiKey)
+}
+
+// ZooLanguage converte o idioma do Craftero para o código de idioma do Zoo Code.
+func ZooLanguage(lang string) string {
+	if lang == i18n.ENUS {
+		return "en"
+	}
+	return "pt-BR"
 }

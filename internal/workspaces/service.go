@@ -21,9 +21,11 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/provisioning"
+	"github.com/craftero/craftero/internal/publications"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/runtime/docker"
 	"github.com/craftero/craftero/internal/scheduler"
@@ -110,8 +112,9 @@ type Service struct {
 	Recipes  *recipes.Repo
 	Settings *settings.Service
 	AIKeys   *aikeys.Service
-	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria.
+	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
 	DefaultImage string
+	ImageFor     func(suffix string) string
 	Keys         *provisioning.Keys
 	Lock         *Lock
 	Windows      *Windows
@@ -127,6 +130,14 @@ type Service struct {
 	// Git, quando definido e ligado, faz o git do ambiente usar HTTPS com o token de quem detém o editor, em vez da
 	// chave de implantação do app.
 	Git GitCredentials
+	// Publications (opcional) deixa o ambiente saber a última publicação: o erro vai para a IA em last-publication-error.txt.
+	Publications *publications.Repo
+	// Addr e Probe (opcionais; padrão docker.Addr e conexão TCP) servem à prévia: onde está o ambiente e se a porta do app abriu.
+	Addr  func(appID string) string
+	Probe func(ctx context.Context, addr string) bool
+
+	previewMu    sync.Mutex
+	previewSince map[string]time.Time // app -> quando a prévia foi iniciada
 
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
@@ -176,6 +187,27 @@ type OpenResult struct {
 	URL      string `json:"url"`
 	WindowID string `json:"windowId"`
 	Started  bool   `json:"started"`
+	// Agent é o agente de código da Receita; UI diz se o ambiente abre a IDE ("ide") ou só a conversa ("chat");
+	// Preview indica que a Receita define como iniciar o app (comando e porta) para o botão "Ver o app".
+	Agent   string `json:"agent"`
+	UI      string `json:"ui"`
+	Preview bool   `json:"preview"`
+}
+
+// agentInfo lê, da versão da Receita do app, o agente, o tipo de interface e se há prévia; sem a versão, vale o padrão (Zoo Code, IDE).
+func (s *Service) agentInfo(ctx context.Context, app *apps.App) (agent, ui string, preview bool) {
+	agent, ui = recipes.AgentZoo, recipes.KindIDE
+	ver, err := s.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return
+	}
+	if cfg, err := recipes.ParseEditorConfig(ver.EditorConfig); err == nil {
+		agent = cfg.Agent
+		if spec, ok := recipes.Agent(cfg.Agent); ok {
+			ui = spec.Kind
+		}
+	}
+	return agent, ui, strings.TrimSpace(ver.StartCommand) != "" && ver.PreviewPort != 0
 }
 
 // Open abre o editor para a pessoa: liga o ambiente se estiver em pausa e adquire o bloqueio.
@@ -208,6 +240,9 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 	}
 	starting := ws.State != apps.StateRunning
 	if starting {
+		if err := s.checkAgent(ctx, u.OrgID, app); err != nil {
+			return nil, err
+		}
 		if err := s.Disk.Over(ctx, app, ws); err != nil {
 			if errors.Is(err, scheduler.ErrDiskLimit) {
 				return nil, ErrDiskLimit
@@ -228,6 +263,7 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 			return fmt.Errorf("gravar identidade do commit: %w", err)
 		}
 		s.SyncGit(ctx, u.OrgID, app, u)
+		s.syncLatestPublication(ctx, app.ID)
 		return nil
 	}
 	if starting {
@@ -242,7 +278,8 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 	if err != nil {
 		return nil, err
 	}
-	return &OpenResult{URL: "/w/" + app.Name + "/", WindowID: wid, Started: starting}, nil
+	agent, ui, preview := s.agentInfo(ctx, app)
+	return &OpenResult{URL: "/w/" + app.Name + "/", WindowID: wid, Started: starting, Agent: agent, UI: ui, Preview: preview}, nil
 }
 
 // launch liga o ambiente. Sem fila, liga na hora e roda after (por exemplo, gravar a identidade do commit); com fila,
@@ -519,7 +556,31 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
+	lang := i18n.Default
+	if s.Settings != nil {
+		if st, err := s.Settings.Get(ctx, orgID); err == nil {
+			lang = st.Language
+		}
+	}
 	var zoo []byte
+	spec, _ := recipes.Agent(cfg.Agent)
+	agentsMD := ver.AgentsMD
+	var agentFiles []AgentFile
+	if spec.IsChat() {
+		ai, key, has, err := s.agentKey(ctx, orgID, app)
+		if err != nil {
+			return fail(err)
+		}
+		if reason, ok := CheckAgentKey(spec, &ai, has); !ok {
+			return fail(agentIncompatible(reason))
+		}
+		agentsMD = ComposeAgentsMD(ver.AgentsMD, lang)
+		if agentFiles, err = RenderAgent(cfg.Agent, RenderInput{
+			AI: ai, APIKey: key, Policy: ver.ApprovalPolicy, ListsJSON: ver.ApprovalLists, Language: lang, AppName: app.Name,
+		}); err != nil {
+			return fail(err)
+		}
+	}
 	if cfg.Agent == recipes.AgentZoo && app.AIKeyID != "" && s.AIKeys != nil {
 		// resolvida a cada ligação: alterar o cadastro da chave vale para todos os apps que a usam
 		ai, key, err := s.AIKeys.Resolve(ctx, orgID, app.AIKeyID)
@@ -528,7 +589,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		case err != nil:
 			return fail(err)
 		default:
-			if zoo, err = ZooSettings(ai, key, ver.ApprovalPolicy, ver.ApprovalLists, cfg.Zoo); err != nil {
+			if zoo, err = ZooSettings(ai, key, lang, ver.ApprovalPolicy, ver.ApprovalLists, cfg.Zoo); err != nil {
 				return fail(err)
 			}
 		}
@@ -542,11 +603,11 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 			return fail(err)
 		}
 	}
-	mounts, err := PrepareMounts(s.Runtime, app, ver, zoo, keyPEM)
+	mounts, err := PrepareMounts(s.Runtime, app, agentsMD, zoo, agentFiles, keyPEM)
 	if err != nil {
 		return fail(err)
 	}
-	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=pt-BR", "CRAFTERO_AGENT=" + cfg.Agent}
+	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=" + lang, "CRAFTERO_AGENT=" + cfg.Agent}
 	if httpsURL != "" {
 		env = append(env, "CRAFTERO_GIT_HTTPS_URL="+httpsURL)
 	}
@@ -558,11 +619,14 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		return fail(fmt.Errorf("preparar a pasta do app: %w", err))
 	}
 	started, err := s.Runtime.Start(ctx, docker.StartSpec{
-		AppID: app.ID, OrgID: orgID, Image: ver.ImageOr(s.DefaultImage), Env: env, Mounts: mounts,
+		AppID: app.ID, OrgID: orgID, Image: ver.ImageFor(s.DefaultImage, s.ImageFor), Env: env, Mounts: mounts,
 		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
 	})
 	if err != nil {
 		slog.Warn("o ambiente não ficou de pé", "app", app.Name, "err", err)
+		if spec.IsChat() {
+			s.alertStartFailed(context.WithoutCancel(ctx), orgID, app, cfg.Agent)
+		}
 		return fail(&startFailure{err: fmt.Errorf("ligar o ambiente: %w", err), detail: startDetail(err)})
 	}
 	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateRunning, started.ContainerID, started.Network); err != nil {
