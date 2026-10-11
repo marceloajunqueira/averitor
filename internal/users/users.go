@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 
 	"github.com/craftero/craftero/internal/db"
@@ -16,10 +17,14 @@ const (
 )
 
 var (
-	ErrNotFound  = errors.New("usuário não encontrado")
-	ErrLastAdmin = errors.New("o último admin não pode ser rebaixado")
-	ErrBadRole   = errors.New("perfil inválido")
+	ErrNotFound   = errors.New("usuário não encontrado")
+	ErrLastAdmin  = errors.New("o último admin não pode ser rebaixado")
+	ErrBadRole    = errors.New("perfil inválido")
+	ErrBadEmail   = errors.New("e-mail inválido")
+	ErrEmailTaken = errors.New("já existe um usuário com esse e-mail")
 )
+
+var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // User é uma pessoa autenticada por login único.
 type User struct {
@@ -92,6 +97,25 @@ func (s *Store) Create(ctx context.Context, orgID, email, name, role string) (*U
 		return nil, err
 	}
 	return &User{ID: id, OrgID: orgID, Email: NormalizeEmail(email), Name: name, Role: role, CreatedAt: now}, nil
+}
+
+// Preregister cadastra uma pessoa antes do primeiro acesso (perfil user, sem último acesso). O login a reconhece pelo
+// e-mail, então ela já pode ser colocada em áreas. O filtro de domínios do login continua valendo para ela.
+func (s *Store) Preregister(ctx context.Context, orgID, email, name string) (*User, error) {
+	email = NormalizeEmail(email)
+	if len(email) > 254 || !emailRe.MatchString(email) {
+		return nil, ErrBadEmail
+	}
+	if _, err := s.GetByEmail(ctx, orgID, email); err == nil {
+		return nil, ErrEmailTaken
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	u, err := s.Create(ctx, orgID, email, strings.TrimSpace(name), RoleUser)
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		return nil, ErrEmailTaken
+	}
+	return u, err
 }
 
 // EnsureBootstrapAdmin garante o primeiro admin indicado na instalação (FR-015c).

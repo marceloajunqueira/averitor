@@ -62,6 +62,27 @@ func TestBootstrapAdminIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestPreregisterThenLoginReusesTheUser(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	pre, err := s.Preregister(ctx, org, " Joao@Acme.com ", " João ")
+	if err != nil || pre.Role != RoleUser || pre.Email != "joao@acme.com" || pre.Name != "João" || pre.LastLoginAt != "" {
+		t.Fatalf("pré-cadastro: %v %+v", err, pre)
+	}
+	if _, err := s.Preregister(ctx, org, "JOAO@acme.com", ""); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("e-mail repetido: %v", err)
+	}
+	for _, bad := range []string{"", "sem-arroba", "a@b", "a b@c.com", "a@b@c.com"} {
+		if _, err := s.Preregister(ctx, org, bad, ""); !errors.Is(err, ErrBadEmail) {
+			t.Errorf("%q deveria ser recusado: %v", bad, err)
+		}
+	}
+	login, err := s.UpsertLogin(ctx, org, "joao@acme.com", "", "admin@acme.com")
+	if err != nil || login.ID != pre.ID || login.Name != "João" || login.LastLoginAt == "" {
+		t.Fatalf("o primeiro login deve reaproveitar o cadastro: %v %+v", err, login)
+	}
+}
+
 func TestUpsertLoginCreatesUserWithoutAreasAndPromotesBootstrap(t *testing.T) {
 	s, org := setup(t)
 	ctx := context.Background()

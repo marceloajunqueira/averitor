@@ -158,6 +158,37 @@ func TestRetryEndpointResumesFailedRun(t *testing.T) {
 	}
 }
 
+func TestAdminPreregistersUserAndPutsThemInAnArea(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	area := decodeJSON[struct {
+		ID string `json:"id"`
+	}](t, e.call("POST", "/api/v1/areas", e.admin, map[string]any{"name": "Financeiro"}))
+	rr := e.call("POST", "/api/v1/users", e.admin, map[string]any{"email": "Novo@Acme.com", "name": "Novo"})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("cadastro = %d %s", rr.Code, rr.Body)
+	}
+	u := decodeJSON[struct {
+		ID    string `json:"id"`
+		Email string `json:"email"`
+		Role  string `json:"role"`
+	}](t, rr)
+	if u.Email != "novo@acme.com" || u.Role != "user" {
+		t.Fatalf("usuário: %+v", u)
+	}
+	if rr := e.call("PUT", "/api/v1/areas/"+area.ID+"/members/"+u.ID, e.admin, nil); rr.Code != http.StatusNoContent {
+		t.Fatalf("pôr na área = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("POST", "/api/v1/users", e.admin, map[string]any{"email": "novo@acme.com"}); rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "user.email_taken") {
+		t.Fatalf("repetido = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("POST", "/api/v1/users", e.admin, map[string]any{"email": "sem-arroba"}); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "user.bad_email") {
+		t.Fatalf("e-mail inválido = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("POST", "/api/v1/users", e.user, map[string]any{"email": "outro@acme.com"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("user não cadastra = %d", rr.Code)
+	}
+}
+
 func TestUserRoleChangeAndLastAdminProtection(t *testing.T) {
 	e := newAdminEnv(t, fakeValidator{})
 	users := decodeJSON[[]struct {

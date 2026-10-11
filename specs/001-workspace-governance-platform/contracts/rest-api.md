@@ -28,7 +28,7 @@ nunca contêm segredos (chaves, tokens); campos secretos aparecem como `"set": t
 |---|---|
 | `GET/POST /areas`, `PATCH/DELETE /areas/{id}` | CRUD; `DELETE` responde `area.has_apps` (com a lista) se houver apps |
 | `PUT/DELETE /areas/{id}/members/{userId}` | Adiciona/remove membro e sincroniza com o provedor (revogação em até 5 min) |
-| `GET /users`, `PATCH /users/{id}` | Lista quem já entrou; alterar `role` (o último admin não pode ser rebaixado: `user.last_admin`) |
+| `GET /users`, `POST /users`, `PATCH /users/{id}` | Lista as pessoas; `POST` cadastra uma pessoa pelo e-mail antes do primeiro acesso (`email`, `name` opcional; perfil `user`; repetido: `user.email_taken`, inválido: `user.bad_email`) para poder pô-la em áreas, e o login a reconhece pelo e-mail (o filtro de domínios do login continua valendo); alterar `role` (o último admin não pode ser rebaixado: `user.last_admin`) |
 | `GET/POST/PATCH/DELETE /folders` | Pastas dentro de áreas |
 
 ## Receitas (admin)
@@ -93,6 +93,6 @@ nunca contêm segredos (chaves, tokens); campos secretos aparecem como `"set": t
 
 ## Códigos de erro principais
 
-`auth.domain_not_allowed`, `app.name_taken`, `app.name_invalid`, `area.has_apps`, `recipe.in_use`, `user.last_admin`,
+`auth.domain_not_allowed`, `app.name_taken`, `app.name_invalid`, `area.has_apps`, `recipe.in_use`, `user.last_admin`, `user.email_taken`, `user.bad_email`,
 `workspace.in_use`, `capacity.full`, `provider.unreachable`, `provider.credentials_invalid`,
 `provisioning.step_failed`, `forbidden`, `not_found`.

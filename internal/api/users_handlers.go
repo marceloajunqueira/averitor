@@ -39,6 +39,7 @@ func (a *AreasUsersAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("PUT /api/v1/areas/{id}/members/{userId}", g.Admin(http.HandlerFunc(a.addMember)))
 	mux.Handle("DELETE /api/v1/areas/{id}/members/{userId}", g.Admin(http.HandlerFunc(a.removeMember)))
 	mux.Handle("GET /api/v1/users", g.Admin(http.HandlerFunc(a.listUsers)))
+	mux.Handle("POST /api/v1/users", g.Admin(http.HandlerFunc(a.createUser)))
 	mux.Handle("PATCH /api/v1/users/{id}", g.Admin(http.HandlerFunc(a.updateUser)))
 }
 
@@ -115,6 +116,26 @@ func (a *AreasUsersAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 		out = append(out, userDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, LastLoginAt: u.LastLoginAt, AreaIDs: ids})
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+// createUser cadastra uma pessoa pelo e-mail antes do primeiro acesso, para que o admin possa pô-la em áreas.
+func (a *AreasUsersAPI) createUser(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email string `json:"email"`
+		Name  string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	u, err := a.Users.Preregister(r.Context(), orgOf(r), in.Email, in.Name)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if a.Audit != nil {
+		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "user.create", TargetType: "user", TargetID: u.ID, Details: map[string]any{"email": u.Email}})
+	}
+	apierr.WriteJSON(w, http.StatusCreated, userDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, AreaIDs: []string{}})
 }
 
 func (a *AreasUsersAPI) updateUser(w http.ResponseWriter, r *http.Request) {

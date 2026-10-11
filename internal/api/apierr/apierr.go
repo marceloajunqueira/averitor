@@ -19,6 +19,8 @@ const (
 	CodeAreaHasApps      = "area.has_apps"
 	CodeRecipeInUse      = "recipe.in_use"
 	CodeUserLastAdmin    = "user.last_admin"
+	CodeUserEmailTaken   = "user.email_taken"
+	CodeUserBadEmail     = "user.bad_email"
 	CodeWorkspaceInUse   = "workspace.in_use"
 	CodeCapacityFull     = "capacity.full"
 	CodeProviderDown     = "provider.unreachable"

@@ -13,6 +13,8 @@ export class AreasUsersPage extends LitElement {
   @state() private areas: AreaInfo[] = [];
   @state() private users: UserInfo[] = [];
   @state() private newArea = '';
+  @state() private newEmail = '';
+  @state() private newName = '';
   @state() private error = '';
   @state() private loading = true;
 
@@ -76,6 +78,22 @@ export class AreasUsersPage extends LitElement {
       </div>
       <h2>${t('users.title')}</h2>
       <p class="hint">${t('users.hint')}</p>
+      <div class="toolbar">
+        ${textField(t('users.add_email'), this.newEmail, (v) => (this.newEmail = v), { type: 'email' })}
+        ${textField(t('users.add_name'), this.newName, (v) => (this.newName = v))}
+        <md-filled-button
+          ?disabled=${this.newEmail.trim() === ''}
+          @click=${() => {
+            const body = { email: this.newEmail, name: this.newName };
+            void this.run(async () => {
+              await post('/api/v1/users', body);
+              this.newEmail = '';
+              this.newName = '';
+            });
+          }}
+          >${t('users.add')}</md-filled-button
+        >
+      </div>
       ${this.users.map(
         (u) => html`
           <div class="card">
@@ -83,6 +101,7 @@ export class AreasUsersPage extends LitElement {
               <h2 class="grow">${u.name || u.email}</h2>
               <span class="muted">${u.email}</span>
               <span class="chip ${u.role === 'admin' ? '' : 'muted'}">${t(`role.${u.role}`)}</span>
+              ${u.lastLoginAt ? nothing : html`<span class="chip muted">${t('users.never_logged')}</span>`}
               <md-text-button @click=${() => this.setRole(u, u.role === 'admin' ? 'user' : 'admin')}
                 >${u.role === 'admin' ? t('users.make_user') : t('users.make_admin')}</md-text-button
               >

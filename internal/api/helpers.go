@@ -114,6 +114,10 @@ func domainErr(err error) error {
 		return apierr.Conflict(apierr.CodeRecipeIncompatible, nil)
 	case errors.Is(err, users.ErrLastAdmin):
 		return apierr.Conflict(apierr.CodeUserLastAdmin, nil)
+	case errors.Is(err, users.ErrEmailTaken):
+		return apierr.Conflict(apierr.CodeUserEmailTaken, nil)
+	case errors.Is(err, users.ErrBadEmail):
+		return apierr.BadRequest(apierr.CodeUserBadEmail, nil)
 	}
 	return err
 }
