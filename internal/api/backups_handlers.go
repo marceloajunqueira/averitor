@@ -1,0 +1,55 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/backups"
+)
+
+// BackupsAPI expõe os backups da pasta de dados dos apps (admin).
+type BackupsAPI struct {
+	Svc *backups.Service
+}
+
+// Mount registra as rotas.
+func (a *BackupsAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/apps/{id}/backups", g.Admin(http.HandlerFunc(a.list)))
+	mux.Handle("POST /api/v1/apps/{id}/backups", g.Admin(http.HandlerFunc(a.create)))
+	mux.Handle("POST /api/v1/apps/{id}/backups/{name}/restore", g.Admin(http.HandlerFunc(a.restore)))
+	mux.Handle("DELETE /api/v1/apps/{id}/backups/{name}", g.Admin(http.HandlerFunc(a.remove)))
+}
+
+func (a *BackupsAPI) list(w http.ResponseWriter, r *http.Request) {
+	l, err := a.Svc.List(r.Context(), orgOf(r), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, l)
+}
+
+// create e restore só começam o trabalho (pode levar minutos): a tela acompanha pela listagem.
+func (a *BackupsAPI) create(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.StartBackup(r.Context(), orgOf(r), actorOf(r), r.PathValue("id")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *BackupsAPI) restore(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.StartRestore(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), r.PathValue("name")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *BackupsAPI) remove(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.Delete(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), r.PathValue("name")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -13,6 +13,7 @@ import { applyBrand } from './theme/brand';
 import './components/AdminShell';
 import './pages/AIKeysPage';
 import './pages/AlertsPage';
+import './pages/AppBackupsPage';
 import './pages/AppDeniedPage';
 import './pages/AppLogPage';
 import './pages/AppPublicationPage';

@@ -13,7 +13,9 @@ import (
 type Job struct {
 	Name  string
 	Every time.Duration
-	Run   func(ctx context.Context) error
+	// Timeout substitui JobTimeout nos jobs longos (por exemplo, o backup diário).
+	Timeout time.Duration
+	Run     func(ctx context.Context) error
 }
 
 // JobTimeout limita cada execução: uma chamada travada (por exemplo, ao Docker) não pode segurar o job para sempre.
@@ -49,6 +51,13 @@ func (s *Scheduler) Register(name string, every time.Duration, run func(ctx cont
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, &entry{job: Job{Name: name, Every: every, Run: run}})
+}
+
+// RegisterTimeout é o Register para jobs que precisam de mais que JobTimeout.
+func (s *Scheduler) RegisterTimeout(name string, every, timeout time.Duration, run func(ctx context.Context) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entries = append(s.entries, &entry{job: Job{Name: name, Every: every, Timeout: timeout, Run: run}})
 }
 
 // Run bloqueia até ctx terminar e espera os jobs em andamento.
@@ -92,7 +101,11 @@ func (s *Scheduler) fire(ctx context.Context) {
 				e.running = false
 				s.mu.Unlock()
 			}()
-			jobCtx, cancel := context.WithTimeout(ctx, JobTimeout)
+			timeout := JobTimeout
+			if e.job.Timeout > 0 {
+				timeout = e.job.Timeout
+			}
+			jobCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			if err := e.job.Run(jobCtx); err != nil && ctx.Err() == nil {
 				s.log.Error("job do agendador falhou", "job", e.job.Name, "err", err)

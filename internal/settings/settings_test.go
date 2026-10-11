@@ -94,6 +94,31 @@ func TestPublicationDefaultsAndRanges(t *testing.T) {
 	}
 }
 
+func TestBackupDefaultsAndRanges(t *testing.T) {
+	s, org := newSvc(t)
+	ctx := context.Background()
+	if v, _ := s.Get(ctx, org); v.BackupRetentionDays != 7 || v.BackupHour != 3 {
+		t.Fatalf("padrões do backup: %+v", v)
+	}
+	in := Defaults()
+	in.BackupRetentionDays = 0 // desligado
+	if v, err := s.Save(ctx, org, in); err != nil || v.BackupRetentionDays != 0 {
+		t.Fatalf("backup desligado = %+v %v", v, err)
+	}
+	for field, mod := range map[string]func(*Settings){
+		"backupRetentionDays": func(v *Settings) { v.BackupRetentionDays = 366 },
+		"backupHour":          func(v *Settings) { v.BackupHour = 24 },
+	} {
+		in := Defaults()
+		mod(&in)
+		_, err := s.Save(ctx, org, in)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Fatalf("%s: err = %v", field, err)
+		}
+	}
+}
+
 func TestLanguageDefaultsAndValidation(t *testing.T) {
 	s, org := newSvc(t)
 	if v, _ := s.Get(context.Background(), org); v.Language != "pt-BR" {

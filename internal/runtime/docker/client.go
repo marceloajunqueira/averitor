@@ -205,6 +205,22 @@ func (c *Client) RemoveDataDir(ctx context.Context, appID string) error {
 }
 
 func (c *Client) runHelper(ctx context.Context, cmd []string, caps []string) error {
+	return c.runHelperWith(ctx, helperRun{cmd: cmd, caps: caps})
+}
+
+// helperRun descreve um contêiner auxiliar: o comando, as capacidades, montagens além de workspaces em /w e o prazo.
+type helperRun struct {
+	cmd     []string
+	caps    []string
+	binds   []string
+	timeout time.Duration
+}
+
+func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
+	cmd, caps := h.cmd, h.caps
+	if h.timeout <= 0 {
+		h.timeout = 5 * time.Minute
+	}
 	if c.cfg.HelperImage == "" {
 		return errors.New("imagem do contêiner auxiliar não configurada")
 	}
@@ -214,7 +230,7 @@ func (c *Client) runHelper(ctx context.Context, cmd []string, caps []string) err
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: map[string]string{"craftero.helper": "1"}},
 		HostConfig: &container.HostConfig{
-			Binds:          []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"},
+			Binds:          append([]string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"}, h.binds...),
 			CapDrop:        []string{"ALL"},
 			CapAdd:         caps,
 			ReadonlyRootfs: true,
@@ -230,7 +246,7 @@ func (c *Client) runHelper(ctx context.Context, cmd []string, caps []string) err
 	if _, err := c.cli.ContainerStart(ctx, resp.ID, client.ContainerStartOptions{}); err != nil {
 		return err
 	}
-	waitCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	waitCtx, cancel := context.WithTimeout(ctx, h.timeout)
 	defer cancel()
 	wait := c.cli.ContainerWait(waitCtx, resp.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
 	select {

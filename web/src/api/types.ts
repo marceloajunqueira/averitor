@@ -95,7 +95,23 @@ export interface Settings {
   publicationLogRetentionDays: number;
   publicationLogMaxKB: number;
   publicationsPerApp: number;
+  backupRetentionDays: number;
+  backupHour: number;
   language: string;
+}
+
+export interface BackupInfo {
+  name: string;
+  kind: 'auto' | 'manual' | 'pre-restore';
+  createdAt: string;
+  sizeBytes: number;
+}
+
+export interface BackupListing {
+  appName: string;
+  backups: BackupInfo[];
+  /** Operação em andamento no app: '' (nenhuma), 'backup' ou 'restore'. */
+  busy: '' | 'backup' | 'restore';
 }
 
 export interface AreaInfo extends Area {

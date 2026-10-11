@@ -21,6 +21,8 @@ const (
 	// Agentes de código de conversa (spec 003): chave de IA incompatível (a abertura é bloqueada) e falha ao iniciar.
 	KindAgentIncompatible = "agent_incompatible"
 	KindAgentStartFailed  = "agent_start_failed"
+	// Backup da pasta de dados do app que não terminou (automático, manual ou ao restaurar).
+	KindBackupFailed = "backup_failed"
 
 	SeverityLow    = "low"
 	SeverityMedium = "medium"

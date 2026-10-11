@@ -27,6 +27,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/auth"
+	"github.com/craftero/craftero/internal/backups"
 	"github.com/craftero/craftero/internal/branding"
 	"github.com/craftero/craftero/internal/config"
 	"github.com/craftero/craftero/internal/connections"
@@ -244,12 +245,14 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
+	backupSvc := &backups.Service{Runtime: dockerClient, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
+	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
 			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
 		}}
-	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient}, Queue: queue, Alerts: alertSvc}
+	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient, backupSvc}, Queue: queue, Alerts: alertSvc}
 	organizeAPI := &api.OrganizeAPI{Areas: areaSvc, Mover: mover, Deleter: deleter}
 	areaSvc.OnMembersChanged = func(ctx context.Context, orgID, areaID string) {
 		go func() {
@@ -432,6 +435,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	sched.Register("chave-ia", time.Hour, aiProbe.Run)
 	sched.Register("varredura-diaria", time.Hour, scanSvc.Daily)
 	sched.Register("retencao-auditoria", 24*time.Hour, retention.Run)
+	sched.RegisterTimeout("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
 	sched.Register("sincronizar-areas", 5*time.Minute, func(ctx context.Context) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{org.OrgID}, nil })
 	})
@@ -443,7 +447,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Settings: settingsSvc, Web: webFS,
 			SessionTTL: sessionTTL,
-			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount},
+			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 			Proxy:      editorProxy,
 			Terminal:   terminal,
@@ -496,8 +500,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 // workspaceRemover junta o desligamento (serviço de ambientes) e a remoção do diretório (cliente Docker).
 type workspaceRemover struct {
-	svc *workspaces.Service
-	rt  *docker.Client
+	svc     *workspaces.Service
+	rt      *docker.Client
+	backups *backups.Service
 }
 
 func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
@@ -505,7 +510,10 @@ func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reaso
 }
 
 func (w workspaceRemover) RemoveDataDir(ctx context.Context, appID string) error {
-	return w.rt.RemoveDataDir(ctx, appID)
+	if err := w.rt.RemoveDataDir(ctx, appID); err != nil {
+		return err
+	}
+	return w.backups.RemoveAll(appID)
 }
 
 // localProbe pede /healthz ao próprio servidor pelo endereço local: se falhar enquanto o resto responde, o travamento

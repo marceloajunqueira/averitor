@@ -752,6 +752,16 @@ export class AppsPage extends LitElement {
         caption: t('apps.debug_short'),
         run: () => navigate(`/admin/apps/${a.id}/log`),
       },
+      ...(deleting || inProgress
+        ? []
+        : [
+            {
+              icon: 'disk' as IconName,
+              label: t('apps.backups'),
+              caption: t('apps.backups_short'),
+              run: () => navigate(`/admin/apps/${a.id}/backups`),
+            },
+          ]),
       ...(deleting
         ? []
         : [

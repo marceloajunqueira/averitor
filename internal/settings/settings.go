@@ -34,6 +34,11 @@ type Settings struct {
 	PublicationLogMaxKB         int    `json:"publicationLogMaxKB"`
 	PublicationsPerApp          int    `json:"publicationsPerApp"`
 
+	// Backup diário da pasta de dados dos apps: BackupRetentionDays é por quantos dias guardar (0 desliga) e BackupHour,
+	// a hora do dia (0 a 23, no fuso do servidor) em que ele roda.
+	BackupRetentionDays int `json:"backupRetentionDays"`
+	BackupHour          int `json:"backupHour"`
+
 	// Language é o idioma do Craftero e dos ambientes (spec 003); ausente nos JSONs antigos vale pt-BR.
 	Language string `json:"language"`
 }
@@ -44,6 +49,7 @@ func Defaults() Settings {
 		TTLMinutes: 4 * 60, WindowIdleMinutes: 60, GraceMinutes: 5,
 		MaxRunning: 20, AuditRetentionMonths: 12, MetricsRetentionDays: 7,
 		AppSessionHours: 8, RevocationMinutes: 5, PublicationLogRetentionDays: 30, PublicationLogMaxKB: 256, PublicationsPerApp: 50,
+		BackupRetentionDays: 7, BackupHour: 3,
 		Language: i18n.Default,
 	}
 }
@@ -133,6 +139,7 @@ func normalize(st *Settings) error {
 		{"appSessionHours", st.AppSessionHours, 1, 72}, {"revocationMinutes", st.RevocationMinutes, 1, 15},
 		{"publicationLogRetentionDays", st.PublicationLogRetentionDays, 7, 180}, {"publicationLogMaxKB", st.PublicationLogMaxKB, 64, 1024},
 		{"publicationsPerApp", st.PublicationsPerApp, 10, 200},
+		{"backupRetentionDays", st.BackupRetentionDays, 0, 365}, {"backupHour", st.BackupHour, 0, 23},
 	} {
 		if f.v < f.min || f.v > f.max {
 			return &FieldError{Field: f.name, Reason: fmt.Sprintf("fora da faixa %d a %d", f.min, f.max)}

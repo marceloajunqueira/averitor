@@ -118,7 +118,7 @@ func (a *ConnectionsAPI) getSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
-	var in settings.Settings
+	in := settings.Defaults() // campo ausente fica no padrão; 0 explícito vale onde é aceito (backup desligado)
 	if !decode(w, r, &in) {
 		return
 	}

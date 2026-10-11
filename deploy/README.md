@@ -83,9 +83,19 @@ Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `craft
 
 - `craftero.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
+- `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Craftero (veja abaixo).
 
 Para um backup consistente do banco, use `sqlite3 craftero.db ".backup 'copia.db'"` (ou pare o Craftero por um instante).
 Guarde também a `CRAFTERO_SECRET_KEY`. Os apps já publicados **não** dependem do Craftero para continuar no ar.
+
+### Backup dos dados dos apps
+
+Uma vez por dia, a partir da hora configurada em **Configurações → Backup dos dados dos apps** (padrão 3h, fuso do servidor), o Craftero compacta
+`workspaces/{appId}` em `backups/{appId}/AAAAMMDDTHHMMSSZ-auto.tar.gz` e apaga os backups mais velhos que o prazo configurado (padrão 7 dias; 0 desliga;
+o mais recente nunca é apagado). Na lista de apps, o admin vê os backups, faz um manual, exclui ou restaura. Restaurar desliga o ambiente, guarda o estado
+atual como backup `pre-restore` e troca a pasta pelo conteúdo do backup. A compactação e a restauração rodam num contêiner auxiliar (a imagem do ambiente,
+que precisa ter `tar` e `gzip`) com acesso a `/data/workspaces` e `/data/backups`. Os backups ficam no mesmo disco do `/data`: para proteger também contra a
+perda do servidor, copie `backups/` para fora dele.
 
 ## Acesso aos apps publicados
 

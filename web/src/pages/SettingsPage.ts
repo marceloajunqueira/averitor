@@ -166,6 +166,22 @@ export class SettingsPage extends LitElement {
       </section>
       <section>
         <div class="form">
+          <h2>${t('settings.backups')}</h2>
+          <div class="row">
+            ${this.num(t('settings.backup_retention'), 'backupRetentionDays', t('settings.days'))}
+            ${this.num(t('settings.backup_hour'), 'backupHour', t('settings.backup_hour_hint'))}
+          </div>
+          <span class="muted">${t('settings.backup_retention_hint')}</span>
+          <div class="toolbar">
+            <md-filled-button @click=${() => void this.save()}
+              >${t('common.save')}</md-filled-button
+            >
+            ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="form">
           <h2>${t('settings.apps_access')}</h2>
           ${this.gateway ? this.renderGateway(s) : html`<p class="muted">${t('settings.gateway_off')}</p>`}
           <h2>${t('settings.publications')}</h2>

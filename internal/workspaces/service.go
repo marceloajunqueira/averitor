@@ -38,6 +38,7 @@ var (
 	ErrCapacityFull = &codedError{http.StatusServiceUnavailable, apierr.CodeCapacityFull, "limite de ambientes ligados atingido"}
 	ErrDiskLimit    = &codedError{http.StatusConflict, "workspace.disk_limit", "o ambiente passou do limite de disco"}
 	ErrNotReady     = &codedError{http.StatusConflict, "workspace.not_ready", "o ambiente ainda está sendo preparado"}
+	ErrNotStopped   = &codedError{http.StatusConflict, "workspace.not_stopped", "o ambiente não está desligado"}
 	ErrNoAccess     = &codedError{http.StatusForbidden, apierr.CodeForbidden, "sem acesso a este ambiente"}
 	ErrNoTerminal   = &codedError{http.StatusForbidden, "workspace.terminal_disabled", "o terminal não está liberado para este app"}
 	ErrStartFailed  = &startFailure{err: errors.New("não foi possível ligar o ambiente")}
@@ -698,6 +699,29 @@ func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string
 	_ = s.Lock.Release(ctx, ws.ID)
 	s.record(ctx, orgID, actorID, "workspace.stop", app.ID, map[string]any{"reason": reason})
 	return nil
+}
+
+// WithStopped desliga o ambiente e roda fn com ele desligado; ninguém consegue ligá-lo enquanto fn roda (por exemplo,
+// para trocar o diretório de dados por um backup).
+func (s *Service) WithStopped(ctx context.Context, orgID, actorID, appID, reason string, fn func(ctx context.Context) error) error {
+	if err := s.RequestStop(ctx, orgID, actorID, appID, reason); err != nil {
+		return err
+	}
+	app, err := s.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	if ws.State != apps.StateStopped {
+		return ErrNotStopped
+	}
+	return fn(ctx)
 }
 
 // ReleaseLock libera o bloqueio na hora (ação do admin).
