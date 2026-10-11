@@ -1,27 +1,22 @@
 # Imagem do ambiente de edição do Craftero: code-server + Zoo Code + pacote pt-BR.
-# Imagem mínima: só Python, git e o editor. As dependências Python de cada app (requirements.txt) são instaladas
-# pelo entrypoint ao ligar o ambiente, em ~/.local, que persiste entre as ligações (contracts/workspace-runtime.md).
+# Parte da base comum (Dockerfile.base: Python, Streamlit, git, usuário e lib/common.sh). As dependências Python de cada app
+# (requirements.txt) que a base não tem são instaladas pelo entrypoint ao ligar o ambiente, em ~/.local, que persiste entre
+# as ligações (contracts/workspace-runtime.md).
 # Build: docker build -t craftero-workspace workspace-image/
+#        (a base local é craftero-workspace-base:dev; outra se troca com --build-arg BASE_IMAGE=...)
 
-FROM debian:bookworm-slim
+ARG BASE_IMAGE=craftero-workspace-base:dev
+FROM ${BASE_IMAGE}
 
 ARG CODE_SERVER_VERSION=4.100.3
 LABEL craftero.image="1" \
       org.opencontainers.image.source="https://github.com/marceloajunqueira/craftero"
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
-      python3 python3-pip python3-venv \
- && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
- && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+USER root
 
 # code-server (versão fixa)
 RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "${CODE_SERVER_VERSION}" \
  && rm -rf /root/.cache /tmp/*
-
-# usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
-RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
 
 # extensões baseline, somente leitura, fora do diretório persistente do usuário
 RUN mkdir -p /opt/extensions \
@@ -53,21 +48,8 @@ RUN set -eu; \
     if [ -f "$WB" ] && ! grep -q 'auto-open-zoo-code' "$WB"; then cat /tmp/workbench-inject.html >> "$WB"; fi; \
     rm -f /tmp/workbench-inject.html
 
-# /usr/local/bin vem antes de /usr/bin no PATH: este wrapper de git aplica a identidade de quem está usando
-COPY git-identity-wrapper.sh /usr/local/bin/git
 COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
-COPY lib/common.sh /usr/local/lib/craftero/common.sh
-COPY git-credential-craftero.sh /usr/local/bin/git-credential-craftero
-RUN chmod 0755 /usr/local/bin/git /usr/local/bin/craftero-entrypoint /usr/local/bin/git-credential-craftero \
- && chmod 0644 /usr/local/lib/craftero/common.sh
+RUN chmod 0755 /usr/local/bin/craftero-entrypoint
 
-# O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
-# em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
-# PIP_NO_CACHE_DIR: o cache do pip não pode crescer dentro do disco do app.
-ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
-    PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 USER craftero
-WORKDIR /home/craftero
-EXPOSE 13337
 ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]

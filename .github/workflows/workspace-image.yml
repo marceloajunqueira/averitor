@@ -14,7 +14,39 @@ permissions:
   packages: write
 
 jobs:
+  # Base comum (Python, Streamlit, git, usuário): as imagens abaixo partem dela, então as camadas são as mesmas e o
+  # servidor as baixa uma vez só.
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nome da imagem em minúsculas (o ghcr.io exige)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/craftero-workspace-base" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: workspace-image
+          file: workspace-image/Dockerfile.base
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=craftero-workspace-base
+          cache-to: type=gha,mode=max,scope=craftero-workspace-base
+
   publish:
+    needs: base
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -30,6 +62,9 @@ jobs:
 
       - name: Nome da imagem em minúsculas (o ghcr.io exige)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}" >> "$GITHUB_ENV"
+
+      - name: Base desta execução (a mesma que o job base acabou de publicar)
+        run: echo "BASE_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/craftero-workspace-base:${{ github.sha }}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -47,6 +82,7 @@ jobs:
           file: workspace-image/${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: BASE_IMAGE=${{ env.BASE_IMAGE }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}

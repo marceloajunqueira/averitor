@@ -30,6 +30,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 4. Construa as duas imagens e suba:
    ```bash
    docker build -f deploy/Dockerfile -t craftero:latest .
+   docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image/
    docker build -t craftero-workspace:latest workspace-image/   # ou use a imagem publicada (veja abaixo)
    docker compose up -d
    ```
@@ -232,16 +233,16 @@ do Craftero.
 
 ## Imagem do workspace publicada (sem build no servidor)
 
-O fluxo `.github/workflows/workspace-image.yml` constrói a imagem (amd64 e arm64) e a publica em
-`ghcr.io/DONO/craftero-workspace` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
-primeiro envio, deixe o pacote **público** (GitHub → Packages → craftero-workspace → Package settings → Change visibility),
+O fluxo `.github/workflows/workspace-image.yml` constrói as imagens (amd64 e arm64) e as publica em
+`ghcr.io/DONO/craftero-workspace`, `craftero-workspace-opencode` e na base comum `craftero-workspace-base` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
+primeiro envio, deixe os pacotes **públicos** (GitHub → Packages → craftero-workspace → Package settings → Change visibility),
 senão o servidor precisa de login no registro para baixar. Defina `CRAFTERO_WORKSPACE_IMAGE` com esse nome e reinicie o
 Craftero: todo app cujo Receita não define imagem própria passa a usá-la na próxima vez que o ambiente ligar. Receitas que
 tinham só o valor padrão antigo foram migradas para "sem imagem própria".
 
 ## Atualizar a imagem do workspace
 
-1. Construa a nova imagem com outra etiqueta: `docker build -t craftero-workspace:2 workspace-image/`.
+1. Construa a nova imagem com outra etiqueta (a base `craftero-workspace-base:dev` precisa existir): `docker build -t craftero-workspace:2 workspace-image/`.
 2. Crie uma nova versão da Receita apontando para a imagem nova (campo **Imagem do ambiente**).
 3. Aplique a versão aos apps (troca de Receita). O ambiente usa a imagem nova na próxima vez que for ligado; o
    diretório do app (arquivos, conversa, extensões) não muda.

@@ -19,6 +19,7 @@ Com Docker disponível no host de desenvolvimento:
 CRAFTERO_TEST_DOCKER=1 go test ./tests/integration/ -run 'Persistence|Isolation' -v
 cd tests/e2e && npm install && npx playwright install --with-deps chromium && npx playwright test
 docker build -f deploy/Dockerfile -t craftero:dev .
+docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image/
 docker build -t craftero-workspace:dev workspace-image/
 ```
 
@@ -67,7 +68,7 @@ Portões técnicos (detalhes em `specs/003-openhands-opencode-support/research.m
 | V1/V2/G4/G5: configuração, permissões, plugin de auditoria, precedência, tema, idioma | Passam; `OPENCODE_CONFIG_CONTENT` garante a política da Receita |
 | G2/V3/G1 (OpenHands), V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `CRAFTERO_ENABLE_AGENTS=opencode` |
 
-Imagens publicadas por `.github/workflows/workspace-image.yml`: `craftero-workspace` e `craftero-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
+Imagens publicadas por `.github/workflows/workspace-image.yml`: `craftero-workspace-base` (camadas comuns), `craftero-workspace` e `craftero-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
 
 | Agente (versão) | Verificação | Resultado | Exceção |
 |---|---|---|---|

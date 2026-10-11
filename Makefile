@@ -22,4 +22,5 @@ fmt:
 
 image:
 	docker build -f deploy/Dockerfile -t craftero:dev .
+	docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image
 	docker build -f workspace-image/Dockerfile -t craftero-workspace:dev workspace-image

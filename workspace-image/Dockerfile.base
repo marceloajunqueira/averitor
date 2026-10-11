@@ -1,0 +1,36 @@
+# Base comum das imagens de edição: Debian, Python, Streamlit, git, usuário craftero e o preparo de lib/common.sh.
+# As imagens do code-server e do OpenCode partem desta, então o Docker guarda e baixa estas camadas uma vez só.
+# Build: docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image/
+
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
+      python3 python3-pip python3-venv \
+ && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
+
+# Streamlit do app inicial (~500 MB com pandas/numpy/pyarrow) aqui, e não no ~/.local de cada app.
+# O pip do app vê a versão já instalada e não baixa de novo; outra versão pedida vai para o ~/.local, que tem precedência.
+ARG STREAMLIT_VERSION=1.45.1
+RUN pip install --no-cache-dir --break-system-packages "streamlit==${STREAMLIT_VERSION}"
+
+# usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
+RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
+
+# /usr/local/bin vem antes de /usr/bin no PATH: este wrapper de git aplica a identidade de quem está usando
+COPY git-identity-wrapper.sh /usr/local/bin/git
+COPY git-credential-craftero.sh /usr/local/bin/git-credential-craftero
+COPY lib/common.sh /usr/local/lib/craftero/common.sh
+RUN chmod 0755 /usr/local/bin/git /usr/local/bin/git-credential-craftero \
+ && chmod 0644 /usr/local/lib/craftero/common.sh
+
+# O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
+# em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
+# PIP_NO_CACHE_DIR: o cache do pip não pode crescer dentro do disco do app.
+ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WORKDIR /home/craftero
+EXPOSE 13337
