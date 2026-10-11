@@ -157,7 +157,17 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 	if err := checkID(appID); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(c.LocalDir(appID), "home"), 0o755); err != nil {
+	home := filepath.Join(c.LocalDir(appID), "home")
+	err := os.MkdirAll(home, 0o755)
+	if errors.Is(err, os.ErrPermission) {
+		// /data/workspaces pode ter sido criada como root pelo Docker (origem de uma montagem do auxiliar): devolve-a ao Craftero
+		self := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+		if herr := c.runHelper(ctx, []string{"chown", self, "/w"}, []string{"CHOWN"}); herr != nil {
+			return c.reachable(ctx, herr)
+		}
+		err = os.MkdirAll(home, 0o755)
+	}
+	if err != nil {
 		return err
 	}
 	owner := fmt.Sprintf("%d:%d", c.cfg.UID, c.cfg.UID)
@@ -223,6 +233,10 @@ func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
 	}
 	if c.cfg.HelperImage == "" {
 		return errors.New("imagem do contêiner auxiliar não configurada")
+	}
+	// O Docker cria como root a pasta de origem de uma montagem que não existe; criada aqui, ela fica com o dono do Craftero.
+	if err := os.MkdirAll(filepath.Join(c.cfg.DataDir, "workspaces"), 0o755); err != nil {
+		return err
 	}
 	if err := c.ensureImage(ctx, c.cfg.HelperImage); err != nil {
 		return err
