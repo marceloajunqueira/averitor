@@ -94,7 +94,7 @@ export class AppBackupsPage extends LitElement {
     void this.act(() => post(`${this.base}/${b.name}/restore`), true);
   }
 
-  private remove(b: BackupInfo): void {
+  private removeBackup(b: BackupInfo): void {
     if (!confirm(t('backups.delete_confirm', { when: when(b.createdAt) }))) return;
     void this.act(() => del(`${this.base}/${b.name}`));
   }
@@ -147,7 +147,7 @@ export class AppBackupsPage extends LitElement {
                     <td>${size(b.sizeBytes)}</td>
                     <td class="actions">
                       ${iconButton('history', t('backups.restore'), () => this.restore(b), { disabled: busy, caption: t('backups.restore') })}
-                      ${iconButton('trash', t('backups.delete'), () => this.remove(b), { disabled: busy, cls: 'danger' })}
+                      ${iconButton('trash', t('backups.delete'), () => this.removeBackup(b), { disabled: busy, cls: 'danger' })}
                     </td>
                   </tr>`,
                 )}
