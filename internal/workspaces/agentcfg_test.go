@@ -31,6 +31,20 @@ func renderFiles(t *testing.T, in RenderInput) map[string]AgentFile {
 	return out
 }
 
+func TestOpenCodeUsesTheOpenAIProviderOnlyForOpenAI(t *testing.T) {
+	for addr, want := range map[string]string{
+		"https://api.openai.com/v1": "@ai-sdk/openai",
+		"https://llm.acme.com/v1":   "@ai-sdk/openai-compatible",
+	} {
+		in := openCodeInput(recipes.ApprovalSafe)
+		in.AI.BaseURL = addr
+		cfg := string(renderFiles(t, in)["opencode.json"].Data)
+		if !strings.Contains(cfg, `"npm": "`+want+`"`) {
+			t.Errorf("%s: esperava %s em:\n%s", addr, want, cfg)
+		}
+	}
+}
+
 func TestOpenCodeUsesTheAzureV1Address(t *testing.T) {
 	in := openCodeInput(recipes.ApprovalSafe)
 	in.AI.BaseURL = "https://recurso.services.ai.azure.com"

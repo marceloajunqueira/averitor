@@ -151,6 +151,11 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		modelCfg = append(modelCfg, kv{"limit", ordered{{"context", in.AI.ContextWindow}, {"output", out}}})
 	}
 	const provider = "craftero"
+	// Na OpenAI o pacote compatível envia max_tokens, que os modelos novos recusam; o pacote da OpenAI usa a API certa para eles.
+	npm := "@ai-sdk/openai-compatible"
+	if aikeys.IsOpenAI(in.AI.BaseURL) {
+		npm = "@ai-sdk/openai"
+	}
 	// O cadastro guarda só o endereço do recurso Azure; a API compatível com a OpenAI fica em /openai/v1.
 	options := ordered{{"baseURL", in.AI.BaseURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}
 	if aikeys.IsAzure(in.AI.BaseURL) {
@@ -164,7 +169,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		{"theme", "opencode"}, // tema escuro (FR-027); a interface web também é fixada no escuro pelo proxy
 		{"model", provider + "/" + model},
 		{"provider", ordered{{provider, ordered{
-			{"npm", "@ai-sdk/openai-compatible"},
+			{"npm", npm},
 			{"name", "Craftero"},
 			{"options", options},
 			{"models", ordered{{model, modelCfg}}},

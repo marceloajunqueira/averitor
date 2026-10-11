@@ -344,6 +344,12 @@ func Kind(baseURL string) string {
 	return KindOpenAI
 }
 
+// IsOpenAI diz se o endereço é o da própria OpenAI (api.openai.com).
+func IsOpenAI(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && strings.EqualFold(u.Hostname(), "api.openai.com")
+}
+
 // IsAzure diz se o endereço é de um recurso Azure OpenAI ou Azure AI Foundry.
 func IsAzure(baseURL string) bool {
 	u, err := url.Parse(baseURL)
