@@ -49,8 +49,14 @@ func TestSuggestNameAlwaysValid(t *testing.T) {
 }
 
 func TestPublicHost(t *testing.T) {
-	if got := PublicHost("meu_app", ".apps.acme.com"); got != "meu-app.apps.acme.com" {
-		t.Fatalf("host = %q", got)
+	for _, c := range []struct{ name, suffix, want string }{
+		{"meu_app", ".apps.acme.com", "meu-app.apps.acme.com"},
+		{"meu_app", "-instancia.acme.com", "meu-app-instancia.acme.com"},
+		{"vendas", ".-instancia.acme.com.", "vendas-instancia.acme.com"},
+	} {
+		if got := PublicHost(c.name, c.suffix); got != c.want {
+			t.Errorf("PublicHost(%q, %q) = %q, esperava %q", c.name, c.suffix, got, c.want)
+		}
 	}
 }
 

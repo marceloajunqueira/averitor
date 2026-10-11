@@ -33,6 +33,25 @@ func TestPublisherDomainSuffixIsNormalizedAndValidated(t *testing.T) {
 	}
 }
 
+func TestPublisherDomainSuffixWithLeadingHyphen(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	c, err := s.Create(ctx, org, Input{Kind: KindPublisher, Provider: "coolify", Name: "c", Config: json.RawMessage(`{"baseUrl":"https://c","domainSuffix":" -Instancia.Acme.com "}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfgOf(t, c)["domainSuffix"]; got != "-instancia.acme.com" {
+		t.Fatalf("sufixo = %v", got)
+	}
+	for _, bad := range []string{"-", "--instancia.acme.com", "-instancia-.acme.com", "-.acme.com"} {
+		var fe *FieldError
+		_, err := s.Update(ctx, org, c.ID, Input{Config: json.RawMessage(`{"domainSuffix":"` + bad + `"}`)})
+		if !errors.As(err, &fe) || fe.Field != "domainSuffix" {
+			t.Errorf("%q deveria ser recusado: %v", bad, err)
+		}
+	}
+}
+
 func TestIdentityConfigIsValidatedAndDomainsNormalized(t *testing.T) {
 	s, org, _ := newSvc(t, nil)
 	ctx := context.Background()

@@ -59,7 +59,8 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 	switch {
 	case kind == KindPublisher:
 		suffix := strings.ToLower(strings.Trim(str("domainSuffix"), "."))
-		if suffix != "" && !validDomain(suffix) {
+		// um hífen no começo ("-instancia.exemplo.com") junta o nome do app ao sufixo sem ponto
+		if suffix != "" && !validDomain(strings.TrimPrefix(suffix, "-")) {
 			return nil, &FieldError{Field: "domainSuffix"}
 		}
 		cfg["domainSuffix"] = suffix

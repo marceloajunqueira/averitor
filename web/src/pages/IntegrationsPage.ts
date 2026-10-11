@@ -386,7 +386,7 @@ export class IntegrationsPage extends LitElement {
         </header>
         ${where ? html`<span class="muted">${where}</span>` : nothing}
         ${cfg.org ? html`<span class="muted">${t('integrations.field.github_org')}: ${cfg.org}</span>` : nothing}
-        ${cfg.domainSuffix ? html`<span class="muted">${t('integrations.apps_at', { suffix: cfg.domainSuffix })}</span>` : nothing}
+        ${cfg.domainSuffix ? html`<span class="muted">${t('integrations.apps_at', { example: `nome${cfg.domainSuffix.startsWith('-') ? '' : '.'}${cfg.domainSuffix}` })}</span>` : nothing}
         ${
           c.kind === 'identity'
             ? html`<span class="muted"

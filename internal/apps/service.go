@@ -80,8 +80,13 @@ func SuggestName(input string) string {
 }
 
 // PublicHost devolve o endereço do app: nome.sufixo (underscore vira hífen, pois não vale em domínio).
+// Com o sufixo começando por hífen ("-instancia.exemplo.com") não há ponto: nome-instancia.exemplo.com.
 func PublicHost(name, suffix string) string {
-	return strings.ReplaceAll(name, "_", "-") + "." + strings.Trim(suffix, ".")
+	host, suffix := strings.ReplaceAll(name, "_", "-"), strings.Trim(suffix, ".")
+	if strings.HasPrefix(suffix, "-") {
+		return host + suffix
+	}
+	return host + "." + suffix
 }
 
 func hostKey(name string) string { return strings.ReplaceAll(name, "_", "-") }

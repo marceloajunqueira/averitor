@@ -105,8 +105,12 @@ func (d *StepDeps) validate(ctx context.Context, env *Env) (map[string]any, erro
 	if err := apps.ValidateName(env.App.Name); err != nil {
 		return nil, Fail("name_invalid", err)
 	}
-	if _, err := d.domainSuffix(ctx, env); err != nil {
+	suffix, err := d.domainSuffix(ctx, env)
+	if err != nil {
 		return nil, err
+	}
+	if first, _, _ := strings.Cut(apps.PublicHost(env.App.Name, suffix), "."); len(first) > 63 {
+		return nil, Fail("name_invalid", fmt.Errorf("o primeiro trecho do endereço (%q) passa de 63 caracteres", first))
 	}
 	if _, err := recipes.ParseResources(env.Version.Resources); err != nil {
 		return nil, Fail("recipe_resources", err)

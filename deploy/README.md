@@ -211,7 +211,9 @@ flowchart LR
    provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `CRAFTERO_CERT_RESOLVER` (padrão `letsencrypt`).
 3. **Variáveis do Craftero**: `CRAFTERO_GATEWAY_TRAEFIK=true` e `CRAFTERO_APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
    `http://`). Elas ligam as etiquetas do serviço `gateway` em `compose.coolify.gateway.yaml`.
-4. **Destino de publicação** (Integrações, conexão do Coolify): **sufixo de domínio** `apps.exemplo.com`, **esquema do domínio**
+4. **Destino de publicação** (Integrações, conexão do Coolify): **sufixo de domínio** `apps.exemplo.com` (com um hífen no começo, como
+   `-instancia.exemplo.com`, o endereço vira `nome-instancia.exemplo.com`, sem ponto: serve para túnel ou certificado de um só nível de
+   subdomínio; as etiquetas do Traefik deste modo valem só para o formato com ponto), **esquema do domínio**
    `http` e **Endereço do destino para o gateway** `http://coolify-proxy:80`. Com `http`, o Coolify cria só a rota da porta 80
    (sem redirecionamento nem certificado por app); o Craftero continua guardando e devolvendo a pessoa ao endereço `https://`.
 5. **Feche a porta 80 do servidor para a internet** (firewall, ou removendo o mapeamento `80:80` da configuração do proxy no
