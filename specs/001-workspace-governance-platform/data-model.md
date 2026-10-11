@@ -38,7 +38,9 @@ Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto
 - `recipe_versions`: `id`, `recipe_id`, `version` (inteiro crescente), `repo_connection_id`, `publisher_connection_id`,
   `agents_md`, `initial_files` (lista de caminhos e conteúdos: estrutura inicial), `editor_config` (idioma, tema,
   extensões, itens ocultos), `approval_policy` (`safe` padrão | `full`, mais listas permitidas/negadas),
-  `resources` (memória, CPU, disco), `image` (imagem do editor; padrão `craftero-workspace`), `start_command`, `created_at`
+  `resources` (memória, CPU, disco), `image` (imagem do editor; padrão `craftero-workspace`), `start_command`, `preview_port`,
+  `stack`, `prompt_profile`, `prompt_workflow` (blocos de instruções, ver [`docs/recipe-prompts.md`](../../docs/recipe-prompts.md);
+  vazios, a versão usa só o `agents_md`), `created_at`
 - `recipe_areas`: `recipe_id`, `area_id` (disponibilização por área)
 - Regras: exclusão bloqueada enquanto houver apps usando a Receita (FR-009a); a atualização de um app existente altera só
   instruções da IA, configuração do editor, política de aprovação e recursos (FR-008).

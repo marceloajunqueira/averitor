@@ -1,72 +1,45 @@
-// Package defaultrecipe define a Receita padrão criada na instalação: AGENTS.md em português para
-// pessoas leigas, arquivos iniciais Streamlit e política de aprovação safe.
+// Package defaultrecipe define a Receita padrão criada na instalação: stack Streamlit, perfil leigo, fluxo de publicação
+// direto e política de aprovação safe.
 package defaultrecipe
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
-	"io/fs"
-	"path"
-	"sort"
 
+	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/recipes"
 )
-
-//go:embed agents.md
-var agentsMD string
-
-//go:embed initial_files
-var initialFS embed.FS
 
 // Name é o nome da Receita semeada.
 const Name = "Padrão"
 
-// StartCommand e PreviewPort dizem como iniciar o app inicial (Streamlit) para a prévia; a migração 0014 aplica os mesmos valores
-// às Receitas padrão já criadas.
-const (
-	StartCommand = "streamlit run app.py --server.port={{preview.port}} --server.address=0.0.0.0 --server.headless=true"
-	PreviewPort  = 8501
-)
+// StackID é a stack do app inicial; arquivos, comando e porta da prévia vêm dela.
+const StackID = "streamlit"
 
 // File é um arquivo inicial do repositório; AGENTS.md nunca aparece aqui (vem só da Receita).
-type File struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
-}
+type File = prompts.File
 
-// Files devolve os arquivos iniciais em ordem estável.
+// Files devolve os arquivos iniciais da stack em ordem estável.
 func Files() ([]File, error) {
-	var out []File
-	err := fs.WalkDir(initialFS, "initial_files", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := initialFS.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		out = append(out, File{Path: path.Base(p), Content: string(b)})
-		return nil
-	})
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, err
+	st, err := prompts.StackByID(StackID)
+	return st.Files, err
 }
 
 // Spec monta a versão 1 da Receita padrão para as conexões informadas.
 func Spec(repoConnID, publisherConnID string) (recipes.VersionSpec, error) {
-	files, err := Files()
+	st, err := prompts.StackByID(StackID)
 	if err != nil {
 		return recipes.VersionSpec{}, err
 	}
-	raw, err := json.Marshal(files)
+	raw, err := json.Marshal(st.Files)
 	if err != nil {
 		return recipes.VersionSpec{}, err
 	}
 	return recipes.VersionSpec{
 		RepoConnectionID: repoConnID, PublisherConnectionID: publisherConnID,
-		AgentsMD: agentsMD, InitialFiles: string(raw), ApprovalPolicy: recipes.ApprovalSafe,
-		StartCommand: StartCommand, PreviewPort: PreviewPort,
+		Stack: StackID, PromptProfile: prompts.DefaultProfile, PromptWorkflow: prompts.DefaultWorkflow,
+		InitialFiles: string(raw), ApprovalPolicy: recipes.ApprovalSafe,
+		StartCommand: st.StartCommand, PreviewPort: st.PreviewPort,
 	}, nil
 }
 

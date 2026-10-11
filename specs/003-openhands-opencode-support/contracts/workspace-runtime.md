@@ -43,7 +43,7 @@ Nenhuma chave, segredo ou token em variável de ambiente (inalterado).
 | `ai-key` | `opencode`, `openhands` | `0600`, dono `craftero` (se o Craftero não puder trocar o dono, `0644` dentro da pasta `0700` do Craftero) |
 | `opencode.json` | `opencode` | `0644` |
 | `openhands.toml` | `openhands` | `0644` |
-| `{app}/AGENTS.md` (em `/home/craftero/{app}/`) | todos | texto da Receita + apêndice da plataforma; somente leitura |
+| `{app}/AGENTS.md` (em `/home/craftero/{app}/`) | todos | texto da Receita (blocos escolhidos + texto livre) + apêndice da plataforma nos agentes de conversa; somente leitura |
 
 ## 5. Entrypoints
 

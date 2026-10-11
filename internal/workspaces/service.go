@@ -566,7 +566,11 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	}
 	var zoo []byte
 	spec, _ := recipes.Agent(cfg.Agent)
-	agentsMD := ver.AgentsMD
+	baseMD, err := ver.AgentsMDFor(app.Name)
+	if err != nil {
+		return fail(err)
+	}
+	agentsMD := baseMD
 	var agentFiles []AgentFile
 	if spec.IsChat() {
 		ai, key, has, err := s.agentKey(ctx, orgID, app)
@@ -576,7 +580,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		if reason, ok := CheckAgentKey(spec, &ai, has); !ok {
 			return fail(agentIncompatible(reason))
 		}
-		agentsMD = ComposeAgentsMD(ver.AgentsMD, lang)
+		agentsMD = ComposeAgentsMD(baseMD, lang)
 		if agentFiles, err = RenderAgent(cfg.Agent, RenderInput{
 			AI: ai, APIKey: key, Policy: ver.ApprovalPolicy, ListsJSON: ver.ApprovalLists, Language: lang, AppName: app.Name,
 		}); err != nil {

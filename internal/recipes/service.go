@@ -118,6 +118,10 @@ func (s *Service) Create(ctx context.Context, orgID, actor, name string, spec Ve
 	if name == "" {
 		return nil, nil, fmt.Errorf("%w: nome vazio", ErrInvalid)
 	}
+	spec, err := applyBlocks(spec)
+	if err != nil {
+		return nil, nil, err
+	}
 	if err := s.validate(ctx, orgID, spec); err != nil {
 		return nil, nil, err
 	}
@@ -140,6 +144,10 @@ func (s *Service) Create(ctx context.Context, orgID, actor, name string, spec Ve
 // NewVersion cria a próxima versão; apps existentes continuam na versão que já usam.
 func (s *Service) NewVersion(ctx context.Context, orgID, actor, recipeID string, spec VersionSpec) (*Version, error) {
 	if _, err := s.Repo.Get(ctx, orgID, recipeID); err != nil {
+		return nil, err
+	}
+	spec, err := applyBlocks(spec)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.validate(ctx, orgID, spec); err != nil {

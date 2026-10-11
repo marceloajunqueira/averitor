@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/craftero/craftero/internal/aikeys"
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/apps"
+	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/workspaces"
 )
@@ -31,6 +33,9 @@ type versionBody struct {
 	Image                 string          `json:"image"`
 	StartCommand          string          `json:"startCommand"`
 	PreviewPort           int             `json:"previewPort"`
+	Stack                 string          `json:"stack"`
+	PromptProfile         string          `json:"promptProfile"`
+	PromptWorkflow        string          `json:"promptWorkflow"`
 }
 
 func (b versionBody) spec() recipes.VersionSpec {
@@ -39,6 +44,7 @@ func (b versionBody) spec() recipes.VersionSpec {
 		AgentsMD: b.AgentsMD, InitialFiles: string(b.InitialFiles), EditorConfig: string(b.EditorConfig),
 		ApprovalPolicy: b.ApprovalPolicy, ApprovalLists: string(b.ApprovalLists), Resources: string(b.Resources),
 		Image: b.Image, StartCommand: b.StartCommand, PreviewPort: b.PreviewPort,
+		Stack: b.Stack, PromptProfile: b.PromptProfile, PromptWorkflow: b.PromptWorkflow,
 	}
 }
 
@@ -63,6 +69,9 @@ type versionDTO struct {
 	Image                 string          `json:"image"`
 	StartCommand          string          `json:"startCommand"`
 	PreviewPort           int             `json:"previewPort"`
+	Stack                 string          `json:"stack"`
+	PromptProfile         string          `json:"promptProfile"`
+	PromptWorkflow        string          `json:"promptWorkflow"`
 }
 
 func toVersionDTO(v *recipes.Version) versionDTO {
@@ -71,6 +80,7 @@ func toVersionDTO(v *recipes.Version) versionDTO {
 		InitialFiles: json.RawMessage(v.InitialFiles), EditorConfig: json.RawMessage(v.EditorConfig),
 		ApprovalPolicy: v.ApprovalPolicy, ApprovalLists: json.RawMessage(v.ApprovalLists), Resources: json.RawMessage(v.Resources),
 		Image: v.Image, StartCommand: v.StartCommand, PreviewPort: v.PreviewPort,
+		Stack: v.Stack, PromptProfile: v.PromptProfile, PromptWorkflow: v.PromptWorkflow,
 	}
 }
 
@@ -87,6 +97,8 @@ func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("POST /api/v1/recipes", g.Admin(http.HandlerFunc(a.create)))
 	mux.Handle("GET /api/v1/recipes/zoo-template", g.Admin(http.HandlerFunc(a.zooTemplate)))
 	mux.Handle("GET /api/v1/recipes/agents", g.Admin(http.HandlerFunc(a.agents)))
+	mux.Handle("GET /api/v1/recipes/prompt-blocks", g.Admin(http.HandlerFunc(a.promptBlocks)))
+	mux.Handle("POST /api/v1/recipes/prompt-preview", g.Admin(http.HandlerFunc(a.promptPreview)))
 	mux.Handle("POST /api/v1/recipes/{id}/versions", g.Admin(http.HandlerFunc(a.newVersion)))
 	mux.Handle("PUT /api/v1/recipes/{id}/areas", g.Admin(http.HandlerFunc(a.setAreas)))
 	mux.Handle("DELETE /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.remove)))
@@ -121,6 +133,48 @@ func (a *RecipesAPI) agents(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+// promptBlocks lista os blocos de instruções que o admin pode escolher na Receita.
+func (a *RecipesAPI) promptBlocks(w http.ResponseWriter, _ *http.Request) {
+	type stackDTO struct {
+		ID          string `json:"id"`
+		PreviewPort int    `json:"previewPort"`
+	}
+	stacks := []stackDTO{}
+	for _, id := range prompts.Stacks() {
+		if st, err := prompts.StackByID(id); err == nil {
+			stacks = append(stacks, stackDTO{ID: st.ID, PreviewPort: st.PreviewPort})
+		}
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{
+		"profiles": prompts.Profiles(), "workflows": prompts.Workflows(), "stacks": stacks,
+		"defaults": map[string]string{"profile": prompts.DefaultProfile, "workflow": prompts.DefaultWorkflow},
+	})
+}
+
+// promptPreview devolve o AGENTS.md que a Receita montaria (sem o apêndice que a plataforma acrescenta nos agentes de conversa).
+func (a *RecipesAPI) promptPreview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AgentsMD       string `json:"agentsMd"`
+		Stack          string `json:"stack"`
+		PromptProfile  string `json:"promptProfile"`
+		PromptWorkflow string `json:"promptWorkflow"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	sel := prompts.Selection{Profile: in.PromptProfile, Workflow: in.PromptWorkflow, Stack: in.Stack}
+	if err := prompts.Validate(sel); err != nil {
+		writeErr(w, fmt.Errorf("%w: %v", recipes.ErrInvalid, err))
+		return
+	}
+	text, err := recipes.ComposePrompt(sel, in.AgentsMD, "")
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]string{"prompt": text})
 }
 
 // zooTemplate devolve o modelo padrão do JSON do Zoo Code para a política pedida, ponto de partida da edição.

@@ -44,6 +44,18 @@ export interface Recipe {
   startCommand: string;
   /** Porta em que o app responde para a prévia (0 = não definida). */
   previewPort?: number;
+  /** Blocos de instruções: vazios, a Receita usa só o agentsMd. */
+  stack?: string;
+  promptProfile?: string;
+  promptWorkflow?: string;
+}
+
+/** Blocos de instruções que o admin pode escolher na Receita (GET /api/v1/recipes/prompt-blocks). */
+export interface PromptBlocks {
+  profiles: string[];
+  workflows: string[];
+  stacks: { id: string; previewPort: number }[];
+  defaults: { profile: string; workflow: string };
 }
 
 export interface AIKey {

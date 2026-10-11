@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { del, errorMessage, get, post, put } from '../api/client';
-import type { AgentId, AgentInfo, Area, Connection, EditorConfig, Recipe } from '../api/types';
+import type { AgentId, AgentInfo, Area, Connection, EditorConfig, PromptBlocks, Recipe } from '../api/types';
 import '../components/recipe-files';
 import type { InitialFile, RecipeFiles } from '../components/recipe-files';
 import '../components/zoo-editor';
@@ -23,6 +23,9 @@ interface Draft {
   repoConnectionId: string;
   publisherConnectionId: string;
   agentsMd: string;
+  stack: string;
+  promptProfile: string;
+  promptWorkflow: string;
   approvalPolicy: 'safe' | 'full';
   agent: AgentId;
   zooCustom: boolean;
@@ -44,6 +47,9 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   repoConnectionId: repo,
   publisherConnectionId: pub,
   agentsMd: '',
+  stack: '',
+  promptProfile: '',
+  promptWorkflow: '',
   approvalPolicy: 'safe',
   agent: 'zoo-code',
   zooCustom: false,
@@ -68,6 +74,8 @@ export class RecipesPage extends LitElement {
   @state() private repos: Connection[] = [];
   @state() private pubs: Connection[] = [];
   @state() private agentList: AgentInfo[] = [];
+  @state() private blocks: PromptBlocks | null = null;
+  @state() private promptText = '';
   @state() private draft: Draft | null = null;
   @state() private placeholders: string[] = [];
   @state() private error = '';
@@ -80,12 +88,14 @@ export class RecipesPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [recipes, conns, areas, agentList] = await Promise.all([
+      const [recipes, conns, areas, agentList, blocks] = await Promise.all([
         get<Recipe[]>('/api/v1/recipes'),
         get<Connection[]>('/api/v1/connections'),
         get<Area[]>('/api/v1/areas').catch(() => [] as Area[]),
         get<AgentInfo[]>('/api/v1/recipes/agents').catch(() => [] as AgentInfo[]),
+        get<PromptBlocks>('/api/v1/recipes/prompt-blocks').catch(() => null),
       ]);
+      this.blocks = blocks;
       this.agentList = Array.isArray(agentList) ? agentList : [];
       this.recipes = recipes;
       this.repos = conns.filter((c) => c.kind === 'repo');
@@ -106,6 +116,9 @@ export class RecipesPage extends LitElement {
       repoConnectionId: r.repoConnectionId,
       publisherConnectionId: r.publisherConnectionId,
       agentsMd: r.agentsMd,
+      stack: r.stack ?? '',
+      promptProfile: r.promptProfile ?? '',
+      promptWorkflow: r.promptWorkflow ?? '',
       approvalPolicy: r.approvalPolicy,
       agent: r.editorConfig?.agent ?? 'zoo-code',
       zooCustom: Boolean(r.editorConfig?.zoo),
@@ -136,11 +149,40 @@ export class RecipesPage extends LitElement {
     if (from) this.set({ files: toFiles(from.initialFiles) });
   }
 
-  /** Nova Receita: já com os arquivos iniciais da primeira Receita que os tem (eles são obrigatórios). */
+  /** Nova Receita: com a primeira stack e os blocos padrão (os arquivos vêm da stack); sem stacks, copia os arquivos de outra Receita. */
   private startNew(): void {
     const draft = emptyDraft(this.repos[0]?.id, this.pubs[0]?.id);
+    this.promptText = '';
+    const stack = this.blocks?.stacks[0];
+    if (this.blocks && stack) {
+      this.draft = {
+        ...draft,
+        stack: stack.id,
+        promptProfile: this.blocks.defaults.profile,
+        promptWorkflow: this.blocks.defaults.workflow,
+      };
+      return;
+    }
     const donor = this.recipes.find((r) => toFiles(r.initialFiles).length > 0);
     this.draft = { ...draft, files: donor ? toFiles(donor.initialFiles) : [] };
+  }
+
+  /** Mostra o AGENTS.md que a Receita em edição montaria. */
+  private async previewPrompt(): Promise<void> {
+    const d = this.draft;
+    if (!d) return;
+    try {
+      const res = await post<{ prompt: string }>('/api/v1/recipes/prompt-preview', {
+        agentsMd: d.agentsMd,
+        stack: d.stack,
+        promptProfile: d.promptProfile,
+        promptWorkflow: d.promptWorkflow,
+      });
+      this.promptText = res.prompt;
+      this.error = '';
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
   }
 
   /** Busca o modelo padrão do JSON do Zoo Code (e os placeholders); replace troca o JSON em edição por ele. */
@@ -182,6 +224,9 @@ export class RecipesPage extends LitElement {
       repoConnectionId: d.repoConnectionId,
       publisherConnectionId: d.publisherConnectionId,
       agentsMd: d.agentsMd,
+      stack: d.stack,
+      promptProfile: d.promptProfile,
+      promptWorkflow: d.promptWorkflow,
       approvalPolicy: d.approvalPolicy,
       image: d.image,
       startCommand: d.startCommand,
@@ -325,6 +370,7 @@ export class RecipesPage extends LitElement {
       <fieldset class="agent">
         <legend>${t('recipes.files')}</legend>
         <p class="hint">${t('recipes.files_hint')}</p>
+        ${d.stack ? html`<p class="hint">${t('recipes.files_stack_hint')}</p>` : nothing}
         ${
           donors.length
             ? selectField(
@@ -343,6 +389,67 @@ export class RecipesPage extends LitElement {
     `;
   }
 
+  private renderPrompt(d: Draft) {
+    const b = this.blocks;
+    const opts = (ids: string[], key: string): [string, string][] => [
+      ['', '—'],
+      ...ids.map((id): [string, string] => [id, t(`recipes.${key}.${id}`)]),
+    ];
+    const unused = d.stack === '' && d.promptProfile === '' && d.promptWorkflow === '';
+    return html`
+      <fieldset class="agent">
+        <legend>${t('recipes.prompt_section')}</legend>
+        ${
+          b
+            ? html`
+                <p class="hint">${t('recipes.stack_hint')}</p>
+                ${selectField(t('recipes.stack'), d.stack, opts(b.stacks.map((s) => s.id), 'stack'), (v) =>
+                  this.set({ stack: v }),
+                )}
+                <div class="row">
+                  ${selectField(t('recipes.profile'), d.promptProfile, opts(b.profiles, 'profile'), (v) =>
+                    this.set({ promptProfile: v }),
+                  )}
+                  ${selectField(t('recipes.workflow'), d.promptWorkflow, opts(b.workflows, 'workflow'), (v) =>
+                    this.set({ promptWorkflow: v }),
+                  )}
+                </div>
+                ${unused ? html`<p class="hint">${t('recipes.prompt_legacy')}</p>` : nothing}
+              `
+            : nothing
+        }
+        ${textField(
+          unused ? t('recipes.agents') : t('recipes.agents_extra'),
+          d.agentsMd,
+          (v) => this.set({ agentsMd: v }),
+          { type: 'textarea', rows: 10, supporting: t('recipes.agents_hint') },
+        )}
+        ${
+          unused
+            ? nothing
+            : html`<div class="toolbar">
+                  <md-outlined-button @click=${() => void this.previewPrompt()}
+                    >${t('recipes.prompt_preview')}</md-outlined-button
+                  >
+                  ${
+                    this.promptText
+                      ? html`<md-text-button @click=${() => (this.promptText = '')}
+                          >${t('recipes.prompt_preview_close')}</md-text-button
+                        >`
+                      : nothing
+                  }
+                </div>
+                ${
+                  this.promptText
+                    ? html`<p class="hint">${t('recipes.prompt_preview_hint')}</p>
+                        <pre style="white-space: pre-wrap; max-height: 24rem; overflow: auto">${this.promptText}</pre>`
+                    : nothing
+                }`
+        }
+      </fieldset>
+    `;
+  }
+
   private renderForm(d: Draft) {
     const conns = (l: Connection[]): [string, string][] => l.map((c) => [c.id, c.name]);
     return html`
@@ -353,7 +460,7 @@ export class RecipesPage extends LitElement {
           ${selectField(t('recipes.origin'), d.repoConnectionId, conns(this.repos), (v) => this.set({ repoConnectionId: v }))}
           ${selectField(t('recipes.destination'), d.publisherConnectionId, conns(this.pubs), (v) => this.set({ publisherConnectionId: v }))}
         </div>
-        ${textField(t('recipes.agents'), d.agentsMd, (v) => this.set({ agentsMd: v }), { type: 'textarea', rows: 10, supporting: t('recipes.agents_hint') })}
+        ${this.renderPrompt(d)}
         <fieldset class="agent">
           <legend>${t('recipes.agent_section')}</legend>
           <p class="muted">${t('recipes.editor_fixed')}</p>

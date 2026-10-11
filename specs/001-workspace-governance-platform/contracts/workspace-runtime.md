@@ -27,7 +27,7 @@ dependências Python do app, instaladas em segundo plano pelo entrypoint (FR-026
 | Destino no contêiner | Origem | Modo | Conteúdo |
 |---|---|---|---|
 | `/home/craftero` | diretório do app | leitura e escrita | repositório clonado, dados do code-server, extensões do usuário, conversa com a IA, chaves de implantação |
-| `/home/craftero/{app}/AGENTS.md` | arquivo renderizado da Receita | **somente leitura** (`:ro`) | instruções da IA reaplicadas a cada start |
+| `/home/craftero/{app}/AGENTS.md` | arquivo renderizado da Receita (blocos de `internal/prompts` + texto livre, ou só o texto livre em versões antigas) | **somente leitura** (`:ro`) | instruções da IA reaplicadas a cada start |
 | `/run/craftero/zoo-settings.json` | arquivo temporário do Craftero | somente leitura (0644 dentro de `/data/run/{appId}`, pasta 0700 do Craftero, apagada ao parar; 0600 não serviria, pois o dono é o uid do Craftero e o editor roda como uid 1000) | configuração do Zoo Code (modelo da organização + política de aprovação da Receita) |
 | `/run/craftero/deploy-key` | arquivo temporário do Craftero | somente leitura (mesma pasta e modo dos demais) | chave de implantação de escrita do app, copiada pelo entrypoint para `~/.ssh` (omitida quando o git usa o token HTTPS da pessoa) |
 
@@ -75,7 +75,9 @@ extensões visíveis, itens ocultos). **Nenhuma** chave de IA nem token de organ
 
 ## Imagem (`workspace-image/Dockerfile`)
 
-- Base leve com `git`, `openssh-client`, `ripgrep`, `jq`, locale `pt_BR.UTF-8`, `code-server`, `xterm`-compatível.
+- Parte da base comum `workspace-image/Dockerfile.base` (`craftero-workspace-base`): Debian leve com `git`, `openssh-client`, `ripgrep`, `jq`,
+  locale `pt_BR.UTF-8`, Python, Streamlit, usuário `craftero`, wrapper do `git` e `lib/common.sh`. A imagem do OpenCode usa a mesma base,
+  então essas camadas são baixadas e guardadas uma vez só. Acima dela, esta imagem acrescenta o `code-server`.
 - Extensões baseline pré-instaladas em `/opt/extensions`: `ZooCodeOrganization.zoo-code` e o pacote de idioma pt-BR.
 - Ajustes aplicados no build: link do `ripgrep` esperado pelo Zoo Code, script de abertura automática do painel do Zoo Code
   em `workbench.html`, ocultar o chat nativo. Nada disso roda no start.

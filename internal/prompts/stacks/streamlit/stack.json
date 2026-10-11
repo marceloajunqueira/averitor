@@ -1,0 +1,4 @@
+{
+  "startCommand": "streamlit run app.py --server.port={{preview.port}} --server.address=0.0.0.0 --server.headless=true",
+  "previewPort": 8501
+}

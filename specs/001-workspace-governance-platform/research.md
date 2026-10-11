@@ -200,10 +200,10 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 ## D19. Receita padrão
 
-- **Decisão**: a instalação semeia uma Receita padrão (`internal/recipes/default/`) com o AGENTS.md (baseado no do sistema anterior:
-  linguagem simples, testar antes de publicar, SQLite em `data/`, `compose.yaml` sem `ports`, MEMORY.md, docs), os arquivos
-  iniciais (Dockerfile, compose, `app.py`, `requirements.txt` placeholder), política de aprovação `safe` e a imagem padrão do
-  workspace. É apenas um ponto de partida editável pelo admin.
+- **Decisão**: a instalação semeia uma Receita padrão (`internal/recipes/default/`) que escolhe a stack `streamlit`, o perfil `leigo` e o
+  fluxo `publicar-direto` (blocos de `internal/prompts`; o AGENTS.md antigo foi dividido neles: linguagem simples, testar antes de
+  publicar, `compose.yaml` sem `ports`, MEMORY.md), com os arquivos iniciais da stack (Dockerfile, compose, `app.py`,
+  `requirements.txt`), política de aprovação `safe` e a imagem padrão do workspace. É apenas um ponto de partida editável pelo admin.
 
 ## D20. Sonda da chave de IA
 
