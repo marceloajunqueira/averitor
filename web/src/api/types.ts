@@ -54,7 +54,7 @@ export interface Recipe {
 export interface PromptBlocks {
   profiles: string[];
   workflows: string[];
-  stacks: { id: string; previewPort: number }[];
+  stacks: { id: string; previewPort: number; files: { path: string; content: string }[] }[];
   defaults: { profile: string; workflow: string };
 }
 

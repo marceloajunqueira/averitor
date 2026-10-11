@@ -160,11 +160,25 @@ export class RecipesPage extends LitElement {
         stack: stack.id,
         promptProfile: this.blocks.defaults.profile,
         promptWorkflow: this.blocks.defaults.workflow,
+        files: toFiles(stack.files),
       };
       return;
     }
     const donor = this.recipes.find((r) => toFiles(r.initialFiles).length > 0);
     this.draft = { ...draft, files: donor ? toFiles(donor.initialFiles) : [] };
+  }
+
+  /** Troca a stack; os arquivos só acompanham se estavam vazios ou ainda eram os da stack anterior. */
+  private changeStack(id: string): void {
+    const d = this.draft;
+    if (!d) return;
+    const files = (sid: string) => toFiles(this.blocks?.stacks.find((s) => s.id === sid)?.files);
+    const prev = files(d.stack);
+    const untouched =
+      d.files.length === 0 ||
+      (d.files.length === prev.length &&
+        d.files.every((f, i) => f.path === prev[i]?.path && f.content === prev[i]?.content));
+    this.set(untouched ? { stack: id, files: files(id) } : { stack: id });
   }
 
   /** Mostra o AGENTS.md que a Receita em edição montaria. */
@@ -383,6 +397,7 @@ export class RecipesPage extends LitElement {
         }
         <recipe-files
           .files=${d.files}
+          ?optional=${d.stack !== ''}
           @files-change=${(e: CustomEvent<InitialFile[]>) => this.set({ files: e.detail })}
         ></recipe-files>
       </fieldset>
@@ -404,7 +419,7 @@ export class RecipesPage extends LitElement {
             ? html`
                 <p class="hint">${t('recipes.stack_hint')}</p>
                 ${selectField(t('recipes.stack'), d.stack, opts(b.stacks.map((s) => s.id), 'stack'), (v) =>
-                  this.set({ stack: v }),
+                  this.changeStack(v),
                 )}
                 <div class="row">
                   ${selectField(t('recipes.profile'), d.promptProfile, opts(b.profiles, 'profile'), (v) =>

@@ -79,10 +79,20 @@ func TestRecipePromptBlocksViaAPI(t *testing.T) {
 		Stacks    []struct {
 			ID          string `json:"id"`
 			PreviewPort int    `json:"previewPort"`
+			Files       []struct {
+				Path string `json:"path"`
+			} `json:"files"`
 		} `json:"stacks"`
 	}](t, e.call("GET", "/api/v1/recipes/prompt-blocks", e.admin, nil))
 	if len(blocks.Profiles) == 0 || len(blocks.Workflows) == 0 || len(blocks.Stacks) == 0 || blocks.Stacks[0].ID != "streamlit" {
 		t.Fatalf("blocos: %+v", blocks)
+	}
+	hasCompose := false
+	for _, f := range blocks.Stacks[0].Files {
+		hasCompose = hasCompose || f.Path == "compose.yaml"
+	}
+	if !hasCompose {
+		t.Fatalf("a stack precisa trazer o compose.yaml: %+v", blocks.Stacks[0].Files)
 	}
 
 	// só a stack: perfil, fluxo, arquivos, comando e porta vêm dos padrões

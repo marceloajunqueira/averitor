@@ -158,6 +158,8 @@ export class RecipeFiles extends LitElement {
   ];
 
   @property({ attribute: false }) files: InitialFile[] = [];
+  /** Com uma stack escolhida, a lista vazia é válida: o servidor usa os arquivos da stack. */
+  @property({ type: Boolean }) optional = false;
 
   @state() private selected = -1;
   @state() private pathDraft = '';
@@ -298,7 +300,7 @@ export class RecipeFiles extends LitElement {
     const hasFile = this.selected >= 0 && this.files[this.selected];
     const noCompose = !this.files.some((f) => clean(f.path) === 'compose.yaml');
     return html`
-      ${noCompose ? html`<p class="warning" role="note">${t('recipes.file_need_compose')}</p>` : nothing}
+      ${noCompose && !this.optional ? html`<p class="warning" role="note">${t('recipes.file_need_compose')}</p>` : nothing}
       <div class="wrap">
         <div class="tree">
           <div class="list" role="tree" aria-label=${t('recipes.file_tree')}>

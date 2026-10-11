@@ -138,13 +138,14 @@ func (a *RecipesAPI) agents(w http.ResponseWriter, _ *http.Request) {
 // promptBlocks lista os blocos de instruções que o admin pode escolher na Receita.
 func (a *RecipesAPI) promptBlocks(w http.ResponseWriter, _ *http.Request) {
 	type stackDTO struct {
-		ID          string `json:"id"`
-		PreviewPort int    `json:"previewPort"`
+		ID          string         `json:"id"`
+		PreviewPort int            `json:"previewPort"`
+		Files       []prompts.File `json:"files"`
 	}
 	stacks := []stackDTO{}
 	for _, id := range prompts.Stacks() {
 		if st, err := prompts.StackByID(id); err == nil {
-			stacks = append(stacks, stackDTO{ID: st.ID, PreviewPort: st.PreviewPort})
+			stacks = append(stacks, stackDTO{ID: st.ID, PreviewPort: st.PreviewPort, Files: st.Files})
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{
