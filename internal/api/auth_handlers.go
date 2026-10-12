@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
@@ -156,6 +157,7 @@ func (h *handlers) callback(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	h.markLoginProven(r.Context(), orgID)
 	h.setCookie(w, auth.CookieName, cookie, exp)
 	http.Redirect(w, r, h.BasePath+"/", http.StatusFound)
 }
@@ -240,24 +242,66 @@ func (l *setupLimiter) fail(now time.Time) {
 	}
 }
 
-// setup é o primeiro acesso: enquanto nenhum provedor de login está ativo, o token da instalação (CRAFTERO_BOOTSTRAP_TOKEN)
-// abre uma sessão do admin da instalação, para que ele cadastre o login em Integrações. Com um provedor ativo, a rota some.
+// flagLoginProven marca que alguém já entrou por um provedor de login; até lá o primeiro acesso por token continua aberto.
+const flagLoginProven = "login_proven"
+
+func (h *handlers) markLoginProven(ctx context.Context, orgID string) {
+	if h.Settings == nil {
+		return
+	}
+	if done, err := h.Settings.Flag(ctx, orgID, flagLoginProven); err == nil && !done {
+		_ = h.Settings.SetFlag(ctx, orgID, flagLoginProven)
+	}
+}
+
+// setupOpen diz se o primeiro acesso por token está disponível: sem provedor ativo, ou com provedores que ninguém usou ainda.
+func (h *handlers) setupOpen(ctx context.Context, orgID string) (bool, error) {
+	if h.SetupToken == "" {
+		return false, nil
+	}
+	opts, err := h.Logins.Options(ctx, orgID)
+	if err != nil {
+		return false, err
+	}
+	if len(opts) == 0 {
+		return true, nil
+	}
+	if h.Settings == nil {
+		return false, nil
+	}
+	proven, err := h.Settings.Flag(ctx, orgID, flagLoginProven)
+	return err == nil && !proven, err
+}
+
+// setupStatus diz à tela de login se ela deve oferecer o primeiro acesso.
+func (h *handlers) setupStatus(w http.ResponseWriter, r *http.Request) {
+	orgID, err := orgctx.Must(r.Context())
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	open, err := h.setupOpen(r.Context(), orgID)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"available": open})
+}
+
+// setup é o primeiro acesso: com o primeiro acesso aberto (setupOpen), o token da instalação (CRAFTERO_BOOTSTRAP_TOKEN)
+// abre uma sessão do admin da instalação, para cadastrar ou consertar o login em Integrações.
 func (h *handlers) setup(w http.ResponseWriter, r *http.Request) {
 	orgID, err := orgctx.Must(r.Context())
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
-	if h.SetupToken == "" {
-		apierr.Write(w, apierr.NotFound())
-		return
-	}
-	opts, err := h.Logins.Options(r.Context(), orgID)
+	open, err := h.setupOpen(r.Context(), orgID)
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
-	if len(opts) > 0 {
+	if !open {
 		apierr.Write(w, apierr.NotFound())
 		return
 	}

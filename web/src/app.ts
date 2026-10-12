@@ -47,6 +47,8 @@ export class CrafteroApp extends LitElement {
   @state() private logins: LoginOption[] | null = null;
   @state() private setupToken = '';
   @state() private setupBusy = false;
+  @state() private setupAvailable = false;
+  @state() private showSetup = false;
   private brandTimer: number | undefined;
   private alertsTimer: number | undefined;
   private pageEl: HTMLElement | undefined;
@@ -169,8 +171,15 @@ export class CrafteroApp extends LitElement {
     } catch {
       this.logins = [];
     }
-    const failed = new URLSearchParams(location.search).has('login_error');
-    if (autoRedirect && !failed && this.logins.length === 1) {
+    const params = new URLSearchParams(location.search);
+    try {
+      this.setupAvailable = (await get<{ available: boolean }>('/auth/setup')).available;
+    } catch {
+      this.setupAvailable = false;
+    }
+    if (params.has('setup')) this.showSetup = true;
+    const manual = params.has('login_error') || params.has('setup');
+    if (autoRedirect && !manual && this.logins.length === 1) {
       location.assign(withBase('/auth/login'));
     }
   }
@@ -258,11 +267,12 @@ export class CrafteroApp extends LitElement {
   }
 
   private renderSetup() {
+    const recovery = (this.logins?.length ?? 0) > 0;
     return html`
       <div class="center">
         <main class="card">
           <h1>${t('login.setup_title')}</h1>
-          <p>${t('login.setup_hint')}</p>
+          <p>${t(recovery ? 'login.setup_hint_recovery' : 'login.setup_hint')}</p>
           ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
           ${textField(t('login.setup_token'), this.setupToken, (v) => (this.setupToken = v), { type: 'password' })}
           <md-filled-button
@@ -270,13 +280,21 @@ export class CrafteroApp extends LitElement {
             @click=${() => void this.submitSetup()}
             >${t('login.setup_action')}</md-filled-button
           >
+          ${
+            recovery
+              ? html`<md-text-button @click=${() => (this.showSetup = false)}
+                  >${t('login.setup_back')}</md-text-button
+                >`
+              : nothing
+          }
         </main>
       </div>
     `;
   }
 
   private renderLogin() {
-    if (this.logins !== null && this.logins.length === 0) return this.renderSetup();
+    if (this.logins !== null && (this.logins.length === 0 || (this.setupAvailable && this.showSetup)))
+      return this.renderSetup();
     const code = new URLSearchParams(location.search).get('login_error');
     const failed = code !== null;
     const key = `login.error.${code}`;
@@ -304,6 +322,13 @@ export class CrafteroApp extends LitElement {
                   >`
             }
           </div>
+          ${
+            this.setupAvailable
+              ? html`<md-text-button @click=${() => (this.showSetup = true)}
+                  >${t('login.setup_link')}</md-text-button
+                >`
+              : nothing
+          }
         </main>
       </div>
     `;

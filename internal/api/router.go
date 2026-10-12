@@ -70,6 +70,7 @@ func Router(d Deps) http.Handler {
 	})
 	mux.HandleFunc("GET /auth/providers", h.providers)
 	mux.HandleFunc("POST /auth/setup", h.setup)
+	mux.HandleFunc("GET /auth/setup", h.setupStatus)
 	mux.HandleFunc("GET /auth/login", h.login)
 	mux.HandleFunc("GET /auth/callback", h.callback)
 	mux.HandleFunc("POST /auth/logout", h.logout)
