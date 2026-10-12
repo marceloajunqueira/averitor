@@ -451,7 +451,7 @@
   "audit.action.ai_key.delete": "AI key deleted",
   "audit.action.app.ai_key": "App AI key switched",
   "integrations.auth.manifest": "Register an App on GitHub (recommended)",
-  "integrations.github_manifest_intro": "Craftero opens GitHub with the App already filled in (minimum permissions, private App). You just confirm there, and the credentials come back here by themselves.",
+  "integrations.github_manifest_intro": "Craftero opens GitHub with the App already filled in (minimum permissions, public App so other people can sign in with GitHub). You just confirm there, and the credentials come back here by themselves.",
   "integrations.github_manifest_step1": "Enter the organization, if you use one (empty = your personal account), and click register.",
   "integrations.github_manifest_step2": "On GitHub, confirm the App creation, install it and authorize access when GitHub asks.",
   "integrations.github_manifest_step3": "Back in Craftero, the integration and GitHub login are already registered (login stays off until you set the email domains).",

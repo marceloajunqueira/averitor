@@ -41,7 +41,8 @@ type ManifestURLs struct {
 	Authorized string
 }
 
-// Manifest monta o manifesto do GitHub App: permissões mínimas, App privado e sem webhook próprio.
+// Manifest monta o manifesto do GitHub App: permissões mínimas e sem webhook próprio. O App é público porque o login com
+// o GitHub precisa que qualquer pessoa possa autorizá-lo (num App privado só o dono consegue; os demais recebem 404).
 func Manifest(name string, u ManifestURLs, personal bool) map[string]any {
 	if len(name) > 34 {
 		name = name[:34]
@@ -52,7 +53,7 @@ func Manifest(name string, u ManifestURLs, personal bool) map[string]any {
 		"redirect_url":    u.Redirect,
 		"callback_urls":   []string{u.Login},
 		"setup_url":       u.Setup,
-		"public":          false,
+		"public":          true,
 		"hook_attributes": map[string]any{"url": u.Home, "active": false},
 		"default_permissions": map[string]string{
 			"metadata": "read", "administration": "write", "contents": "write", "repository_hooks": "write", "emails": "read",

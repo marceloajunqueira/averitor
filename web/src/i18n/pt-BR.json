@@ -451,7 +451,7 @@
   "audit.action.ai_key.delete": "Chave de IA excluída",
   "audit.action.app.ai_key": "Chave de IA do app trocada",
   "integrations.auth.manifest": "Registrar um App no GitHub (recomendado)",
-  "integrations.github_manifest_intro": "O Craftero abre o GitHub com o App já preenchido (permissões mínimas, App privado). Você só confirma lá, e as credenciais voltam sozinhas para cá.",
+  "integrations.github_manifest_intro": "O Craftero abre o GitHub com o App já preenchido (permissões mínimas, App público para que outras pessoas possam entrar com o GitHub). Você só confirma lá, e as credenciais voltam sozinhas para cá.",
   "integrations.github_manifest_step1": "Informe a organização, se usar uma (vazio = sua conta pessoal), e clique em registrar.",
   "integrations.github_manifest_step2": "No GitHub, confirme a criação do App, instale-o e autorize o acesso quando o GitHub pedir.",
   "integrations.github_manifest_step3": "De volta ao Craftero, a integração e o login com GitHub já estão cadastrados (o login fica desligado até você definir os domínios de e-mail).",
