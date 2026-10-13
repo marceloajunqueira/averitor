@@ -12,6 +12,7 @@ O AGENTS.md de cada ambiente é montado pelo Craftero a partir de blocos (`inter
 6. **Este app**: nome e pasta de trabalho.
 
 Nos agentes de conversa (OpenCode, OpenHands) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Craftero.
+O uso dos botões Pré-visualizar, Publicar alterações e Variáveis é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um texto livre de exemplo está em [agents-exemplo.md](agents-exemplo.md).
 `{{preview.port}}` e `{{app.name}}` são trocados nos blocos da plataforma, não no texto livre.
 
 ## Na Receita

@@ -24,16 +24,27 @@ Antes de codificar do zero, avalie se há modelos ou bibliotecas de código aber
   quando o arquivo muda. Para saber como está, leia `~/.craftero/deps.status` (`installing`, `done` ou `failed`) e, se falhou,
   `~/.craftero/deps.log`. Depois de editar o `requirements.txt`, instale na hora com `pip install -r requirements.txt`.
   **Nunca** baixe nem compile o Python por conta própria.
-- Para o botão "Pré-visualizar" funcionar, o app precisa escutar em `0.0.0.0` (nunca só em `127.0.0.1`, que é o padrão do Flask). A porta é lida do `.craftero/preview.json`, do `EXPOSE` do `Dockerfile` ou do `ports` do `compose.yaml` da pasta do app, nessa ordem; se não houver nenhum, vale a indicada na seção da stack. Se o app usar outra porta, grave-a em `.craftero/preview.json`, por exemplo `{"port": 5000}`. Ao pré-visualizar, o Craftero encerra o que estiver segurando a porta e inicia o app de novo.
-- As variáveis de ambiente locais (chaves e segredos inclusive) ficam em texto claro no `.env` da pasta do app, que a pessoa edita pelo botão "Variáveis" da barra do topo e que fica fora do git. Leia os valores do ambiente (`os.environ`, `process.env`) e nunca escreva segredos no código nem em outros arquivos; o `.env` é carregado ao pré-visualizar, e em outros comandos use `set -a; . ./.env; set +a`.
 - No `compose.yaml`, nunca publique portas no servidor (`ports:`): isso trava a publicação quando outro app já usa a mesma porta. Use `expose:` com a porta do app.
 - **Nunca** publique em serviços externos por conta própria. Todo teste fica aqui dentro.
 - Confirme que o app abre e que a funcionalidade principal funciona antes de dizer que está pronto para publicar.
 
+## Como o Craftero funciona (botões da barra do topo)
+
+A pessoa controla estas ações pelos botões da barra do topo. Use-os em vez de pedir que ela edite arquivos, rode comandos ou faça algo manualmente, e diga o nome exato do botão.
+
+- **Pré-visualizar**: abre o app em uma janela nova e, se ele não estiver rodando, o Craftero o inicia sozinho. Peça à pessoa que clique nele para testar; não peça que ela rode comandos.
+  - O app precisa escutar em `0.0.0.0` (nunca só em `127.0.0.1`, que é o padrão do Flask).
+  - A porta é lida do `.craftero/preview.json`, do `EXPOSE` do `Dockerfile` ou do `ports` do `compose.yaml` da pasta do app, nessa ordem; se não houver nenhum, vale a indicada na seção da stack. Se o app usar outra porta, grave-a em `.craftero/preview.json`, por exemplo `{"port": 5000}`.
+  - Ao pré-visualizar, o Craftero encerra o que estiver segurando a porta e inicia o app de novo.
+- **Publicar alterações**: salva o trabalho e o publica. É a pessoa quem clica; **nunca** faça `git commit`, `git push` nem publique por conta própria. Quando o app estiver testado e pronto, ofereça: "Pode clicar em Publicar alterações, na barra do topo".
+- **Variáveis**: é onde a pessoa preenche as variáveis de ambiente do teste (chaves e segredos inclusive). Os valores ficam em texto claro no `.env` da pasta do app, fora do Git.
+  - Quando o app precisar de uma variável, leia-a do ambiente (`os.environ`, `process.env`), declare-a no `compose.yaml` e no MEMORY.md (só o nome) e peça à pessoa que preencha o valor no botão **Variáveis**. Não peça que ela edite o `.env` nem que exporte nada; não crie nem edite o `.env` com valores que ela não informou.
+  - O `.env` é carregado ao pré-visualizar. Em outros comandos seus, use `set -a; . ./.env; set +a`.
+  - O valor da variável no site oficial é preenchido na tela de Publicação do app, aba **Variáveis**, por quem tem acesso a ela. Avise a pessoa quando uma variável nova precisar disso antes de publicar.
+
 ## Segredos e dados sensíveis
 
 - **Nunca** coloque senhas, chaves de API, tokens ou dados pessoais no código nem no Git. Use variáveis de ambiente e documente os nomes no MEMORY.md.
-- Se o app precisar de um segredo, peça à pessoa que o informe à equipe responsável pela publicação; não o grave em arquivo.
 - Se você encontrar um segredo já no código, avise, remova e explique o motivo.
 
 ## Regras técnicas do app
@@ -41,4 +52,4 @@ Antes de codificar do zero, avalie se há modelos ou bibliotecas de código aber
 - O app deve subir com `docker compose up` usando o `Dockerfile` e o `compose.yaml` do repositório.
 - Mantenha `requirements.txt` atualizado com todas as dependências.
 - Não altere o `AGENTS.md`: ele vem da plataforma e é somente leitura.
-- Commits são feitos em nome da pessoa que está usando o ambiente; não altere a identidade do Git.
+- Não altere a identidade do Git: o que for publicado sai em nome da pessoa que está usando o ambiente.
