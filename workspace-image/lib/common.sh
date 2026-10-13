@@ -5,10 +5,14 @@
 
 APP="${CRAFTERO_APP:?CRAFTERO_APP não definido}"
 REPO_URL="${CRAFTERO_REPO_URL:?CRAFTERO_REPO_URL não definido}"
+# branch padrão do repositório (um que já existia pode usar master ou outra)
+BRANCH="${CRAFTERO_REPO_BRANCH:-main}"
 LOCALE="${CRAFTERO_LOCALE:-pt-BR}"
 HOME_DIR="${HOME:-/home/craftero}"
 WORKDIR="$HOME_DIR/$APP"
 GIT=/usr/bin/git
+# um servidor git inalcançável não pode segurar a abertura do editor nem o terminal por minutos
+export GIT_SSH_COMMAND="ssh -o ConnectTimeout=15 -o BatchMode=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3"
 
 # Etapa da ligação (repo, agent), que o Craftero lê em ~/.craftero/boot.step para mostrar o andamento a quem espera.
 craftero_step() {
@@ -33,16 +37,17 @@ craftero_setup_git_auth() {
   else
     rm -f "$HOME_DIR/.craftero/git-host" "$HOME_DIR/.craftero/git-token"
     $GIT config --global --unset credential.helper "$CRED_HELPER" 2>/dev/null || true
-    if [ ! -f "$HOME_DIR/.ssh/id_ed25519" ] && [ -f /run/craftero/deploy-key ]; then
-      install -m 600 /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519"
+    if [ -f /run/craftero/deploy-key ] && ! cmp -s /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519"; then
+      install -m 600 /run/craftero/deploy-key "$HOME_DIR/.ssh/id_ed25519" # a chave do Craftero vale sobre a gravada antes
     fi
   fi
-  if [ ! -f "$HOME_DIR/.ssh/config" ]; then
+  if ! grep -q ConnectTimeout "$HOME_DIR/.ssh/config" 2>/dev/null; then
     cat > "$HOME_DIR/.ssh/config" <<'SSHCFG'
 Host *
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
   StrictHostKeyChecking accept-new
+  ConnectTimeout 15
 SSHCFG
     chmod 600 "$HOME_DIR/.ssh/config"
   fi
@@ -52,22 +57,25 @@ SSHCFG
 #    AGENTS.md montado já existe na pasta)
 craftero_sync_repo() {
   if [ ! -d "$WORKDIR/.git" ]; then
-    $GIT -C "$WORKDIR" init -q -b main
+    $GIT -C "$WORKDIR" init -q -b "$BRANCH"
     $GIT -C "$WORKDIR" remote add origin "$REPO_URL"
   fi
   # a pasta persiste entre execuções: mantém o origin igual ao endereço atual do app (pode ter mudado na conexão)
   $GIT -C "$WORKDIR" remote set-url origin "$REPO_URL"
   if ! $GIT -C "$WORKDIR" rev-parse -q --verify HEAD >/dev/null 2>&1; then
-    if $GIT -C "$WORKDIR" fetch -q origin main; then
-      $GIT -C "$WORKDIR" reset -q --mixed origin/main
+    if timeout 90 $GIT -C "$WORKDIR" fetch -q origin "$BRANCH" 2> "$HOME_DIR/.craftero/repo-sync.log"; then
+      # uma pasta iniciada antes pode ter a branch vazia com outro nome
+      $GIT -C "$WORKDIR" symbolic-ref HEAD "refs/heads/$BRANCH"
+      $GIT -C "$WORKDIR" reset -q --mixed "origin/$BRANCH"
       # se o repositório rastreia AGENTS.md, o arquivo montado não pode ser sobrescrito
       if $GIT -C "$WORKDIR" ls-files --error-unmatch AGENTS.md >/dev/null 2>&1; then
         $GIT -C "$WORKDIR" update-index --skip-worktree AGENTS.md
       fi
       $GIT -C "$WORKDIR" checkout-index -a -f -q
-      $GIT -C "$WORKDIR" branch -q --set-upstream-to=origin/main main || true
+      $GIT -C "$WORKDIR" branch -q --set-upstream-to="origin/$BRANCH" "$BRANCH" || true
     else
-      echo "aviso: não foi possível obter o repositório agora; tente reiniciar o ambiente" >&2
+      echo "aviso: não foi possível obter o repositório (branch $BRANCH) agora; tente reiniciar o ambiente" >&2
+      cat "$HOME_DIR/.craftero/repo-sync.log" >&2 || true
     fi
   fi
   # o AGENTS.md vem da Receita e nunca é commitado

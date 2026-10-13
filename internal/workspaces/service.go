@@ -151,6 +151,7 @@ type Service struct {
 
 	gitMu   sync.Mutex
 	gitSeen map[string]string // app -> pessoa e hash do último token gravado no ambiente
+	checking map[string]bool  // app -> o checkout inicial está sendo repetido (ensureCheckout)
 }
 
 func (s *Service) now() time.Time {
@@ -270,6 +271,7 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 			return fmt.Errorf("gravar identidade do commit: %w", err)
 		}
 		s.SyncGit(ctx, u.OrgID, app, u)
+		s.ensureCheckout(app)
 		s.syncLatestPublication(ctx, app.ID)
 		return nil
 	}
@@ -490,6 +492,18 @@ func repoURL(app *apps.App) string {
 	return ref.SSHURL
 }
 
+// branchOf é a branch padrão do repositório do app (um repositório que já existia pode usar master ou outra).
+func branchOf(app *apps.App) string {
+	var ref struct {
+		Branch string `json:"branch"`
+	}
+	_ = json.Unmarshal([]byte(app.RepoRef), &ref)
+	if b := strings.TrimSpace(ref.Branch); b != "" {
+		return b
+	}
+	return "main"
+}
+
 // gitHTTPSURL é o endereço HTTPS do repositório quando o git do ambiente deve usar o token da pessoa; vazio = usa SSH.
 func (s *Service) gitHTTPSURL(ctx context.Context, orgID string, app *apps.App) string {
 	if s.Git == nil || !s.Git.Enabled(ctx, orgID) {
@@ -617,6 +631,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	}
 	var keyPEM string
 	httpsURL := s.gitHTTPSURL(ctx, orgID, app)
+	slog.Info("git do ambiente", "app", app.Name, "https", httpsURL != "")
 	if httpsURL == "" { // com HTTPS o envio sai com o token da pessoa e a chave de escrita do app não entra no ambiente
 		if pair, err := s.Keys.Get(ctx, app.ID, provisioning.KeyWrite); err == nil {
 			keyPEM = pair.PrivatePEM
@@ -628,7 +643,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_LOCALE=" + lang, "CRAFTERO_AGENT=" + cfg.Agent}
+	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_REPO_BRANCH=" + branchOf(app), "CRAFTERO_LOCALE=" + lang, "CRAFTERO_AGENT=" + cfg.Agent}
 	if httpsURL != "" {
 		env = append(env, "CRAFTERO_GIT_HTTPS_URL="+httpsURL)
 	}

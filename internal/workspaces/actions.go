@@ -128,7 +128,7 @@ func (s *Service) editing(ctx context.Context, u *users.User, appID string) (*ap
 
 // git roda o git no repositório do app como o usuário do ambiente; os argumentos vão em lista, sem shell.
 func (s *Service) git(ctx context.Context, app *apps.App, args ...string) (string, error) {
-	cmd := append([]string{"git", "-C", craftHome + "/" + app.Name}, args...)
+	cmd := append([]string{"git", "-c", "core.sshCommand=" + sshCommand, "-C", craftHome + "/" + app.Name}, args...)
 	return s.Runtime.ExecOutput(ctx, app.ID, "", cmd, nil)
 }
 
@@ -182,7 +182,7 @@ func (s *Service) changedFiles(ctx context.Context, app *apps.App) *Changes {
 			out.Files = append(out.Files, FileChange{Path: path, Status: status})
 		}
 	}
-	if diff, err := s.git(ctx, app, "diff", "--name-status", "--no-renames", "-z", "origin/main"); err == nil {
+	if diff, err := s.git(ctx, app, "diff", "--name-status", "--no-renames", "-z", "origin/"+branchOf(app)); err == nil {
 		parts := strings.Split(diff, "\x00")
 		for i := 0; i+1 < len(parts); i += 2 {
 			if parts[i] != "" {
@@ -195,7 +195,7 @@ func (s *Service) changedFiles(ctx context.Context, app *apps.App) *Changes {
 			add(p, "added")
 		}
 	}
-	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/main..HEAD"); err == nil {
+	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/"+branchOf(app)+"..HEAD"); err == nil {
 		out.Ahead, _ = strconv.Atoi(strings.TrimSpace(n))
 	}
 	return out
@@ -254,8 +254,9 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 			return &SaveResult{Result: "error"}, files, err
 		}
 	}
+	branch := branchOf(app)
 	ahead := 0
-	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/main..HEAD"); err == nil {
+	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/"+branch+"..HEAD"); err == nil {
 		ahead, _ = strconv.Atoi(strings.TrimSpace(n))
 	} else if files == 0 {
 		return &SaveResult{Result: SaveNothing}, 0, nil
@@ -263,13 +264,13 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 	if files == 0 && ahead == 0 {
 		return &SaveResult{Result: SaveNothing}, 0, nil
 	}
-	if _, err := s.git(ctx, app, "fetch", "-q", "origin", "main"); err != nil {
+	if _, err := s.git(ctx, app, "fetch", "-q", "origin", branch); err != nil {
 		return &SaveResult{Result: SaveUnreachable}, files, ErrRepoUnreachable
 	}
-	if n, err := s.git(ctx, app, "rev-list", "--count", "HEAD..origin/main"); err == nil && strings.TrimSpace(n) != "0" {
+	if n, err := s.git(ctx, app, "rev-list", "--count", "HEAD..origin/"+branch); err == nil && strings.TrimSpace(n) != "0" {
 		return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
 	}
-	if _, err := s.git(ctx, app, "push", "-q", "origin", "HEAD:main"); err != nil {
+	if _, err := s.git(ctx, app, "push", "-q", "origin", "HEAD:"+branch); err != nil {
 		if strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "rejected") {
 			return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
 		}
