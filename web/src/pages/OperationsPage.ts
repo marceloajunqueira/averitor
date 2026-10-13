@@ -3,7 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
 import { icon, type IconName } from '../components/icons';
-import { filterSelect, iconButton, pageStyles, statCard } from '../components/ui';
+import { filterSelect, iconButton, pageStyles } from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
@@ -25,27 +25,37 @@ export class OperationsPage extends LitElement {
   static override styles = [
     pageStyles,
     css`
-      .queue {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px 22px;
-        margin: -8px 0 18px;
-        padding: 6px 14px;
-        border-radius: 12px;
-        background: var(--md-sys-color-surface-container-high);
-        font-size: 0.82rem;
+      .panels {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 10px;
+        margin-bottom: 20px;
       }
-      .queue-title {
+      .panel {
+        display: grid;
+        gap: 6px;
+        align-content: start;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+      .panel h2 {
+        margin: 0 0 2px;
+        font-size: 0.95rem;
+      }
+      .prow {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 0 12px;
+        font-size: 0.85rem;
+      }
+      .prow strong {
         font-weight: 500;
       }
-      .queue .q {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        white-space: nowrap;
-      }
-      .queue .q svg {
+      .prow .detail {
+        grid-column: 1 / -1;
+        font-size: 0.72rem;
         color: var(--md-sys-color-on-surface-variant);
       }
       .ws-grid {
@@ -243,6 +253,14 @@ export class OperationsPage extends LitElement {
     </div>`;
   }
 
+  private row(ico: IconName, label: string, value: string, detail = '') {
+    return html`<div class="prow">
+      <span class="m">${icon(ico, 16)}${label}</span>
+      <strong>${value}</strong>
+      ${detail ? html`<span class="detail">${detail}</span>` : nothing}
+    </div>`;
+  }
+
   override render() {
     const o = this.ops;
     if (!o)
@@ -260,79 +278,79 @@ export class OperationsPage extends LitElement {
     return html`
       <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <div class="stats">
-        ${statCard('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
-        ${
-          o.server.hostTotalBytes > 0
-            ? statCard(
-                'memory',
-                t('operations.stat.memory'),
-                `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`,
-                t('operations.stat.memory_craftero', { size: mb(o.server.memBytes) }),
-              )
-            : statCard('memory', t('operations.stat.memory'), mb(o.server.memBytes))
-        }
-        ${
-          o.server.hostCpus > 0
-            ? statCard(
-                'speed',
-                t('operations.stat.cpu'),
-                pct(o.server.hostCpuPercent),
-                t('operations.stat.cpu_detail', {
-                  cores: o.server.hostCpus,
-                  craftero: pct(o.server.cpuMillis / (o.server.hostCpus * 10)),
-                }),
-              )
-            : statCard('speed', t('operations.stat.cpu'), pct(o.server.cpuMillis / 10))
-        }
-        ${
-          o.server.hostDiskTotalBytes > 0
-            ? statCard(
-                'disk',
-                t('operations.stat.disk'),
-                `${gb(o.server.hostDiskUsedBytes)} / ${gb(o.server.hostDiskTotalBytes)} GB`,
-              )
-            : nothing
-        }
-        ${statCard(
-          'memory',
-          t('operations.stat.ws_memory'),
-          size(wsMem),
-          o.server.hostTotalBytes > 0
-            ? t('operations.stat.ws_share', { pct: share(wsMem, o.server.hostTotalBytes) })
-            : '',
-        )}
-        ${statCard(
-          'speed',
-          t('operations.stat.ws_cpu'),
-          pct(wsCpu / (o.server.hostCpus > 0 ? o.server.hostCpus * 10 : 10)),
-          o.server.hostCpus > 0 ? t('operations.stat.ws_share_cpu', { cores: o.server.hostCpus }) : '',
-        )}
-        ${statCard(
-          'disk',
-          t('operations.stat.ws_disk'),
-          size(wsDisk),
-          o.server.hostDiskTotalBytes > 0
-            ? t('operations.stat.ws_share', { pct: share(wsDisk, o.server.hostDiskTotalBytes) })
-            : '',
-        )}
+      <div class="panels">
+        <section class="panel" aria-label=${t('operations.server')}>
+          <h2>${t('operations.server')}</h2>
+          ${
+            o.server.hostTotalBytes > 0
+              ? this.row(
+                  'memory',
+                  t('operations.ws.mem'),
+                  `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`,
+                  t('operations.stat.memory_craftero', { size: mb(o.server.memBytes) }),
+                )
+              : this.row('memory', t('operations.ws.mem'), mb(o.server.memBytes))
+          }
+          ${
+            o.server.hostCpus > 0
+              ? this.row(
+                  'speed',
+                  t('operations.ws.cpu'),
+                  pct(o.server.hostCpuPercent),
+                  t('operations.stat.cpu_detail', {
+                    cores: o.server.hostCpus,
+                    craftero: pct(o.server.cpuMillis / (o.server.hostCpus * 10)),
+                  }),
+                )
+              : this.row('speed', t('operations.ws.cpu'), pct(o.server.cpuMillis / 10))
+          }
+          ${
+            o.server.hostDiskTotalBytes > 0
+              ? this.row(
+                  'disk',
+                  t('operations.ws.disk'),
+                  `${gb(o.server.hostDiskUsedBytes)} / ${gb(o.server.hostDiskTotalBytes)} GB`,
+                )
+              : nothing
+          }
+        </section>
+        <section class="panel" aria-label=${t('operations.workspaces')}>
+          <h2>${t('operations.workspaces')}</h2>
+          ${this.row('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
+          ${this.row(
+            'memory',
+            t('operations.ws.mem'),
+            size(wsMem),
+            o.server.hostTotalBytes > 0
+              ? t('operations.stat.ws_share', { pct: share(wsMem, o.server.hostTotalBytes) })
+              : '',
+          )}
+          ${this.row(
+            'speed',
+            t('operations.ws.cpu'),
+            pct(wsCpu / (o.server.hostCpus > 0 ? o.server.hostCpus * 10 : 10)),
+          )}
+          ${this.row(
+            'disk',
+            t('operations.ws.disk'),
+            size(wsDisk),
+            o.server.hostDiskTotalBytes > 0
+              ? t('operations.stat.ws_share', { pct: share(wsDisk, o.server.hostDiskTotalBytes) })
+              : '',
+          )}
+        </section>
+        <section class="panel" role="group" aria-label=${t('operations.queue.title')}>
+          <h2>${t('operations.queue.title')}</h2>
+          ${this.queue.map((q) =>
+            this.row(
+              queueIcons[q.class] ?? 'build',
+              t(`operations.queue.${q.class}`),
+              `${q.running}/${q.limit}`,
+              t('operations.stat.queued', { n: q.queued }),
+            ),
+          )}
+        </section>
       </div>
-      ${
-        this.queue.length > 0
-          ? html`<div class="queue" role="group" aria-label=${t('operations.queue.title')}>
-              <span class="queue-title">${t('operations.queue.title')}</span>
-              ${this.queue.map(
-                (q) =>
-                  html`<span class="q">
-                    ${icon(queueIcons[q.class] ?? 'build', 16)}
-                    <span>${t(`operations.queue.${q.class}`)}</span>
-                    <strong>${q.running}/${q.limit}</strong>
-                    <span class="muted">${t('operations.stat.queued', { n: q.queued })}</span>
-                  </span>`,
-              )}
-            </div>`
-          : nothing
-      }
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
       ${
         o.workspaces.length > 1

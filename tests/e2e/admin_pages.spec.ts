@@ -213,10 +213,11 @@ test('Apps: selecionar todos e pausar, retomar ou excluir em lote', async ({ pag
 });
 
 test.describe('Operação', () => {
-  test('mostra cartões de resumo e os ambientes em cartões compactos', async ({ page }) => {
+  test('mostra três cartões (servidor, ambientes e filas) e os ambientes em cartões compactos', async ({ page }) => {
     await mockApi(page, state(admin));
     await page.goto('/admin/operations');
-    await expect(page.getByText('Ambientes ligados')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Servidor' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ambientes', exact: true })).toBeVisible();
     await expect(page.getByText('1/20')).toBeVisible();
     await expect(page.getByText('orcamento')).toBeVisible();
     // memória da máquina (em uso / total), com a do processo do Craftero como detalhe
@@ -227,14 +228,15 @@ test.describe('Operação', () => {
     await expect(page.getByText('8 núcleos · Craftero: 0,5%')).toBeVisible();
     await expect(page.getByText('10%', { exact: true })).toBeVisible();
     await expect(page.getByText('40%', { exact: true })).toBeVisible();
-    // disco do servidor (com a parte dos ambientes) e as filas em uma linha só
+    // disco do servidor e totais dos ambientes (memória, CPU e disco somados)
     await expect(page.getByText('180 / 500 GB')).toBeVisible();
-    await expect(page.getByText('Ambientes: 60 MB')).toBeVisible();
+    await expect(page.getByText('900 MB', { exact: true })).toBeVisible();
+    await expect(page.getByText('6,3%', { exact: true })).toBeVisible();
+    await expect(page.getByText('60 MB', { exact: true })).toBeVisible();
     const queue = page.getByRole('group', { name: 'Filas' });
     await expect(queue).toContainText('Criação de apps');
     await expect(queue).toContainText('1/2');
     await expect(queue).toContainText('2 na fila');
-    expect((await queue.boundingBox())!.height).toBeLessThan(50);
   });
 
   test('ordena os ambientes por memória, disco e CPU', async ({ page }) => {
