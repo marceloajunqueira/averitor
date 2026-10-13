@@ -84,8 +84,8 @@ describe('barra do agente de conversa', () => {
     });
     const el = await mountBar();
     await vi.waitFor(() => expect(text(el)).toContain('Publicação: no ar'));
-    expect(text(el)).toContain('Ver o app');
-    expect(text(el)).toContain('Salvar no repositório');
+    expect(text(el)).toContain('Pré-visualizar');
+    expect(text(el)).toContain('Publicar alterações');
   });
 
   it('avisa quando a conversa anterior não pôde ser recuperada', async () => {
@@ -105,11 +105,11 @@ describe('barra do agente de conversa', () => {
       [`GET ${base}/publication`]: { body: { state: 'building' } },
     });
     const el = await mountBar();
-    await click(el, 'Salvar no repositório');
+    await click(el, 'Publicar alterações');
     await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados: 2'));
     expect(text(el)).toContain('app.py');
     expect(text(el)).toContain('novo');
-    await click(el, 'Salvar');
+    await click(el, 'Publicar');
     await vi.waitFor(() => expect(text(el)).toContain('Trabalho salvo no repositório'));
     expect(calls).toContain(`POST ${base}/save`);
     await vi.waitFor(() => expect(text(el)).toContain('Publicação: publicando'));
@@ -120,7 +120,7 @@ describe('barra do agente de conversa', () => {
       [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } },
     });
     const el = await mountBar();
-    await click(el, 'Salvar no repositório');
+    await click(el, 'Publicar alterações');
     await vi.waitFor(() => expect(text(el)).toContain('Não há nada novo para salvar'));
     expect(calls).not.toContain(`POST ${base}/save`);
   });
@@ -133,9 +133,9 @@ describe('barra do agente de conversa', () => {
       [`POST ${base}/save`]: { status: 409, body: { error: { code: 'repo.conflict' } } },
     });
     const el = await mountBar();
-    await click(el, 'Salvar no repositório');
+    await click(el, 'Publicar alterações');
     await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados'));
-    await click(el, 'Salvar');
+    await click(el, 'Publicar');
     await vi.waitFor(() => expect(text(el)).toContain('O repositório mudou por outro caminho'));
     await click(el, 'Copiar pedido para a IA');
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('origin/main'));

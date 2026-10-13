@@ -240,7 +240,9 @@ export class OperationsPage extends LitElement {
             >${live ? pct(cpuPercent(w)) : '—'}</span
           ></span
         >
-        <span class="m"
+        <span
+          class="m"
+          title=${w.diskMeasuredAt ? t('operations.ws.disk_title', { when: new Date(w.diskMeasuredAt).toLocaleString() }) : ''}
           ><span class="sr">${t('operations.ws.disk')}</span>${icon('disk', 16)}${mb(w.diskBytes)} /
           ${mb(w.diskLimitBytes)}</span
         >

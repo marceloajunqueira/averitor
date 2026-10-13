@@ -102,7 +102,7 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 	}
 	w0 := out.Workspaces[0]
 	if w0.AppName != "orcamento" || w0.AreaName != "Financeiro" || w0.State != "running" || w0.MemBytes != 300<<20 || w0.CPUMillis != 250 ||
-		w0.DiskBytes != 120<<20 || w0.DiskLimitBytes != 300<<20 || w0.CPULimitMillis != 1000 || w0.TTLStartedAt == "" || w0.TTLEndsAt == "" {
+		w0.DiskBytes != 120<<20 || w0.DiskMeasuredAt == "" || w0.DiskLimitBytes != 300<<20 || w0.CPULimitMillis != 1000 || w0.TTLStartedAt == "" || w0.TTLEndsAt == "" {
 		t.Fatalf("workspace = %+v", w0)
 	}
 

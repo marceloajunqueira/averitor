@@ -191,7 +191,7 @@ type OpenResult struct {
 	WindowID string `json:"windowId"`
 	Started  bool   `json:"started"`
 	// Agent é o agente de código da Receita; UI diz se o ambiente abre a IDE ("ide") ou só a conversa ("chat");
-	// Preview indica que a Receita define como iniciar o app (comando e porta) para o botão "Ver o app".
+	// Preview indica que a Receita define como iniciar o app (comando e porta) para o botão "Pré-visualizar".
 	Agent   string `json:"agent"`
 	UI      string `json:"ui"`
 	Preview bool   `json:"preview"`

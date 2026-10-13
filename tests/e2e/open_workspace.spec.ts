@@ -48,9 +48,9 @@ test('abrir o ambiente mostra o editor', async ({ page }) => {
   await page.getByRole('button', { name: 'Abrir' }).first().click();
   const frame = page.frameLocator('iframe[title="Editor"]');
   await expect(frame.getByRole('heading', { name: 'code-server' })).toBeVisible({ timeout: 15_000 });
-  // "Ver o app" e "Salvar no repositório" valem para todos os agentes, não só para os de conversa
-  await expect(page.getByRole('button', { name: 'Ver o app' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Salvar no repositório' })).toBeVisible();
+  // "Pré-visualizar" e "Publicar alterações" valem para todos os agentes, não só para os de conversa
+  await expect(page.getByRole('button', { name: 'Pré-visualizar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publicar alterações' })).toBeVisible();
 });
 
 test('o admin liberar o bloqueio mostra o aviso na janela de quem estava usando', async ({ page }) => {

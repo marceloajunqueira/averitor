@@ -396,14 +396,21 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	if tried && s.now().Sub(since) < previewTimeout {
 		return &PreviewResult{State: PreviewStarting}, nil
 	}
-	if s.previewAlive(ctx, app.ID) {
-		s.markPreview(app.ID)
-		return &PreviewResult{State: PreviewStarting}, nil
+	port := found.Want
+	if port == 0 {
+		port = ver.PreviewPort
 	}
-	rendered := recipes.RenderStartCommand(cmd, ver.PreviewPort, "/w/"+app.Name+"/preview")
+	rendered := recipes.RenderStartCommand(cmd, port, "/w/"+app.Name+"/preview")
+	// antes de iniciar, encerra o que ainda segura a porta (um teste da IA, uma instância anterior): senão o app não sobe
 	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.craftero"; ` +
+		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.craftero/free-port.log" 2>&1; ` +
 		`setsid sh -c "$2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
-	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered}, nil); err != nil {
+	free := ""
+	if appPort(port) {
+		free = strconv.Itoa(port)
+	}
+	args := []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered, freePortScript, free}
+	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", args, nil); err != nil {
 		s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "failed"})
 		return &PreviewResult{State: PreviewFailed}, nil
 	}
@@ -419,13 +426,6 @@ func (s *Service) markPreview(appID string) {
 		s.previewSince = map[string]time.Time{}
 	}
 	s.previewSince[appID] = s.now()
-}
-
-// previewAlive diz se o processo gravado em preview.pid ainda existe (evita uma segunda instância do app).
-func (s *Service) previewAlive(ctx context.Context, appID string) bool {
-	const script = `pid=$(cat "$1" 2>/dev/null) && [ -n "$pid" ] && kill -0 "$pid"`
-	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script, "sh", previewPIDFile}, nil)
-	return err == nil
 }
 
 // PublicationState é o estado simples da última publicação mostrado na barra do editor.

@@ -126,9 +126,9 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, req *http.Request, _ error) {
-			// app fora do ar: quem navega volta para a página que explica e inicia a prévia
+			// app fora do ar: quem navega volta para a página que explica; failed=1 evita voltar para a prévia em ciclo
 			if strings.Contains(req.Header.Get("Accept"), "text/html") {
-				http.Redirect(w, req, p.Base+"/preview/"+app.ID, http.StatusFound)
+				http.Redirect(w, req, p.Base+"/preview/"+app.ID+"?failed=1", http.StatusFound)
 				return
 			}
 			w.WriteHeader(http.StatusBadGateway)

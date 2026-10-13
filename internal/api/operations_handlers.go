@@ -59,6 +59,7 @@ type workspaceOps struct {
 	CPUMillis      int64          `json:"cpuMillis"`
 	CPULimitMillis int64          `json:"cpuLimitMillis"`
 	DiskBytes      int64          `json:"diskBytes"`
+	DiskMeasuredAt string         `json:"diskMeasuredAt,omitempty"`
 	DiskLimitBytes int64          `json:"diskLimitBytes"`
 	WorkspaceID    string         `json:"workspaceId"`
 }
@@ -105,7 +106,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := operationsResponse{Max: st.MaxRunning, Workspaces: []workspaceOps{}}
-	resp.Server.MemBytes, resp.Server.CPUMillis, _, err = metrics.Latest(ctx, a.DB, "server", "")
+	resp.Server.MemBytes, resp.Server.CPUMillis, _, _, err = metrics.Latest(ctx, a.DB, "server", "")
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -155,7 +156,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		if h, err := a.Lock.Current(ctx, ws.ID); err == nil && h != nil {
 			row.InUseBy = h.Name
 		}
-		row.MemBytes, row.CPUMillis, row.DiskBytes, err = metrics.Latest(ctx, a.DB, "workspace", ws.ID)
+		row.MemBytes, row.CPUMillis, row.DiskBytes, row.DiskMeasuredAt, err = metrics.Latest(ctx, a.DB, "workspace", ws.ID)
 		if err != nil {
 			writeErr(w, err)
 			return

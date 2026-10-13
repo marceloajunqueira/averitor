@@ -64,8 +64,8 @@ func History(ctx context.Context, d *db.DB, orgID, scope, workspaceID, from, to 
 	return out, rows.Err()
 }
 
-// Latest devolve a última leitura de memória e CPU do escopo e a última medição de disco do ambiente.
-func Latest(ctx context.Context, d *db.DB, scope, workspaceID string) (mem, cpu, disk int64, err error) {
+// Latest devolve a última leitura de memória e CPU do escopo e a última medição de disco do ambiente, com a hora dela.
+func Latest(ctx context.Context, d *db.DB, scope, workspaceID string) (mem, cpu, disk int64, diskAt string, err error) {
 	q := `SELECT mem_bytes, cpu_millis FROM metrics_samples WHERE scope = ? AND mem_bytes > 0`
 	args := []any{scope}
 	if workspaceID != "" {
@@ -73,12 +73,12 @@ func Latest(ctx context.Context, d *db.DB, scope, workspaceID string) (mem, cpu,
 		args = append(args, workspaceID)
 	}
 	if e := d.Read.QueryRowContext(ctx, q+` ORDER BY ts DESC LIMIT 1`, args...).Scan(&mem, &cpu); e != nil && e != sql.ErrNoRows {
-		return 0, 0, 0, e
+		return 0, 0, 0, "", e
 	}
 	if workspaceID != "" {
-		if e := d.Read.QueryRowContext(ctx, `SELECT disk_bytes FROM metrics_samples WHERE scope='workspace' AND workspace_id = ? AND disk_bytes > 0 ORDER BY ts DESC LIMIT 1`, workspaceID).Scan(&disk); e != nil && e != sql.ErrNoRows {
-			return 0, 0, 0, e
+		if e := d.Read.QueryRowContext(ctx, `SELECT disk_bytes, ts FROM metrics_samples WHERE scope='workspace' AND workspace_id = ? AND disk_bytes > 0 ORDER BY ts DESC LIMIT 1`, workspaceID).Scan(&disk, &diskAt); e != nil && e != sql.ErrNoRows {
+			return 0, 0, 0, "", e
 		}
 	}
-	return mem, cpu, disk, nil
+	return mem, cpu, disk, diskAt, nil
 }

@@ -429,7 +429,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return ""
 		}}).Run)
 	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
-	sched.Register("disco", 5*time.Minute, scheduler.DiskJob(diskDeps))
+	sched.Register("disco", time.Minute, scheduler.DiskJob(diskDeps))
 	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
 	sched.Register("metricas", 30*time.Second, collector.Collect)
 	sched.Register("chave-ia", time.Hour, aiProbe.Run)

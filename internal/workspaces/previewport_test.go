@@ -46,3 +46,42 @@ func TestReadHintOnlyAcceptsAppPorts(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerfileAndComposePorts(t *testing.T) {
+	if got := dockerfilePorts("FROM python\nexpose 8501 9000/tcp $PORT\nCMD x\n"); len(got) != 2 || got[0] != 8501 || got[1] != 9000 {
+		t.Errorf("dockerfilePorts = %v", got)
+	}
+	compose := `services:
+  db:
+    image: postgres
+    ports:
+      - "5432:5432"
+  web:
+    build: .
+    ports:
+      - "8080:5000" # app
+      - 127.0.0.1:9001:9001/tcp
+      - target: 3000
+        published: 80
+    expose:
+      - "4000"
+    environment:
+      - "PORT=1234"
+`
+	got := composePorts(compose)
+	want := []int{5000, 9001, 3000, 4000}
+	if len(got) != len(want) {
+		t.Fatalf("composePorts = %v, esperava %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("composePorts = %v, esperava %v", got, want)
+		}
+	}
+	if p := portOfItem("80:80"); p != 0 {
+		t.Errorf("porta abaixo de 1024 virou %d", p)
+	}
+	if p := portOfItem("8080:80"); p != 8080 {
+		t.Errorf("sem porta de app no contêiner vale a publicada: %d", p)
+	}
+}

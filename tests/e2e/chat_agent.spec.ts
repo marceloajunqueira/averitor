@@ -58,8 +58,8 @@ test('o agente de conversa abre sem code-server, com a barra de três ações', 
   await mockApi(page, calls);
   await page.goto('/open/app1');
   await expect(page.frameLocator('iframe[title="Editor"]').getByRole('heading', { name: 'OpenCode' })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: 'Ver o app' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Salvar no repositório' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pré-visualizar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publicar alterações' })).toBeVisible();
   await expect(page.getByText('Publicação: no ar')).toBeVisible();
   // o iframe é da interface do agente (sem ?folder=, que é do code-server)
   await expect(page.locator('iframe[title="Editor"]')).toHaveAttribute('src', /\/w\/orcamento\/\?lang=br$/);
@@ -69,24 +69,24 @@ test('salvar mostra o resumo, confirma e acompanha a publicação', async ({ pag
   const calls: Calls = { save: 0, previewPosts: 0 };
   await mockApi(page, calls);
   await page.goto('/open/app1');
-  await page.getByRole('button', { name: 'Salvar no repositório' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Salvar no repositório' });
+  await page.getByRole('button', { name: 'Publicar alterações' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Publicar alterações' });
   await expect(dialog.getByText('Arquivos alterados: 2')).toBeVisible();
   await expect(dialog.getByText('app.py')).toBeVisible();
 
   const axe = await new AxeBuilder({ page }).withTags(TAGS).exclude('iframe').analyze();
   expect(axe.violations, axe.violations.map((v) => v.id).join(', ')).toEqual([]);
 
-  await dialog.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Publicar', exact: true }).click();
   await expect(page.getByText('Trabalho salvo no repositório')).toBeVisible();
   expect(calls.save).toBe(1);
 });
 
-test('"Ver o app" abre a página da prévia em janela nova', async ({ page }) => {
+test('"Pré-visualizar" abre a página da prévia em janela nova', async ({ page }) => {
   const calls: Calls = { save: 0, previewPosts: 0 };
   await mockApi(page, calls);
   await page.goto('/open/app1');
-  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Ver o app' }).click()]);
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Pré-visualizar' }).click()]);
   await popup.waitForLoadState();
   await expect(popup).toHaveURL(/\/preview\/app1$/);
   await expect(popup.getByText('Não encontrei um app rodando')).toBeVisible();
@@ -101,7 +101,7 @@ test('chave de IA incompatível mostra a mensagem simples e não abre o editor',
   await page.goto('/open/app1');
   await expect(page.getByText('precisa de uma chave de IA')).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Ver o app' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Pré-visualizar' })).toHaveCount(0);
 });
 
 test('sem sessão a barra não aparece e o editor pede login', async ({ page }) => {
@@ -109,5 +109,5 @@ test('sem sessão a barra não aparece e o editor pede login', async ({ page }) 
   await ctx.route('**/api/v1/me', (r) => r.fulfill({ status: 401, json: { error: { code: 'unauthorized' } } }));
   await ctx.route('**/auth/providers', (r) => r.fulfill({ json: [] }));
   await page.goto('/open/app1');
-  await expect(page.getByRole('button', { name: 'Salvar no repositório' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Publicar alterações' })).toHaveCount(0);
 });

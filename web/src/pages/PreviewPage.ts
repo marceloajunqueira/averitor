@@ -13,7 +13,7 @@ const TIMEOUT_MS = 70_000;
 type Phase = 'starting' | 'unconfigured' | 'local_only' | 'failed' | 'error';
 
 /**
- * "Ver o app": inicia o app da prévia (uma vez), acompanha em linguagem simples e, com ele no ar, troca para
+ * "Pré-visualizar": inicia o app da prévia (uma vez), acompanha em linguagem simples e, com ele no ar, troca para
  * /w/{slug}/preview/, que roda isolado do Craftero.
  */
 @customElement('preview-page')
@@ -66,10 +66,21 @@ export class PreviewPage extends LitElement {
     this.phase = 'starting';
     this.message = '';
     const deadline = Date.now() + TIMEOUT_MS;
+    // o proxy mandou de volta porque o app não respondeu: só tenta abrir de novo num clique em "tentar de novo"
+    const url = new URL(location.href);
+    let bounced = url.searchParams.has('failed');
+    if (bounced) {
+      url.searchParams.delete('failed');
+      history.replaceState(history.state, '', url);
+    }
     try {
       let res = await post<PreviewState>(this.base);
       while (!this.cancelled) {
         if (res.state === 'running' && res.url) {
+          if (bounced) {
+            this.phase = 'failed';
+            return;
+          }
           location.replace(withBase(res.url));
           return;
         }
@@ -77,6 +88,7 @@ export class PreviewPage extends LitElement {
           this.phase = res.state;
           return;
         }
+        bounced = false;
         if (Date.now() > deadline) {
           this.phase = 'failed';
           return;

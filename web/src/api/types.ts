@@ -228,7 +228,7 @@ export interface OpenResult {
   agent?: AgentId;
   /** ide: o ambiente abre o code-server; chat: abre só a interface de conversa do agente. */
   ui?: 'ide' | 'chat';
-  /** A Receita define como iniciar o app (comando e porta) para o botão "Ver o app". */
+  /** A Receita define como iniciar o app (comando e porta) para o botão "Pré-visualizar". */
   preview?: boolean;
 }
 
@@ -251,6 +251,8 @@ export interface WorkspaceOps {
   /** Limite de CPU da Receita em milinúcleos (1000 = 1 CPU). */
   cpuLimitMillis: number;
   diskBytes: number;
+  /** Quando o disco foi medido pela última vez (RFC 3339). */
+  diskMeasuredAt?: string;
   diskLimitBytes: number;
   workspaceId: string;
   activity?: Activity;
@@ -403,7 +405,7 @@ export interface AccessView {
   sync?: AccessSync;
 }
 
-/** Arquivo diferente de origin/main, no resumo de "Salvar no repositório". */
+/** Arquivo diferente de origin/main, no resumo de "Publicar alterações". */
 export interface ChangedFile {
   path: string;
   status: 'added' | 'modified' | 'deleted';

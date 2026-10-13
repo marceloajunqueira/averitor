@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/craftero/craftero/internal/alerts"
 	"github.com/craftero/craftero/internal/apps"
@@ -14,6 +15,9 @@ import (
 
 // ErrDiskLimit é devolvido quando o ambiente está acima do limite de disco da Receita.
 var ErrDiskLimit = errors.New("o diretório do ambiente passou do limite de disco da Receita")
+
+// measureTimeout limita a medição de um ambiente.
+const measureTimeout = time.Minute
 
 // DiskDeps reúne o que a medição de disco usa.
 type DiskDeps struct {
@@ -38,7 +42,7 @@ func (d *DiskDeps) limitBytes(ctx context.Context, app *apps.App) (int64, error)
 }
 
 // MeasureApp mede um ambiente, guarda a amostra e gera o alerta disk_limit se passou do limite.
-// É chamada pelo agendador (a cada 5 minutos, com o ambiente ligado) e ao parar o ambiente.
+// É chamada pelo agendador (a cada minuto, com o ambiente ligado) e ao parar o ambiente.
 func (d *DiskDeps) MeasureApp(ctx context.Context, app *apps.App, ws *apps.Workspace) error {
 	used, err := d.Measure(ctx, app.ID)
 	if err != nil {
@@ -115,7 +119,11 @@ func DiskJob(d *DiskDeps) func(ctx context.Context) error {
 				if err != nil {
 					continue
 				}
-				if err := d.MeasureApp(ctx, app, ws); err != nil && firstErr == nil {
+				// prazo por ambiente: um contêiner travado não pode impedir a medição dos demais
+				mctx, cancel := context.WithTimeout(ctx, measureTimeout)
+				err = d.MeasureApp(mctx, app, ws)
+				cancel()
+				if err != nil && firstErr == nil {
 					firstErr = err
 				}
 			}

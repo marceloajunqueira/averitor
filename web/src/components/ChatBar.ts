@@ -4,6 +4,7 @@ import { ApiError, errorMessage, get, post } from '../api/client';
 import type { Changes, PublicationSimple, SaveResult } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
+import { icon } from './icons';
 
 const POLL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
@@ -11,7 +12,7 @@ const POLL_MAX_MS = 10 * 60 * 1000;
 type Phase = 'idle' | 'loading' | 'confirm' | 'saving' | 'done';
 
 /**
- * Ações do ambiente de um agente de conversa, na barra fina do editor: ver o app, salvar no repositório e o estado da
+ * Ações do ambiente de um agente de conversa, na barra fina do editor: pré-visualizar, publicar alterações e o estado da
  * publicação. Nada é inserido dentro do iframe do agente.
  */
 @customElement('chat-bar')
@@ -270,9 +271,11 @@ export class ChatBar extends LitElement {
   override render() {
     const busy = this.phase === 'loading' || this.phase === 'saving';
     return html`
-      <md-text-button @click=${() => this.viewApp()}>${t('chat.view_app')}</md-text-button>
+      <md-text-button @click=${() => this.viewApp()}
+        ><span slot="icon">${icon('preview', 18)}</span>${t('chat.view_app')}</md-text-button
+      >
       <md-text-button ?disabled=${busy} @click=${() => void this.startSave()}
-        >${t('chat.save')}</md-text-button
+        ><span slot="icon">${icon('publish', 18)}</span>${t('chat.save')}</md-text-button
       >
       ${
         this.pub
