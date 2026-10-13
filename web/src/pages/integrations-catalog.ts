@@ -382,9 +382,11 @@ export function initialValues(i: Integration, c?: Connection): Values {
     if (f.key === 'credentials') continue;
     const raw = cfg[f.key];
     out[f.key] = f.bool
-      ? raw === false
-        ? 'false'
-        : 'true'
+      ? raw === undefined
+        ? (i.defaults?.[f.key] ?? 'true') // campo ausente: vale o padrão do item (gitAccess é desligado), não "ligado"
+        : raw === false
+          ? 'false'
+          : 'true'
       : Array.isArray(raw)
         ? raw.join(', ')
         : typeof raw === 'string'
