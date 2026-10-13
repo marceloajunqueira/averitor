@@ -242,7 +242,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
-		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens,
+		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens, Conns: connSvc,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	wsSvc.GateReady = true

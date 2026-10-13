@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/audit"
+	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/db"
 	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/jobs"
@@ -100,6 +102,11 @@ type DiskGuard interface {
 
 var _ DiskGuard = (*scheduler.DiskDeps)(nil)
 
+// ConnectionReader lê as integrações (implementado por connections.Service).
+type ConnectionReader interface {
+	Get(ctx context.Context, orgID, id string) (*connections.Connection, error)
+}
+
 // GitCredentials entrega o token OAuth da pessoa para o git do ambiente (o envio sai em nome dela).
 type GitCredentials interface {
 	Enabled(ctx context.Context, orgID string) bool
@@ -131,6 +138,8 @@ type Service struct {
 	// Git, quando definido e ligado, faz o git do ambiente usar HTTPS com o token de quem detém o editor, em vez da
 	// chave de implantação do app.
 	Git GitCredentials
+	// Conns (opcional) lê a integração de origem do código: o endereço HTTPS do git do ambiente segue o dela.
+	Conns ConnectionReader
 	// Publications (opcional) deixa o ambiente saber a última publicação: o erro vai para a IA em last-publication-error.txt.
 	Publications *publications.Repo
 	// Addr e Probe (opcionais; padrão docker.Addr e conexão TCP) servem à prévia: onde está o ambiente e se a porta do app abriu.
@@ -511,13 +520,39 @@ func (s *Service) gitHTTPSURL(ctx context.Context, orgID string, app *apps.App) 
 	}
 	var ref struct {
 		WebURL string `json:"webUrl"`
+		Owner  string `json:"owner"`
+		Repo   string `json:"repo"`
 	}
 	_ = json.Unmarshal([]byte(app.RepoRef), &ref)
+	// o endereço atual da integração de origem vale mais que o webUrl gravado ao criar o app, que pode estar desatualizado
+	if base := s.repoBaseURL(ctx, orgID, app); base != "" && ref.Owner != "" && ref.Repo != "" {
+		return base + "/" + url.PathEscape(ref.Owner) + "/" + url.PathEscape(ref.Repo) + ".git"
+	}
 	web := strings.TrimRight(ref.WebURL, "/")
 	if web == "" {
 		return ""
 	}
 	return web + ".git"
+}
+
+// repoBaseURL é o endereço da integração Gitea de origem do código da Receita do app; vazio se não há.
+func (s *Service) repoBaseURL(ctx context.Context, orgID string, app *apps.App) string {
+	if s.Conns == nil {
+		return ""
+	}
+	ver, err := s.Recipes.GetVersion(ctx, app.RecipeVersionID)
+	if err != nil {
+		return ""
+	}
+	c, err := s.Conns.Get(ctx, orgID, ver.RepoConnectionID)
+	if err != nil || c.Provider != "gitea" {
+		return ""
+	}
+	var cfg struct {
+		BaseURL string `json:"baseUrl"`
+	}
+	_ = json.Unmarshal(c.Config, &cfg)
+	return strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
 }
 
 func (s *Service) forgetGit(appID string) {
