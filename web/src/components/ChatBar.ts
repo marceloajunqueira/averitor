@@ -5,6 +5,7 @@ import type { Changes, PublicationSimple, SaveResult } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { icon } from './icons';
+import './LocalEnvPanel';
 
 const POLL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
@@ -97,6 +98,7 @@ export class ChatBar extends LitElement {
   @state() private pub: PublicationSimple | null = null;
   @state() private notice = '';
   @state() private copied = false;
+  @state() private envOpen = false;
   private pollTimer: number | undefined;
   private pollUntil = 0;
 
@@ -277,6 +279,9 @@ export class ChatBar extends LitElement {
       <md-text-button ?disabled=${busy} @click=${() => void this.startSave()}
         ><span slot="icon">${icon('publish', 18)}</span>${t('chat.save')}</md-text-button
       >
+      <md-text-button @click=${() => (this.envOpen = !this.envOpen)}
+        ><span slot="icon">${icon('key', 18)}</span>${t('chat.env')}</md-text-button
+      >
       ${
         this.pub
           ? html`<span class="chip ${this.pub.state}" role="status"
@@ -285,6 +290,14 @@ export class ChatBar extends LitElement {
           : nothing
       }
       ${this.renderPanel()}
+      ${
+        this.envOpen
+          ? html`<local-env-panel
+              .appId=${this.appId}
+              @close=${() => (this.envOpen = false)}
+            ></local-env-panel>`
+          : nothing
+      }
     `;
   }
 }

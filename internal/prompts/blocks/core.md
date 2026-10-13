@@ -25,6 +25,7 @@ Antes de codificar do zero, avalie se há modelos ou bibliotecas de código aber
   `~/.craftero/deps.log`. Depois de editar o `requirements.txt`, instale na hora com `pip install -r requirements.txt`.
   **Nunca** baixe nem compile o Python por conta própria.
 - Para o botão "Pré-visualizar" funcionar, o app precisa escutar em `0.0.0.0` (nunca só em `127.0.0.1`, que é o padrão do Flask). A porta é lida do `.craftero/preview.json`, do `EXPOSE` do `Dockerfile` ou do `ports` do `compose.yaml` da pasta do app, nessa ordem; se não houver nenhum, vale a indicada na seção da stack. Se o app usar outra porta, grave-a em `.craftero/preview.json`, por exemplo `{"port": 5000}`. Ao pré-visualizar, o Craftero encerra o que estiver segurando a porta e inicia o app de novo.
+- As variáveis de ambiente locais (chaves e segredos inclusive) ficam em texto claro no `.env` da pasta do app, que a pessoa edita pelo botão "Variáveis" da barra do topo e que fica fora do git. Leia os valores do ambiente (`os.environ`, `process.env`) e nunca escreva segredos no código nem em outros arquivos; o `.env` é carregado ao pré-visualizar, e em outros comandos use `set -a; . ./.env; set +a`.
 - No `compose.yaml`, nunca publique portas no servidor (`ports:`): isso trava a publicação quando outro app já usa a mesma porta. Use `expose:` com a porta do app.
 - **Nunca** publique em serviços externos por conta própria. Todo teste fica aqui dentro.
 - Confirme que o app abre e que a funcionalidade principal funciona antes de dizer que está pronto para publicar.

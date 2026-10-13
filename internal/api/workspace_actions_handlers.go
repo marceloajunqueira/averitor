@@ -6,6 +6,7 @@ import (
 	"github.com/craftero/craftero/internal/api/apierr"
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/users"
+	"github.com/craftero/craftero/internal/workspaces"
 )
 
 // editorAction roda uma ação da barra do editor (a pessoa precisa estar com o bloqueio de edição do ambiente).
@@ -42,6 +43,24 @@ func (a *WorkspacesAPI) preview(start bool) http.HandlerFunc {
 	return editorAction(func(r *http.Request, u *users.User, id string) (any, error) {
 		return a.Svc.Preview(r.Context(), u, id, start)
 	})
+}
+
+func (a *WorkspacesAPI) localEnv(w http.ResponseWriter, r *http.Request) {
+	editorAction(func(r *http.Request, u *users.User, id string) (any, error) {
+		return a.Svc.LocalEnv(r.Context(), u, id)
+	})(w, r)
+}
+
+func (a *WorkspacesAPI) saveLocalEnv(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Vars []workspaces.LocalVar `json:"vars"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	editorAction(func(r *http.Request, u *users.User, id string) (any, error) {
+		return a.Svc.SaveLocalEnv(r.Context(), u, id, in.Vars)
+	})(w, r)
 }
 
 func (a *WorkspacesAPI) publication(w http.ResponseWriter, r *http.Request) {

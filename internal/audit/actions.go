@@ -6,6 +6,7 @@ const (
 	ActionSettingsLanguage = "settings.language" // idioma do sistema trocado: from, to
 	ActionWorkspaceSave    = "workspace.save"    // "Publicar alterações": files, result
 	ActionWorkspacePreview = "workspace.preview" // "Pré-visualizar": result (started, already_running, unconfigured, failed)
+	ActionWorkspaceEnv     = "workspace.env"     // variáveis do ambiente local trocadas: names (sem os valores)
 	ActionAgentChanges     = "agent.changes"     // arquivos alterados no ambiente (caminhos, sem conteúdo)
 	ActionAgentAction      = "agent.action"      // comando executado pela IA (já sem segredos), quando o agente permite captura
 )

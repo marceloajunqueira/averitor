@@ -420,6 +420,16 @@ export interface Changes {
   notice: string;
 }
 
+/** Variável do ambiente local (.env da pasta do app), sempre em texto claro. */
+export interface LocalEnvVar {
+  name: string;
+  value: string;
+}
+
+export interface LocalEnv {
+  vars: LocalEnvVar[];
+}
+
 export interface SaveResult {
   result: 'pushed' | 'nothing';
   commit?: string;

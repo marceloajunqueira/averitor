@@ -404,7 +404,7 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	// antes de iniciar, encerra o que ainda segura a porta (um teste da IA, uma instância anterior): senão o app não sobe
 	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.craftero"; ` +
 		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.craftero/free-port.log" 2>&1; ` +
-		`setsid sh -c "$2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
+		`setsid sh -c "set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
 	free := ""
 	if appPort(port) {
 		free = strconv.Itoa(port)
