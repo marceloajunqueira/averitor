@@ -263,7 +263,8 @@ func (s *Service) findPreview(ctx context.Context, app *apps.App, ver *recipes.V
 			cands = append(cands, p)
 		}
 	}
-	if len(cands) == 0 && hint == 0 && len(local) == 1 {
+	// só sem nenhuma porta esperada vale adivinhar: o editor também escuta em localhost, e isso não é o app
+	if len(cands) == 0 && len(order) == 0 && len(local) == 1 {
 		cands = local
 	}
 	for _, l := range cands {
