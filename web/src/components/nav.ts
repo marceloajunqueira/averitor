@@ -19,6 +19,7 @@ export const NAV: NavSection[] = [
     title: '',
     items: [
       { href: '/admin/apps', label: 'nav.apps', icon: 'apps' },
+      { href: '/admin/people', label: 'nav.people', icon: 'person' },
       { href: '/admin/areas', label: 'nav.areas', icon: 'group' },
       { href: '/admin/recipes', label: 'nav.recipes', icon: 'recipe' },
       { href: '/admin/integrations', label: 'nav.integrations', icon: 'integrations' },

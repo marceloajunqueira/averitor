@@ -1,9 +1,9 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post } from '../api/client';
 import type { AIKey } from '../api/types';
 import { icon } from '../components/icons';
-import { pageStyles, textField } from '../components/ui';
+import { iconButton, pageStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -40,7 +40,59 @@ const blank = (): Form => ({
 /** Cadastro de chaves de IA: cada app escolhe uma; alterar o cadastro vale para todos os apps que a usam. */
 @customElement('ai-keys-page')
 export class AIKeysPage extends LitElement {
-  static override styles = pageStyles;
+  static override styles = [
+    pageStyles,
+    css`
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 10px;
+        min-height: 40px;
+        margin-bottom: 6px;
+        padding: 6px 10px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+      .keyico {
+        display: grid;
+        place-items: center;
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+      .main {
+        flex: 1;
+        min-width: 180px;
+      }
+      .title {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 8px;
+      }
+      .title strong {
+        font-weight: 500;
+      }
+      .sub {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        font-size: 0.78rem;
+        color: var(--md-sys-color-on-surface-variant);
+        overflow-wrap: anywhere;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        flex: none;
+      }
+    `,
+  ];
 
   @state() private list: AIKey[] = [];
   @state() private form: Form | null = null;
@@ -133,27 +185,25 @@ export class AIKeysPage extends LitElement {
       ${this.list.length === 0 ? html`<p class="muted">${t('ai_keys.empty')}</p>` : nothing}
       ${this.list.map(
         (k) => html`
-          <div class="card">
-            <header>
-              <span aria-hidden="true">${icon('key')}</span>
-              <h2 class="grow">${k.name}</h2>
-              <span class="chip">${t('ai_keys.apps_using', { n: k.apps })}</span>
-            </header>
-            <span class="muted">${k.model || t('ai_keys.default_model')} · ${k.baseUrl}</span>
-            ${
-              k.inputPrice > 0 || k.outputPrice > 0
-                ? html`<span class="muted"
-                    >${t('ai_keys.cost_line', { input: k.inputPrice, output: k.outputPrice })}</span
-                  >`
-                : nothing
-            }
-            <div class="toolbar">
-              <md-outlined-button @click=${() => this.edit(k)}
-                >${t('common.edit')}</md-outlined-button
-              >
-              <md-text-button @click=${() => void this.destroy(k)}
-                >${t('common.delete')}</md-text-button
-              >
+          <div class="key">
+            <span class="keyico">${icon('key', 18)}</span>
+            <div class="main">
+              <div class="title">
+                <strong>${k.name}</strong>
+                <span class="chip">${t('ai_keys.apps_using', { n: k.apps })}</span>
+              </div>
+              <div class="sub">
+                <span>${k.model || t('ai_keys.default_model')} · ${k.baseUrl}</span>
+                ${
+                  k.inputPrice > 0 || k.outputPrice > 0
+                    ? html`<span>${t('ai_keys.cost_line', { input: k.inputPrice, output: k.outputPrice })}</span>`
+                    : nothing
+                }
+              </div>
+            </div>
+            <div class="actions">
+              ${iconButton('edit', t('common.edit'), () => this.edit(k))}
+              ${iconButton('trash', t('common.delete'), () => void this.destroy(k), { cls: 'danger' })}
             </div>
           </div>
         `,

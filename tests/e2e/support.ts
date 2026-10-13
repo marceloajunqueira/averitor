@@ -563,6 +563,7 @@ export const adminRoutes = [
   "/admin/apps/new",
   "/admin/apps/app1/log",
   "/admin/areas",
+  "/admin/people",
   "/admin/recipes",
   "/admin/operations",
   "/admin/alerts",

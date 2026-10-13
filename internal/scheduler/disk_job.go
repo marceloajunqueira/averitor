@@ -66,7 +66,7 @@ func (d *DiskDeps) MeasureApp(ctx context.Context, app *apps.App, ws *apps.Works
 func (d *DiskDeps) Over(ctx context.Context, app *apps.App, ws *apps.Workspace) error {
 	var used int64
 	err := d.DB.Read.QueryRowContext(ctx,
-		`SELECT disk_bytes FROM metrics_samples WHERE scope='workspace' AND workspace_id=? ORDER BY ts DESC, rowid DESC LIMIT 1`, ws.ID).Scan(&used)
+		`SELECT disk_bytes FROM metrics_samples WHERE scope='workspace' AND workspace_id=? AND disk_bytes > 0 ORDER BY ts DESC, rowid DESC LIMIT 1`, ws.ID).Scan(&used)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

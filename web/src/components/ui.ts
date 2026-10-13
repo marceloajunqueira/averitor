@@ -4,6 +4,7 @@ import '@material/web/button/filled-button.js';
 import '@material/web/button/outlined-button.js';
 import '@material/web/button/text-button.js';
 import '@material/web/checkbox/checkbox.js';
+import '@material/web/dialog/dialog.js';
 import '@material/web/menu/menu.js';
 import '@material/web/menu/menu-item.js';
 import '@material/web/progress/linear-progress.js';
@@ -269,6 +270,79 @@ export const pageStyles = css`
   }
 `;
 
+/** Tabela compacta dentro de um `.wrap` (usada na auditoria, nas pessoas, nas áreas e nas chaves de IA). */
+export const tableStyles = css`
+  .wrap {
+    overflow-x: auto;
+    border-radius: 12px;
+    background: var(--md-sys-color-surface-container-high);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  th,
+  td {
+    padding: 6px 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, transparent);
+  }
+  th {
+    background: var(--md-sys-color-surface-container-highest);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  td.actions,
+  th.actions {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+  }
+  td .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  input.filter.search {
+    min-width: 220px;
+  }
+  md-dialog {
+    min-width: min(480px, 92vw);
+  }
+  .dialog-body {
+    display: grid;
+    gap: 16px;
+    padding-top: 4px;
+  }
+`;
+
+/** Janela modal; `onClose` roda ao fechar por Esc ou clicando fora (e o chamador a remove do template). */
+export function dialog(
+  title: string,
+  body: TemplateResult,
+  actions: TemplateResult,
+  onClose: () => void,
+): TemplateResult {
+  return html`<md-dialog
+    open
+    @closed=${(e: Event) => {
+      if (e.target === e.currentTarget) onClose();
+    }}
+  >
+    <div slot="headline">${title}</div>
+    <div slot="content" class="dialog-body">${body}</div>
+    <div slot="actions">${actions}</div>
+  </md-dialog>`;
+}
+
 /** Botão com ícone; o rótulo vira dica e nome acessível e, com caption, uma legenda pequena sob o ícone. */
 export function iconButton(
   name: IconName,
@@ -336,6 +410,7 @@ export function textField(
     supporting?: string;
     placeholder?: string;
     step?: string;
+    required?: boolean;
   } = {},
 ): TemplateResult {
   return html`<md-outlined-text-field
@@ -343,6 +418,7 @@ export function textField(
     type=${opts.type ?? 'text'}
     rows=${opts.rows ?? 1}
     step=${ifDefined(opts.step)}
+    ?required=${opts.required ?? false}
     supporting-text=${opts.supporting ?? ''}
     placeholder=${opts.placeholder ?? ''}
     .value=${String(value)}

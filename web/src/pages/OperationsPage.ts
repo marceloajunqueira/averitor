@@ -204,6 +204,7 @@ export class OperationsPage extends LitElement {
   private workspace(w: WorkspaceOps) {
     const diskPct =
       w.diskLimitBytes > 0 ? Math.min(100, Math.round((w.diskBytes / w.diskLimitBytes) * 100)) : 0;
+    const live = w.state === 'running'; // memória e CPU só existem com o ambiente ligado; o disco fica
     return html`<div class="ws">
       <div class="ws-head">
         <span class="appico">${icon('code', 18)}</span>
@@ -218,12 +219,12 @@ export class OperationsPage extends LitElement {
       <div class="ws-meta">
         <span class="m"
           ><span class="sr">${t('operations.ws.mem')}</span
-          >${icon('memory', 16)}${mb(w.memBytes)}</span
+          >${icon('memory', 16)}${live ? mb(w.memBytes) : '—'}</span
         >
         <span class="m"
           ><span class="sr">${t('operations.ws.cpu')}</span>${icon('speed', 16)}<span
             title=${t('operations.ws.cpu_title', { limit: (w.cpuLimitMillis || 1000) / 1000 })}
-            >${pct(cpuPercent(w))}</span
+            >${live ? pct(cpuPercent(w)) : '—'}</span
           ></span
         >
         <span class="m"

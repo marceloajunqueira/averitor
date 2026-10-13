@@ -561,8 +561,14 @@ func (c *Client) Stats(ctx context.Context, appID string) (*Stats, error) {
 		return nil, err
 	}
 	mem := raw.MemoryStats.Usage
-	if cache, ok := raw.MemoryStats.Stats["inactive_file"]; ok && cache < mem {
-		mem -= cache
+	// cgroup v2 usa inactive_file; v1, total_inactive_file. Sem tirar o cache de arquivos a memória sai inflada.
+	for _, key := range []string{"inactive_file", "total_inactive_file"} {
+		if cache, ok := raw.MemoryStats.Stats[key]; ok {
+			if cache < mem {
+				mem -= cache
+			}
+			break
+		}
 	}
 	return &Stats{MemBytes: mem, CPUNanos: raw.CPUStats.CPUUsage.Total}, nil
 }

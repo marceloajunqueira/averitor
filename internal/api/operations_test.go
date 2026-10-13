@@ -106,6 +106,15 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 		t.Fatalf("workspace = %+v", w0)
 	}
 
+	// parado, o ambiente não mostra a memória da última vez que rodou; o disco continua
+	if err := e.apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	stopped := decodeJSON[operationsResponse](t, e.call("GET", "/api/v1/operations", e.admin, nil)).Workspaces[0]
+	if stopped.MemBytes != 0 || stopped.CPUMillis != 0 || stopped.DiskBytes != 120<<20 {
+		t.Fatalf("ambiente parado = %+v", stopped)
+	}
+
 	hist := e.call("GET", "/api/v1/operations/history?scope=workspace&workspaceId="+ws.ID, e.admin, nil)
 	if hist.Code != 200 || strings.Count(hist.Body.String(), `"scope":"workspace"`) != 2 {
 		t.Fatalf("histórico = %d %s", hist.Code, hist.Body)

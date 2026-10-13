@@ -160,6 +160,10 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, err)
 			return
 		}
+		// a última amostra de um ambiente parado é de quando ele rodou; memória e CPU só valem com o ambiente ligado
+		if ws.State != apps.StateRunning {
+			row.MemBytes, row.CPUMillis = 0, 0
+		}
 		if ver, err := a.Recipes.GetVersion(ctx, app.RecipeVersionID); err == nil {
 			if res, err := recipes.ParseResources(ver.Resources); err == nil {
 				row.DiskLimitBytes = int64(res.DiskMB) << 20
