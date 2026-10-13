@@ -11,6 +11,7 @@ import { registerRoute } from '../router';
 const mb = (b: number) => `${Math.round(b / (1024 * 1024))} MB`;
 const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 const gb = (b: number) => (b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const size = (b: number) => (b >= 1024 ** 3 ? `${gb(b)} GB` : mb(b));
 
 type Sort = 'default' | 'memory' | 'disk' | 'cpu';
 
@@ -252,6 +253,10 @@ export class OperationsPage extends LitElement {
       stop: 'stop',
       delete: 'trash',
     };
+    const wsMem = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.memBytes : 0), 0);
+    const wsCpu = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.cpuMillis : 0), 0);
+    const wsDisk = o.workspaces.reduce((n, w) => n + w.diskBytes, 0);
+    const share = (part: number, whole: number) => pct(whole > 0 ? (part / whole) * 100 : 0);
     return html`
       <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
@@ -286,12 +291,31 @@ export class OperationsPage extends LitElement {
                 'disk',
                 t('operations.stat.disk'),
                 `${gb(o.server.hostDiskUsedBytes)} / ${gb(o.server.hostDiskTotalBytes)} GB`,
-                t('operations.stat.disk_workspaces', {
-                  size: mb(o.workspaces.reduce((n, w) => n + w.diskBytes, 0)),
-                }),
               )
             : nothing
         }
+        ${statCard(
+          'memory',
+          t('operations.stat.ws_memory'),
+          size(wsMem),
+          o.server.hostTotalBytes > 0
+            ? t('operations.stat.ws_share', { pct: share(wsMem, o.server.hostTotalBytes) })
+            : '',
+        )}
+        ${statCard(
+          'speed',
+          t('operations.stat.ws_cpu'),
+          pct(wsCpu / (o.server.hostCpus > 0 ? o.server.hostCpus * 10 : 10)),
+          o.server.hostCpus > 0 ? t('operations.stat.ws_share_cpu', { cores: o.server.hostCpus }) : '',
+        )}
+        ${statCard(
+          'disk',
+          t('operations.stat.ws_disk'),
+          size(wsDisk),
+          o.server.hostDiskTotalBytes > 0
+            ? t('operations.stat.ws_share', { pct: share(wsDisk, o.server.hostDiskTotalBytes) })
+            : '',
+        )}
       </div>
       ${
         this.queue.length > 0
