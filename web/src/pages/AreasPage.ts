@@ -52,6 +52,7 @@ export class AreasPage extends LitElement {
   @state() private users: UserInfo[] = [];
   @state() private newArea = '';
   @state() private managing = '';
+  @state() private deleting = '';
   @state() private pick = '';
   @state() private error = '';
   @state() private loading = true;
@@ -132,9 +133,26 @@ export class AreasPage extends LitElement {
     );
   }
 
+  private renderDelete(area: AreaInfo) {
+    return dialog(
+      t('areas.delete_title', { name: area.name }),
+      html`<p>${t('areas.delete_confirm')}</p>`,
+      html`<md-text-button @click=${() => (this.deleting = '')}>${t('common.cancel')}</md-text-button>
+        <md-filled-button
+          @click=${() => {
+            this.deleting = '';
+            void this.run(() => del(`/api/v1/areas/${area.id}`));
+          }}
+          >${t('areas.delete')}</md-filled-button
+        >`,
+      () => (this.deleting = ''),
+    );
+  }
+
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
     const managed = this.areas.find((a) => a.id === this.managing);
+    const removing = this.areas.find((a) => a.id === this.deleting);
     return html`
       <h1>${t('areas.title')}</h1>
       <p class="hint">${t('areas.hint')}</p>
@@ -170,6 +188,7 @@ export class AreasPage extends LitElement {
                       <td class="muted">${a.members}</td>
                       <td class="actions">
                         ${iconButton('group', t('areas.manage_people', { name: a.name }), () => this.manage(a.id))}
+                        ${iconButton('trash', a.apps > 0 ? t('areas.delete_blocked', { n: a.apps }) : t('areas.delete'), () => (this.deleting = a.id), { cls: 'danger', disabled: a.apps > 0 })}
                       </td>
                     </tr>`,
                   )}
@@ -178,6 +197,7 @@ export class AreasPage extends LitElement {
             </div>`
       }
       ${managed ? this.renderMembers(managed) : nothing}
+      ${removing ? this.renderDelete(removing) : nothing}
     `;
   }
 }

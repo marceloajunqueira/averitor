@@ -116,6 +116,8 @@ export interface BackupListing {
 
 export interface AreaInfo extends Area {
   members: number;
+  /** Apps da área: com algum, a área não pode ser excluída. */
+  apps: number;
 }
 
 export interface UserInfo {

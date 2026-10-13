@@ -21,6 +21,7 @@ type areaDTO struct {
 	Name    string `json:"name"`
 	Slug    string `json:"slug"`
 	Members int    `json:"members"`
+	Apps    int    `json:"apps"`
 }
 
 type userDTO struct {
@@ -56,7 +57,12 @@ func (a *AreasUsersAPI) listAreas(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, err)
 			return
 		}
-		out = append(out, areaDTO{ID: ar.ID, Name: ar.Name, Slug: ar.Slug, Members: len(m)})
+		names, err := a.Areas.Repo.AppNames(r.Context(), ar.ID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		out = append(out, areaDTO{ID: ar.ID, Name: ar.Name, Slug: ar.Slug, Members: len(m), Apps: len(names)})
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
 }
