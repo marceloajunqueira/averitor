@@ -43,6 +43,9 @@ export const NAV: NavSection[] = [
 /** O sino do topo leva aos alertas (a página não está no menu lateral). */
 export const ALERTS_HREF = '/admin/alerts';
 
+/** O item Segurança do menu mostra a contagem de vulnerabilidades em aberto. */
+export const SECURITY_HREF = '/admin/security';
+
 /** Menu do user: só o que ele pode abrir. */
 export const USER_NAV: NavSection[] = [
   {

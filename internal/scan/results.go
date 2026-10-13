@@ -163,6 +163,16 @@ type Summary struct {
 	Scanning bool `json:"scanning"`
 }
 
+// OpenCount soma os achados da última análise de cada app da organização (só apps com achados) e diz em quantos apps estão.
+func (s *Service) OpenCount(ctx context.Context, orgID string) (findings, apps int, err error) {
+	err = s.DB.Read.QueryRowContext(ctx, `SELECT COALESCE(SUM(r.finding_count), 0), COUNT(*) FROM scan_results r
+		JOIN apps a ON a.id = r.app_id
+		WHERE a.org_id = ? AND r.status = ? AND r.finding_count > 0
+		  AND r.rowid = (SELECT r2.rowid FROM scan_results r2 WHERE r2.app_id = r.app_id ORDER BY r2.scanned_at DESC, r2.rowid DESC LIMIT 1)`,
+		orgID, StatusFindings).Scan(&findings, &apps)
+	return findings, apps, err
+}
+
 // Summaries devolve, por app, o resultado da última análise: "Sem alertas" (clean) ou os achados, com a data.
 func (s *Service) Summaries(ctx context.Context, orgID string) ([]Summary, error) {
 	list, err := s.Apps.List(ctx, orgID)

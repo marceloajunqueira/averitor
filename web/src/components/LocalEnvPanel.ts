@@ -1,10 +1,34 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { api, errorMessage, get } from '../api/client';
-import type { LocalEnv, LocalEnvVar } from '../api/types';
+import type { LocalEnv } from '../api/types';
 import { t } from '../i18n';
 import { icon } from './icons';
 import { textField } from './ui';
+
+/** Linha da lista: uma variável do .env ou uma que o compose.yaml usa (compose), que só vai para o .env se tiver valor. */
+interface Row {
+  name: string;
+  value: string;
+  compose: boolean;
+  required: boolean;
+}
+
+/** As do compose primeiro, com o valor do .env quando houver; depois as demais do .env. */
+function buildRows(env: LocalEnv): Row[] {
+  const values = new Map(env.vars.map((v) => [v.name, v.value]));
+  const declared = (env.declared ?? []).map((d) => ({
+    name: d.name,
+    value: values.get(d.name) ?? '',
+    compose: true,
+    required: d.required,
+  }));
+  const names = new Set(declared.map((d) => d.name));
+  const others = env.vars
+    .filter((v) => !names.has(v.name))
+    .map((v) => ({ name: v.name, value: v.value, compose: false, required: false }));
+  return [...declared, ...others];
+}
 
 /** Variáveis do ambiente local: ficam em texto claro, segredos inclusive, no .env da pasta do app. */
 @customElement('local-env-panel')
@@ -56,6 +80,32 @@ export class LocalEnvPanel extends LitElement {
       justify-content: flex-end;
       gap: 8px;
     }
+    .declared {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      overflow-wrap: anywhere;
+    }
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tag {
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      font-size: 0.7rem;
+      line-height: 18px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .tag.warn {
+      color: var(--md-sys-color-error);
+      border-color: var(--md-sys-color-error);
+    }
     .ibtn {
       display: inline-grid;
       place-items: center;
@@ -82,7 +132,7 @@ export class LocalEnvPanel extends LitElement {
 
   @property({ attribute: false }) appId = '';
 
-  @state() private rows: LocalEnvVar[] = [];
+  @state() private rows: Row[] = [];
   @state() private loaded = false;
   @state() private busy = false;
   @state() private error = '';
@@ -99,7 +149,7 @@ export class LocalEnvPanel extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.rows = (await get<LocalEnv>(this.url)).vars;
+      this.rows = buildRows(await get<LocalEnv>(this.url));
       this.loaded = true;
     } catch (e) {
       this.error = errorMessage(e);
@@ -111,10 +161,10 @@ export class LocalEnvPanel extends LitElement {
     this.error = '';
     this.notice = '';
     const vars = this.rows
-      .map((r) => ({ name: r.name.trim(), value: r.value }))
-      .filter((r) => r.name !== '' || r.value !== '');
+      .filter((r) => (r.compose ? r.value !== '' : r.name.trim() !== '' || r.value !== ''))
+      .map((r) => ({ name: r.name.trim(), value: r.value }));
     try {
-      this.rows = (await api<LocalEnv>('PUT', this.url, { vars })).vars;
+      this.rows = buildRows(await api<LocalEnv>('PUT', this.url, { vars }));
       this.notice = t('chat.env.saved');
     } catch (e) {
       this.error = errorMessage(e);
@@ -123,13 +173,51 @@ export class LocalEnvPanel extends LitElement {
     }
   }
 
-  private edit(i: number, patch: Partial<LocalEnvVar>): void {
+  private edit(i: number, patch: Partial<Row>): void {
     this.rows = this.rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
     this.notice = '';
   }
 
   private close(): void {
     this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+  }
+
+  private renderRow(r: Row, i: number) {
+    return html`<div class="var">
+      ${
+        r.compose
+          ? html`<div class="declared">
+              <span class="mono">${r.name}</span>
+              <span class="tags"
+                ><span class="tag">${t('chat.env.from_compose')}</span>${r.required
+                  ? html`<span class="tag warn">${t('chat.env.required')}</span>`
+                  : nothing}</span
+              >
+            </div>`
+          : textField(t('env.name'), r.name, (v) => this.edit(i, { name: v.toUpperCase() }))
+      }
+      ${textField(t('env.value'), r.value, (v) => this.edit(i, { value: v }))}
+      ${
+        r.compose
+          ? html`<button
+              class="ibtn"
+              aria-label=${t('chat.env.clear')}
+              title=${t('chat.env.clear')}
+              ?disabled=${r.value === ''}
+              @click=${() => this.edit(i, { value: '' })}
+            >
+              ${icon('close', 18)}
+            </button>`
+          : html`<button
+              class="ibtn"
+              aria-label=${t('env.delete')}
+              title=${t('env.delete')}
+              @click=${() => (this.rows = this.rows.filter((_, j) => j !== i))}
+            >
+              ${icon('trash', 18)}
+            </button>`
+      }
+    </div>`;
   }
 
   override render() {
@@ -146,20 +234,7 @@ export class LocalEnvPanel extends LitElement {
       ${
         this.loaded
           ? html`<div class="vars">
-              ${this.rows.map(
-                (r, i) => html`<div class="var">
-                  ${textField(t('env.name'), r.name, (v) => this.edit(i, { name: v.toUpperCase() }))}
-                  ${textField(t('env.value'), r.value, (v) => this.edit(i, { value: v }))}
-                  <button
-                    class="ibtn"
-                    aria-label=${t('env.delete')}
-                    title=${t('env.delete')}
-                    @click=${() => (this.rows = this.rows.filter((_, j) => j !== i))}
-                  >
-                    ${icon('trash', 18)}
-                  </button>
-                </div>`,
-              )}
+              ${this.rows.map((r, i) => this.renderRow(r, i))}
               ${this.rows.length === 0 ? html`<p>${t('chat.env.empty')}</p>` : nothing}
             </div>`
           : nothing
@@ -167,7 +242,7 @@ export class LocalEnvPanel extends LitElement {
       <div class="row">
         <md-text-button
           ?disabled=${!this.loaded}
-          @click=${() => (this.rows = [...this.rows, { name: '', value: '' }])}
+          @click=${() => (this.rows = [...this.rows, { name: '', value: '', compose: false, required: false }])}
           ><span slot="icon">${icon('add', 18)}</span>${t('chat.env.add')}</md-text-button
         >
         <md-text-button @click=${() => this.close()}>${t('chat.close')}</md-text-button>

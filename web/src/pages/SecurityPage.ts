@@ -119,6 +119,8 @@ export class SecurityPage extends LitElement {
     try {
       this.rows = await get<Summary[]>('/api/v1/security');
       this.error = '';
+      const open = this.rows.filter((r) => r.status === 'findings').reduce((n, r) => n + r.count, 0);
+      window.dispatchEvent(new CustomEvent('craftero:security', { detail: open }));
     } catch (e) {
       this.error = errorMessage(e);
     } finally {

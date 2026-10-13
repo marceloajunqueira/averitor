@@ -44,6 +44,7 @@ export class CrafteroApp extends LitElement {
   @state() private match: Match | undefined;
   @state() private path = stripBase(location.pathname);
   @state() private unread = 0;
+  @state() private securityCount = 0;
   @state() private brand: Brand = { primaryColor: '' };
   @state() private logins: LoginOption[] | null = null;
   @state() private setupToken = '';
@@ -112,6 +113,9 @@ export class CrafteroApp extends LitElement {
   private readonly onAlerts = (e: Event) => {
     this.unread = (e as CustomEvent<number>).detail;
   };
+  private readonly onSecurity = (e: Event) => {
+    this.securityCount = (e as CustomEvent<number>).detail;
+  };
   private readonly onBrand = (e: Event) => this.setBrand((e as CustomEvent<Brand>).detail);
 
   override connectedCallback(): void {
@@ -119,6 +123,7 @@ export class CrafteroApp extends LitElement {
     window.addEventListener('popstate', this.onNavigate);
     window.addEventListener('craftero:unauthorized', this.onUnauthorized);
     window.addEventListener('craftero:alerts', this.onAlerts);
+    window.addEventListener('craftero:security', this.onSecurity);
     window.addEventListener('craftero:brand', this.onBrand);
     this.onNavigate();
     void this.loadMe();
@@ -128,6 +133,7 @@ export class CrafteroApp extends LitElement {
     window.removeEventListener('popstate', this.onNavigate);
     window.removeEventListener('craftero:unauthorized', this.onUnauthorized);
     window.removeEventListener('craftero:alerts', this.onAlerts);
+    window.removeEventListener('craftero:security', this.onSecurity);
     window.removeEventListener('craftero:brand', this.onBrand);
     window.clearInterval(this.alertsTimer);
     window.clearInterval(this.brandTimer);
@@ -185,11 +191,14 @@ export class CrafteroApp extends LitElement {
     }
   }
 
-  /** Contador de alertas não lidos na barra do admin. */
+  /** Contadores da barra do admin: alertas não lidos e vulnerabilidades em aberto. */
   private watchAlerts(): void {
     const poll = () => {
       get<{ unread: number }>('/api/v1/alerts?unread=1')
         .then((r) => (this.unread = r.unread))
+        .catch(() => undefined);
+      get<{ findings: number }>('/api/v1/security/count')
+        .then((r) => (this.securityCount = r.findings))
         .catch(() => undefined);
     };
     poll();
@@ -216,6 +225,7 @@ export class CrafteroApp extends LitElement {
       .brand=${this.brand}
       .me=${this.me}
       .unread=${this.unread}
+      .securityCount=${this.securityCount}
       .path=${this.path}
       @go=${(e: CustomEvent<string>) => navigate(e.detail)}
       @logout=${() => void this.logout()}

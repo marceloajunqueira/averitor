@@ -432,6 +432,8 @@ export interface LocalEnvVar {
 
 export interface LocalEnv {
   vars: LocalEnvVar[];
+  /** Variáveis que o compose.yaml do app usa, com ou sem valor no .env. */
+  declared: { name: string; required: boolean }[];
 }
 
 export interface SaveResult {

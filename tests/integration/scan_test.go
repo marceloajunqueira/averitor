@@ -56,6 +56,9 @@ func TestScanFindsSecretRaisesHighAlertWithoutValueAndCleanAppShowsNoAlerts(t *t
 	if n, _ := e.alerts.UnreadCount(e.ctx, e.org); n != 0 {
 		t.Fatalf("app limpo não gera alerta: %d", n)
 	}
+	if n, a, err := svc.OpenCount(e.ctx, e.org); err != nil || n != 0 || a != 0 {
+		t.Fatalf("app limpo: achados em aberto = %d em %d apps (%v)", n, a, err)
+	}
 
 	// commit com segredo: achado, alerta de gravidade alta, sem o valor
 	e.repo.snapshot = map[string]string{"app.py": secretFile, "README.md": "oi\n"}
@@ -68,6 +71,9 @@ func TestScanFindsSecretRaisesHighAlertWithoutValueAndCleanAppShowsNoAlerts(t *t
 		t.Fatalf("resumo com achado = %+v", sums[0])
 	}
 	list, _ := e.alerts.List(e.ctx, e.org, true, 10)
+	if n, a, err := svc.OpenCount(e.ctx, e.org); err != nil || n != 1 || a != 1 {
+		t.Fatalf("com achado: achados em aberto = %d em %d apps (%v)", n, a, err)
+	}
 	if len(list) != 1 || list[0].Kind != alerts.KindSecretExposed || list[0].Severity != alerts.SeverityHigh || list[0].AppID != appID {
 		t.Fatalf("alertas = %+v", list)
 	}
@@ -98,6 +104,9 @@ func TestScanFindsSecretRaisesHighAlertWithoutValueAndCleanAppShowsNoAlerts(t *t
 	_ = svc.Scan(e.ctx, e.org, appID, scan.TriggerDaily)
 	if sums, _ = svc.Summaries(e.ctx, e.org); sums[0].Status != scan.StatusClean {
 		t.Fatalf("depois de corrigir: %+v", sums[0])
+	}
+	if n, _, _ := svc.OpenCount(e.ctx, e.org); n != 0 {
+		t.Fatalf("corrigido: ainda há %d achados em aberto", n)
 	}
 }
 

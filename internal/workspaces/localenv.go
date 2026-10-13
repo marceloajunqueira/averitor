@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/craftero/craftero/internal/appenv"
+	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/users"
 )
@@ -14,6 +16,7 @@ import (
 const (
 	maxLocalVars       = 200
 	maxLocalValueBytes = 8 << 10
+	composeMarker      = "---craftero-compose---"
 )
 
 var (
@@ -31,9 +34,16 @@ type LocalVar struct {
 	Value string `json:"value"`
 }
 
-// LocalEnv é a lista de variáveis do ambiente local.
+// LocalDeclared é uma variável que o compose.yaml do app usa (inclusive as que ainda não têm valor no .env).
+type LocalDeclared struct {
+	Name     string `json:"name"`
+	Required bool   `json:"required"`
+}
+
+// LocalEnv é a lista de variáveis do ambiente local: as do .env e as que o compose.yaml usa.
 type LocalEnv struct {
-	Vars []LocalVar `json:"vars"`
+	Vars     []LocalVar      `json:"vars"`
+	Declared []LocalDeclared `json:"declared"`
 }
 
 func unquoteLocalValue(v string) string {
@@ -105,18 +115,34 @@ func validateLocalEnv(vars []LocalVar) error {
 	return nil
 }
 
-// LocalEnv lê as variáveis do .env da pasta do app, em texto claro.
+// readLocalEnv lê o .env da pasta do app e as variáveis do primeiro compose que existir nela.
+func (s *Service) readLocalEnv(ctx context.Context, app *apps.App) (*LocalEnv, error) {
+	const script = `cat "$1/.env" 2>/dev/null; echo; echo "` + composeMarker + `"; ` +
+		`for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do ` +
+		`if [ -f "$1/$f" ]; then cat "$1/$f"; break; fi; done; true`
+	out, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name}, nil)
+	if err != nil {
+		return nil, err
+	}
+	env, compose, _ := strings.Cut(out, composeMarker)
+	res := &LocalEnv{Vars: parseLocalEnv(env), Declared: []LocalDeclared{}}
+	if strings.TrimSpace(compose) != "" {
+		if list, err := appenv.ParseCompose([]byte(compose)); err == nil { // compose inválido: só o .env aparece
+			for _, d := range list {
+				res.Declared = append(res.Declared, LocalDeclared{Name: d.Name, Required: d.Required})
+			}
+		}
+	}
+	return res, nil
+}
+
+// LocalEnv lê as variáveis do .env da pasta do app, em texto claro, e as que o compose.yaml usa.
 func (s *Service) LocalEnv(ctx context.Context, u *users.User, appID string) (*LocalEnv, error) {
 	app, _, err := s.editing(ctx, u, appID)
 	if err != nil {
 		return nil, err
 	}
-	const script = `cat "$1/.env" 2>/dev/null; true`
-	out, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name}, nil)
-	if err != nil {
-		return nil, err
-	}
-	return &LocalEnv{Vars: parseLocalEnv(out)}, nil
+	return s.readLocalEnv(ctx, app)
 }
 
 // SaveLocalEnv grava a lista inteira no .env (só o usuário do ambiente lê) e garante que ele fica fora do git.
@@ -146,5 +172,9 @@ func (s *Service) SaveLocalEnv(ctx context.Context, u *users.User, appID string,
 		return nil, err
 	}
 	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspaceEnv, app.ID, map[string]any{"names": names})
-	return &LocalEnv{Vars: vars}, nil
+	res, err := s.readLocalEnv(ctx, app)
+	if err != nil { // o .env já foi gravado: a leitura de volta não pode virar erro
+		return &LocalEnv{Vars: vars, Declared: []LocalDeclared{}}, nil
+	}
+	return res, nil
 }

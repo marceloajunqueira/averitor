@@ -6,7 +6,7 @@ import type { Brand } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { icon } from './icons';
-import { ALERTS_HREF as ALERTS, navFor, type NavItem } from './nav';
+import { ALERTS_HREF as ALERTS, SECURITY_HREF as SECURITY, navFor, type NavItem } from './nav';
 
 /**
  * Moldura do admin no padrão Material Design: menu de navegação à esquerda (fixo em telas largas, deslizante em
@@ -114,6 +114,18 @@ export class AdminShell extends LitElement {
       background: var(--md-sys-color-secondary-container);
       color: var(--md-sys-color-on-secondary-container);
       font-weight: 500;
+    }
+    nav a .chip-count {
+      margin-left: auto;
+      min-width: 20px;
+      padding: 0 7px;
+      border-radius: 10px;
+      background: var(--md-sys-color-error);
+      color: var(--md-sys-color-on-error);
+      font-size: 0.75rem;
+      font-weight: 500;
+      line-height: 20px;
+      text-align: center;
     }
     .content {
       min-width: 0;
@@ -284,6 +296,8 @@ export class AdminShell extends LitElement {
   @property({ attribute: false }) brand: Brand = { primaryColor: '' };
   @property({ attribute: false }) me!: Me;
   @property({ type: Number }) unread = 0;
+  /** Vulnerabilidades em aberto, mostradas como chip vermelho no item Segurança. */
+  @property({ type: Number }) securityCount = 0;
   @property() path = '/';
   @state() private drawerOpen = false;
 
@@ -338,11 +352,18 @@ export class AdminShell extends LitElement {
   }
 
   private link(item: NavItem) {
+    const count = item.href === SECURITY ? this.securityCount : 0;
     return html`<a
       href=${withBase(item.href)}
       aria-current=${this.active(item.href) ? 'page' : 'false'}
       @click=${(e: MouseEvent) => this.go(e, item.href)}
-      >${icon(item.icon, 20)}<span>${t(item.label)}</span></a
+      >${icon(item.icon, 20)}<span>${t(item.label)}</span>${
+        count > 0
+          ? html`<span class="chip-count" role="status" aria-label=${t('nav.security_count', { n: count })}
+              >${count > 99 ? '99+' : count}</span
+            >`
+          : nothing
+      }</a
     >`;
   }
 
