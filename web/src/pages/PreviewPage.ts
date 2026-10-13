@@ -22,7 +22,7 @@ export class PreviewPage extends LitElement {
     :host {
       display: grid;
       place-items: center;
-      min-height: 60vh;
+      min-height: calc(100vh - 48px);
       padding: 24px;
       text-align: center;
       color: var(--md-sys-color-on-surface-variant);

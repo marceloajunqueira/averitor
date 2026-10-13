@@ -163,7 +163,7 @@ func TestPreviewAppDownRedirectsNavigationToThePreviewPage(t *testing.T) {
 	r.Header.Set("Accept", "text/html,application/xhtml+xml")
 	rec = httptest.NewRecorder()
 	e.px.ServeHTTP(rec, orgOnly(e, r))
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/preview/"+e.app.ID {
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/preview/"+e.app.ID+"?failed=1" {
 		t.Fatalf("app fora do ar = %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 }

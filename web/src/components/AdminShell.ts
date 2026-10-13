@@ -13,7 +13,7 @@ import { ALERTS_HREF as ALERTS, SECURITY_HREF as SECURITY, navFor, type NavItem 
  * telas estreitas) com o logotipo da empresa no topo e, embaixo, o sino de alertas, a pessoa logada e o botão de sair.
  * Em telas largas não há barra superior; nas estreitas ela só leva o botão do menu.
  */
-const IMMERSIVE = /^\/(open|terminal)\//;
+const IMMERSIVE = /^\/(open|terminal|preview)\//;
 
 @customElement('admin-shell')
 export class AdminShell extends LitElement {
@@ -301,7 +301,7 @@ export class AdminShell extends LitElement {
   @property() path = '/';
   @state() private drawerOpen = false;
 
-  /** Editor e terminal usam a tela toda: sem menu, só o cabeçalho discreto da própria página. */
+  /** Editor, terminal e pré-visualização usam a tela toda: sem menu, só o conteúdo da própria página. */
   private get immersive(): boolean {
     return IMMERSIVE.test(this.path);
   }
