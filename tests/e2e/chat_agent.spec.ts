@@ -35,6 +35,7 @@ async function mockApi(page: Page, calls: Calls, opts: { openStatus?: number; op
       ? r.fulfill({ status: opts.openStatus, json: opts.openBody })
       : r.fulfill({ json: { url: '/w/orcamento/', windowId: 'w1', started: false, agent: 'opencode', ui: 'chat', preview: true } }),
   );
+  await ctx.route('**/api/v1/my/apps/app1/status', (r) => r.fulfill({ json: { state: 'running' } }));
   await ctx.route('**/api/v1/my/apps/app1/changes', (r) => r.fulfill({ json: changes }));
   await ctx.route('**/api/v1/my/apps/app1/publication', (r) => r.fulfill({ json: { state: 'live' } }));
   await ctx.route('**/api/v1/my/apps/app1/save', (r) => {

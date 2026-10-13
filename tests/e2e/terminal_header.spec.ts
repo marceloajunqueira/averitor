@@ -24,6 +24,7 @@ test('no editor o menu do admin some e sobra só o cabeçalho com o botão de vo
   await page.setViewportSize({ width: 1440, height: 800 });
   await mockApi(page, state(admin));
   await page.route('**/api/v1/my/apps/app1/open', (r) => r.fulfill({ json: { url: '/w/orcamento/', windowId: 'w1', started: false } }));
+  await page.route('**/api/v1/my/apps/app1/status', (r) => r.fulfill({ json: { state: 'running' } }));
   await page.route('**/w/orcamento/_ready', (r) => r.fulfill({ json: { ready: true } }));
   await page.route(/\/w\/orcamento\/(\?.*)?$/, (r) => r.fulfill({ contentType: 'text/html', body: '<html><body>code-server</body></html>' }));
   await page.route('**/w/orcamento/_heartbeat', (r) => r.fulfill({ json: { open: true } }));

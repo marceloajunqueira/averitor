@@ -10,6 +10,11 @@ HOME_DIR="${HOME:-/home/craftero}"
 WORKDIR="$HOME_DIR/$APP"
 GIT=/usr/bin/git
 
+# Etapa da ligação (repo, agent), que o Craftero lê em ~/.craftero/boot.step para mostrar o andamento a quem espera.
+craftero_step() {
+  mkdir -p "$HOME_DIR/.craftero" && echo "$1" > "$HOME_DIR/.craftero/boot.step" || true
+}
+
 # 1. diretórios necessários (idempotente)
 craftero_prepare_dirs() {
   mkdir -p "$HOME_DIR/.craftero" "$HOME_DIR/.ssh" "$WORKDIR"
@@ -92,6 +97,7 @@ craftero_install_deps() {
 
 # Passos 1 a 3 na ordem de sempre.
 craftero_prepare_repo() {
+  craftero_step repo
   craftero_prepare_dirs
   craftero_setup_git_auth
   craftero_sync_repo

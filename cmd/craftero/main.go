@@ -245,6 +245,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
+	wsSvc.GateReady = true
+	appsAPI.DisplayState = wsSvc.DisplayState
 	backupSvc := &backups.Service{Runtime: dockerClient, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed

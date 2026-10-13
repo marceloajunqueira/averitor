@@ -36,6 +36,7 @@ craftero_install_deps &
 AGENT_PID=""
 
 start_agent() {
+  craftero_step agent
   (cd "$WORKDIR" && exec opencode web --hostname 0.0.0.0 --port "$PORT") &
   AGENT_PID=$!
 }

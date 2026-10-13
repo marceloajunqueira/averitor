@@ -53,6 +53,7 @@ test('trocar o idioma deixa o Craftero em inglês e volta para português', asyn
 test('o editor abre com o idioma escolhido', async ({ page }) => {
   await mockApi(page, []);
   await page.route('**/api/v1/my/apps/app1/open', (r) => r.fulfill({ json: { url: '/w/orcamento/', windowId: 'w1', started: false } }));
+  await page.route('**/api/v1/my/apps/app1/status', (r) => r.fulfill({ json: { state: 'running' } }));
   await page.route('**/w/orcamento/_ready', (r) => r.fulfill({ json: { ready: true } }));
   await page.route('**/w/orcamento/_heartbeat', (r) => r.fulfill({ json: { open: true } }));
   await page.route('**/w/orcamento/_close', (r) => r.fulfill({ status: 204 }));

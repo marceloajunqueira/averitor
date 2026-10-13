@@ -714,7 +714,7 @@ export class AppsPage extends LitElement {
       ? t('apps.status_failed')
       : workspaceStateLabel(a.workspaceState || 'preparing', a.activity);
     const deleting = a.activity?.kind === 'delete';
-    const running = a.workspaceState === 'running';
+    const running = a.workspaceState === 'running' || a.workspaceState === 'starting';
     const folder = this.folders.find((f) => f.id === a.folderId);
     const pub = a.lastPublicationStatus;
     const menuId = `more-${a.id}`;

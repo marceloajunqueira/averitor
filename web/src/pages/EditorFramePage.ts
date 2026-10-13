@@ -12,8 +12,12 @@ import { cameFrom, navigate, registerRoute } from '../router';
 const HEARTBEAT_MS = 15000;
 const READY_POLL_MS = 2000;
 const READY_TIMEOUT_MS = 120000;
-// tempo típico de ligar o ambiente: a barra se aproxima de 95% nesse ritmo, sem chegar a 100% antes da hora
-const TYPICAL_START_MS = 25000;
+// a ligação inteira (ambiente, repositório e agente) passou disso: o ambiente é dado como sem resposta
+const START_TIMEOUT_MS = 300000;
+// depois disso a tela avisa que está demorando mais que o normal
+const SLOW_START_MS = 90000;
+const STEPS = ['container', 'repo', 'agent'] as const;
+type Step = (typeof STEPS)[number];
 
 type Phase = 'opening' | 'queued' | 'waiting' | 'ready' | 'closed' | 'error';
 
@@ -53,6 +57,35 @@ export class EditorFramePage extends LitElement {
         width: min(360px, 80vw);
         justify-self: center;
       }
+      .steps {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: 6px;
+        justify-self: center;
+        text-align: left;
+      }
+      .steps li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--md-sys-color-outline);
+      }
+      .steps li.done {
+        color: var(--md-sys-color-on-surface-variant);
+      }
+      .steps li.current {
+        color: var(--md-sys-color-on-surface);
+        font-weight: 500;
+      }
+      .steps .mark {
+        width: 1.2em;
+        text-align: center;
+      }
+      .small {
+        font-size: 0.85rem;
+      }
     `,
   ];
 
@@ -66,6 +99,9 @@ export class EditorFramePage extends LitElement {
   @state() private now = Date.now();
   @state() private ui: 'ide' | 'chat' = 'ide';
   @state() private retryable = false;
+  @state() private step: Step = 'container';
+  @state() private deps = '';
+  private stepSince = 0;
   private waitingSince = 0;
   private ticker: number | undefined;
   private open: OpenResult | null = null;
@@ -127,7 +163,7 @@ export class EditorFramePage extends LitElement {
     // o heartbeat começa já: a vez na fila pode demorar mais que o prazo da janela sem sinal
     window.clearInterval(this.timer);
     this.timer = window.setInterval(() => void this.heartbeat(), HEARTBEAT_MS);
-    if (this.open.started && !(await this.waitForStart(id))) return;
+    if (!(await this.waitForStart(id))) return;
     this.markWaiting();
     const base = this.open.url;
     const deadline = Date.now() + READY_TIMEOUT_MS;
@@ -159,21 +195,40 @@ export class EditorFramePage extends LitElement {
     this.trackActivity();
   }
 
-  /** Espera a vez na fila e a ligação do ambiente; falso se falhou (a mensagem já foi mostrada) ou a pessoa saiu. */
+  /** Espera a vez na fila e a ligação do ambiente até o agente atender; falso se falhou (a mensagem já foi mostrada) ou a pessoa saiu. */
   private async waitForStart(id: string): Promise<boolean> {
     this.markWaiting();
+    this.step = 'container';
+    this.stepSince = Date.now();
+    const startedAt = Date.now();
     while (!this.cancelled) {
       try {
         const st = await get<StartStatus>(`/api/v1/my/apps/${id}/status`);
         if (st.state === 'running') return true;
         this.position = st.position ?? 0;
         if (st.state === 'queued') this.phase = 'queued';
-        else this.markWaiting();
+        else {
+          this.markWaiting();
+          const step = STEPS.find((s) => s === st.step) ?? 'container';
+          if (step !== this.step) {
+            this.step = step;
+            this.stepSince = Date.now();
+          }
+          this.deps = st.deps ?? '';
+        }
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 0)) {
           this.fail(e);
           return false;
         }
+      }
+      if (this.phase !== 'queued' && Date.now() - startedAt > START_TIMEOUT_MS) {
+        window.clearInterval(this.timer);
+        window.clearInterval(this.ticker);
+        this.phase = 'error';
+        this.message = t('editor.timeout');
+        this.retryable = true;
+        return false;
       }
       await new Promise((r) => setTimeout(r, READY_POLL_MS));
     }
@@ -313,10 +368,31 @@ export class EditorFramePage extends LitElement {
     this.phase = 'waiting';
   }
 
-  /** Progresso estimado da ligação (0 a 1): sobe rápido no começo e desacelera perto do fim. */
+  /** Progresso estimado (0 a 1): cada etapa vale uma parte da barra, que avança devagar dentro da etapa atual. */
   private startProgress(): number {
-    const elapsed = Math.max(0, this.now - this.waitingSince);
-    return 0.1 + 0.85 * (1 - Math.exp(-elapsed / TYPICAL_START_MS));
+    const idx = STEPS.indexOf(this.step);
+    const inStep = Math.max(0, this.now - this.stepSince);
+    return Math.max(0.05, (idx + 0.9 * (1 - Math.exp(-inStep / 20000))) / STEPS.length);
+  }
+
+  private renderStart() {
+    const idx = STEPS.indexOf(this.step);
+    const elapsed = Math.max(0, Math.round((this.now - this.waitingSince) / 1000));
+    return html`<div class="notice" role="status">
+      <div>
+        ${t('editor.waiting')}${activityBar(t('editor.progress'), this.startProgress())}
+        <ul class="steps">
+          ${STEPS.map(
+            (s, i) => html`<li class=${i < idx ? 'done' : i === idx ? 'current' : ''}>
+              <span class="mark" aria-hidden="true">${i < idx ? '✓' : i === idx ? '•' : '◦'}</span>${t(`editor.step.${s}`)}
+            </li>`,
+          )}
+        </ul>
+        <span class="small">${t('editor.elapsed', { seconds: elapsed })}</span>
+        ${this.deps === 'installing' ? html`<span class="small">${t('editor.deps_installing')}</span>` : ''}
+        ${this.now - this.waitingSince > SLOW_START_MS ? html`<span class="small">${t('editor.slow')}</span>` : ''}
+      </div>
+    </div>`;
   }
 
   // history.back() andaria no histórico do iframe do agente, que compartilha o da página
@@ -338,11 +414,7 @@ export class EditorFramePage extends LitElement {
           </div>
         </div>`;
       case 'waiting':
-        return html`<div class="notice" role="status">
-          <div>
-            ${t('editor.waiting')}${activityBar(t('editor.progress'), this.startProgress())}
-          </div>
-        </div>`;
+        return this.renderStart();
       case 'ready':
         return html`<iframe
           src=${this.src}

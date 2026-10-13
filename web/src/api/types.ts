@@ -211,6 +211,10 @@ export interface MyApp {
 export interface StartStatus {
   state: 'queued' | 'starting' | 'running';
   position?: number;
+  /** Etapa da ligação, com state "starting". */
+  step?: 'container' | 'repo' | 'agent';
+  /** Dependências Python do app, instaladas em segundo plano. */
+  deps?: 'installing' | 'failed';
 }
 
 /** Fila dos processos pesados, por classe. */

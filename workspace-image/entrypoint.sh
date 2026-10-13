@@ -76,6 +76,7 @@ fi
 craftero_install_deps &
 
 # 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
+craftero_step agent
 exec code-server \
   --auth none \
   --bind-addr 0.0.0.0:13337 \

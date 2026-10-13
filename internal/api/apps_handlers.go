@@ -24,6 +24,8 @@ type AppsAPI struct {
 	External func(ctx context.Context, orgID string) bool
 	// Lock, se definido, informa quem está com o editor aberto.
 	Lock *workspaces.Lock
+	// DisplayState (opcional) troca o estado gravado pelo mostrado: um ambiente que subiu mas ainda não atende aparece como ligando.
+	DisplayState func(ctx context.Context, app *apps.App, ws *apps.Workspace) string
 }
 
 type appDTO struct {
@@ -73,6 +75,9 @@ func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string
 	ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID)
 	if err == nil {
 		d.WorkspaceState = ws.State
+		if a.DisplayState != nil {
+			d.WorkspaceState = a.DisplayState(r.Context(), &app, ws)
+		}
 		if a.Lock != nil {
 			if h, err := a.Lock.Current(r.Context(), ws.ID); err == nil && h != nil {
 				d.InUseBy = h.Name

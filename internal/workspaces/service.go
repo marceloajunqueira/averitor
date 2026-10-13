@@ -136,7 +136,11 @@ type Service struct {
 	// Addr e Probe (opcionais; padrão docker.Addr e conexão TCP) servem à prévia: onde está o ambiente e se a porta do app abriu.
 	Addr  func(appID string) string
 	Probe func(ctx context.Context, addr string) bool
+	// GateReady faz o ambiente só contar como ligado depois que a interface do agente atende (sonda HTTP).
+	GateReady bool
 
+	readyMu   sync.Mutex
+	readyApps map[string]bool // app -> a interface do agente já atendeu desde que o ambiente ligou
 	previewMu    sync.Mutex
 	previewSince map[string]time.Time // app -> quando a prévia foi iniciada
 	portMu       sync.Mutex
@@ -381,6 +385,9 @@ func asStartFailure(err error) error {
 type StartStatus struct {
 	State    string `json:"state"`
 	Position int    `json:"position,omitempty"`
+	// Step é a etapa da ligação (container, repo ou agent) e Deps, as dependências Python (installing ou failed), com state "starting".
+	Step string `json:"step,omitempty"`
+	Deps string `json:"deps,omitempty"`
 }
 
 // Status informa como vai a ligação do ambiente; se ela falhou, devolve o erro dela.
@@ -407,14 +414,21 @@ func (s *Service) Status(ctx context.Context, u *users.User, appID string) (*Sta
 	}
 	switch ws.State {
 	case apps.StateRunning:
-		return &StartStatus{State: "running"}, nil
+		if s.AgentReady(ctx, app) {
+			return &StartStatus{State: "running"}, nil
+		}
+		st := &StartStatus{State: "starting", Step: "container"}
+		if step, deps := s.bootInfo(ctx, app.ID); step != "" {
+			st.Step, st.Deps = step, deps
+		}
+		return st, nil
 	case apps.StatePreparing:
 		return nil, ErrNotReady
 	case apps.StateStarting:
 		if known && info.State == jobs.StateQueued {
 			return &StartStatus{State: "queued", Position: info.Position}, nil
 		}
-		return &StartStatus{State: "starting"}, nil
+		return &StartStatus{State: "starting", Step: "container"}, nil
 	}
 	if known && info.State == jobs.StateFailed && info.Err != nil {
 		return nil, info.Err
@@ -619,6 +633,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		env = append(env, "CRAFTERO_GIT_HTTPS_URL="+httpsURL)
 	}
 	s.forgetGit(app.ID)
+	s.forgetReady(app.ID)
 	if ver.EditorConfig != "" {
 		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
 	}
@@ -679,6 +694,7 @@ func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string
 		return nil
 	}
 	_ = s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopping, ws.ContainerID, ws.NetworkName)
+	s.forgetReady(app.ID)
 	if ws.State == apps.StateRunning && s.Disk != nil {
 		_ = s.Disk.MeasureApp(ctx, app, ws) // medição ao parar (T050); falha não impede de parar
 	}
@@ -897,7 +913,7 @@ func (s *Service) MyApps(ctx context.Context, u *users.User) ([]MyApp, error) {
 			continue
 		}
 		row := MyApp{
-			ID: a.ID, Name: a.Name, AreaName: names[a.AreaID], State: ws.State, PublicURL: a.PublicURL,
+			ID: a.ID, Name: a.Name, AreaName: names[a.AreaID], State: s.DisplayState(ctx, &a, ws), PublicURL: a.PublicURL,
 			LastPublicationStatus: a.LastPublicationStatus, LastPublicationAt: a.LastPublicationAt,
 			TerminalEnabled: a.TerminalEnabled, CanTerminal: a.TerminalEnabled || u.Role == users.RoleAdmin,
 			PublicationState: simplePublicationState(a.LastPublicationStatus), Visibility: a.Visibility,
