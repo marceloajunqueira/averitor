@@ -53,9 +53,11 @@ export class OperationsPage extends LitElement {
       .prow strong {
         font-weight: 500;
       }
-      .prow .detail {
-        grid-column: 1 / -1;
-        font-size: 0.72rem;
+      .panel .note {
+        margin-top: 4px;
+        padding-top: 6px;
+        border-top: 1px solid var(--md-sys-color-outline-variant);
+        font-size: 0.75rem;
         color: var(--md-sys-color-on-surface-variant);
       }
       .ws-grid {
@@ -253,11 +255,10 @@ export class OperationsPage extends LitElement {
     </div>`;
   }
 
-  private row(ico: IconName, label: string, value: string, detail = '') {
+  private row(ico: IconName, label: string, value: string) {
     return html`<div class="prow">
       <span class="m">${icon(ico, 16)}${label}</span>
       <strong>${value}</strong>
-      ${detail ? html`<span class="detail">${detail}</span>` : nothing}
     </div>`;
   }
 
@@ -274,36 +275,21 @@ export class OperationsPage extends LitElement {
     const wsMem = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.memBytes : 0), 0);
     const wsCpu = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.cpuMillis : 0), 0);
     const wsDisk = o.workspaces.reduce((n, w) => n + w.diskBytes, 0);
-    const share = (part: number, whole: number) => pct(whole > 0 ? (part / whole) * 100 : 0);
+    const cores = o.server.hostCpus > 0 ? o.server.hostCpus : 1;
     return html`
       <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="panels">
         <section class="panel" aria-label=${t('operations.server')}>
           <h2>${t('operations.server')}</h2>
-          ${
+          ${this.row(
+            'memory',
+            t('operations.ws.mem'),
             o.server.hostTotalBytes > 0
-              ? this.row(
-                  'memory',
-                  t('operations.ws.mem'),
-                  `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`,
-                  t('operations.stat.memory_craftero', { size: mb(o.server.memBytes) }),
-                )
-              : this.row('memory', t('operations.ws.mem'), mb(o.server.memBytes))
-          }
-          ${
-            o.server.hostCpus > 0
-              ? this.row(
-                  'speed',
-                  t('operations.ws.cpu'),
-                  pct(o.server.hostCpuPercent),
-                  t('operations.stat.cpu_detail', {
-                    cores: o.server.hostCpus,
-                    craftero: pct(o.server.cpuMillis / (o.server.hostCpus * 10)),
-                  }),
-                )
-              : this.row('speed', t('operations.ws.cpu'), pct(o.server.cpuMillis / 10))
-          }
+              ? `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`
+              : mb(o.server.memBytes),
+          )}
+          ${this.row('speed', t('operations.ws.cpu'), pct(o.server.hostCpus > 0 ? o.server.hostCpuPercent : o.server.cpuMillis / 10))}
           ${
             o.server.hostDiskTotalBytes > 0
               ? this.row(
@@ -313,41 +299,21 @@ export class OperationsPage extends LitElement {
                 )
               : nothing
           }
+          <div class="note">
+            ${t('operations.stat.craftero', { mem: mb(o.server.memBytes), cpu: pct(o.server.cpuMillis / (cores * 10)) })}
+          </div>
         </section>
         <section class="panel" aria-label=${t('operations.workspaces')}>
           <h2>${t('operations.workspaces')}</h2>
           ${this.row('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
-          ${this.row(
-            'memory',
-            t('operations.ws.mem'),
-            size(wsMem),
-            o.server.hostTotalBytes > 0
-              ? t('operations.stat.ws_share', { pct: share(wsMem, o.server.hostTotalBytes) })
-              : '',
-          )}
-          ${this.row(
-            'speed',
-            t('operations.ws.cpu'),
-            pct(wsCpu / (o.server.hostCpus > 0 ? o.server.hostCpus * 10 : 10)),
-          )}
-          ${this.row(
-            'disk',
-            t('operations.ws.disk'),
-            size(wsDisk),
-            o.server.hostDiskTotalBytes > 0
-              ? t('operations.stat.ws_share', { pct: share(wsDisk, o.server.hostDiskTotalBytes) })
-              : '',
-          )}
+          ${this.row('memory', t('operations.ws.mem'), size(wsMem))}
+          ${this.row('speed', t('operations.ws.cpu'), pct(wsCpu / (cores * 10)))}
+          ${this.row('disk', t('operations.ws.disk'), size(wsDisk))}
         </section>
         <section class="panel" role="group" aria-label=${t('operations.queue.title')}>
           <h2>${t('operations.queue.title')}</h2>
           ${this.queue.map((q) =>
-            this.row(
-              queueIcons[q.class] ?? 'build',
-              t(`operations.queue.${q.class}`),
-              `${q.running}/${q.limit}`,
-              t('operations.stat.queued', { n: q.queued }),
-            ),
+            this.row(queueIcons[q.class] ?? 'build', t(`operations.queue.${q.class}`), `${q.running}/${q.limit}`),
           )}
         </section>
       </div>

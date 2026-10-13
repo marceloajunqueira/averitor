@@ -220,12 +220,11 @@ test.describe('Operação', () => {
     await expect(page.getByRole('heading', { name: 'Ambientes', exact: true })).toBeVisible();
     await expect(page.getByText('1/20')).toBeVisible();
     await expect(page.getByText('orcamento')).toBeVisible();
-    // memória da máquina (em uso / total), com a do processo do Craftero como detalhe
+    // memória da máquina (em uso / total); a do processo do Craftero fica numa linha à parte
     await expect(page.getByText('16 / 22 GB')).toBeVisible();
-    await expect(page.getByText('Craftero: 90 MB')).toBeVisible();
-    // CPU em %: da máquina (com os núcleos) e de cada ambiente em relação ao limite dele
+    await expect(page.getByText('Craftero: 90 MB de memória · 0,5% de CPU')).toBeVisible();
+    // CPU em %: da máquina e de cada ambiente em relação ao limite dele
     await expect(page.getByText('12,5%')).toBeVisible();
-    await expect(page.getByText('8 núcleos · Craftero: 0,5%')).toBeVisible();
     await expect(page.getByText('10%', { exact: true })).toBeVisible();
     await expect(page.getByText('40%', { exact: true })).toBeVisible();
     // disco do servidor e totais dos ambientes (memória, CPU e disco somados)
@@ -236,7 +235,6 @@ test.describe('Operação', () => {
     const queue = page.getByRole('group', { name: 'Filas' });
     await expect(queue).toContainText('Criação de apps');
     await expect(queue).toContainText('1/2');
-    await expect(queue).toContainText('2 na fila');
   });
 
   test('ordena os ambientes por memória, disco e CPU', async ({ page }) => {
