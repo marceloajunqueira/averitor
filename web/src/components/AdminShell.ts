@@ -55,7 +55,7 @@ export class AdminShell extends LitElement {
       align-items: center;
       justify-content: center;
       gap: 10px;
-      padding: 0;
+      padding: 8px;
       font-size: 1.1rem;
       font-weight: 500;
     }
