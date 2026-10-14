@@ -446,6 +446,10 @@ export interface SaveResult {
 export interface PreviewState {
   state: 'starting' | 'running' | 'unconfigured' | 'failed' | 'stopped' | 'local_only';
   url?: string;
+  /** deps: instalando as dependências do app; deps_failed: a instalação falhou. */
+  step?: 'deps' | 'deps_failed';
+  /** Fim do log do pip, quando a instalação das dependências falhou. */
+  detail?: string;
 }
 
 export interface PublicationSimple {

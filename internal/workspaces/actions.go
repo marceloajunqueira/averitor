@@ -13,6 +13,7 @@ import (
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/i18n"
+	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/runtime/docker"
 	"github.com/craftero/craftero/internal/users"
@@ -78,10 +79,84 @@ type SaveResult struct {
 	Commit string `json:"commit,omitempty"`
 }
 
-// PreviewResult é o estado do app da prévia.
+// PreviewResult é o estado do app da prévia. Step detalha o andamento: deps (instalando as dependências) ou deps_failed.
 type PreviewResult struct {
 	State string `json:"state"`
 	URL   string `json:"url,omitempty"`
+	Step  string `json:"step,omitempty"`
+	// Detail é o fim do log do pip quando a instalação das dependências falhou.
+	Detail string `json:"detail,omitempty"`
+}
+
+// depsScript instala o requirements.txt da pasta do app se ele mudou desde a última instalação; roda antes do app da prévia,
+// e o lock evita duas instalações ao mesmo tempo (a do início do ambiente usa o mesmo arquivo de estado).
+const depsScript = `dir="$HOME/.craftero"; req="$PWD/requirements.txt"
+if [ -f "$req" ]; then
+  sum=$(sha256sum "$req" | cut -d' ' -f1)
+  if [ "$(cat "$dir/requirements.sha256" 2>/dev/null)" != "$sum" ]; then
+    (
+      flock 9
+      if [ "$(cat "$dir/requirements.sha256" 2>/dev/null)" != "$sum" ]; then
+        echo installing > "$dir/deps.status"
+        if timeout 1200 python3 -m pip install --user --no-input -r "$req" > "$dir/deps.log" 2>&1; then
+          echo "$sum" > "$dir/requirements.sha256"; echo done > "$dir/deps.status"
+        else
+          echo failed > "$dir/deps.status"
+        fi
+      fi
+    ) 9>"$dir/deps.lock"
+  fi
+fi`
+
+// depsStale diz se o requirements.txt da pasta do app mudou, ou nunca foi instalado, desde a última instalação registrada.
+func (s *Service) depsStale(ctx context.Context, appID, dir string) bool {
+	const script = `cd "$1" 2>/dev/null && [ -f requirements.txt ] || exit 1
+sum=$(sha256sum requirements.txt | cut -d' ' -f1)
+[ "$(cat "$HOME/.craftero/requirements.sha256" 2>/dev/null)" != "$sum" ]`
+	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script, "sh", dir}, nil)
+	return err == nil
+}
+
+// depsState diz como vai a instalação das dependências do app (installing, done ou failed); vazio se não há informação.
+func (s *Service) depsState(ctx context.Context, appID string) string {
+	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `cat "$HOME/.craftero/deps.status" 2>/dev/null; true`}, nil)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+// previewWaiting é a resposta enquanto o app sobe, dizendo se o que falta é a instalação das dependências.
+func (s *Service) previewWaiting(ctx context.Context, appID string) *PreviewResult {
+	res := &PreviewResult{State: PreviewStarting}
+	if s.depsState(ctx, appID) == "installing" {
+		res.Step = "deps"
+	}
+	return res
+}
+
+// previewFailed é a resposta quando o app não subiu a tempo; a instalação ainda em andamento não conta como falha.
+func (s *Service) previewFailed(ctx context.Context, appID string) *PreviewResult {
+	switch s.depsState(ctx, appID) {
+	case "installing":
+		return &PreviewResult{State: PreviewStarting, Step: "deps"}
+	case "failed":
+		return &PreviewResult{State: PreviewFailed, Step: "deps_failed", Detail: s.depsLogTail(ctx, appID)}
+	}
+	return &PreviewResult{State: PreviewFailed}
+}
+
+// depsLogTail devolve o fim do log do pip (sem segredos conhecidos), para a pessoa ver por que a instalação falhou.
+func (s *Service) depsLogTail(ctx context.Context, appID string) string {
+	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `tail -n 12 "$HOME/.craftero/deps.log" 2>/dev/null; true`}, nil)
+	if err != nil {
+		return ""
+	}
+	tail := []rune(strings.TrimSpace(providers.Redact(out)))
+	if len(tail) > 1500 {
+		tail = tail[len(tail)-1500:]
+	}
+	return string(tail)
 }
 
 func (s *Service) language(ctx context.Context, orgID string) string {
@@ -355,6 +430,11 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	cmd := strings.TrimSpace(ver.StartCommand)
 	url := "/w/" + app.Name + "/preview/"
 	found := s.rememberPreview(app.ID, s.findPreview(ctx, app, ver))
+	// um app que subiu antes de as dependências serem instaladas não as enxerga (o Python só lê ~/.local se a pasta já
+	// existia ao iniciar): num clique da pessoa, reinicia o app em vez de só abri-lo
+	if found.Port != 0 && start && cmd != "" && ver.PreviewPort != 0 && s.depsStale(ctx, app.ID, craftHome+"/"+app.Name) {
+		found.Port = 0
+	}
 	if found.Port != 0 {
 		if start {
 			s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "already_running"})
@@ -388,14 +468,17 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	if !start {
 		switch {
 		case tried && s.now().Sub(since) < previewTimeout:
-			return &PreviewResult{State: PreviewStarting}, nil
+			return s.previewWaiting(ctx, app.ID), nil
 		case tried:
-			return &PreviewResult{State: PreviewFailed}, nil
+			return s.previewFailed(ctx, app.ID), nil
 		}
 		return &PreviewResult{State: PreviewStopped}, nil
 	}
 	if tried && s.now().Sub(since) < previewTimeout {
-		return &PreviewResult{State: PreviewStarting}, nil
+		return s.previewWaiting(ctx, app.ID), nil
+	}
+	if tried && s.depsState(ctx, app.ID) == "installing" { // não reinicia o app enquanto o pip ainda trabalha
+		return &PreviewResult{State: PreviewStarting, Step: "deps"}, nil
 	}
 	port := found.Want
 	if port == 0 {
@@ -405,12 +488,13 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	// antes de iniciar, encerra o que ainda segura a porta (um teste da IA, uma instância anterior): senão o app não sobe
 	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.craftero"; ` +
 		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.craftero/free-port.log" 2>&1; ` +
-		`setsid sh -c "set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
+		`setsid sh -c "$5
+set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
 	free := ""
 	if appPort(port) {
 		free = strconv.Itoa(port)
 	}
-	args := []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered, freePortScript, free}
+	args := []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered, freePortScript, free, depsScript}
 	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", args, nil); err != nil {
 		s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "failed"})
 		return &PreviewResult{State: PreviewFailed}, nil

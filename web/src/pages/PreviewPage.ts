@@ -1,4 +1,4 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
 import type { PreviewState } from '../api/types';
@@ -8,7 +8,8 @@ import { activityBar } from '../components/ui';
 import { registerRoute } from '../router';
 
 const POLL_MS = 1500;
-const TIMEOUT_MS = 70_000;
+// o servidor decide quando o app falhou; este prazo só cobre uma instalação de dependências longa (até 20 min no servidor)
+const TIMEOUT_MS = 25 * 60_000;
 
 type Phase = 'starting' | 'unconfigured' | 'local_only' | 'failed' | 'error';
 
@@ -39,12 +40,28 @@ export class PreviewPage extends LitElement {
     .error {
       color: var(--md-sys-color-error);
     }
+    .log {
+      margin: 0;
+      max-width: min(640px, 90vw);
+      max-height: 220px;
+      overflow: auto;
+      padding: 12px;
+      border-radius: 8px;
+      text-align: left;
+      font-size: 0.75rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+    }
   `;
 
   @property({ attribute: false }) params: Record<string, string> = {};
 
   @state() private phase: Phase = 'starting';
   @state() private message = '';
+  @state() private step = '';
+  @state() private detail = '';
   private cancelled = false;
 
   override connectedCallback(): void {
@@ -65,6 +82,7 @@ export class PreviewPage extends LitElement {
     this.cancelled = false;
     this.phase = 'starting';
     this.message = '';
+    this.step = '';
     const deadline = Date.now() + TIMEOUT_MS;
     // o proxy mandou de volta porque o app não respondeu: só tenta abrir de novo num clique em "tentar de novo"
     const url = new URL(location.href);
@@ -86,8 +104,11 @@ export class PreviewPage extends LitElement {
         }
         if (res.state === 'unconfigured' || res.state === 'failed' || res.state === 'local_only') {
           this.phase = res.state;
+          this.step = res.step ?? '';
+          this.detail = res.detail ?? '';
           return;
         }
+        this.step = res.step ?? '';
         bounced = false;
         if (Date.now() > deadline) {
           this.phase = 'failed';
@@ -110,7 +131,7 @@ export class PreviewPage extends LitElement {
     switch (this.phase) {
       case 'starting':
         return html`<div class="box" role="status">
-          <span>${t('preview.starting')}</span>${activityBar(t('preview.starting'))}
+          <span>${this.step === 'deps' ? t('preview.installing') : t('preview.starting')}</span>${activityBar(t('preview.starting'))}
         </div>`;
       case 'unconfigured':
         return html`<div class="box"><span role="status">${t('preview.unconfigured')}</span></div>`;
@@ -121,7 +142,8 @@ export class PreviewPage extends LitElement {
         </div>`;
       case 'failed':
         return html`<div class="box">
-          <span class="error" role="alert">${t('preview.failed')}</span>
+          <span class="error" role="alert">${this.step === 'deps_failed' ? t('preview.deps_failed') : t('preview.failed')}</span>
+          ${this.step === 'deps_failed' && this.detail ? html`<pre class="log">${this.detail}</pre>` : nothing}
           <md-filled-button @click=${() => void this.run()}>${t('preview.retry')}</md-filled-button>
         </div>`;
       default:

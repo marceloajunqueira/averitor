@@ -95,12 +95,18 @@ craftero_install_deps() {
     return 0
   fi
   echo installing > "$deps_dir/deps.status"
-  if timeout 1200 python3 -m pip install --user --no-input -r "$req" > "$deps_dir/deps.log" 2>&1; then
-    echo "$sum" > "$deps_dir/requirements.sha256"
-    echo done > "$deps_dir/deps.status"
-  else
-    echo failed > "$deps_dir/deps.status"
-  fi
+  (
+    # o lock é o mesmo da prévia, que também instala o requirements.txt antes de iniciar o app
+    flock 9
+    if [ "$(cat "$deps_dir/requirements.sha256" 2>/dev/null)" = "$sum" ]; then
+      echo done > "$deps_dir/deps.status"
+    elif timeout 1200 python3 -m pip install --user --no-input -r "$req" > "$deps_dir/deps.log" 2>&1; then
+      echo "$sum" > "$deps_dir/requirements.sha256"
+      echo done > "$deps_dir/deps.status"
+    else
+      echo failed > "$deps_dir/deps.status"
+    fi
+  ) 9> "$deps_dir/deps.lock"
 }
 
 # Passos 1 a 3 na ordem de sempre.

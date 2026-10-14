@@ -955,6 +955,8 @@
   "error.preview.unconfigured": "A Receita não diz como iniciar o app.",
   "error.preview.failed": "O app não abriu a tempo.",
   "preview.starting": "Iniciando o app…",
+  "preview.installing": "Instalando as dependências do app. Na primeira vez, isso pode levar alguns minutos…",
+  "preview.deps_failed": "Não foi possível instalar as dependências do app (requirements.txt). Peça à IA, no editor, para corrigir e tente de novo.",
   "preview.unconfigured": "Não encontrei um app rodando neste ambiente. Peça à IA, na conversa, para iniciar o app e abra de novo.",
   "preview.local_only": "O app está rodando, mas só aceita conexões de dentro do ambiente, e não consegui encaminhá-lo. Peça à IA para iniciar o app escutando em 0.0.0.0 e tente de novo.",
   "preview.failed": "O app não abriu a tempo. Peça à IA, no editor, para corrigir e tente de novo.",
