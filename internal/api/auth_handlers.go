@@ -179,8 +179,10 @@ type meResponse struct {
 		Name  string `json:"name"`
 		Role  string `json:"role"`
 	} `json:"user"`
-	Areas    []areaDTO `json:"areas"`
-	Language string    `json:"language"`
+	Areas []areaDTO `json:"areas"`
+	// AdminAreaIDs são as áreas em que a pessoa é admin de área (o admin da organização administra todas e não precisa delas).
+	AdminAreaIDs []string `json:"adminAreaIds"`
+	Language     string   `json:"language"`
 }
 
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +194,7 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 	var resp meResponse
 	resp.User.ID, resp.User.Email, resp.User.Name, resp.User.Role = u.ID, u.Email, u.Name, u.Role
 	resp.Areas = []areaDTO{}
+	resp.AdminAreaIDs = []string{}
 	resp.Language = i18n.Default
 	if h.Settings != nil {
 		if st, err := h.Settings.Get(r.Context(), u.OrgID); err == nil {
@@ -209,6 +212,11 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, a := range list {
 			resp.Areas = append(resp.Areas, areaDTO{ID: a.ID, Name: a.Name, Slug: a.Slug})
+		}
+		if u.Role != users.RoleAdmin {
+			if ids, err := h.Areas.AdminAreaIDs(r.Context(), u.OrgID, u.ID); err == nil {
+				resp.AdminAreaIDs = ids
+			}
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, resp)

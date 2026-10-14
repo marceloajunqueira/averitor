@@ -45,6 +45,10 @@ export class AreasPage extends LitElement {
       .add-row md-outlined-select {
         flex: 1;
       }
+      .admin-toggle {
+        flex: none;
+        font-size: 0.85rem;
+      }
     `,
   ];
 
@@ -121,6 +125,18 @@ export class AreasPage extends LitElement {
                   (u) => html`<li>
                     <span class="who"
                       ><span>${u.name || u.email}</span>${u.name ? html`<span class="muted">${u.email}</span>` : nothing}</span
+                    >
+                    <label class="check admin-toggle" title=${t('areas.area_admin_hint')}
+                      ><md-switch
+                        ?selected=${(u.adminAreaIds ?? []).includes(area.id)}
+                        @change=${(e: Event) => {
+                          const on = (e.target as HTMLInputElement & { selected: boolean }).selected;
+                          void this.run(() =>
+                            on ? put(`/api/v1/areas/${area.id}/members/${u.id}/admin`) : del(`/api/v1/areas/${area.id}/members/${u.id}/admin`),
+                          );
+                        }}
+                      ></md-switch
+                      >${t('areas.area_admin')}</label
                     >
                     ${iconButton('trash', t('areas.remove_person', { name: u.name || u.email }), () => void this.run(() => del(`/api/v1/areas/${area.id}/members/${u.id}`)), { cls: 'danger' })}
                   </li>`,

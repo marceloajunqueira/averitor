@@ -93,7 +93,7 @@ func toRecipeDTO(r recipes.Recipe, v *recipes.Version, areaIDs []string) recipeD
 
 // Mount registra as rotas.
 func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
-	mux.Handle("GET /api/v1/recipes", g.Admin(http.HandlerFunc(a.list)))
+	mux.Handle("GET /api/v1/recipes", g.Manager(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/recipes", g.Admin(http.HandlerFunc(a.create)))
 	mux.Handle("GET /api/v1/recipes/zoo-template", g.Admin(http.HandlerFunc(a.zooTemplate)))
 	mux.Handle("GET /api/v1/recipes/agents", g.Admin(http.HandlerFunc(a.agents)))
@@ -115,7 +115,20 @@ func (a *RecipesAPI) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]recipeDTO, 0, len(details))
 	for _, d := range details {
-		out = append(out, toRecipeDTO(d.Recipe, d.Latest, d.AreaIDs))
+		if isOrgAdmin(r) {
+			out = append(out, toRecipeDTO(d.Recipe, d.Latest, d.AreaIDs))
+			continue
+		}
+		// o admin de área só escolhe a Receita ao criar o app: vê as das áreas dele, sem o conteúdo delas
+		mine := []string{}
+		for _, id := range d.AreaIDs {
+			if canManageArea(r, id) {
+				mine = append(mine, id)
+			}
+		}
+		if len(mine) > 0 {
+			out = append(out, recipeDTO{ID: d.Recipe.ID, Name: d.Recipe.Name, Version: d.Latest.Version, AreaIDs: mine, CreatedAt: d.Recipe.CreatedAt})
+		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
 }

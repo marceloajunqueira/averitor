@@ -99,3 +99,36 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("apagar de novo: %v", err)
 	}
 }
+
+func TestAreaAdminFlag(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	r := NewRepo(d)
+	ctx := context.Background()
+	u, _ := users.New(d).Create(ctx, org, "a@x.com", "", users.RoleUser)
+	fin, _ := r.Create(ctx, org, "Financeiro")
+	mkt, _ := r.Create(ctx, org, "Marketing")
+	_ = r.AddMember(ctx, fin.ID, u.ID)
+	_ = r.AddMember(ctx, mkt.ID, u.ID)
+
+	if ok, _ := r.IsAdmin(ctx, fin.ID, u.ID); ok {
+		t.Fatal("membro novo não é admin da área")
+	}
+	if err := r.SetMemberAdmin(ctx, fin.ID, u.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := r.AdminAreaIDs(ctx, org, u.ID); !reflect.DeepEqual(ids, []string{fin.ID}) {
+		t.Fatalf("AdminAreaIDs = %v", ids)
+	}
+	if ok, _ := r.IsAdmin(ctx, mkt.ID, u.ID); ok {
+		t.Fatal("o papel vale só para a área marcada")
+	}
+	// quem sai da área perde o papel
+	_ = r.RemoveMember(ctx, fin.ID, u.ID)
+	if ids, _ := r.AdminAreaIDs(ctx, org, u.ID); len(ids) != 0 {
+		t.Fatalf("depois de sair = %v", ids)
+	}
+	if err := r.SetMemberAdmin(ctx, fin.ID, u.ID, true); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("quem não é membro: %v", err)
+	}
+}

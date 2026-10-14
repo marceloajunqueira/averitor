@@ -26,6 +26,10 @@ type AppsAPI struct {
 	Lock *workspaces.Lock
 	// DisplayState (opcional) troca o estado gravado pelo mostrado: um ambiente que subiu mas ainda não atende aparece como ligando.
 	DisplayState func(ctx context.Context, app *apps.App, ws *apps.Workspace) string
+	// KeyAreas diz se a chave de IA está ligada à área; o admin de área só usa chaves da área dele (aikeys.Service).
+	KeyAreas interface {
+		UsableInArea(ctx context.Context, keyID, areaID string) (bool, error)
+	}
 }
 
 type appDTO struct {
@@ -53,13 +57,13 @@ type appDTO struct {
 
 // Mount registra as rotas.
 func (a *AppsAPI) Mount(mux *http.ServeMux, g Guards) {
-	mux.Handle("GET /api/v1/apps", g.Admin(http.HandlerFunc(a.list)))
-	mux.Handle("POST /api/v1/apps", g.Admin(http.HandlerFunc(a.create)))
-	mux.Handle("GET /api/v1/apps/{id}", g.Admin(http.HandlerFunc(a.get)))
-	mux.Handle("PATCH /api/v1/apps/{id}", g.Admin(http.HandlerFunc(a.patch)))
-	mux.Handle("POST /api/v1/apps/{id}/retry", g.Admin(http.HandlerFunc(a.retry)))
-	mux.Handle("GET /api/v1/runs/{runId}", g.Admin(http.HandlerFunc(a.run)))
-	mux.Handle("GET /api/v1/apps/{id}/log", g.Admin(http.HandlerFunc(a.log)))
+	mux.Handle("GET /api/v1/apps", g.Manager(http.HandlerFunc(a.list)))
+	mux.Handle("POST /api/v1/apps", g.Manager(http.HandlerFunc(a.create)))
+	mux.Handle("GET /api/v1/apps/{id}", g.AppManager(http.HandlerFunc(a.get)))
+	mux.Handle("PATCH /api/v1/apps/{id}", g.AppManager(http.HandlerFunc(a.patch)))
+	mux.Handle("POST /api/v1/apps/{id}/retry", g.AppManager(http.HandlerFunc(a.retry)))
+	mux.Handle("GET /api/v1/runs/{runId}", g.Manager(http.HandlerFunc(a.run)))
+	mux.Handle("GET /api/v1/apps/{id}/log", g.AppManager(http.HandlerFunc(a.log)))
 }
 
 func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string, withRun bool) (appDTO, error) {
@@ -122,6 +126,9 @@ func (a *AppsAPI) list(w http.ResponseWriter, r *http.Request) {
 	out := make([]appDTO, 0, len(list))
 	agents := map[string]string{}
 	for _, app := range list {
+		if !canManageArea(r, app.AreaID) {
+			continue
+		}
 		d, err := a.dto(r, app, names, true)
 		if err != nil {
 			writeErr(w, err)
@@ -153,6 +160,19 @@ func (a *AppsAPI) get(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, d)
 }
 
+// keyAllowed diz se quem faz a requisição pode usar a chave de IA na área: o admin usa qualquer uma; o admin de área, só as
+// ligadas à área dele (e sem chave, nada a conferir).
+func (a *AppsAPI) keyAllowed(r *http.Request, keyID, areaID string) bool {
+	if isOrgAdmin(r) || keyID == "" {
+		return true
+	}
+	if a.KeyAreas == nil {
+		return false
+	}
+	ok, err := a.KeyAreas.UsableInArea(r.Context(), keyID, areaID)
+	return err == nil && ok
+}
+
 // agentOf devolve o agente de código da versão da Receita em que o app está (zoo-code quando a versão não diz); cache guarda o
 // resultado por versão durante uma listagem.
 func (a *AppsAPI) agentOf(r *http.Request, versionID string, cache map[string]string) string {
@@ -180,6 +200,14 @@ func (a *AppsAPI) create(w http.ResponseWriter, r *http.Request) {
 		AIKeyID  string `json:"aiKeyId"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	if !canManageArea(r, in.AreaID) {
+		apierr.Write(w, apierr.Forbidden())
+		return
+	}
+	if !a.keyAllowed(r, in.AIKeyID, in.AreaID) {
+		apierr.Write(w, apierr.Forbidden())
 		return
 	}
 	res, err := a.Svc.Create(r.Context(), orgOf(r), actorOf(r), apps.CreateInput{Name: in.Name, AreaID: in.AreaID, RecipeID: in.RecipeID, FolderID: in.FolderID, AIKeyID: in.AIKeyID})
@@ -218,6 +246,13 @@ func (a *AppsAPI) run(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	if !isOrgAdmin(r) {
+		app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), v.AppID)
+		if err != nil || !canManageArea(r, app.AreaID) {
+			apierr.Write(w, apierr.Forbidden())
+			return
+		}
+	}
 	apierr.WriteJSON(w, http.StatusOK, v)
 }
 
@@ -233,6 +268,15 @@ func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), r.PathValue("id"))
 	if err != nil {
 		writeErr(w, err)
+		return
+	}
+	// terminal e gestão da publicação são liberações de segurança: só o admin da organização muda
+	if !isOrgAdmin(r) && (in.TerminalEnabled != nil || in.PublicationMgmtEnabled != nil) {
+		apierr.Write(w, apierr.Forbidden())
+		return
+	}
+	if in.AIKeyID != nil && !a.keyAllowed(r, *in.AIKeyID, app.AreaID) {
+		apierr.Write(w, apierr.Forbidden())
 		return
 	}
 	if in.TerminalEnabled != nil {

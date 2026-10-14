@@ -57,7 +57,7 @@ func (a *PublicationAPI) loadApp(w http.ResponseWriter, r *http.Request) (*apps.
 	return app, u, true
 }
 
-// manager deixa passar o admin e o membro da área quando a gestão da publicação está liberada no app (FR-034).
+// manager deixa passar o admin, o admin da área do app e o membro da área quando a gestão da publicação está liberada no app (FR-034).
 func (a *PublicationAPI) manager(h appHandler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		app, u, ok := a.loadApp(w, r)
@@ -70,7 +70,14 @@ func (a *PublicationAPI) manager(h appHandler) http.Handler {
 				writeErr(w, err)
 				return
 			}
-			if !member || !app.PublicationMgmtEnabled {
+			allowed := member && app.PublicationMgmtEnabled
+			if member && !allowed {
+				if allowed, err = a.Areas.IsAdmin(r.Context(), app.AreaID, u.ID); err != nil {
+					writeErr(w, err)
+					return
+				}
+			}
+			if !allowed {
 				apierr.Write(w, apierr.Forbidden())
 				return
 			}

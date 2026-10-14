@@ -234,7 +234,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	externalAccess := func(ctx context.Context, orgID string) bool {
 		return !cfg.GatewayEnabled() && accessConn(ctx, orgID) == nil
 	}
-	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess}
+	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess, KeyAreas: aiKeySvc}
 	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
 
 	lock := &workspaces.Lock{DB: d}
@@ -448,7 +448,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Addr: cfg.ListenAddr,
 		Handler: inflight.Wrap(api.Router(api.Deps{
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
-			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Settings: settingsSvc, Web: webFS,
+			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
 			SessionTTL: sessionTTL,
 			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},

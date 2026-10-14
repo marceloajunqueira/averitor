@@ -280,3 +280,56 @@ func TestKindClassifiesTheEndpoint(t *testing.T) {
 		}
 	}
 }
+
+func TestKeysLinkedToAreas(t *testing.T) {
+	s, d, org := newSvc(t, &fakeValidator{})
+	ctx := context.Background()
+	ar := areas.NewRepo(d)
+	fin, _ := ar.Create(ctx, org, "Financeiro")
+	mkt, _ := ar.Create(ctx, org, "Marketing")
+
+	in := input("a", "k1")
+	in.AreaIDs = []string{fin.ID}
+	a, err := s.Create(ctx, org, in)
+	if err != nil || len(a.AreaIDs) != 1 || a.AreaIDs[0] != fin.ID {
+		t.Fatalf("create = %+v %v", a, err)
+	}
+	b, _ := s.Create(ctx, org, input("b", "k2")) // sem áreas: só o admin usa
+	if len(b.AreaIDs) != 0 || b.AreaIDs == nil {
+		t.Fatalf("sem áreas deve ser lista vazia: %#v", b.AreaIDs)
+	}
+
+	list, err := s.ListForAreas(ctx, org, []string{fin.ID})
+	if err != nil || len(list) != 1 || list[0].ID != a.ID {
+		t.Fatalf("ListForAreas(fin) = %+v %v", list, err)
+	}
+	if list, _ := s.ListForAreas(ctx, org, []string{mkt.ID}); len(list) != 0 {
+		t.Fatalf("ListForAreas(mkt) = %+v", list)
+	}
+	if ok, _ := s.UsableInArea(ctx, a.ID, fin.ID); !ok {
+		t.Fatal("a chave deve servir à área ligada")
+	}
+	if ok, _ := s.UsableInArea(ctx, b.ID, fin.ID); ok {
+		t.Fatal("chave sem áreas não serve a nenhuma")
+	}
+
+	up := input("a", "")
+	up.AreaIDs = []string{fin.ID, mkt.ID}
+	if k, err := s.Update(ctx, org, a.ID, up); err != nil || len(k.AreaIDs) != 2 {
+		t.Fatalf("update = %+v %v", k, err)
+	}
+	keep := input("a", "")
+	if k, err := s.Update(ctx, org, a.ID, keep); err != nil || len(k.AreaIDs) != 2 {
+		t.Fatalf("sem areaIds mantém as áreas: %+v %v", k, err)
+	}
+	clear := input("a", "")
+	clear.AreaIDs = []string{}
+	if k, err := s.Update(ctx, org, a.ID, clear); err != nil || len(k.AreaIDs) != 0 {
+		t.Fatalf("lista vazia tira as áreas: %+v %v", k, err)
+	}
+	bad := input("a", "")
+	bad.AreaIDs = []string{"nao-existe"}
+	if _, err := s.Update(ctx, org, a.ID, bad); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("área inexistente: %v", err)
+	}
+}

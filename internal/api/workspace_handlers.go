@@ -26,9 +26,9 @@ func (a *WorkspacesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/my/apps/{id}/publication", g.Auth(http.HandlerFunc(a.publication)))
 	mux.Handle("GET /api/v1/my/apps/{id}/local-env", g.Auth(http.HandlerFunc(a.localEnv)))
 	mux.Handle("PUT /api/v1/my/apps/{id}/local-env", g.Auth(http.HandlerFunc(a.saveLocalEnv)))
-	mux.Handle("POST /api/v1/apps/{id}/workspace/lock/release", g.Admin(http.HandlerFunc(a.releaseLock)))
-	mux.Handle("POST /api/v1/apps/{id}/workspace/stop", g.Admin(http.HandlerFunc(a.stop)))
-	mux.Handle("POST /api/v1/apps/{id}/workspace/start", g.Admin(http.HandlerFunc(a.start)))
+	mux.Handle("POST /api/v1/apps/{id}/workspace/lock/release", g.AppManager(http.HandlerFunc(a.releaseLock)))
+	mux.Handle("POST /api/v1/apps/{id}/workspace/stop", g.AppManager(http.HandlerFunc(a.stop)))
+	mux.Handle("POST /api/v1/apps/{id}/workspace/start", g.AppManager(http.HandlerFunc(a.start)))
 }
 
 func (a *WorkspacesAPI) myApps(w http.ResponseWriter, r *http.Request) {

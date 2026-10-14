@@ -38,6 +38,13 @@ describe('menu lateral', () => {
     expect(hrefs('user')).toEqual(['/my']);
     expect(navFor('admin')).toBe(NAV);
   });
+
+  it('o admin de área vê só a lista de apps da área; o admin da organização ignora a flag', () => {
+    const hrefs = (role: string, areaAdmin: boolean) =>
+      navFor(role, areaAdmin).flatMap((s) => s.items.map((i) => i.href));
+    expect(hrefs('user', true)).toEqual(['/admin/apps']);
+    expect(navFor('admin', true)).toBe(NAV);
+  });
 });
 
 describe('catálogo de integrações', () => {

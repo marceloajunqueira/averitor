@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
-import { ApiError, errorMessage, fetchMe, get, post, type Me } from './api/client';
+import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, post, type Me } from './api/client';
 import type { Brand, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
@@ -236,7 +236,8 @@ export class CrafteroApp extends LitElement {
   private renderPage() {
     const me = this.me!;
     if (this.match?.route.adminOnly && me.user.role !== 'admin') {
-      return html`<p class="error" role="alert">${t('error.forbidden')}</p>`;
+      if (!(this.match.route.areaAdmin && isAreaAdmin(me)))
+        return html`<p class="error" role="alert">${t('error.forbidden')}</p>`;
     }
     if (this.match?.route.load && !this.loaded.has(this.match.route.tag)) {
       const tag = this.match.route.tag;
@@ -257,7 +258,7 @@ export class CrafteroApp extends LitElement {
       return this.pageEl;
     }
     this.pageKey = '';
-    if (me.user.role === 'admin') return html`<apps-page></apps-page>`;
+    if (me.user.role === 'admin' || isAreaAdmin(me)) return html`<apps-page .me=${me}></apps-page>`;
     if (me.areas.length === 0) return html`<no-area-page></no-area-page>`;
     return html`<my-apps-page></my-apps-page>`;
   }

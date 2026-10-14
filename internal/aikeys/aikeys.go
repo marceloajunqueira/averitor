@@ -46,15 +46,18 @@ type Key struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	AI
-	Apps      int    `json:"apps"` // quantos apps usam a chave
-	CreatedAt string `json:"createdAt"`
+	Apps      int      `json:"apps"`    // quantos apps usam a chave
+	AreaIDs   []string `json:"areaIds"` // áreas que podem usar a chave; sem áreas, só o admin usa
+	CreatedAt string   `json:"createdAt"`
 }
 
 // Input cria ou altera uma chave; APIKey vazio mantém o segredo atual na alteração.
+// AreaIDs nulo mantém as áreas atuais; lista vazia tira a chave de todas as áreas.
 type Input struct {
 	Name string `json:"name"`
 	AI
-	APIKey string `json:"apiKey"`
+	APIKey  string   `json:"apiKey"`
+	AreaIDs []string `json:"areaIds"`
 }
 
 // Validator verifica a chave com uma chamada de teste.
@@ -139,7 +142,95 @@ func (s *Service) List(ctx context.Context, orgID string) ([]Key, error) {
 		}
 		out = append(out, *k)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.attachAreas(ctx, orgID, out)
+}
+
+// attachAreas preenche AreaIDs de cada chave (sempre uma lista, nunca nula).
+func (s *Service) attachAreas(ctx context.Context, orgID string, keys []Key) error {
+	rows, err := s.db.Read.QueryContext(ctx, `SELECT ka.ai_key_id, ka.area_id FROM ai_key_areas ka
+		JOIN ai_keys k ON k.id = ka.ai_key_id WHERE k.org_id = ? ORDER BY ka.area_id`, orgID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	by := map[string][]string{}
+	for rows.Next() {
+		var keyID, areaID string
+		if err := rows.Scan(&keyID, &areaID); err != nil {
+			return err
+		}
+		by[keyID] = append(by[keyID], areaID)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range keys {
+		if keys[i].AreaIDs = by[keys[i].ID]; keys[i].AreaIDs == nil {
+			keys[i].AreaIDs = []string{}
+		}
+	}
+	return nil
+}
+
+// ListForAreas devolve só as chaves ligadas a pelo menos uma das áreas indicadas; AreaIDs mostra só as áreas em comum.
+func (s *Service) ListForAreas(ctx context.Context, orgID string, areaIDs []string) ([]Key, error) {
+	all, err := s.List(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	allowed := make(map[string]bool, len(areaIDs))
+	for _, id := range areaIDs {
+		allowed[id] = true
+	}
+	out := []Key{}
+	for _, k := range all {
+		common := []string{}
+		for _, id := range k.AreaIDs {
+			if allowed[id] {
+				common = append(common, id)
+			}
+		}
+		if len(common) > 0 {
+			k.AreaIDs = common
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// UsableInArea diz se a chave está ligada à área (usada ao criar ou trocar a chave de um app por um admin de área).
+func (s *Service) UsableInArea(ctx context.Context, keyID, areaID string) (bool, error) {
+	var n int
+	err := s.db.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM ai_key_areas WHERE ai_key_id = ? AND area_id = ?`, keyID, areaID).Scan(&n)
+	return n > 0, err
+}
+
+// SetAreas troca as áreas da chave; todas precisam ser da organização.
+func (s *Service) SetAreas(ctx context.Context, orgID, keyID string, areaIDs []string) error {
+	tx, err := s.db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ai_key_areas WHERE ai_key_id = ?`, keyID); err != nil {
+		return err
+	}
+	for _, areaID := range areaIDs {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM areas WHERE org_id = ? AND id = ?`, orgID, areaID).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return fmt.Errorf("%w: área", ErrInvalid)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO ai_key_areas (ai_key_id, area_id) VALUES (?, ?)`, keyID, areaID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // Get devolve uma chave sem o segredo.
@@ -148,7 +239,14 @@ func (s *Service) Get(ctx context.Context, orgID, id string) (*Key, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return k, err
+	if err != nil {
+		return nil, err
+	}
+	list := []Key{*k}
+	if err := s.attachAreas(ctx, orgID, list); err != nil {
+		return nil, err
+	}
+	return &list[0], nil
 }
 
 func (s *Service) secret(ctx context.Context, orgID, id string) (string, error) {
@@ -202,6 +300,12 @@ func (s *Service) Create(ctx context.Context, orgID string, in Input) (*Key, err
 	if err != nil {
 		return nil, err
 	}
+	if in.AreaIDs != nil {
+		if err := s.SetAreas(ctx, orgID, id, in.AreaIDs); err != nil {
+			_, _ = s.db.Write.ExecContext(ctx, `DELETE FROM ai_keys WHERE org_id=? AND id=?`, orgID, id)
+			return nil, err
+		}
+	}
 	return s.Get(ctx, orgID, id)
 }
 
@@ -243,6 +347,11 @@ func (s *Service) Update(ctx context.Context, orgID, id string, in Input) (*Key,
 			return nil, err
 		}
 		if _, err := s.db.Write.ExecContext(ctx, `UPDATE ai_keys SET api_key_enc=? WHERE org_id=? AND id=?`, enc, orgID, id); err != nil {
+			return nil, err
+		}
+	}
+	if in.AreaIDs != nil {
+		if err := s.SetAreas(ctx, orgID, id, in.AreaIDs); err != nil {
 			return nil, err
 		}
 	}

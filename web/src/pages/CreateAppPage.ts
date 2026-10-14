@@ -1,6 +1,6 @@
 import { LitElement, html, nothing } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
-import { ApiError, errorMessage, get, post } from '../api/client';
+import { customElement, property, state } from 'lit/decorators.js';
+import { ApiError, errorMessage, get, post, type Me } from '../api/client';
 import type { AIKey, Area, Folder, Recipe } from '../api/types';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
@@ -11,6 +11,7 @@ import { navigate, registerRoute } from '../router';
 export class CreateAppPage extends LitElement {
   static override styles = pageStyles;
 
+  @property({ attribute: false }) me?: Me;
   @state() private areas: Area[] = [];
   @state() private recipes: Recipe[] = [];
   @state() private folders: Folder[] = [];
@@ -38,13 +39,27 @@ export class CreateAppPage extends LitElement {
         get<AIKey[]>('/api/v1/ai-keys'),
       ]);
       this.areaId = this.areas[0]?.id ?? '';
-      this.aiKeyId = this.aiKeys[0]?.id ?? '';
+      this.syncKey();
       this.syncRecipe();
     } catch (e) {
       this.error = errorMessage(e);
     } finally {
       this.loading = false;
     }
+  }
+
+  private get orgAdmin(): boolean {
+    return !this.me || this.me.user.role === 'admin';
+  }
+
+  /** O admin usa qualquer chave; o admin de área, só as ligadas à área escolhida. */
+  private keys(): AIKey[] {
+    return this.orgAdmin ? this.aiKeys : this.aiKeys.filter((k) => k.areaIds?.includes(this.areaId));
+  }
+
+  private syncKey(): void {
+    const list = this.keys();
+    if (!list.some((k) => k.id === this.aiKeyId)) this.aiKeyId = list[0]?.id ?? '';
   }
 
   private available(): Recipe[] {
@@ -81,6 +96,7 @@ export class CreateAppPage extends LitElement {
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
     const list = this.available();
+    const keys = this.keys();
     const ready =
       this.name.trim() !== '' && this.areaId !== '' && this.recipeId !== '' && !this.busy;
     return html`
@@ -98,6 +114,7 @@ export class CreateAppPage extends LitElement {
                 (v) => {
                   this.areaId = v;
                   this.folderId = '';
+                  this.syncKey();
                   this.syncRecipe();
                 },
               )
@@ -128,21 +145,25 @@ export class CreateAppPage extends LitElement {
             : nothing
         }
         ${
-          this.aiKeys.length === 0
+          keys.length === 0
             ? html`<p class="warning">
-                ${t('create_app.no_ai_keys')}
-                <a
-                  href=${withBase('/admin/ai-keys')}
-                  @click=${(e: Event) => (e.preventDefault(), navigate('/admin/ai-keys'))}
-                  >${t('create_app.go_ai_keys')}</a
-                >
+                ${this.orgAdmin ? t('create_app.no_ai_keys') : t('create_app.no_ai_keys_area')}
+                ${
+                  this.orgAdmin
+                    ? html`<a
+                        href=${withBase('/admin/ai-keys')}
+                        @click=${(e: Event) => (e.preventDefault(), navigate('/admin/ai-keys'))}
+                        >${t('create_app.go_ai_keys')}</a
+                      >`
+                    : nothing
+                }
               </p>`
             : selectField(
                 t('create_app.ai_key'),
                 this.aiKeyId,
                 [
                   ['', t('create_app.no_ai')],
-                  ...this.aiKeys.map(
+                  ...keys.map(
                     (k) => [k.id, k.model ? `${k.name} (${k.model})` : k.name] as [string, string],
                   ),
                 ],
@@ -175,4 +196,4 @@ export class CreateAppPage extends LitElement {
   }
 }
 
-registerRoute({ pattern: '/admin/apps/new', tag: 'create-app-page', adminOnly: true });
+registerRoute({ pattern: '/admin/apps/new', tag: 'create-app-page', adminOnly: true, areaAdmin: true });

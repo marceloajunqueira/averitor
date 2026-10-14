@@ -5,6 +5,8 @@ export interface Route {
   pattern: string;
   tag: string;
   adminOnly?: boolean;
+  /** Com adminOnly, também abre para o admin de área (o servidor filtra pelas áreas dele). */
+  areaAdmin?: boolean;
   /** Carrega o módulo da página sob demanda (páginas pesadas, como o terminal). */
   load?: () => Promise<unknown>;
 }

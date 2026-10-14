@@ -52,6 +52,18 @@ func (s *Service) AddMember(ctx context.Context, orgID, actor, areaID, userID st
 	return nil
 }
 
+// SetMemberAdmin faz de um membro da área admin de área (ou tira o papel).
+func (s *Service) SetMemberAdmin(ctx context.Context, orgID, actor, areaID, userID string, admin bool) error {
+	if _, err := s.Repo.Get(ctx, orgID, areaID); err != nil {
+		return err
+	}
+	if err := s.Repo.SetMemberAdmin(ctx, areaID, userID, admin); err != nil {
+		return err
+	}
+	s.record(ctx, orgID, actor, "area.member_admin", areaID, map[string]any{"user": userID, "admin": admin})
+	return nil
+}
+
 // RemoveMember tira a pessoa da área.
 func (s *Service) RemoveMember(ctx context.Context, orgID, actor, areaID, userID string) error {
 	if _, err := s.Repo.Get(ctx, orgID, areaID); err != nil {

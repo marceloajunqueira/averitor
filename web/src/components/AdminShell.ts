@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '@material/web/button/text-button.js';
-import type { Me } from '../api/client';
+import { isAreaAdmin, type Me } from '../api/client';
 import type { Brand } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
@@ -346,8 +346,9 @@ export class AdminShell extends LitElement {
   }
 
   private active(href: string): boolean {
-    // a página inicial do user é a lista dos apps dele
-    const path = this.me.user.role !== 'admin' && this.path === '/' ? '/my' : this.path;
+    // a página inicial do user é a lista dos apps dele; a do admin de área, a lista de apps da área
+    const home = isAreaAdmin(this.me) ? '/admin/apps' : '/my';
+    const path = this.me.user.role !== 'admin' && this.path === '/' ? home : this.path;
     return path === href || path.startsWith(`${href}/`);
   }
 
@@ -381,7 +382,7 @@ export class AdminShell extends LitElement {
         <aside class=${this.drawerOpen ? 'open' : ''} id="drawer">
           <div class="brand">${this.brandMark()}</div>
           <nav aria-label=${t('a11y.main_nav')}>
-            ${navFor(user.role).map(
+            ${navFor(user.role, isAreaAdmin(this.me)).map(
               (section, i) => html`
                 ${i > 0 ? html`<hr />` : nothing}
                 ${section.title ? html`<div class="headline" role="presentation">${t(section.title)}</div>` : nothing}
@@ -407,7 +408,7 @@ export class AdminShell extends LitElement {
               }
               <span class="text">
                 <span class="name">${user.name || user.email}</span>
-                <span class="role">${t(`role.${user.role}`)}</span>
+                <span class="role">${t(isAreaAdmin(this.me) ? 'role.area_admin' : `role.${user.role}`)}</span>
               </span>
             </div>
             <md-text-button

@@ -54,5 +54,14 @@ export const USER_NAV: NavSection[] = [
   },
 ];
 
-/** Menu lateral do perfil: o admin vê tudo; o user, só os itens que ele pode usar. */
-export const navFor = (role: string): NavSection[] => (role === 'admin' ? NAV : USER_NAV);
+/** Menu do admin de área: só os apps das áreas dele. */
+export const AREA_ADMIN_NAV: NavSection[] = [
+  {
+    title: '',
+    items: [{ href: '/admin/apps', label: 'nav.apps', icon: 'apps' }],
+  },
+];
+
+/** Menu lateral do perfil: o admin vê tudo; o admin de área, os apps da área; o user, só o que ele pode usar. */
+export const navFor = (role: string, areaAdmin = false): NavSection[] =>
+  role === 'admin' ? NAV : areaAdmin ? AREA_ADMIN_NAV : USER_NAV;

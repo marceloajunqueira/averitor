@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
-import { api, del, errorMessage, get, post } from '../api/client';
+import { customElement, property, state } from 'lit/decorators.js';
+import { api, del, errorMessage, get, post, type Me } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
 import { icon, type IconName } from '../components/icons';
 import { stepError, stepIcon } from '../components/steps';
@@ -161,23 +161,12 @@ export class AppsPage extends LitElement {
       .pub.bad {
         color: var(--md-sys-color-error);
       }
-      .secondary {
-        display: contents;
-      }
       .more {
-        display: none;
+        display: inline-flex;
         position: relative;
       }
       .more .danger {
         color: var(--md-sys-color-error);
-      }
-      @media (max-width: 720px) {
-        .secondary {
-          display: none;
-        }
-        .more {
-          display: inline-flex;
-        }
       }
       .app md-linear-progress {
         margin: 2px 0 4px;
@@ -199,6 +188,7 @@ export class AppsPage extends LitElement {
     `,
   ];
 
+  @property({ attribute: false }) me?: Me;
   @state() private apps: AppInfo[] = [];
   @state() private areas: Area[] = [];
   @state() private folders: Folder[] = [];
@@ -223,6 +213,11 @@ export class AppsPage extends LitElement {
   @state() private retrying = '';
   @state() private loading = true;
   private timer: number | undefined;
+
+  /** O admin de área não muda Receita, terminal nem gestão da publicação dos apps (só o admin). */
+  private get orgAdmin(): boolean {
+    return !this.me || this.me.user.role === 'admin';
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -328,11 +323,11 @@ export class AppsPage extends LitElement {
         await post(`/api/v1/apps/${a.id}/move`, { areaId: d.areaId, folderId: d.folderId });
       if (d.aiKeyId !== (a.aiKeyId ?? ''))
         await api('PATCH', `/api/v1/apps/${a.id}`, { aiKeyId: d.aiKeyId });
-      if (d.recipeId !== a.recipeId)
+      if (this.orgAdmin && d.recipeId !== a.recipeId)
         await post(`/api/v1/apps/${a.id}/recipe`, { recipeId: d.recipeId });
-      if (d.terminalEnabled !== a.terminalEnabled)
+      if (this.orgAdmin && d.terminalEnabled !== a.terminalEnabled)
         await api('PATCH', `/api/v1/apps/${a.id}`, { terminalEnabled: d.terminalEnabled });
-      if (d.publicationMgmtEnabled !== a.publicationMgmtEnabled)
+      if (this.orgAdmin && d.publicationMgmtEnabled !== a.publicationMgmtEnabled)
         await api('PATCH', `/api/v1/apps/${a.id}`, {
           publicationMgmtEnabled: d.publicationMgmtEnabled,
         });
@@ -559,11 +554,15 @@ export class AppsPage extends LitElement {
                   ><span slot="icon">${icon('play', 18)}</span>${t('apps.start')}
                   (${startable.length})</md-outlined-button
                 >
-                <md-outlined-button
-                  ?disabled=${chosen.length === 0 || this.bulkBusy}
-                  @click=${() => void this.bulkRecipeCheck(chosen)}
-                  >${t('apps.bulk_apply_recipe')} (${chosen.length})</md-outlined-button
-                >
+                ${
+                  this.orgAdmin
+                    ? html`<md-outlined-button
+                        ?disabled=${chosen.length === 0 || this.bulkBusy}
+                        @click=${() => void this.bulkRecipeCheck(chosen)}
+                        >${t('apps.bulk_apply_recipe')} (${chosen.length})</md-outlined-button
+                      >`
+                    : nothing
+                }
                 <md-outlined-button
                   class="danger"
                   ?disabled=${removable.length === 0 || this.bulkBusy}
@@ -737,14 +736,14 @@ export class AppsPage extends LitElement {
               run: () => this.startEdit(a),
             },
           ]),
-      ...(deleting || inProgress || !a.publicUrl
+      ...(deleting || inProgress || a.workspaceState !== 'running'
         ? []
         : [
             {
-              icon: 'shield' as IconName,
-              label: t('apps.publication'),
-              caption: t('apps.publication'),
-              run: () => navigate(`/apps/${a.id}/publication`),
+              icon: 'preview' as IconName,
+              label: t('chat.view_app'),
+              caption: t('chat.view_app'),
+              run: () => void window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'),
             },
           ]),
       {
@@ -822,11 +821,7 @@ export class AppsPage extends LitElement {
                 : html`
                     ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
                     ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
-                    ${
-                      a.workspaceState === 'running'
-                        ? iconButton('preview', t('chat.view_app'), () => window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'), { caption: t('chat.view_app') })
-                        : nothing
-                    }
+                    ${iconButton('shield', t('apps.publication'), () => navigate(`/apps/${a.id}/publication`), { caption: t('apps.publication'), disabled: !a.publicUrl })}
                     ${
                       running
                         ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
@@ -839,9 +834,6 @@ export class AppsPage extends LitElement {
                     }
                   `
             }
-            <span class="secondary">
-              ${secondary.map((x) => iconButton(x.icon, x.label, x.run, { caption: x.caption, disabled: x.disabled, cls: x.danger ? 'danger' : '' }))}
-            </span>
             <span class="more">
               <button
                 class="ibtn"
@@ -945,7 +937,7 @@ export class AppsPage extends LitElement {
           <span class="muted">${t('apps.ai_key_hint')}</span>
         </div>
         ${
-          recipes.length > 1
+          this.orgAdmin && recipes.length > 1
             ? html`<div>
                 ${selectField(
                   t('create_app.recipe'),
@@ -958,21 +950,25 @@ export class AppsPage extends LitElement {
             : nothing
         }
       </div>
-      <label class="check"
-        ><md-checkbox
-          ?checked=${d.terminalEnabled}
-          @change=${(e: Event) => (this.edit = { ...d, terminalEnabled: (e.target as HTMLInputElement).checked })}
-        ></md-checkbox
-        >${t('apps.terminal_allowed')}</label
-      >
-      <label class="check"
-        ><md-checkbox
-          ?checked=${d.publicationMgmtEnabled}
-          @change=${(e: Event) => (this.edit = { ...d, publicationMgmtEnabled: (e.target as HTMLInputElement).checked })}
-        ></md-checkbox
-        >${t('apps.publication_mgmt')}</label
-      >
-      <span class="muted">${t('apps.publication_mgmt_hint')}</span>
+      ${
+        this.orgAdmin
+          ? html`<label class="check"
+                ><md-checkbox
+                  ?checked=${d.terminalEnabled}
+                  @change=${(e: Event) => (this.edit = { ...d, terminalEnabled: (e.target as HTMLInputElement).checked })}
+                ></md-checkbox
+                >${t('apps.terminal_allowed')}</label
+              >
+              <label class="check"
+                ><md-checkbox
+                  ?checked=${d.publicationMgmtEnabled}
+                  @change=${(e: Event) => (this.edit = { ...d, publicationMgmtEnabled: (e.target as HTMLInputElement).checked })}
+                ></md-checkbox
+                >${t('apps.publication_mgmt')}</label
+              >
+              <span class="muted">${t('apps.publication_mgmt_hint')}</span>`
+          : nothing
+      }
       <div class="toolbar">
         <md-filled-button @click=${() => void this.submitEdit(a)}
           >${t('common.save')}</md-filled-button
@@ -1010,4 +1006,4 @@ export class AppsPage extends LitElement {
   }
 }
 
-registerRoute({ pattern: '/admin/apps', tag: 'apps-page', adminOnly: true });
+registerRoute({ pattern: '/admin/apps', tag: 'apps-page', adminOnly: true, areaAdmin: true });

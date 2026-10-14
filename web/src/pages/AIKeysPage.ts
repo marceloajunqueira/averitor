@@ -1,9 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post } from '../api/client';
-import type { AIKey } from '../api/types';
+import type { AIKey, Area } from '../api/types';
 import { icon } from '../components/icons';
-import { iconButton, pageStyles, textField } from '../components/ui';
+import { chipPicker, iconButton, pageStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -20,6 +20,7 @@ interface Form {
   cacheWritesPrice: number;
   supportsPromptCache: boolean;
   apiKey: string;
+  areaIds: string[];
 }
 
 const blank = (): Form => ({
@@ -35,6 +36,7 @@ const blank = (): Form => ({
   cacheWritesPrice: 0,
   supportsPromptCache: false,
   apiKey: '',
+  areaIds: [],
 });
 
 /** Cadastro de chaves de IA: cada app escolhe uma; alterar o cadastro vale para todos os apps que a usam. */
@@ -95,6 +97,7 @@ export class AIKeysPage extends LitElement {
   ];
 
   @state() private list: AIKey[] = [];
+  @state() private areas: Area[] = [];
   @state() private form: Form | null = null;
   @state() private error = '';
   @state() private busy = false;
@@ -107,7 +110,10 @@ export class AIKeysPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.list = await get<AIKey[]>('/api/v1/ai-keys');
+      [this.list, this.areas] = await Promise.all([
+        get<AIKey[]>('/api/v1/ai-keys'),
+        get<Area[]>('/api/v1/areas'),
+      ]);
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -121,7 +127,7 @@ export class AIKeysPage extends LitElement {
   }
 
   private edit(k: AIKey): void {
-    this.form = { ...k, apiKey: '' };
+    this.form = { ...k, apiKey: '', areaIds: k.areaIds ?? [] };
     this.error = '';
   }
 
@@ -140,6 +146,7 @@ export class AIKeysPage extends LitElement {
       cacheWritesPrice: f.supportsPromptCache ? Number(f.cacheWritesPrice) || 0 : 0,
       supportsPromptCache: f.supportsPromptCache,
       apiKey: f.apiKey,
+      areaIds: f.areaIds,
     };
     this.busy = true;
     try {
@@ -191,6 +198,13 @@ export class AIKeysPage extends LitElement {
               <div class="title">
                 <strong>${k.name}</strong>
                 <span class="chip">${t('ai_keys.apps_using', { n: k.apps })}</span>
+                ${
+                  (k.areaIds ?? []).length === 0
+                    ? html`<span class="chip warn">${t('ai_keys.admin_only')}</span>`
+                    : (k.areaIds ?? []).map(
+                        (id) => html`<span class="chip">${this.areas.find((a) => a.id === id)?.name ?? id}</span>`,
+                      )
+                }
               </div>
               <div class="sub">
                 <span>${k.model || t('ai_keys.default_model')} · ${k.baseUrl}</span>
@@ -233,6 +247,15 @@ export class AIKeysPage extends LitElement {
           ></md-switch
           >${t('ai_keys.images')}</label
         >
+        <fieldset class="agent">
+          <legend>${t('ai_keys.areas')}</legend>
+          <p class="hint">${t('ai_keys.areas_hint')}</p>
+          ${
+            this.areas.length === 0
+              ? html`<p class="muted">${t('recipes.no_areas_yet')}</p>`
+              : chipPicker(this.areas, f.areaIds, t('recipes.all_areas'), (ids) => this.set({ areaIds: ids }))
+          }
+        </fieldset>
         <fieldset class="agent">
           <legend>${t('ai_keys.cost')}</legend>
           <p class="hint">${t('ai_keys.cost_hint')}</p>

@@ -13,6 +13,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/orgctx"
@@ -36,7 +37,8 @@ type Deps struct {
 	SetupToken string
 	Sessions   *auth.Sessions
 	Users      *users.Store
-	Areas      *areas.Repo       // opcional: alimenta a lista de áreas do /me
+	Areas      *areas.Repo       // alimenta a lista de áreas do /me e os guardas de admin de área
+	Apps       *apps.Repo        // opcional: os guardas de admin de área conferem a área do app
 	Settings   *settings.Service // opcional: alimenta o idioma do /me
 	Web        fs.FS
 	Proxy      http.Handler // proxy do editor em /w/ (opcional)
@@ -53,6 +55,10 @@ type Deps struct {
 type Guards struct {
 	Auth  func(http.Handler) http.Handler // qualquer pessoa logada
 	Admin func(http.Handler) http.Handler // só admin
+	// Manager deixa passar o admin e o admin de área; o handler filtra pelas áreas dele (managedAreaIDs, canManageArea).
+	Manager func(http.Handler) http.Handler
+	// AppManager é o Manager das rotas {id} de um app: o admin de área só passa se o app for de uma área dele.
+	AppManager func(http.Handler) http.Handler
 }
 
 // Router é o http.Handler completo do Craftero.
@@ -78,7 +84,8 @@ func Router(d Deps) http.Handler {
 	api := http.NewServeMux()
 	api.Handle("GET /api/v1/me", auth.RequireAuth(http.HandlerFunc(h.me)))
 	for _, m := range d.Mounts {
-		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin)})
+		ag := &areaGuard{Areas: d.Areas, Apps: d.Apps}
+		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin), Manager: ag.manager, AppManager: ag.appManager})
 	}
 	api.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.NotFound()) })
 	mux.Handle("/api/v1/", api)

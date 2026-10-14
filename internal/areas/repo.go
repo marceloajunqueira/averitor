@@ -156,6 +156,48 @@ func (r *Repo) IsMember(ctx context.Context, areaID, userID string) (bool, error
 	return n > 0, err
 }
 
+// IsAdmin diz se a pessoa é admin da área (membro com is_admin).
+func (r *Repo) IsAdmin(ctx context.Context, areaID, userID string) (bool, error) {
+	var n int
+	err := r.db.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM area_members WHERE area_id = ? AND user_id = ? AND is_admin = 1`, areaID, userID).Scan(&n)
+	return n > 0, err
+}
+
+// AdminAreaIDs devolve as áreas da organização em que a pessoa é admin de área.
+func (r *Repo) AdminAreaIDs(ctx context.Context, orgID, userID string) ([]string, error) {
+	rows, err := r.db.Read.QueryContext(ctx, `SELECT a.id FROM areas a JOIN area_members m ON m.area_id = a.id
+		WHERE a.org_id = ? AND m.user_id = ? AND m.is_admin = 1 ORDER BY a.name`, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// SetMemberAdmin liga ou desliga o admin de área de um membro; quem não é membro dá ErrNotFound.
+func (r *Repo) SetMemberAdmin(ctx context.Context, areaID, userID string, admin bool) error {
+	v := 0
+	if admin {
+		v = 1
+	}
+	res, err := r.db.Write.ExecContext(ctx, `UPDATE area_members SET is_admin = ? WHERE area_id = ? AND user_id = ?`, v, areaID, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // CountApps devolve quantos apps a área tem (a exclusão de área com apps é bloqueada, FR-028a).
 func (r *Repo) CountApps(ctx context.Context, areaID string) (int, error) {
 	var n int

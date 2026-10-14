@@ -43,6 +43,9 @@ type adminEnv struct {
 	user   *http.Cookie
 	userID string
 	org    string
+	users  *users.Store
+	// mkUser cria uma pessoa e devolve o cookie da sessão dela.
+	mkUser func(email, role string) *http.Cookie
 	areas  *areas.Repo
 	apps   *apps.Repo
 	rec    *recipes.Repo
@@ -72,7 +75,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 		}
 		return &http.Cookie{Name: auth.CookieName, Value: v}
 	}
-	e := &adminEnv{org: org, admin: mkCookie("admin@acme.com", users.RoleAdmin), user: mkCookie("maria@acme.com", users.RoleUser)}
+	e := &adminEnv{org: org, admin: mkCookie("admin@acme.com", users.RoleAdmin), user: mkCookie("maria@acme.com", users.RoleUser), users: us, mkUser: mkCookie}
 	if mu, err := us.GetByEmail(ctx, org, "maria@acme.com"); err == nil {
 		e.userID = mu.ID
 	}
@@ -103,7 +106,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	}
 	appSvc := &apps.Service{Repo: e.apps, Areas: e.areas, Recipes: e.rec, AIKeys: aiKeys, Starter: e.eng, Audit: au}
 	auapi := &AreasUsersAPI{Areas: areaSvc, Users: us}
-	apapi := &AppsAPI{Svc: appSvc, Areas: e.areas, Engine: e.eng}
+	apapi := &AppsAPI{Svc: appSvc, Areas: e.areas, Engine: e.eng, KeyAreas: aiKeys}
 	e.alerts = alerts.New(d)
 	e.d = d
 	e.lock = &workspaces.Lock{DB: d}
@@ -118,7 +121,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 		HostDisk:   func() (uint64, uint64, error) { return 500 << 30, 180 << 30, nil }}
 
 	e.h = Router(Deps{
-		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Settings: set,
+		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Apps: e.apps, Settings: set,
 		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount},
 	})
 	return e

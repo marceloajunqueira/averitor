@@ -31,14 +31,18 @@ type userDTO struct {
 	Role        string   `json:"role"`
 	LastLoginAt string   `json:"lastLoginAt,omitempty"`
 	AreaIDs     []string `json:"areaIds"`
+	// AdminAreaIDs são as áreas em que a pessoa é admin de área (subconjunto de AreaIDs).
+	AdminAreaIDs []string `json:"adminAreaIds"`
 }
 
 // Mount registra as rotas.
 func (a *AreasUsersAPI) Mount(mux *http.ServeMux, g Guards) {
-	mux.Handle("GET /api/v1/areas", g.Admin(http.HandlerFunc(a.listAreas)))
+	mux.Handle("GET /api/v1/areas", g.Manager(http.HandlerFunc(a.listAreas)))
 	mux.Handle("POST /api/v1/areas", g.Admin(http.HandlerFunc(a.createArea)))
 	mux.Handle("PUT /api/v1/areas/{id}/members/{userId}", g.Admin(http.HandlerFunc(a.addMember)))
 	mux.Handle("DELETE /api/v1/areas/{id}/members/{userId}", g.Admin(http.HandlerFunc(a.removeMember)))
+	mux.Handle("PUT /api/v1/areas/{id}/members/{userId}/admin", g.Admin(http.HandlerFunc(a.setMemberAdmin(true))))
+	mux.Handle("DELETE /api/v1/areas/{id}/members/{userId}/admin", g.Admin(http.HandlerFunc(a.setMemberAdmin(false))))
 	mux.Handle("GET /api/v1/users", g.Admin(http.HandlerFunc(a.listUsers)))
 	mux.Handle("POST /api/v1/users", g.Admin(http.HandlerFunc(a.createUser)))
 	mux.Handle("PATCH /api/v1/users/{id}", g.Admin(http.HandlerFunc(a.updateUser)))
@@ -52,6 +56,9 @@ func (a *AreasUsersAPI) listAreas(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]areaDTO, 0, len(list))
 	for _, ar := range list {
+		if !canManageArea(r, ar.ID) {
+			continue
+		}
 		m, err := a.Areas.Repo.Members(r.Context(), ar.ID)
 		if err != nil {
 			writeErr(w, err)
@@ -94,6 +101,17 @@ func (a *AreasUsersAPI) addMember(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// setMemberAdmin faz de um membro da área admin de área (on) ou tira o papel (off).
+func (a *AreasUsersAPI) setMemberAdmin(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := a.Areas.SetMemberAdmin(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), r.PathValue("userId"), on); err != nil {
+			writeErr(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
 func (a *AreasUsersAPI) removeMember(w http.ResponseWriter, r *http.Request) {
 	if err := a.Areas.RemoveMember(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), r.PathValue("userId")); err != nil {
 		writeErr(w, err)
@@ -119,7 +137,12 @@ func (a *AreasUsersAPI) listUsers(w http.ResponseWriter, r *http.Request) {
 		for _, ar := range ars {
 			ids = append(ids, ar.ID)
 		}
-		out = append(out, userDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, LastLoginAt: u.LastLoginAt, AreaIDs: ids})
+		adminIDs, err := a.Areas.Repo.AdminAreaIDs(r.Context(), orgOf(r), u.ID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		out = append(out, userDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, LastLoginAt: u.LastLoginAt, AreaIDs: ids, AdminAreaIDs: adminIDs})
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
 }

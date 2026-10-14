@@ -208,4 +208,4 @@ export class AppLogPage extends LitElement {
   }
 }
 
-registerRoute({ pattern: '/admin/apps/:id/log', tag: 'app-log-page', adminOnly: true });
+registerRoute({ pattern: '/admin/apps/:id/log', tag: 'app-log-page', adminOnly: true, areaAdmin: true });

@@ -158,4 +158,4 @@ export class AppBackupsPage extends LitElement {
   }
 }
 
-registerRoute({ pattern: '/admin/apps/:id/backups', tag: 'app-backups-page', adminOnly: true });
+registerRoute({ pattern: '/admin/apps/:id/backups', tag: 'app-backups-page', adminOnly: true, areaAdmin: true });

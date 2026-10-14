@@ -15,8 +15,14 @@ export class ApiError extends Error {
 export interface Me {
   user: { id: string; email: string; name: string; role: 'admin' | 'user' };
   areas: { id: string; name: string; slug: string }[];
+  /** Áreas em que a pessoa é admin de área (vazio para o admin da organização, que administra todas). */
+  adminAreaIds?: string[];
   language?: string;
 }
+
+/** Admin de área: administra os apps das áreas dele, sem ser admin da organização. */
+export const isAreaAdmin = (me: Me): boolean =>
+  me.user.role !== 'admin' && (me.adminAreaIds?.length ?? 0) > 0;
 
 type Body = unknown;
 

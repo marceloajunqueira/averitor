@@ -73,6 +73,8 @@ export interface AIKey {
   supportsPromptCache: boolean;
   /** Quantos apps usam a chave. */
   apps: number;
+  /** Áreas que podem usar a chave; sem áreas, só o admin usa. */
+  areaIds?: string[];
   createdAt: string;
 }
 
@@ -127,6 +129,7 @@ export interface UserInfo {
   role: 'admin' | 'user';
   lastLoginAt?: string;
   areaIds: string[];
+  adminAreaIds?: string[];
 }
 
 export interface StepView {
