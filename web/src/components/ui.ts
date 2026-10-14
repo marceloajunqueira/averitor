@@ -294,6 +294,10 @@ export const pageStyles = css`
     outline: 2px solid var(--md-sys-color-primary);
     outline-offset: 2px;
   }
+  .pick button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
   md-outlined-text-field,
   md-outlined-select {
     width: 100%;
@@ -461,21 +465,32 @@ export function textField(
  * ele marca todos e, com todos marcados, desmarca todos.
  */
 export function chipPicker(
-  items: { id: string; name: string }[],
+  items: { id: string; name: string; locked?: boolean }[],
   selected: string[],
   allLabel: string,
   onChange: (ids: string[]) => void,
+  opts: { disabled?: boolean; lockedHint?: string } = {},
 ): TemplateResult {
-  const all = items.length > 0 && items.every((i) => selected.includes(i.id));
+  // itens travados não mudam nem com "Todas"
+  const free = items.filter((i) => !i.locked).map((i) => i.id);
+  const all = free.length > 0 && free.every((id) => selected.includes(id));
   const toggle = (id: string) =>
     onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const toggleAll = () =>
+    onChange(all ? selected.filter((id) => !free.includes(id)) : [...new Set([...selected, ...free])]);
   return html`<div class="pick" role="group">
-    <button type="button" aria-pressed=${all ? 'true' : 'false'} @click=${() => onChange(all ? [] : items.map((i) => i.id))}>
+    <button type="button" aria-pressed=${all ? 'true' : 'false'} ?disabled=${opts.disabled || free.length === 0} @click=${toggleAll}>
       ${allLabel}
     </button>
     ${items.map(
       (i) =>
-        html`<button type="button" aria-pressed=${selected.includes(i.id) ? 'true' : 'false'} @click=${() => toggle(i.id)}>
+        html`<button
+          type="button"
+          aria-pressed=${selected.includes(i.id) ? 'true' : 'false'}
+          ?disabled=${opts.disabled || i.locked}
+          title=${ifDefined(i.locked ? opts.lockedHint : undefined)}
+          @click=${() => toggle(i.id)}
+        >
           ${i.name}
         </button>`,
     )}

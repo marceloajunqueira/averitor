@@ -107,7 +107,10 @@ describe('access-panel', () => {
     expect(text).toContain('Público');
     expect(text).toContain('Somente o administrador pode tornar um app público');
     expect(text).toContain('3 membros da área têm acesso');
-    expect(text).toContain('(você não faz parte desta área)');
+    const chips = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.pick button')];
+    expect(chips.map((c) => c.textContent!.trim())).toEqual(['Todas', 'Financeiro', 'Vendas']);
+    expect(chips.map((c) => c.disabled)).toEqual([false, false, true]);
+    expect(chips[2]!.title).toBe('(você não faz parte desta área)');
     expect(text).toContain('Falha ao sincronizar');
     expect(text).toContain('falhou');
     const radios = [...el.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=radio]')];
@@ -116,6 +119,21 @@ describe('access-panel', () => {
       'md-filled-button',
     )!;
     expect(save.disabled).toBe(true); // nada mudou
+  });
+
+  it('"Todas" marca as áreas liberadas, sem mexer nas travadas, e desmarca ao clicar de novo', async () => {
+    const areas = [
+      { id: 'a1', name: 'Financeiro', selected: false, locked: false },
+      { id: 'a2', name: 'Vendas', selected: false, locked: false },
+      { id: 'a3', name: 'Diretoria', selected: false, locked: true },
+    ];
+    const el = await mount({ ...base, areas });
+    const chips = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.pick button')];
+    const pressed = () => chips().map((c) => c.getAttribute('aria-pressed'));
+    chips()[0]!.click();
+    await vi.waitFor(() => expect(pressed()).toEqual(['true', 'true', 'true', 'false']));
+    chips()[0]!.click();
+    await vi.waitFor(() => expect(pressed()).toEqual(['false', 'false', 'false', 'false']));
   });
 
   it('o admin escolhe público e só salva depois de confirmar o aviso', async () => {

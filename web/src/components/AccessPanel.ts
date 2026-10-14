@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { api, errorMessage, get } from '../api/client';
 import type { AccessMode, AccessView } from '../api/types';
-import { pageStyles, textField } from './ui';
+import { chipPicker, pageStyles, textField } from './ui';
 import { t } from '../i18n';
 
 const MODES: AccessMode[] = ['areas', 'emails', 'public'];
@@ -148,10 +148,6 @@ export class AccessPanel extends LitElement {
     }
   }
 
-  private toggleArea(id: string, on: boolean): void {
-    this.areaIds = on ? [...this.areaIds, id] : this.areaIds.filter((x) => x !== id);
-  }
-
   override render() {
     const v = this.view;
     if (!v)
@@ -228,17 +224,10 @@ export class AccessPanel extends LitElement {
 
   private renderAreas(v: AccessView) {
     return html`<span class="areas">
-      ${v.areas.map(
-        (a) =>
-          html`<label class="check"
-            ><md-checkbox
-              ?checked=${this.areaIds.includes(a.id)}
-              ?disabled=${a.locked || this.busy}
-              @change=${(e: Event) => this.toggleArea(a.id, (e.target as HTMLInputElement).checked)}
-            ></md-checkbox
-            >${a.name}${a.locked ? html` <span class="muted">${t('access.area_locked')}</span>` : nothing}</label
-          >`,
-      )}
+      ${chipPicker(v.areas, this.areaIds, t('recipes.all_areas'), (ids) => (this.areaIds = ids), {
+        disabled: this.busy,
+        lockedHint: t('access.area_locked'),
+      })}
       <span class="muted">${t('access.members', { n: v.members })}</span>
     </span>`;
   }
