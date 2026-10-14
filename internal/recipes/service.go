@@ -170,6 +170,26 @@ func (s *Service) checkAreas(ctx context.Context, orgID string, ids []string) er
 	return nil
 }
 
+// Rename troca o nome da Receita (o nome é único na organização).
+func (s *Service) Rename(ctx context.Context, orgID, actor, recipeID, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("%w: nome vazio", ErrInvalid)
+	}
+	cur, err := s.Repo.Get(ctx, orgID, recipeID)
+	if err != nil {
+		return err
+	}
+	if cur.Name == name {
+		return nil
+	}
+	if err := s.Repo.Rename(ctx, orgID, recipeID, name); err != nil {
+		return err
+	}
+	s.record(ctx, orgID, actor, "recipe.rename", recipeID, map[string]any{"from": cur.Name, "to": name})
+	return nil
+}
+
 // SetAreas define as áreas que enxergam a Receita.
 func (s *Service) SetAreas(ctx context.Context, orgID, actor, recipeID string, areaIDs []string) error {
 	if _, err := s.Repo.Get(ctx, orgID, recipeID); err != nil {

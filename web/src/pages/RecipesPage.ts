@@ -1,11 +1,11 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { del, errorMessage, get, post, put } from '../api/client';
+import { api, del, errorMessage, get, post, put } from '../api/client';
 import type { AgentId, AgentInfo, Area, Connection, EditorConfig, PromptBlocks, Recipe } from '../api/types';
 import '../components/recipe-files';
 import type { InitialFile, RecipeFiles } from '../components/recipe-files';
 import '../components/zoo-editor';
-import { pageStyles, selectField, textField } from '../components/ui';
+import { chipPicker, pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 
@@ -252,6 +252,9 @@ export class RecipesPage extends LitElement {
     };
     try {
       if (d.id) {
+        const current = this.recipes.find((r) => r.id === d.id)?.name;
+        if (d.name.trim() !== '' && d.name.trim() !== current)
+          await api('PATCH', `/api/v1/recipes/${d.id}`, { name: d.name.trim() });
         await post(`/api/v1/recipes/${d.id}/versions`, spec);
         await put(`/api/v1/recipes/${d.id}/areas`, { areaIds: d.areaIds });
       } else {
@@ -470,7 +473,7 @@ export class RecipesPage extends LitElement {
     return html`
       <div class="form">
         <h2>${d.id ? t('recipes.new_version') : t('recipes.new')}</h2>
-        ${d.id ? nothing : textField(t('recipes.name'), d.name, (v) => this.set({ name: v }))}
+        ${textField(t('recipes.name'), d.name, (v) => this.set({ name: v }))}
         <div class="row">
           ${selectField(t('recipes.origin'), d.repoConnectionId, conns(this.repos), (v) => this.set({ repoConnectionId: v }))}
           ${selectField(t('recipes.destination'), d.publisherConnectionId, conns(this.pubs), (v) => this.set({ publisherConnectionId: v }))}
@@ -509,22 +512,7 @@ export class RecipesPage extends LitElement {
         </div>
         <div>
           <strong>${t('recipes.available_in')}</strong>
-          ${this.areas.length === 0 ? html`<p class="muted">${t('recipes.no_areas_yet')}</p>` : nothing}
-          ${this.areas.map(
-            (a) =>
-              html`<label class="check"
-                ><md-checkbox
-                  ?checked=${d.areaIds.includes(a.id)}
-                  @change=${(e: Event) => {
-                    const on = (e.target as HTMLInputElement).checked;
-                    this.set({
-                      areaIds: on ? [...d.areaIds, a.id] : d.areaIds.filter((x) => x !== a.id),
-                    });
-                  }}
-                ></md-checkbox
-                >${a.name}</label
-              >`,
-          )}
+          ${this.areas.length === 0 ? html`<p class="muted">${t('recipes.no_areas_yet')}</p>` : chipPicker(this.areas, d.areaIds, t('recipes.all_areas'), (ids) => this.set({ areaIds: ids }))}
         </div>
         ${d.id ? html`<p class="muted">${t('recipes.version_note')}</p>` : nothing}
         <div class="toolbar">

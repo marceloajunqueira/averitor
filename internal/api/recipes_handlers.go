@@ -100,6 +100,7 @@ func (a *RecipesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/recipes/prompt-blocks", g.Admin(http.HandlerFunc(a.promptBlocks)))
 	mux.Handle("POST /api/v1/recipes/prompt-preview", g.Admin(http.HandlerFunc(a.promptPreview)))
 	mux.Handle("POST /api/v1/recipes/{id}/versions", g.Admin(http.HandlerFunc(a.newVersion)))
+	mux.Handle("PATCH /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.rename)))
 	mux.Handle("PUT /api/v1/recipes/{id}/areas", g.Admin(http.HandlerFunc(a.setAreas)))
 	mux.Handle("DELETE /api/v1/recipes/{id}", g.Admin(http.HandlerFunc(a.remove)))
 	mux.Handle("POST /api/v1/apps/{id}/recipe", g.Admin(http.HandlerFunc(a.changeAppRecipe)))
@@ -223,6 +224,20 @@ func (a *RecipesAPI) newVersion(w http.ResponseWriter, r *http.Request) {
 		Version int `json:"version"`
 		versionDTO
 	}{v.Version, toVersionDTO(v)})
+}
+
+func (a *RecipesAPI) rename(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := a.Svc.Rename(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), in.Name); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *RecipesAPI) setAreas(w http.ResponseWriter, r *http.Request) {

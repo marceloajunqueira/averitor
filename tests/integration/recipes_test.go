@@ -132,6 +132,36 @@ func TestDeleteRecipeInUseIsBlocked(t *testing.T) {
 	}
 }
 
+func TestRenameRecipe(t *testing.T) {
+	e := newRecipeEnv(t)
+	area, _ := e.areas.Create(e.ctx, e.org, "Financeiro")
+	r, v, _ := e.svc.Create(e.ctx, e.org, "", "Web", e.spec(""), nil)
+	other, _, _ := e.svc.Create(e.ctx, e.org, "", "Outra", e.spec(""), nil)
+	app := &apps.App{OrgID: e.org, AreaID: area.ID, RecipeID: r.ID, RecipeVersionID: v.ID, Name: "orcamento"}
+	if err := e.apps.Create(e.ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Rename(e.ctx, e.org, "", r.ID, "  Painel  "); err != nil {
+		t.Fatalf("renomear: %v", err)
+	}
+	if got, _ := e.svc.Repo.Get(e.ctx, e.org, r.ID); got == nil || got.Name != "Painel" {
+		t.Fatalf("nome depois de renomear = %+v", got)
+	}
+	if err := e.svc.Rename(e.ctx, e.org, "", r.ID, "Outra"); !errors.Is(err, recipes.ErrNameTaken) {
+		t.Fatalf("nome de outra Receita: %v", err)
+	}
+	if err := e.svc.Rename(e.ctx, e.org, "", r.ID, "  "); !errors.Is(err, recipes.ErrInvalid) {
+		t.Fatalf("nome vazio: %v", err)
+	}
+	if err := e.svc.Rename(e.ctx, e.org, "", "nao-existe", "X"); !errors.Is(err, recipes.ErrNotFound) {
+		t.Fatalf("Receita inexistente: %v", err)
+	}
+	if got, _ := e.apps.Get(e.ctx, e.org, app.ID); got == nil || got.RecipeID != r.ID || got.RecipeVersionID != v.ID {
+		t.Fatalf("o app deve continuar na mesma Receita e versão: %+v", got)
+	}
+	_ = other
+}
+
 func TestRecipeValidation(t *testing.T) {
 	e := newRecipeEnv(t)
 	bad := e.spec("")

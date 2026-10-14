@@ -264,6 +264,36 @@ export const pageStyles = css`
     gap: 8px;
     align-items: center;
   }
+  .pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+    max-height: 168px;
+    overflow-y: auto;
+  }
+  .pick button {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 4px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant);
+    cursor: pointer;
+  }
+  .pick button:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  }
+  .pick button[aria-pressed='true'] {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+    border-color: transparent;
+  }
+  .pick button:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+  }
   md-outlined-text-field,
   md-outlined-select {
     width: 100%;
@@ -424,6 +454,32 @@ export function textField(
     .value=${String(value)}
     @input=${(e: Event) => onInput((e.target as HTMLInputElement).value)}
   ></md-outlined-text-field>`;
+}
+
+/**
+ * Escolha de vários itens em botões-etiqueta que quebram de linha (cabem muitos em pouco espaço), com "Todas" na frente:
+ * ele marca todos e, com todos marcados, desmarca todos.
+ */
+export function chipPicker(
+  items: { id: string; name: string }[],
+  selected: string[],
+  allLabel: string,
+  onChange: (ids: string[]) => void,
+): TemplateResult {
+  const all = items.length > 0 && items.every((i) => selected.includes(i.id));
+  const toggle = (id: string) =>
+    onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  return html`<div class="pick" role="group">
+    <button type="button" aria-pressed=${all ? 'true' : 'false'} @click=${() => onChange(all ? [] : items.map((i) => i.id))}>
+      ${allLabel}
+    </button>
+    ${items.map(
+      (i) =>
+        html`<button type="button" aria-pressed=${selected.includes(i.id) ? 'true' : 'false'} @click=${() => toggle(i.id)}>
+          ${i.name}
+        </button>`,
+    )}
+  </div>`;
 }
 
 /** Lista de seleção Material; options são [valor, rótulo]. */

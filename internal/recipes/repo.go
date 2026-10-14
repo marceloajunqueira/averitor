@@ -230,6 +230,21 @@ func (r *Repo) GetVersion(ctx context.Context, versionID string) (*Version, erro
 	return scanVersion(r.db.Read.QueryRowContext(ctx, `SELECT `+verCols+` FROM recipe_versions WHERE id = ?`, versionID))
 }
 
+// Rename troca o nome da Receita; os apps a referenciam pelo identificador, então nada mais muda.
+func (r *Repo) Rename(ctx context.Context, orgID, id, name string) error {
+	res, err := r.db.Write.ExecContext(ctx, `UPDATE recipes SET name = ? WHERE org_id = ? AND id = ?`, name, orgID, id)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed: recipes.org_id, recipes.name") {
+			return ErrNameTaken
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SetAreas substitui as áreas às quais a Receita está disponível.
 func (r *Repo) SetAreas(ctx context.Context, recipeID string, areaIDs []string) error {
 	tx, err := r.db.Write.BeginTx(ctx, nil)
