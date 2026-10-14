@@ -7,6 +7,7 @@ import { activityBar, iconButton, pageStyles } from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
+import { withBase } from '../base';
 
 /** Apps do user: mesmo visual da lista do admin, só com o que ele pode fazer (abrir, terminal e publicação). */
 @customElement('my-apps-page')
@@ -217,6 +218,11 @@ export class MyAppsPage extends LitElement {
                     caption: t('apps.terminal'),
                     disabled: notReady,
                   })
+                : nothing
+            }
+            ${
+              a.state === 'running' && !busy
+                ? iconButton('preview', t('chat.view_app'), () => window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'), { caption: t('chat.view_app') })
                 : nothing
             }
             ${

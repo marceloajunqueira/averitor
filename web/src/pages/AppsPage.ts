@@ -15,6 +15,7 @@ import {
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
+import { withBase } from '../base';
 
 interface EditDraft {
   appId: string;
@@ -821,6 +822,11 @@ export class AppsPage extends LitElement {
                 : html`
                     ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
                     ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
+                    ${
+                      a.workspaceState === 'running'
+                        ? iconButton('preview', t('chat.view_app'), () => window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'), { caption: t('chat.view_app') })
+                        : nothing
+                    }
                     ${
                       running
                         ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
