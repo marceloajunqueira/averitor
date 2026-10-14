@@ -372,6 +372,12 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 	}
 
 	init := true
+	// sem swap (memória + swap = memória) e com teto de processos: um ambiente descontrolado não pode travar o servidor todo
+	var swap int64
+	if spec.MemoryB > 0 {
+		swap = spec.MemoryB
+	}
+	pids := int64(1024)
 	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/craftero"}
 	for _, m := range spec.Mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
@@ -381,7 +387,7 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		Config: &container.Config{Image: spec.Image, Env: spec.Env, Labels: labels, Cmd: spec.Cmd},
 		HostConfig: &container.HostConfig{
 			Binds:     binds,
-			Resources: container.Resources{Memory: spec.MemoryB, NanoCPUs: spec.NanoCPUs},
+			Resources: container.Resources{Memory: spec.MemoryB, MemorySwap: swap, NanoCPUs: spec.NanoCPUs, PidsLimit: &pids},
 			// O usuário do ambiente pode virar root dentro dele (sudo) para a IA instalar pacotes com apt. Por isso não há
 			// no-new-privileges, e só voltam as capacidades de que sudo, apt e dpkg precisam; o resto continua descartado.
 			// O ambiente segue isolado: rede própria por app, sem socket do Docker, sem --privileged, sem acesso ao host.

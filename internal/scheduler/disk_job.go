@@ -16,8 +16,8 @@ import (
 // ErrDiskLimit é devolvido quando o ambiente está acima do limite de disco da Receita.
 var ErrDiskLimit = errors.New("o diretório do ambiente passou do limite de disco da Receita")
 
-// measureTimeout limita a medição de um ambiente.
-const measureTimeout = time.Minute
+// measureTimeout limita a medição de um ambiente (maior que o prazo do du dentro dele).
+const measureTimeout = 150 * time.Second
 
 // DiskDeps reúne o que a medição de disco usa.
 type DiskDeps struct {
@@ -42,7 +42,7 @@ func (d *DiskDeps) limitBytes(ctx context.Context, app *apps.App) (int64, error)
 }
 
 // MeasureApp mede um ambiente, guarda a amostra e gera o alerta disk_limit se passou do limite.
-// É chamada pelo agendador (a cada minuto, com o ambiente ligado) e ao parar o ambiente.
+// É chamada pelo agendador (a cada 5 minutos, com o ambiente ligado) e ao parar o ambiente.
 func (d *DiskDeps) MeasureApp(ctx context.Context, app *apps.App, ws *apps.Workspace) error {
 	used, err := d.Measure(ctx, app.ID)
 	if err != nil {

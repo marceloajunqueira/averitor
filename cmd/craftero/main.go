@@ -246,6 +246,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	wsSvc.GateReady = true
+	wsSvc.HostMemory = metrics.ReadHostMemory
 	appsAPI.DisplayState = wsSvc.DisplayState
 	backupSvc := &backups.Service{Runtime: dockerClient, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
@@ -431,7 +432,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return ""
 		}}).Run)
 	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
-	sched.Register("disco", time.Minute, scheduler.DiskJob(diskDeps))
+	sched.RegisterTimeout("disco", 5*time.Minute, 30*time.Minute, scheduler.DiskJob(diskDeps))
 	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
 	sched.Register("metricas", 30*time.Second, collector.Collect)
 	sched.Register("chave-ia", time.Hour, aiProbe.Run)

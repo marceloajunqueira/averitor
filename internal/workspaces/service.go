@@ -147,6 +147,8 @@ type Service struct {
 	Probe func(ctx context.Context, addr string) bool
 	// GateReady faz o ambiente só contar como ligado depois que a interface do agente atende (sonda HTTP).
 	GateReady bool
+	// HostMemory (opcional) devolve a memória total e a disponível do servidor; com menos de minHostFreeBytes livres, nenhum ambiente liga.
+	HostMemory func() (total, available uint64, err error)
 
 	readyMu   sync.Mutex
 	readyApps map[string]bool // app -> a interface do agente já atendeu desde que o ambiente ligou
@@ -472,8 +474,17 @@ func (s *Service) enqueueStop(ctx context.Context, orgID, appID, reason string) 
 	return nil
 }
 
+// minHostFreeBytes é a memória que o servidor precisa ter livre (MemAvailable) para ligar mais um ambiente.
+const minHostFreeBytes = 2 << 30
+
 // checkCapacity não conta o próprio ambiente: ao esperar na fila ele já está "starting" e se bloquearia sozinho.
 func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, st *settings.Settings) error {
+	if s.HostMemory != nil {
+		if _, avail, err := s.HostMemory(); err == nil && avail < minHostFreeBytes {
+			slog.Warn("pouca memória livre no servidor: ambiente não ligado", "app", app.Name, "availableMB", avail>>20)
+			return ErrCapacityFull
+		}
+	}
 	if st.MaxRunning <= 0 {
 		return nil
 	}
