@@ -268,5 +268,5 @@ proxy. Com HTTPS no proxy, defina `CRAFTERO_PUBLIC_URL` com `https://`: os cooki
 
 - Executa sem privilégios (uid 10001) e sem acesso ao socket do Docker.
 - Credenciais (tokens de conexão, chave de IA) ficam criptografadas (AES-256-GCM) e nunca voltam pela API.
-- Cada ambiente roda sem privilégios, sem capacidades extras e com rede própria.
+- Cada ambiente roda isolado: rede própria, sem socket do Docker, sem `--privileged` e com poucas capacidades. O usuário `craftero` pode virar root dentro do ambiente (`sudo`, sem `no-new-privileges`) para a IA instalar pacotes com `apt`; o que ela instala é descartado quando o ambiente desliga, e só o `apt.txt` do app é reinstalado ao ligar.
 - O acesso ao editor exige sessão, pertencimento à área e o bloqueio do editor.

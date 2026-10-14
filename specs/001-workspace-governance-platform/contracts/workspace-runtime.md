@@ -10,7 +10,7 @@ dependências Python do app, instaladas em segundo plano pelo entrypoint (FR-026
 - Nome: `craftero-ws-{appId}`; **rede própria** `craftero-net-{appId}` (bridge com saída para a internet), criada ao iniciar e
   removida ao parar, na qual só esse contêiner e o Craftero estão conectados; sem portas publicadas no host; o proxy acessa
   `:13337` por essa rede. Nenhum outro contêiner alcança o editor.
-- Usuário não root (`craftero`), sem `sudo`, sem `--privileged`, sem capacidades extras.
+- Usuário `craftero` com `sudo` sem senha (root só dentro do ambiente, para instalar pacotes com apt; sem `no-new-privileges`), sem `--privileged`, sem socket do Docker e apenas com as capacidades necessárias ao apt/dpkg (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `SETUID`, `SETGID`, `SYS_CHROOT`, `KILL`, `AUDIT_WRITE`).
 - O usuário `craftero` tem uid/gid 1000 (`CRAFTERO_WORKSPACE_UID`). O diretório do app precisa pertencer a esse uid: o Craftero,
   que roda sem privilégios, cria e remove o diretório por um contêiner auxiliar de vida curta (usuário root, só com
   `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER`, sem rede, com a mesma imagem do workspace). Os bind mounts usam o caminho do host informado em

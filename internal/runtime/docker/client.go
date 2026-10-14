@@ -380,11 +380,14 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{Image: spec.Image, Env: spec.Env, Labels: labels, Cmd: spec.Cmd},
 		HostConfig: &container.HostConfig{
-			Binds:       binds,
-			Resources:   container.Resources{Memory: spec.MemoryB, NanoCPUs: spec.NanoCPUs},
-			CapDrop:     []string{"ALL"},
-			SecurityOpt: []string{"no-new-privileges"},
-			Init:        &init, // recolhe os processos do pip que terminam em segundo plano
+			Binds:     binds,
+			Resources: container.Resources{Memory: spec.MemoryB, NanoCPUs: spec.NanoCPUs},
+			// O usuário do ambiente pode virar root dentro dele (sudo) para a IA instalar pacotes com apt. Por isso não há
+			// no-new-privileges, e só voltam as capacidades de que sudo, apt e dpkg precisam; o resto continua descartado.
+			// O ambiente segue isolado: rede própria por app, sem socket do Docker, sem --privileged, sem acesso ao host.
+			CapDrop: []string{"ALL"},
+			CapAdd:  []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETUID", "SETGID", "SYS_CHROOT", "KILL", "AUDIT_WRITE"},
+			Init:    &init, // recolhe os processos do pip que terminam em segundo plano
 		},
 		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{netName: {}}},
 		Name:             name,

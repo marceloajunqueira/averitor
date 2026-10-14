@@ -23,6 +23,9 @@ craftero_step() {
 craftero_prepare_dirs() {
   mkdir -p "$HOME_DIR/.craftero" "$HOME_DIR/.ssh" "$WORKDIR"
   chmod 700 "$HOME_DIR/.ssh"
+  # terminais interativos não leem BASH_ENV: carregam o mesmo arquivo pelo .bashrc
+  grep -qs 'craftero/apt-env.sh' "$HOME_DIR/.bashrc" 2>/dev/null \
+    || echo '[ -f /usr/local/lib/craftero/apt-env.sh ] && . /usr/local/lib/craftero/apt-env.sh' >> "$HOME_DIR/.bashrc"
 }
 
 # 2. credencial de escrita do repositório: token HTTPS de quem usa o editor ou chave de implantação, se ainda não existir
@@ -107,6 +110,14 @@ craftero_install_deps() {
       echo failed > "$deps_dir/deps.status"
     fi
   ) 9> "$deps_dir/deps.lock"
+}
+
+# 4d. pacotes do sistema pedidos no apt.txt (craftero-apt, sem root) e, depois, as dependências Python: as bibliotecas
+# do sistema precisam estar no lugar antes do pip e do app. Em segundo plano, como a instalação do pip.
+craftero_install_all() {
+  if command -v craftero-apt >/dev/null 2>&1; then (cd "$WORKDIR" && craftero-apt sync) || true; fi
+  if [ -f /usr/local/lib/craftero/apt-env.sh ]; then . /usr/local/lib/craftero/apt-env.sh; fi
+  craftero_install_deps
 }
 
 # Passos 1 a 3 na ordem de sempre.

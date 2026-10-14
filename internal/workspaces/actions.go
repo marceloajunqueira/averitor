@@ -88,9 +88,12 @@ type PreviewResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// depsScript instala o requirements.txt da pasta do app se ele mudou desde a última instalação; roda antes do app da prévia,
-// e o lock evita duas instalações ao mesmo tempo (a do início do ambiente usa o mesmo arquivo de estado).
+// depsScript instala o que o app pede antes de a prévia subir: os pacotes do sistema do apt.txt (craftero-apt, sem root) e o
+// requirements.txt, só se mudaram desde a última instalação. O lock evita duas instalações ao mesmo tempo (a do início do
+// ambiente usa os mesmos arquivos de estado).
 const depsScript = `dir="$HOME/.craftero"; req="$PWD/requirements.txt"
+if command -v craftero-apt >/dev/null 2>&1; then craftero-apt sync || true; fi
+if [ -f /usr/local/lib/craftero/apt-env.sh ]; then . /usr/local/lib/craftero/apt-env.sh; fi
 if [ -f "$req" ]; then
   sum=$(sha256sum "$req" | cut -d' ' -f1)
   if [ "$(cat "$dir/requirements.sha256" 2>/dev/null)" != "$sum" ]; then
@@ -108,22 +111,40 @@ if [ -f "$req" ]; then
   fi
 fi`
 
-// depsStale diz se o requirements.txt da pasta do app mudou, ou nunca foi instalado, desde a última instalação registrada.
+// depsStale diz se o requirements.txt ou o apt.txt da pasta do app mudou, ou nunca foi instalado, desde a última instalação.
 func (s *Service) depsStale(ctx context.Context, appID, dir string) bool {
-	const script = `cd "$1" 2>/dev/null && [ -f requirements.txt ] || exit 1
-sum=$(sha256sum requirements.txt | cut -d' ' -f1)
-[ "$(cat "$HOME/.craftero/requirements.sha256" 2>/dev/null)" != "$sum" ]`
+	const script = `cd "$1" 2>/dev/null || exit 1
+stale=1
+if [ -f requirements.txt ]; then
+  sum=$(sha256sum requirements.txt | cut -d' ' -f1)
+  [ "$(cat "$HOME/.craftero/requirements.sha256" 2>/dev/null)" != "$sum" ] && stale=0
+fi
+if [ -f apt.txt ]; then
+  sum=$(sha256sum apt.txt | cut -d' ' -f1)
+  [ "$(cat "$HOME/.craftero/apt.sha256" 2>/dev/null)" != "$sum" ] && stale=0
+fi
+exit $stale`
 	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script, "sh", dir}, nil)
 	return err == nil
 }
 
-// depsState diz como vai a instalação das dependências do app (installing, done ou failed); vazio se não há informação.
+// depsState diz como vai a instalação das dependências do app, pacotes do sistema e Python (installing, done ou failed);
+// vazio se não há informação.
 func (s *Service) depsState(ctx context.Context, appID string) string {
-	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `cat "$HOME/.craftero/deps.status" 2>/dev/null; true`}, nil)
+	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `cat "$HOME/.craftero/deps.status" "$HOME/.craftero/apt.status" 2>/dev/null; true`}, nil)
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(out)
+	state := ""
+	for _, line := range strings.Fields(out) {
+		switch {
+		case line == "installing":
+			return line
+		case line == "failed" || state == "":
+			state = line
+		}
+	}
+	return state
 }
 
 // previewWaiting é a resposta enquanto o app sobe, dizendo se o que falta é a instalação das dependências.
@@ -146,9 +167,12 @@ func (s *Service) previewFailed(ctx context.Context, appID string) *PreviewResul
 	return &PreviewResult{State: PreviewFailed}
 }
 
-// depsLogTail devolve o fim do log do pip (sem segredos conhecidos), para a pessoa ver por que a instalação falhou.
+// depsLogTail devolve o fim do log de quem falhou, o apt ou o pip (sem segredos conhecidos), para a pessoa ver o motivo.
 func (s *Service) depsLogTail(ctx context.Context, appID string) string {
-	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `tail -n 12 "$HOME/.craftero/deps.log" 2>/dev/null; true`}, nil)
+	const script = `for k in apt deps; do
+  if [ "$(cat "$HOME/.craftero/$k.status" 2>/dev/null)" = failed ]; then tail -n 12 "$HOME/.craftero/$k.log" 2>/dev/null; fi
+done; true`
+	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script}, nil)
 	if err != nil {
 		return ""
 	}

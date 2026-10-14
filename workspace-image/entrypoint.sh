@@ -73,7 +73,7 @@ if [ -f /opt/extensions/extensions.json ]; then
 fi
 
 # 4c. dependências Python do app em segundo plano (lib/common.sh)
-craftero_install_deps &
+craftero_install_all &
 
 # 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
 craftero_step agent

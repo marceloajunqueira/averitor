@@ -1,0 +1,195 @@
+#!/bin/bash
+# craftero-apt: instala pacotes Debian e os registra no apt.txt da pasta do app (um pacote por linha, vai para o repositório).
+#
+# Dois modos, escolhidos sozinhos:
+#  - com root (sudo liberado no ambiente): apt-get de verdade, com os scripts de instalação dos pacotes. O sistema do
+#    ambiente é refeito a cada ligação, então o apt.txt é reinstalado ao ligar (os .deb ficam em cache na pasta do app).
+#    Se existir um apt-setup.sh na pasta do app, ele roda como root antes (para acrescentar repositórios, por exemplo).
+#    Pacotes que pedem aceite de licença leem ACCEPT_EULA do ambiente (defina ACCEPT_EULA=Y só se a pessoa aceitou).
+#  - sem root: os pacotes (e as dependências que o sistema ainda não tem) são baixados com a lista do Debian (assinada,
+#    verificada pelo apt) e extraídos em ~/.local/apt/root, que persiste; lib/apt-env.sh faz valerem (PATH e
+#    LD_LIBRARY_PATH). Não roda scripts de instalação dos pacotes nem serviços.
+#
+#   craftero-apt install pacote [pacote...]   registra no apt.txt e instala agora
+#   craftero-apt sync [--force]               instala o que o apt.txt pede e ainda não foi instalado
+#   craftero-apt search termo                 procura pacotes pelo nome ou pela descrição
+#   craftero-apt list                         mostra o apt.txt
+#   craftero-apt reset                        esquece o que foi instalado (o apt.txt fica; o próximo sync reinstala)
+set -euo pipefail
+
+HOME_DIR="${HOME:-/home/craftero}"
+BASE="$HOME_DIR/.local/apt"
+ROOT="$BASE/root"
+STATE="$BASE/state"
+ARCHIVES="$BASE/archives"
+META="$HOME_DIR/.craftero"
+if [ -n "${CRAFTERO_APP:-}" ] && [ -d "$HOME_DIR/$CRAFTERO_APP" ]; then LIST="$HOME_DIR/$CRAFTERO_APP/apt.txt"; else LIST="$PWD/apt.txt"; fi
+
+die() { echo "craftero-apt: $*" >&2; exit 1; }
+
+valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]; }
+
+# com sudo liberado no ambiente, usa o apt de verdade
+have_root() { command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; }
+
+APP_DIR="$(dirname "$LIST")"
+ROOT_ARCHIVES="$HOME_DIR/.cache/craftero-apt/archives"
+ROOT_MARK=/tmp/craftero-apt.sum # vale só enquanto este ambiente existe: o sistema é refeito a cada ligação
+
+root_apt() {
+  sudo -n env DEBIAN_FRONTEND=noninteractive ${ACCEPT_EULA:+ACCEPT_EULA="$ACCEPT_EULA"} \
+    apt-get -o Dir::Cache::archives="$ROOT_ARCHIVES" -o APT::Keep-Downloaded-Packages=true -o Dpkg::Options::=--force-confold "$@"
+}
+
+root_refresh() {
+  if [ -z "$(find /var/lib/apt/lists -maxdepth 1 -name '*Packages*' -mmin -1440 2>/dev/null | head -n 1)" ]; then
+    sudo -n apt-get update -qq
+  fi
+}
+
+root_install() {
+  local n
+  for n in "$@"; do valid_name "$n" || die "nome de pacote inválido: $n"; done
+  mkdir -p "$ROOT_ARCHIVES/partial"
+  if [ -f "$APP_DIR/apt-setup.sh" ]; then
+    echo "rodando apt-setup.sh"
+    sudo -n env ${ACCEPT_EULA:+ACCEPT_EULA="$ACCEPT_EULA"} bash "$APP_DIR/apt-setup.sh"
+  fi
+  root_refresh
+  if [ "$#" -gt 0 ]; then root_apt install -y --no-install-recommends "$@"; fi
+  sudo -n chown -R "$(id -u):$(id -g)" "$HOME_DIR/.cache/craftero-apt" 2>/dev/null || true
+}
+
+# nomes de pacotes do apt.txt: um ou mais por linha, "#" começa comentário
+list_names() {
+  [ -f "$LIST" ] || return 0
+  sed 's/#.*//' "$LIST" | tr -s ' \t\r' '\n\n\n' | sed '/^$/d'
+}
+
+apt_opts() {
+  APT_OPTS=(-o Dir::State="$STATE" -o Dir::State::lists="$STATE/lists" -o Dir::Cache="$STATE/cache"
+    -o Dir::Cache::archives="$ARCHIVES" -o Dir::State::status=/var/lib/dpkg/status
+    -o Debug::NoLocking=1 -o APT::Sandbox::User= -o APT::Get::Assume-Yes=true)
+}
+
+refresh_lists() {
+  mkdir -p "$STATE/lists/partial" "$ARCHIVES/partial"
+  # a lista do Debian muda devagar: atualiza no máximo uma vez por dia
+  if [ -z "$(find "$STATE/updated" -mmin -1440 2>/dev/null)" ]; then
+    apt-get "${APT_OPTS[@]}" update -qq
+    touch "$STATE/updated"
+  fi
+}
+
+# baixa (se preciso), confere o hash e extrai um .deb; arquivo hash vem do apt no formato ALGORITMO:valor
+fetch_deb() {
+  local url="$1" file="$2" hash="$3" algo want got
+  algo="${hash%%:*}"
+  want="${hash#*:}"
+  if [ -f "$ARCHIVES/$file" ]; then
+    got=$(hash_of "$algo" "$ARCHIVES/$file")
+    [ "$got" = "$want" ] || rm -f "$ARCHIVES/$file"
+  fi
+  if [ ! -f "$ARCHIVES/$file" ]; then
+    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 -o "$ARCHIVES/$file.part" "$url"
+    got=$(hash_of "$algo" "$ARCHIVES/$file.part")
+    if [ "$got" != "$want" ]; then rm -f "$ARCHIVES/$file.part"; die "hash de $file não confere"; fi
+    mv "$ARCHIVES/$file.part" "$ARCHIVES/$file"
+  fi
+  dpkg -x "$ARCHIVES/$file" "$ROOT"
+}
+
+hash_of() {
+  case "$1" in
+    SHA256) sha256sum "$2" | cut -d' ' -f1 ;;
+    SHA512) sha512sum "$2" | cut -d' ' -f1 ;;
+    SHA1) sha1sum "$2" | cut -d' ' -f1 ;;
+    MD5Sum | MD5) md5sum "$2" | cut -d' ' -f1 ;;
+    *) die "algoritmo de hash desconhecido: $1" ;;
+  esac
+}
+
+install_packages() {
+  local n uris url file size hash
+  [ "$#" -gt 0 ] || return 0
+  for n in "$@"; do valid_name "$n" || die "nome de pacote inválido: $n"; done
+  apt_opts
+  refresh_lists
+  mkdir -p "$ROOT" "$BASE/etc"
+  uris=$(apt-get "${APT_OPTS[@]}" install --print-uris -qq "$@") || die "não foi possível resolver os pacotes: $*"
+  while read -r url file size hash; do
+    case "$url" in \'*) ;; *) continue ;; esac
+    url="${url//\'/}"
+    echo "baixando $file"
+    fetch_deb "$url" "$file" "$hash"
+  done <<< "$uris"
+}
+
+write_status() { mkdir -p "$META"; echo "$1" > "$META/apt.status"; }
+
+# instala o que o apt.txt pede; com --force ignora o hash guardado
+do_sync() {
+  local force="${1:-}" sum installed=""
+  mkdir -p "$META"
+  if [ ! -f "$LIST" ] || [ -z "$(list_names)" ]; then rm -f "$META/apt.status" "$META/apt.sha256"; return 0; fi
+  sum=$(sha256sum "$LIST" | cut -d' ' -f1)
+  if have_root; then installed=$(cat "$ROOT_MARK" 2>/dev/null || true); else
+    [ -d "$ROOT" ] && installed=$(cat "$META/apt.sha256" 2>/dev/null || true)
+  fi
+  if [ "$force" != "--force" ] && [ "$installed" = "$sum" ]; then
+    write_status done
+    return 0
+  fi
+  (
+    flock 9
+    write_status installing
+    if timeout 1200 "$0" _run > "$META/apt.log" 2>&1; then
+      echo "$sum" > "$META/apt.sha256"
+      if have_root; then echo "$sum" > "$ROOT_MARK"; fi
+      write_status done
+    else
+      write_status failed
+      tail -n 12 "$META/apt.log" >&2 || true
+      exit 1
+    fi
+  ) 9> "$META/apt.lock"
+}
+
+case "${1:-}" in
+  _run)
+    # só para o timeout do sync: instala todos os pacotes do apt.txt
+    mapfile -t names < <(list_names)
+    if have_root; then root_install "${names[@]}"; else install_packages "${names[@]}"; fi
+    ;;
+  install)
+    shift
+    [ "$#" -gt 0 ] || die "uso: craftero-apt install pacote [pacote...]"
+    for n in "$@"; do valid_name "$n" || die "nome de pacote inválido: $n"; done
+    touch "$LIST"
+    for n in "$@"; do
+      grep -qxE "[[:space:]]*$n[[:space:]]*" "$LIST" || echo "$n" >> "$LIST"
+    done
+    do_sync --force
+    if have_root; then echo "instalado."; else echo "instalado. Para valer no terminal atual: . /usr/local/lib/craftero/apt-env.sh"; fi
+    ;;
+  sync) do_sync "${2:-}" ;;
+  search)
+    shift
+    [ "$#" -gt 0 ] || die "uso: craftero-apt search termo"
+    if have_root; then
+      root_refresh
+      apt-cache search "$@"
+    else
+      apt_opts
+      refresh_lists
+      apt-cache "${APT_OPTS[@]}" search "$@"
+    fi
+    ;;
+  list) [ -f "$LIST" ] && cat "$LIST" || true ;;
+  reset)
+    rm -rf "$ROOT" "$META/apt.sha256" "$META/apt.status"
+    rm -f "$ROOT_MARK"
+    echo "esquecido; o próximo 'craftero-apt sync' reinstala o que está no apt.txt"
+    ;;
+  *) die "uso: craftero-apt install|sync|search|list|reset" ;;
+esac

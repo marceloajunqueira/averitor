@@ -6,7 +6,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git openssh-client ripgrep jq locales procps unzip \
+      ca-certificates curl git openssh-client ripgrep jq locales procps unzip sudo gnupg \
       python3 python3-pip python3-venv \
  && sed -i 's/^# *pt_BR.UTF-8/pt_BR.UTF-8/' /etc/locale.gen && locale-gen \
  && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
@@ -16,20 +16,28 @@ RUN apt-get update \
 ARG STREAMLIT_VERSION=1.45.1
 RUN pip install --no-cache-dir --break-system-packages "streamlit==${STREAMLIT_VERSION}"
 
-# usuário sem privilégios (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID); sem sudo
-RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero
+# usuário craftero (uid/gid 1000, igual a CRAFTERO_WORKSPACE_UID). O ambiente é isolado (rede própria, sem socket do Docker,
+# capacidades limitadas pelo Craftero) e descartável, então o usuário pode virar root dentro dele com sudo, para a IA instalar
+# o que o app precisar com apt.
+RUN groupadd -g 1000 craftero && useradd -m -u 1000 -g 1000 -s /bin/bash craftero \
+ && echo 'craftero ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/craftero && chmod 0440 /etc/sudoers.d/craftero
 
 # /usr/local/bin vem antes de /usr/bin no PATH: este wrapper de git aplica a identidade de quem está usando
 COPY git-identity-wrapper.sh /usr/local/bin/git
 COPY git-credential-craftero.sh /usr/local/bin/git-credential-craftero
 COPY lib/common.sh /usr/local/lib/craftero/common.sh
-RUN chmod 0755 /usr/local/bin/git /usr/local/bin/git-credential-craftero \
- && chmod 0644 /usr/local/lib/craftero/common.sh
+COPY lib/apt-env.sh /usr/local/lib/craftero/apt-env.sh
+COPY craftero-apt /usr/local/bin/craftero-apt
+RUN chmod 0755 /usr/local/bin/git /usr/local/bin/git-credential-craftero /usr/local/bin/craftero-apt \
+ && chmod 0644 /usr/local/lib/craftero/common.sh /usr/local/lib/craftero/apt-env.sh
 
 # O Debian bloqueia "pip install" fora de um venv (PEP 668). O ambiente é isolado e descartável, então o pip pode instalar
 # em ~/.local (pasta persistente do app), e os comandos instalados (streamlit, etc.) ficam no PATH.
 # PIP_NO_CACHE_DIR: o cache do pip não pode crescer dentro do disco do app.
+# BASH_ENV: todo bash não interativo (os comandos da IA) lê apt-env.sh, que faz valer os pacotes que o craftero-apt instala
+# sem root (ficam em ~/.local/apt, pasta persistente do app), caso o ambiente rode sem sudo.
 ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/craftero PIP_BREAK_SYSTEM_PACKAGES=1 \
+    BASH_ENV=/usr/local/lib/craftero/apt-env.sh \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PATH=/home/craftero/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /home/craftero
