@@ -388,7 +388,7 @@ export class RecipesPage extends LitElement {
   }
 
   /** Opções das instruções (cada uma é uma lista) e a identidade visual da empresa. */
-  private renderOptions(d: Draft, b: PromptBlocks) {
+  private renderPromptOptions(d: Draft, b: PromptBlocks) {
     return html`
       <p class="hint">${t('recipes.options_hint')}</p>
       <div class="row">
@@ -438,7 +438,7 @@ export class RecipesPage extends LitElement {
                     this.set({ promptWorkflow: v }),
                   )}
                 </div>
-                ${unused ? html`<p class="hint">${t('recipes.prompt_legacy')}</p>` : this.renderOptions(d, b)}
+                ${unused ? html`<p class="hint">${t('recipes.prompt_legacy')}</p>` : this.renderPromptOptions(d, b)}
               `
             : nothing
         }
