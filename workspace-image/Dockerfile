@@ -8,14 +8,16 @@
 ARG BASE_IMAGE=craftero-workspace-base:dev
 FROM ${BASE_IMAGE}
 
-ARG CODE_SERVER_VERSION=4.100.3
+# vazio = a versão mais recente do code-server; para reproduzir um build, informe --build-arg CODE_SERVER_VERSION=x.y.z
+ARG CODE_SERVER_VERSION=
 LABEL craftero.image="1" \
       org.opencontainers.image.source="https://github.com/marceloajunqueira/craftero"
 
 USER root
 
-# code-server (versão fixa)
-RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- --version "${CODE_SERVER_VERSION}" \
+# code-server (a mais recente, ou a versão do build-arg)
+RUN curl -fsSL https://code-server.dev/install.sh | sh -s -- ${CODE_SERVER_VERSION:+--version "${CODE_SERVER_VERSION}"} \
+ && code-server --version \
  && rm -rf /root/.cache /tmp/*
 
 # extensões baseline, somente leitura, fora do diretório persistente do usuário
@@ -60,6 +62,10 @@ RUN set -eu; \
 
 COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
 RUN chmod 0755 /usr/local/bin/craftero-entrypoint
+
+# Spec Kit pronto (comandos do chat e modelos, sem a constitution do projeto): o entrypoint o copia para a pasta do app com o Copilot
+COPY speckit/ /opt/speckit/
+RUN chmod -R a+rX /opt/speckit && chmod 0755 /opt/speckit/.specify/scripts/bash/*.sh
 
 USER craftero
 ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]

@@ -14,6 +14,12 @@ DATA_DIR="$HOME_DIR/.local/share/code-server"
 mkdir -p "$DATA_DIR/User" "$DATA_DIR/extensions"
 craftero_prepare_repo
 
+# 3b. Spec Kit (só com o Copilot): copia os comandos do chat (.github/skills) e os modelos (.specify) da imagem para a pasta do
+# app, uma única vez; depois disso os arquivos são do app (versionados e editáveis).
+if [ "$AGENT" = "github-copilot" ] && [ -d /opt/speckit ] && [ ! -e "$WORKDIR/.specify" ]; then
+  cp -r /opt/speckit/. "$WORKDIR/" || echo "aviso: não foi possível copiar o Spec Kit" >&2
+fi
+
 # 4. configuração do code-server: padrões + o que a Receita definiu (CRAFTERO_EDITOR_CONFIG)
 BASE_SETTINGS=$(cat <<'JSON'
 {

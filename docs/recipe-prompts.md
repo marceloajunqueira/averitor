@@ -60,6 +60,10 @@ Valores novos de uma opção são um arquivo `.md` em `blocks/option/<nome>/` e 
 A stack `react` precisa de Node.js e npm, que a imagem base (`workspace-image/Dockerfile.base`) copia da imagem oficial `node`. O `package.json` do app é instalado como o `requirements.txt`: ao ligar o ambiente (`lib/common.sh`) e antes de cada prévia (`depsScript`), só quando o `package.json` ou o `package-lock.json` muda; o andamento aparece em `~/.craftero/deps.status`.
 A prévia do app é servida sob um endereço com prefixo e o proxy o remove antes de chegar ao app, então o modelo do React usa `base: './'` e chamadas relativas (`fetch('api/health')`).
 
+## Spec Kit nos ambientes com Copilot
+
+A imagem do editor traz o Spec Kit pronto em `/opt/speckit` (cópia de `workspace-image/speckit`: comandos do chat em `.github/skills/speckit-*` e modelos e scripts em `.specify/`, com a constitution em branco). Só com o agente `github-copilot`, o entrypoint copia esses arquivos para a pasta do app uma única vez (se `.specify` ainda não existe). Depois disso eles são do app: entram na publicação e podem ser editados. Para atualizar a cópia da imagem, gere o Spec Kit com `specify init --here` num repositório limpo e troque o conteúdo de `workspace-image/speckit`. Os comandos de skills exigem um code-server com VS Code recente; a imagem instala a versão mais recente, ou a do build-arg `CODE_SERVER_VERSION`.
+
 ## Limitações
 
 - Os blocos não têm versão: ao editar um bloco, todos os apps que o usam recebem o texto novo na próxima vez que o ambiente ligar.
