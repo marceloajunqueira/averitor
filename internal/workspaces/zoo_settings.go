@@ -23,11 +23,16 @@ var safeAllowed = []string{
 	"git status", "git diff", "git log", "git add", "git commit", "git branch", "ls", "cat", "pwd", "echo", "head", "tail", "wc", "find", "grep", "rg",
 	"mkdir", "cp", "mv", "touch", "python", "python3", "pip install", "pip list", "pip freeze", "streamlit", "pkill -f streamlit",
 	"node", "npm install", "npm run", "npm test",
+	// leitura da internet (documentação e APIs); as formas que enviam dados estão em safeDenied
+	"curl -s", "curl -sL", "curl -sS", "curl -sSL",
 }
 
 // Comandos sempre negados na política "safe".
 var safeDenied = []string{
 	"rm -rf /", "rm -rf ~", "rm -rf *", "git push --force", "git push -f", "git reset --hard", "sudo", "curl | sh", "curl | bash", "wget | sh", "chmod -R 777",
+	// curl que envia dados ou arquivos; só pega as opções logo depois de -s/-sL (opções depois da URL não são vistas)
+	"curl -s -X", "curl -s -d", "curl -s --data", "curl -s -F", "curl -s -T", "curl -s --upload-file",
+	"curl -sL -X", "curl -sL -d", "curl -sL --data", "curl -sL -F", "curl -sL -T", "curl -sL --upload-file",
 }
 
 // ZooTemplate monta o modelo padrão do arquivo de importação do Zoo Code (schema herdado do Roo Code) a partir da
