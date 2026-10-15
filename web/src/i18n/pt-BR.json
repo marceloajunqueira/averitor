@@ -1019,8 +1019,8 @@
   "recipes.option.tests.nenhum": "Só validar pela prévia",
   "recipes.option.tests.automatizados": "Escrever e rodar testes das regras de negócio",
   "recipes.option.docs": "Documentação do app",
-  "recipes.option.docs.nenhum": "Só o MEMORY.md",
-  "recipes.option.docs.readme": "Manter também um README.md",
+  "recipes.option.docs.nenhum": "Somente README e memória",
+  "recipes.option.docs.completa": "README, memória, requisitos e manuais de uso",
   "recipes.visual_identity": "Seguir a identidade visual da empresa",
   "recipes.visual_identity_hint": "Usa o logotipo e a cor principal da personalização (Configurações): eles entram no modelo inicial dos apps criados com esta versão e a IA é instruída a seguir essa identidade.",
   "recipes.agents_extra_hint": "Use só para instruções realmente extras, que não fazem parte do fluxo normal. Idioma, perfil, fluxo, stack e as opções acima já estão nas instruções padrão."

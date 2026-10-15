@@ -31,7 +31,7 @@ BASE_SETTINGS=$(cat <<'JSON'
 JSON
 )
 if [ "$AGENT" = "github-copilot" ]; then
-  AGENT_SETTINGS='{ "chat.commandCenter.enabled": true, "chat.disableAIFeatures": false }'
+  AGENT_SETTINGS='{ "chat.commandCenter.enabled": true, "chat.disableAIFeatures": false, "github.copilot.enable": { "*": true }, "workbench.secondarySideBar.defaultVisibility": "visible" }'
 else
   AGENT_SETTINGS=$(cat <<'JSON'
 {
@@ -56,16 +56,17 @@ printf '{ "locale": "%s" }\n' "$LOCALE_LC" > "$DATA_DIR/argv.json"
 
 # 4b. extensões baseline: ficam somente leitura em /opt/extensions e entram na lista do usuário pelo caminho absoluto
 # (o code-server não tem opção para um segundo diretório de extensões). A baseline vale sobre entradas antigas dela;
-# o que o usuário instalou é mantido. Com o Copilot como agente, o Zoo Code sai da lista (não aparece nem abre sozinho).
-DROP_EXT=""
-if [ "$AGENT" = "github-copilot" ]; then DROP_EXT="zoocodeorganization.zoo-code"; fi
+# o que o usuário instalou é mantido. Cada agente só vê as extensões dele: com o Copilot o Zoo Code sai da lista (não
+# aparece nem abre sozinho) e, com o Zoo Code, saem o Copilot e o Copilot Chat.
+DROP_EXT='["github.copilot","github.copilot-chat"]'
+if [ "$AGENT" = "github-copilot" ]; then DROP_EXT='["zoocodeorganization.zoo-code"]'; fi
 EXT_DIR="$DATA_DIR/extensions"
 if [ -f /opt/extensions/extensions.json ]; then
   BASE_EXT=$(jq -c 'map(del(.relativeLocation))' /opt/extensions/extensions.json 2>/dev/null || echo '[]')
   USER_EXT='[]'
   if [ -f "$EXT_DIR/extensions.json" ]; then USER_EXT=$(cat "$EXT_DIR/extensions.json"); fi
-  if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" --arg drop "$DROP_EXT" \
-      '($base + $user) | unique_by(.identifier.id | ascii_downcase) | map(select((.identifier.id | ascii_downcase) != $drop))' 2>/dev/null); then
+  if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" --argjson drop "$DROP_EXT" \
+      '($base + $user) | unique_by(.identifier.id | ascii_downcase) | map(select((.identifier.id | ascii_downcase) as $id | ($drop | index($id)) == null))' 2>/dev/null); then
     printf '%s' "$MERGED" > "$EXT_DIR/extensions.json"
   else
     echo "aviso: não foi possível registrar as extensões da imagem" >&2

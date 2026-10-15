@@ -175,8 +175,8 @@ func TestRecipeOptionsAndVisualIdentityViaAPI(t *testing.T) {
 
 	pv := decodeJSON[struct {
 		Prompt string `json:"prompt"`
-	}](t, e.call("POST", "/api/v1/recipes/prompt-preview", e.admin, map[string]any{"stack": "react", "promptOptions": map[string]string{"docs": "readme"}, "visualIdentity": true}))
-	if !strings.Contains(pv.Prompt, "## Stack: React") || !strings.Contains(pv.Prompt, "## Documentação") {
+	}](t, e.call("POST", "/api/v1/recipes/prompt-preview", e.admin, map[string]any{"stack": "react", "promptOptions": map[string]string{"docs": "completa"}, "visualIdentity": true}))
+	if !strings.Contains(pv.Prompt, "## Stack: React") || !strings.Contains(pv.Prompt, "## Documentação completa") {
 		t.Fatalf("prévia do prompt:\n%s", pv.Prompt)
 	}
 }

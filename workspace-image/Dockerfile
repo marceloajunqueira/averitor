@@ -24,6 +24,16 @@ RUN mkdir -p /opt/extensions \
  && code-server --extensions-dir /opt/extensions --install-extension MS-CEINTL.vscode-language-pack-pt-BR \
  && chmod -R a+rX /opt/extensions
 
+# GitHub Copilot e Copilot Chat (agente github-copilot da Receita). O code-server usa o Open VSX, que não os tem: só esta
+# instalação aponta para a galeria da Microsoft. O entrypoint tira as duas da lista quando o agente é outro. Se a galeria
+# recusar, a imagem sai sem elas (o agente github-copilot fica sem chat) em vez de quebrar o build.
+RUN export EXTENSIONS_GALLERY='{"serviceUrl":"https://marketplace.visualstudio.com/_apis/public/gallery","cacheUrl":"https://vscode.blob.core.windows.net/gallery/index","itemUrl":"https://marketplace.visualstudio.com/items"}' \
+ && for ext in GitHub.copilot GitHub.copilot-chat; do \
+      code-server --extensions-dir /opt/extensions --install-extension "$ext" --force \
+        || echo "aviso: não foi possível instalar $ext"; \
+    done \
+ && chmod -R a+rX /opt/extensions
+
 # O Zoo Code procura o ripgrep no appRoot do code-server (caminho clássico do VS Code) e o
 # code-server só traz o pacote "ripgrep-universal"; o link evita "Could not find ripgrep binary".
 RUN set -eu; \

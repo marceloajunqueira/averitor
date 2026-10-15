@@ -123,14 +123,17 @@ func TestComposeOptionsAndNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "## Reuso de código") || strings.Contains(out, "## Testes automatizados") || strings.Contains(out, "## Documentação") {
+	if !strings.Contains(out, "## Reuso de código") || strings.Contains(out, "## Testes automatizados") || strings.Contains(out, "## Documentação completa") {
 		t.Fatalf("só o reuso vem por padrão:\n%s", out)
 	}
-	out, err = Compose(Selection{Stack: "streamlit", Options: map[string]string{"reuse": OptionNone, "tests": "automatizados", "autonomy": "confirmar", "docs": "readme"}}, "", Context{})
+	if !strings.Contains(out, "## README.md") {
+		t.Fatalf("o README é sempre obrigatório:\n%s", out)
+	}
+	out, err = Compose(Selection{Stack: "streamlit", Options: map[string]string{"reuse": OptionNone, "tests": "automatizados", "autonomy": "confirmar", "docs": "completa"}}, "", Context{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "## Reuso de código") || !strings.Contains(out, "## Testes automatizados") || !strings.Contains(out, "## Autonomia") || !strings.Contains(out, "## Documentação") {
+	if strings.Contains(out, "## Reuso de código") || !strings.Contains(out, "## Testes automatizados") || !strings.Contains(out, "## Autonomia") || !strings.Contains(out, "## Documentação completa") || !strings.Contains(out, "`docs/`") || !strings.Contains(out, "integracoes.md") || !strings.Contains(out, "manual-de-uso.md") || !strings.Contains(out, "requisitos.md") {
 		t.Fatalf("opções escolhidas:\n%s", out)
 	}
 	for _, o := range Options() {

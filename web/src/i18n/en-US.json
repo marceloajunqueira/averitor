@@ -1019,8 +1019,8 @@
   "recipes.option.tests.nenhum": "Only validate through the preview",
   "recipes.option.tests.automatizados": "Write and run tests for the business rules",
   "recipes.option.docs": "App documentation",
-  "recipes.option.docs.nenhum": "Only MEMORY.md",
-  "recipes.option.docs.readme": "Also keep a README.md",
+  "recipes.option.docs.nenhum": "README and memory only",
+  "recipes.option.docs.completa": "README, memory, requirements and user manuals",
   "recipes.visual_identity": "Follow the company's visual identity",
   "recipes.visual_identity_hint": "Uses the logo and the primary color from the customization (Settings): they go into the starter template of apps created with this version and the AI is told to follow that identity.",
   "recipes.agents_extra_hint": "Use only for truly extra instructions that are not part of the normal flow. Language, profile, workflow, stack and the options above are already in the default instructions."

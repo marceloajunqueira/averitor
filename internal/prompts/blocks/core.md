@@ -12,6 +12,10 @@ O ambiente pode ser reconstruído e o histórico da conversa pode se perder. Par
 - **Atualize o MEMORY.md a cada mudança relevante** e inclua-o ao publicar.
 - **Ao abrir uma sessão, leia o MEMORY.md primeiro** (se existir) para retomar de onde parou, sem pedir que a pessoa repita nada.
 
+## README.md
+
+Todo app tem um `README.md` na raiz, sempre. Ele diz para que o app serve, como executá-lo e testá-lo, as variáveis de ambiente (só os nomes) e a estrutura das pastas. Crie-o junto com o app e atualize-o, junto com o MEMORY.md, a cada mudança relevante.
+
 ## Testar localmente
 
 - Rode e valide o app sempre **dentro deste ambiente** antes de propor publicar.
