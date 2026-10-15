@@ -144,7 +144,7 @@ func TestComposeOptionsAndNone(t *testing.T) {
 }
 
 func TestVisualIdentityBlockAndBrandFiles(t *testing.T) {
-	brand := Brand{Name: `Acme "Co"`, Color: "#112233", Logo: []byte("png"), LogoExt: "png"}
+	brand := Brand{Color: "#112233", Logo: []byte("png"), LogoExt: "png"}
 	out, err := Compose(Selection{Stack: "react", VisualIdentity: true}, "", Context{Brand: &brand})
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestVisualIdentityBlockAndBrandFiles(t *testing.T) {
 	if strings.Contains(out, "Identidade visual") {
 		t.Fatal("sem a opção marcada a seção não aparece")
 	}
-	out, _ = Compose(Selection{Stack: "react", VisualIdentity: true}, "", Context{Brand: &Brand{Name: "Acme"}})
+	out, _ = Compose(Selection{Stack: "react", VisualIdentity: true}, "", Context{Brand: &Brand{}})
 	if !strings.Contains(out, DefaultBrandColor) || strings.Contains(out, "**Logotipo:**") {
 		t.Fatalf("sem cor nem logotipo:\n%s", out)
 	}
@@ -172,7 +172,7 @@ func TestVisualIdentityBlockAndBrandFiles(t *testing.T) {
 	for _, f := range st.WithBrand(brand) {
 		got[f.Path] = f.Content
 	}
-	if got["public/brand/logo.png"] != "png" || !strings.Contains(got["src/styles.css"], "--brand: #112233;") || !strings.Contains(got["src/App.tsx"], `alt={"Acme \"Co\""}`) {
+	if got["public/brand/logo.png"] != "png" || !strings.Contains(got["src/styles.css"], "--brand: #112233;") || !strings.Contains(got["src/App.tsx"], `brand/logo.png`) {
 		t.Fatalf("arquivos com a marca: %v", got)
 	}
 	if got["package.json"] == "" || strings.Contains(got["index.html"], "{{") {

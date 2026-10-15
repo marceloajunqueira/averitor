@@ -15,7 +15,7 @@ export default function App() {
       <header className="brand-header">
         <img
           src="brand/{{brand.logo_file}}"
-          alt={"{{brand.name}}"}
+          alt="Logotipo"
           className="brand-logo"
           onError={(e) => {
             e.currentTarget.style.display = 'none';

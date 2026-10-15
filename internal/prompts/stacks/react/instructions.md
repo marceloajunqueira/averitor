@@ -7,5 +7,6 @@ O app é uma aplicação React em TypeScript, construída com Vite, servida por 
 - A prévia é servida sob um endereço com prefixo, então **use caminhos relativos**: `base: './'` no `vite.config.ts` (já configurado), `fetch('api/dados')` e não `fetch('/api/dados')`, imagens em `public/` referenciadas sem a barra inicial (`brand/logo.png`). Para navegação entre telas use rotas por hash (`HashRouter` ou equivalente), porque o servidor não conhece o prefixo.
 - O front-end fica em `src/` (componentes React com hooks, TypeScript estrito). A parte de servidor (chaves, banco, integrações) fica em `server/` e só é acessada pelo front-end por rotas `/api/...` do Express; **nunca** coloque segredos no código do front-end.
 - Rode `npm run typecheck` e `npm run build` antes de propor a publicação; os dois precisam passar sem erros.
+- A cor principal do app fica na variável CSS `--brand` de `src/styles.css`. Se o app seguir a identidade visual da empresa, o logotipo fica em `public/brand/`.
 - Mantenha o `package.json` (e o `package-lock.json`) atualizado; não commite `node_modules/` nem `dist/` (já estão no `.gitignore`).
 - O `Dockerfile` do app faz o build em duas etapas e sobe `node server/index.js` na porta 3000; se mudar a porta ou os arquivos do servidor, atualize o `Dockerfile` e o `compose.yaml` (`expose:`).

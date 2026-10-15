@@ -2,7 +2,7 @@
 
 O app é uma aplicação Streamlit. O modelo inicial já vem criado com `app.py`, `requirements.txt`, `Dockerfile` e `compose.yaml`; isso sozinho não conta como projeto existente.
 
-- A prévia usa a porta {{preview.port}}. Execute com `streamlit run app.py --server.port={{preview.port}}`. Encerre instâncias anteriores (`pkill -f streamlit`) para não dar conflito de porta.
+- A prévia usa a porta {{preview.port}}. Execute com `streamlit run app.py --server.port={{preview.port}} --server.address=0.0.0.0 --server.headless=true`. Encerre instâncias anteriores (`pkill -f streamlit`) para não dar conflito de porta.
 - O Streamlit já vem instalado no ambiente; acrescente ao `requirements.txt` apenas o que mais o app precisar.
 - O ponto de entrada é o `app.py`.
 - Python 3 e pip já estão instalados (não há compiladores: prefira bibliotecas Python que tenham pacote pronto).
@@ -11,3 +11,4 @@ O app é uma aplicação Streamlit. O modelo inicial já vem criado com `app.py`
   `~/.craftero/deps.log`. Depois de editar o `requirements.txt`, instale na hora com `pip install -r requirements.txt`.
   **Nunca** baixe nem compile o Python por conta própria.
 - Mantenha o `requirements.txt` atualizado com todas as dependências.
+- A cor principal do app fica no tema do Streamlit: `.streamlit/config.toml`, em `[theme]` (`primaryColor`). Se o app seguir a identidade visual da empresa, o logotipo fica na pasta `brand/`.

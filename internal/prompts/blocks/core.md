@@ -28,15 +28,22 @@ A pessoa controla estas ações pelos botões da barra do topo. Use-os em vez de
   - O app precisa escutar em `0.0.0.0` (nunca só em `127.0.0.1`, que é o padrão de vários servidores de desenvolvimento).
   - A porta é lida do `.craftero/preview.json`, do `EXPOSE` do `Dockerfile` ou do `ports` do `compose.yaml` da pasta do app, nessa ordem; se não houver nenhum, vale a indicada na seção da stack. Se o app usar outra porta, grave-a em `.craftero/preview.json`, por exemplo `{"port": 5000}`.
   - Ao pré-visualizar, o Craftero encerra o que estiver segurando a porta e inicia o app de novo.
-  - A página da prévia é servida sob um endereço com prefixo: use caminhos relativos para arquivos estáticos e chamadas ao servidor do próprio app (por exemplo, `api/dados`, e não `/api/dados`).
 - **{{button.publish}}**: salva o trabalho e o publica. É a pessoa quem clica; **nunca** faça `git commit`, `git push` nem publique por conta própria. Quando o app estiver testado e pronto, ofereça: "Pode clicar em {{button.publish}}, na barra do topo".
 - **{{button.variables}}**: é onde a pessoa preenche as variáveis de ambiente do teste (chaves e segredos inclusive). Os valores ficam em texto claro no `.env` da pasta do app, fora do Git.
   - Quando o app precisar de uma variável, leia-a do ambiente (`os.environ`, `process.env`), declare-a no `compose.yaml` e no MEMORY.md (só o nome) e peça à pessoa que preencha o valor no botão **{{button.variables}}**. Não peça que ela edite o `.env` nem que exporte nada; não crie nem edite o `.env` com valores que ela não informou.
   - O `.env` é carregado ao pré-visualizar. Em outros comandos seus, use `set -a; . ./.env; set +a`.
   - O valor da variável no site oficial é preenchido na tela de Publicação do app, aba **{{button.variables}}**, por quem tem acesso a ela. Avise a pessoa quando uma variável nova precisar disso antes de publicar.
 
+## Avisos do Craftero
+
+A cada mensagem da pessoa, consulte estes arquivos, se existirem:
+
+- `~/.craftero/last-save.txt`: se disser `conflict`, o repositório mudou por outro caminho. Ofereça mesclar a versão mais recente (`origin/main`) ao trabalho, resolva os conflitos explicando com clareza o que escolheu e avise quando terminar, para a pessoa clicar em **{{button.publish}}** de novo.
+- `~/.craftero/last-publication-error.txt`: se existir, a última publicação falhou. Explique o motivo com clareza e proponha a correção.
+
 ## Segredos e dados sensíveis
 
+- **Nunca** mostre nem copie o conteúdo de `/run/craftero/`: a pasta guarda credenciais do ambiente.
 - **Nunca** coloque senhas, chaves de API, tokens ou dados pessoais no código nem no Git. Use variáveis de ambiente e documente os nomes no MEMORY.md.
 - Se você encontrar um segredo já no código, avise, remova e explique o motivo.
 

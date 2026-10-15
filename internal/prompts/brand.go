@@ -2,7 +2,6 @@ package prompts
 
 import (
 	"fmt"
-	"html"
 	"path"
 	"regexp"
 	"sort"
@@ -13,7 +12,6 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // Brand é a identidade visual da empresa que entra nas instruções e no modelo inicial do app.
 type Brand struct {
-	Name    string
 	Color   string // #rrggbb; vazio = DefaultBrandColor
 	Logo    []byte // vazio = sem logotipo
 	LogoExt string // extensão do logotipo, sem ponto (png, jpg ou webp)
@@ -34,11 +32,6 @@ func (b Brand) logoFile() string {
 	return "logo." + b.LogoExt
 }
 
-// escapeLiteral deixa o texto seguro dentro de uma string entre aspas duplas (Python, TypeScript, TOML).
-func escapeLiteral(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", " ", "\r", " ").Replace(s)
-}
-
 // LogoPath é o caminho do logotipo no repositório do app; vazio se a stack não tem pasta de logotipo ou não há logotipo.
 func (s Stack) LogoPath(b Brand) string {
 	if s.LogoDir == "" || b.logoFile() == "" {
@@ -50,8 +43,7 @@ func (s Stack) LogoPath(b Brand) string {
 // BrandFiles devolve só os arquivos que a identidade visual acrescenta ou troca no modelo inicial: os modelos de branded/ e o
 // logotipo na pasta da stack.
 func (s Stack) BrandFiles(b Brand) []File {
-	r := strings.NewReplacer("{{brand.name}}", escapeLiteral(b.Name), "{{brand.name_html}}", html.EscapeString(b.Name),
-		"{{brand.color}}", b.color(), "{{brand.logo_file}}", b.logoFile())
+	r := strings.NewReplacer("{{brand.color}}", b.color(), "{{brand.logo_file}}", b.logoFile())
 	out := make([]File, 0, len(s.branded)+1)
 	for _, f := range s.branded {
 		out = append(out, File{Path: f.Path, Content: r.Replace(f.Content)})
@@ -100,12 +92,8 @@ func brandBlock(b Brand, st *Stack) (string, error) {
 		}
 		bullet = strings.ReplaceAll(logo, "{{brand.logo}}", st.LogoPath(b)) + "\n"
 	}
-	name := strings.TrimSpace(b.Name)
-	if name == "" {
-		name = "Craftero"
-	}
 	text = strings.ReplaceAll(text, "{{brand.logo_bullet}}", bullet)
-	return strings.NewReplacer("{{brand.name}}", name, "{{brand.color}}", b.color()).Replace(text), nil
+	return strings.ReplaceAll(text, "{{brand.color}}", b.color()), nil
 }
 
 func readBlock(name string) (string, error) {

@@ -9,7 +9,7 @@ O AGENTS.md de cada ambiente é montado pelo Craftero a partir de blocos (`inter
 3. **Fluxo** (`blocks/workflow/<id>.md`): como testar e publicar. Hoje: `publicar-direto`.
 4. **Opções** (`blocks/option/<nome>/<valor>.md`): itens do fluxo normal que o admin liga ou desliga em listas. Hoje: `reuse` (padrão `avaliar`), `autonomy` (`confirmar`), `tests` (`automatizados`) e `docs` (`readme`). O valor `nenhum` é sempre válido e não acrescenta texto.
 5. **Stack** (`stacks/<id>/instructions.md`): instruções técnicas da tecnologia do app. Hoje: `streamlit` (a padrão, sempre a primeira da lista) e `react` (React + TypeScript com Vite e servidor Express, para quem tem conhecimento técnico).
-6. **Identidade visual** (`blocks/visual-identity*.md`): só quando a Receita marca "Seguir a identidade visual da empresa". Traz o nome, a cor principal e o caminho do logotipo da personalização (Configurações).
+6. **Identidade visual** (`blocks/visual-identity*.md`): só quando a Receita marca "Seguir a identidade visual da empresa". Traz a cor principal e o caminho do logotipo da personalização (Configurações).
 7. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita". É só para o que for realmente extra; o que faz parte do fluxo normal tem lista própria.
 8. **Este app**: nome e pasta de trabalho.
 
@@ -29,9 +29,9 @@ O AGENTS.md é montado quando o ambiente liga, no idioma de quem o liga (sem pre
 
 ## Identidade visual
 
-Com a opção marcada, a versão da Receita (`visual_identity`) faz duas coisas, sempre a partir da personalização em Configurações (nome, cor principal e logotipo):
+Com a opção marcada, a versão da Receita (`visual_identity`) faz duas coisas, sempre a partir da personalização em Configurações (cor principal e logotipo):
 
-- **Modelo inicial do app:** ao criar o app, o logotipo vai para a pasta `logoDir` da stack (`brand/` no Streamlit, `public/brand/` no React) e os arquivos de `stacks/<id>/branded/` trocam os de mesmo caminho em `files/`. Neles, `{{brand.name}}`, `{{brand.name_html}}`, `{{brand.color}}` e `{{brand.logo_file}}` são trocados pelos dados da marca. Sem logotipo, só a cor e o nome entram.
+- **Modelo inicial do app:** ao criar o app, o logotipo vai para a pasta `logoDir` da stack (`brand/` no Streamlit, `public/brand/` no React) e os arquivos de `stacks/<id>/branded/` trocam os de mesmo caminho em `files/`. Neles, `{{brand.color}}` e `{{brand.logo_file}}` são trocados pelos dados da marca. Sem logotipo, só a cor entra.
 - **Instruções da IA:** a seção "Identidade visual da empresa" cita a cor e o caminho do logotipo no repositório, e pede que a IA siga esse padrão em todas as telas novas.
 
 ## Na Receita

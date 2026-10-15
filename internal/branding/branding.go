@@ -154,7 +154,7 @@ func (s *Service) PromptBrand(ctx context.Context, orgID string) (*prompts.Brand
 	if err != nil {
 		return nil, err
 	}
-	b := &prompts.Brand{Name: v.Name, Color: v.PrimaryColor}
+	b := &prompts.Brand{Color: v.PrimaryColor}
 	logo, mime, err := s.Logo(ctx, orgID)
 	if err != nil {
 		return nil, err
