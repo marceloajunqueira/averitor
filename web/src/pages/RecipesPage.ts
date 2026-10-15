@@ -1,4 +1,4 @@
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post, put } from '../api/client';
 import type { AgentId, AgentInfo, Area, Connection, EditorConfig, PromptBlocks, Recipe } from '../api/types';
@@ -74,7 +74,27 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
 
 @customElement('recipes-page')
 export class RecipesPage extends LitElement {
-  static override styles = pageStyles;
+  static override styles = [
+    pageStyles,
+    css`
+      .form {
+        max-width: 1200px;
+      }
+      .row > * {
+        min-width: 260px;
+      }
+      .options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      md-outlined-select {
+        --md-outlined-select-text-field-input-text-size: 0.8125rem;
+        --md-menu-item-label-text-size: 0.8125rem;
+        --md-menu-item-label-text-line-height: 1.25rem;
+      }
+    `,
+  ];
 
   @state() private recipes: Recipe[] = [];
   @state() private areas: Area[] = [];
@@ -391,7 +411,7 @@ export class RecipesPage extends LitElement {
   private renderPromptOptions(d: Draft, b: PromptBlocks) {
     return html`
       <p class="hint">${t('recipes.options_hint')}</p>
-      <div class="row">
+      <div class="options">
         ${(b.options ?? []).map((o) =>
           selectField(
             t(`recipes.option.${o.name}`),

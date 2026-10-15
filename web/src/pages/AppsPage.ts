@@ -168,6 +168,14 @@ export class AppsPage extends LitElement {
       .more .danger {
         color: var(--md-sys-color-error);
       }
+      .more md-menu {
+        min-width: 260px;
+        --md-menu-item-label-text-size: 0.8125rem;
+        --md-menu-item-label-text-line-height: 1.25rem;
+      }
+      .more md-menu-item {
+        white-space: nowrap;
+      }
       .app md-linear-progress {
         margin: 2px 0 4px;
       }
@@ -729,22 +737,6 @@ export class AppsPage extends LitElement {
               run: () => this.act(a, 'lock/release'),
               disabled: !a.inUseBy,
             },
-            {
-              icon: 'edit' as IconName,
-              label: t('apps.edit'),
-              caption: t('apps.edit'),
-              run: () => this.startEdit(a),
-            },
-          ]),
-      ...(deleting || inProgress || a.workspaceState !== 'running'
-        ? []
-        : [
-            {
-              icon: 'preview' as IconName,
-              label: t('chat.view_app'),
-              caption: t('chat.view_app'),
-              run: () => void window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'),
-            },
           ]),
       {
         icon: 'bug',
@@ -760,6 +752,12 @@ export class AppsPage extends LitElement {
               label: t('apps.backups'),
               caption: t('apps.backups_short'),
               run: () => navigate(`/admin/apps/${a.id}/backups`),
+            },
+            {
+              icon: 'edit' as IconName,
+              label: t('apps.edit'),
+              caption: t('apps.edit'),
+              run: () => this.startEdit(a),
             },
           ]),
       ...(deleting
@@ -821,7 +819,7 @@ export class AppsPage extends LitElement {
                 : html`
                     ${iconButton('code', t('apps.open'), () => navigate(`/open/${a.id}`), { caption: t('apps.open'), disabled: a.workspaceState === 'preparing' })}
                     ${iconButton('terminal', t('apps.terminal'), () => navigate(`/terminal/${a.id}`), { caption: t('apps.terminal'), disabled: a.workspaceState === 'preparing' })}
-                    ${iconButton('shield', t('apps.publication'), () => navigate(`/apps/${a.id}/publication`), { caption: t('apps.publication'), disabled: !a.publicUrl })}
+                    ${iconButton('preview', t('chat.view_app'), () => void window.open(withBase(`/preview/${a.id}`), '_blank', 'noopener,noreferrer'), { caption: t('chat.view_app'), disabled: a.workspaceState !== 'running' })}
                     ${
                       running
                         ? iconButton('stop', t('apps.stop'), () => this.act(a, 'stop'), {
@@ -832,6 +830,7 @@ export class AppsPage extends LitElement {
                             disabled: a.workspaceState === 'preparing',
                           })
                     }
+                    ${iconButton('shield', t('apps.publication'), () => navigate(`/apps/${a.id}/publication`), { caption: t('apps.publication'), disabled: !a.publicUrl })}
                   `
             }
             <span class="more">
