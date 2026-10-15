@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -35,6 +36,7 @@ import (
 	"github.com/craftero/craftero/internal/diag"
 	"github.com/craftero/craftero/internal/gateway"
 	"github.com/craftero/craftero/internal/gittokens"
+	"github.com/craftero/craftero/internal/imageupdate"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/logging"
 	"github.com/craftero/craftero/internal/metrics"
@@ -303,6 +305,16 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}}
 	brandingAPI := &api.BrandingAPI{Svc: brandSvc, Audit: auditRec}
+	imageSvc := &imageupdate.Service{DB: d, Runtime: dockerClient, Ctx: ctx, Images: func() []string {
+		refs := []string{cfg.WorkspaceImage}
+		for _, a := range recipes.Agents() {
+			if a.ImageSuffix != "" {
+				refs = append(refs, cfg.ImageForSuffix(a.ImageSuffix))
+			}
+		}
+		return refs
+	}}
+	imageAPI := &api.ImageUpdateAPI{Svc: imageSvc}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
@@ -433,6 +445,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return ""
 		}}).Run)
 	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
+	sched.RegisterTimeout("imagens-ambiente", 6*time.Hour, 30*time.Minute, func(ctx context.Context) error {
+		if err := imageSvc.Check(ctx, org.OrgID); err != nil && !errors.Is(err, imageupdate.ErrBusy) {
+			return err
+		}
+		return nil
+	})
 	sched.RegisterTimeout("disco", 5*time.Minute, 30*time.Minute, scheduler.DiskJob(diskDeps))
 	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
 	sched.Register("metricas", 30*time.Second, collector.Collect)
@@ -451,7 +469,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
 			SessionTTL: sessionTTL,
-			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount},
+			Mounts:     []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount},
 			Public:     []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 			Proxy:      editorProxy,
 			Terminal:   terminal,

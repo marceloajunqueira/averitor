@@ -83,6 +83,7 @@ Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `craft
 
 - `craftero.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
+- `cache/npm/{areaId}`: cache de pacotes do npm, compartilhado só entre os apps da mesma área (descartável: pode ser apagado sem perda; só deixa as próximas instalações mais lentas). Não entra no limite de disco dos apps nem nos backups.
 - `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Craftero (veja abaixo).
 
 Para um backup consistente do banco, use `sqlite3 craftero.db ".backup 'copia.db'"` (ou pare o Craftero por um instante).
@@ -258,6 +259,13 @@ tinham só o valor padrão antigo foram migradas para "sem imagem própria".
 2. Crie uma nova versão da Receita apontando para a imagem nova (campo **Imagem do ambiente**).
 3. Aplique a versão aos apps (troca de Receita). O ambiente usa a imagem nova na próxima vez que for ligado; o
    diretório do app (arquivos, conversa, extensões) não muda.
+
+## Verificação automática das imagens
+
+Com imagens publicadas com a etiqueta `latest`, o Docker não baixa uma versão nova sozinho. O Craftero verifica isso a cada 6 horas e
+pelo botão **Verificar agora** em *Configurações > Imagens dos ambientes*: ele baixa de novo só as imagens que já existem no servidor
+e, se o conteúdo mudou, mostra um aviso ao admin. Ambientes já ligados continuam com a versão antiga até serem desligados e ligados
+de novo. Receitas com imagem própria fixada por etiqueta ou digest não mudam.
 
 ## Atrás de um proxy reverso
 

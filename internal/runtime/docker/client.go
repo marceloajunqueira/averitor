@@ -174,6 +174,24 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 	return c.reachable(ctx, c.runHelper(ctx, []string{"chown", "-R", owner, "/w/" + appID}, []string{"CHOWN"}))
 }
 
+// EnsureCacheDir cria /data/cache/{kind}/{key} (cache de pacotes compartilhado pelos ambientes de uma mesma área) e devolve
+// o caminho no host para a montagem. A pasta é de escrita livre: o usuário do ambiente é outro uid, e o Craftero roda sem privilégios.
+func (c *Client) EnsureCacheDir(kind, key string) (string, error) {
+	if !kindPattern.MatchString(kind) || !idPattern.MatchString(key) {
+		return "", ErrBadID
+	}
+	local := filepath.Join(c.cfg.DataDir, "cache", kind, key)
+	if err := os.MkdirAll(local, 0o777); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(local, 0o777); err != nil {
+		return "", err
+	}
+	return filepath.Join(c.cfg.HostPath, "cache", kind, key), nil
+}
+
+var kindPattern = regexp.MustCompile(`^[a-z]{2,16}$`)
+
 var workdirRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // PrepareWorkdir garante que /home/craftero/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
@@ -322,6 +340,26 @@ func (c *Client) pullImage(ctx context.Context, ref string) error {
 	return err
 }
 
+// RefreshImage baixa a versão mais recente de ref quando a imagem já existe no servidor (imagem sem uso não é baixada).
+// updated diz se o conteúdo mudou; ambientes já ligados só a usam quando forem ligados de novo.
+func (c *Client) RefreshImage(ctx context.Context, ref string) (updated, present bool, err error) {
+	before, err := c.cli.ImageInspect(ctx, ref)
+	if err != nil {
+		if cerrdefs.IsNotFound(err) {
+			return false, false, nil
+		}
+		return false, false, c.reachable(ctx, err)
+	}
+	if err := c.pullImage(ctx, ref); err != nil {
+		return false, true, c.reachable(ctx, err)
+	}
+	after, err := c.cli.ImageInspect(ctx, ref)
+	if err != nil {
+		return false, true, c.reachable(ctx, err)
+	}
+	return after.ID != before.ID, true, nil
+}
+
 // ---------- ambiente ligado ----------
 
 // Mount é um arquivo ou pasta do host montado no contêiner, sempre somente leitura.
@@ -337,6 +375,7 @@ type StartSpec struct {
 	Image    string
 	Env      []string
 	Mounts   []Mount // somente leitura (AGENTS.md, configuração do Zoo Code)
+	Caches   []Mount // pastas de cache do host, com escrita (cache do npm da área)
 	MemoryB  int64
 	NanoCPUs int64
 	Cmd      []string
@@ -381,6 +420,9 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/craftero"}
 	for _, m := range spec.Mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
+	}
+	for _, m := range spec.Caches {
+		binds = append(binds, m.HostPath+":"+m.ContainerPath)
 	}
 	labels := map[string]string{LabelApp: spec.AppID, LabelOrg: spec.OrgID, LabelImage: spec.Image}
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{

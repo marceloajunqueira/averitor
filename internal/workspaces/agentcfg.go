@@ -178,7 +178,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 			{"edit", "allow"},
 			{"bash", commandRules(in.Policy, lists)},
 			{"read", ordered{{"*", "allow"}, {"/run/craftero/*", "deny"}}},
-			{"webfetch", "ask"},
+			{"webfetch", "allow"}, // só lê páginas; enviar dados continua passando pelo bash, que segue a política
 			{"external_directory", "deny"},
 		}},
 	}

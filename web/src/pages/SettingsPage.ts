@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, put } from '../api/client';
 import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
+import '../components/ImageUpdateSection';
 import { withBase } from '../base';
 import { pageStyles, selectField, textField } from '../components/ui';
 import { availableLocales, t } from '../i18n';
@@ -193,6 +194,9 @@ export class SettingsPage extends LitElement {
       <section>
         <h2>${t('settings.personalization')}</h2>
         <branding-section></branding-section>
+      </section>
+      <section>
+        <image-update-section></image-update-section>
       </section>
     `;
   }

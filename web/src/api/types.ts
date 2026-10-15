@@ -69,6 +69,15 @@ export interface PromptBlocks {
   defaults: { profile: string; workflow: string };
 }
 
+/** Verificação de versão nova das imagens dos ambientes (GET /api/v1/system/images). */
+export interface ImageUpdateStatus {
+  checkedAt: string;
+  /** Última vez que alguma imagem mudou; vazio se nunca mudou. */
+  updatedAt: string;
+  checking: boolean;
+  images: { image: string; updated: boolean; error?: string }[];
+}
+
 export interface AIKey {
   id: string;
   name: string;

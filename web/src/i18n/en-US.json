@@ -1023,5 +1023,18 @@
   "recipes.option.docs.completa": "README, memory, requirements and user manuals",
   "recipes.visual_identity": "Follow the company's visual identity",
   "recipes.visual_identity_hint": "Uses the logo and the primary color from the customization (Settings): they go into the starter template of apps created with this version and the AI is told to follow that identity.",
-  "recipes.agents_extra_hint": "Use only for truly extra instructions that are not part of the normal flow. Language, profile, workflow, stack and the options above are already in the default instructions."
+  "recipes.agents_extra_hint": "Use only for truly extra instructions that are not part of the normal flow. Language, profile, workflow, stack and the options above are already in the default instructions.",
+  "images.title": "Environment images",
+  "images.hint": "Checks whether there is a new version of the environment images (editor, Zoo Code, Node, chat agents) and downloads the latest one. The check runs by itself every 6 hours. Environments that are already running keep the old version; the ones started afterwards use the new one.",
+  "images.check": "Check now",
+  "images.checking": "Checking…",
+  "images.never": "Not checked yet.",
+  "images.checked_at": "Last check: {when}",
+  "images.updated": "New version downloaded",
+  "images.current": "Already up to date",
+  "images.failed": "Could not check",
+  "images.popup_title": "New environment image version",
+  "images.popup_body": "A new version was downloaded on the server. Environments that are already running only use it after being stopped and started again.",
+  "images.popup_ok": "Got it",
+  "error.image.check_busy": "A check is already in progress."
 }

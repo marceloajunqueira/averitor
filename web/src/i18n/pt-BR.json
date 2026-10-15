@@ -1023,5 +1023,18 @@
   "recipes.option.docs.completa": "README, memória, requisitos e manuais de uso",
   "recipes.visual_identity": "Seguir a identidade visual da empresa",
   "recipes.visual_identity_hint": "Usa o logotipo e a cor principal da personalização (Configurações): eles entram no modelo inicial dos apps criados com esta versão e a IA é instruída a seguir essa identidade.",
-  "recipes.agents_extra_hint": "Use só para instruções realmente extras, que não fazem parte do fluxo normal. Idioma, perfil, fluxo, stack e as opções acima já estão nas instruções padrão."
+  "recipes.agents_extra_hint": "Use só para instruções realmente extras, que não fazem parte do fluxo normal. Idioma, perfil, fluxo, stack e as opções acima já estão nas instruções padrão.",
+  "images.title": "Imagens dos ambientes",
+  "images.hint": "Verifica se há versão nova das imagens dos ambientes (editor, Zoo Code, Node, agentes de conversa) e baixa a mais recente. A verificação roda sozinha a cada 6 horas. Ambientes que já estão ligados continuam com a versão antiga; os que forem ligados depois passam a usar a nova.",
+  "images.check": "Verificar agora",
+  "images.checking": "Verificando…",
+  "images.never": "Ainda não foi verificado.",
+  "images.checked_at": "Última verificação: {when}",
+  "images.updated": "Versão nova baixada",
+  "images.current": "Já está atualizada",
+  "images.failed": "Não foi possível verificar",
+  "images.popup_title": "Nova versão da imagem dos ambientes",
+  "images.popup_body": "Uma versão nova foi baixada no servidor. Os ambientes que já estão ligados só a usam depois de desligar e ligar de novo.",
+  "images.popup_ok": "Entendi",
+  "error.image.check_busy": "Já há uma verificação em andamento."
 }

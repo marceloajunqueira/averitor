@@ -35,6 +35,9 @@ import (
 	"github.com/craftero/craftero/internal/users"
 )
 
+// npmCacheDir é onde o cache do npm da área fica montado dentro do ambiente.
+const npmCacheDir = "/var/cache/craftero/npm"
+
 // Erros de abertura (todos viram códigos estáveis da API).
 var (
 	ErrCapacityFull = &codedError{http.StatusServiceUnavailable, apierr.CodeCapacityFull, "limite de ambientes ligados atingido"}
@@ -703,8 +706,20 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err := s.Runtime.PrepareWorkdir(ctx, app.ID, app.Name); err != nil {
 		return fail(fmt.Errorf("preparar a pasta do app: %w", err))
 	}
+	// cache de pacotes do npm compartilhado entre os apps da mesma área (nunca entre áreas: o cache não autentica os metadados)
+	var caches []docker.Mount
+	if cc, ok := s.Runtime.(interface {
+		EnsureCacheDir(kind, key string) (string, error)
+	}); ok {
+		if host, err := cc.EnsureCacheDir("npm", app.AreaID); err != nil {
+			slog.Warn("não foi possível preparar o cache do npm da área", "app", app.Name, "err", err)
+		} else {
+			caches = append(caches, docker.Mount{HostPath: host, ContainerPath: npmCacheDir})
+			env = append(env, "NPM_CONFIG_CACHE="+npmCacheDir)
+		}
+	}
 	started, err := s.Runtime.Start(ctx, docker.StartSpec{
-		AppID: app.ID, OrgID: orgID, Image: ver.ImageFor(s.DefaultImage, s.ImageFor), Env: env, Mounts: mounts,
+		AppID: app.ID, OrgID: orgID, Image: ver.ImageFor(s.DefaultImage, s.ImageFor), Env: env, Mounts: mounts, Caches: caches,
 		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
 	})
 	if err != nil {

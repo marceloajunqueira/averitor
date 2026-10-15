@@ -2,10 +2,10 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
 import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, post, saveLanguage, type Me } from './api/client';
-import type { Brand, LoginOption } from './api/types';
+import type { Brand, ImageUpdateStatus, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
-import { textField } from './components/ui';
+import { dialog, textField } from './components/ui';
 import { currentLocale, detectLocale, setLocale, t } from './i18n';
 import { stripBase, withBase } from './base';
 import { matchRoute, navigate, type Match } from './router';
@@ -35,6 +35,8 @@ import './pages/SettingsPage';
 
 const BRAND_REFRESH_MS = 30000; // a mudança de marca chega ao user em menos de 1 minuto (SC-012)
 const ALERTS_REFRESH_MS = 30000;
+const IMAGES_REFRESH_MS = 300000;
+const IMAGE_SEEN_KEY = 'craftero:image-update-seen';
 
 @customElement('craftero-app')
 export class CrafteroApp extends LitElement {
@@ -53,6 +55,8 @@ export class CrafteroApp extends LitElement {
   @state() private showSetup = false;
   /** Muda a cada troca de idioma, para os componentes se redesenharem com os textos novos. */
   @state() private locale = currentLocale();
+  @state() private imageUpdate: ImageUpdateStatus | null = null;
+  private imagesTimer: number | undefined;
   private brandTimer: number | undefined;
   private alertsTimer: number | undefined;
   private pageEl: HTMLElement | undefined;
@@ -119,6 +123,9 @@ export class CrafteroApp extends LitElement {
     this.securityCount = (e as CustomEvent<number>).detail;
   };
   private readonly onBrand = (e: Event) => this.setBrand((e as CustomEvent<Brand>).detail);
+  private readonly onImages = (e: Event) => {
+    this.imageUpdate = (e as CustomEvent<ImageUpdateStatus>).detail;
+  };
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -127,6 +134,7 @@ export class CrafteroApp extends LitElement {
     window.addEventListener('craftero:alerts', this.onAlerts);
     window.addEventListener('craftero:security', this.onSecurity);
     window.addEventListener('craftero:brand', this.onBrand);
+    window.addEventListener('craftero:images', this.onImages);
     this.onNavigate();
     void this.loadMe();
   }
@@ -137,6 +145,8 @@ export class CrafteroApp extends LitElement {
     window.removeEventListener('craftero:alerts', this.onAlerts);
     window.removeEventListener('craftero:security', this.onSecurity);
     window.removeEventListener('craftero:brand', this.onBrand);
+    window.removeEventListener('craftero:images', this.onImages);
+    window.clearInterval(this.imagesTimer);
     window.clearInterval(this.alertsTimer);
     window.clearInterval(this.brandTimer);
     super.disconnectedCallback();
@@ -229,6 +239,31 @@ export class CrafteroApp extends LitElement {
     poll();
     window.clearInterval(this.alertsTimer);
     this.alertsTimer = window.setInterval(poll, ALERTS_REFRESH_MS);
+    const images = () =>
+      get<ImageUpdateStatus>('/api/v1/system/images')
+        .then((r) => (this.imageUpdate = r))
+        .catch(() => undefined);
+    void images();
+    window.clearInterval(this.imagesTimer);
+    this.imagesTimer = window.setInterval(() => void images(), IMAGES_REFRESH_MS);
+  }
+
+  /** Aviso ao admin quando uma imagem de ambiente foi atualizada e ele ainda não viu; vale uma vez por versão. */
+  private renderImagePopup() {
+    const st = this.imageUpdate;
+    if (!st?.updatedAt || this.me?.user.role !== 'admin') return nothing;
+    if (localStorage.getItem(IMAGE_SEEN_KEY) === st.updatedAt) return nothing;
+    const close = () => {
+      localStorage.setItem(IMAGE_SEEN_KEY, st.updatedAt);
+      this.requestUpdate();
+    };
+    return dialog(
+      t('images.popup_title'),
+      html`<p>${t('images.popup_body')}</p>
+        ${st.images.filter((i) => i.updated).map((i) => html`<code>${i.image}</code>`)}`,
+      html`<md-text-button @click=${close}>${t('images.popup_ok')}</md-text-button>`,
+      close,
+    );
   }
 
   private async logout(): Promise<void> {
@@ -257,7 +292,7 @@ export class CrafteroApp extends LitElement {
       @language=${(e: CustomEvent<string>) => void this.changeLanguage(e.detail)}
       @logout=${() => void this.logout()}
       >${page}</admin-shell
-    >`;
+    >${this.renderImagePopup()}`;
   }
 
   private renderPage() {
