@@ -83,6 +83,40 @@ export class RecipesPage extends LitElement {
       .row > * {
         min-width: 260px;
       }
+      .recipe {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 8px 4px 14px;
+        margin-bottom: 6px;
+        border-radius: var(--craftero-radius);
+        background: var(--md-sys-color-surface-container-high);
+      }
+      .recipe h2 {
+        flex: none;
+        font-size: 1rem;
+      }
+      .recipe .meta {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.8rem;
+      }
+      .recipe md-text-button {
+        flex: none;
+        --md-text-button-container-height: 32px;
+      }
+      @media (max-width: 839px) {
+        .recipe {
+          flex-wrap: wrap;
+        }
+        .recipe .meta {
+          flex-basis: 100%;
+          white-space: normal;
+        }
+      }
       .options {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -336,41 +370,30 @@ export class RecipesPage extends LitElement {
         >
         ${blocked ? html`<span class="muted">${t('recipes.need_connections')}</span>` : nothing}
       </div>
-      ${this.recipes.map(
-        (r) => html`
-          <div class="card">
-            <header>
-              <h2 class="grow">${r.name}</h2>
-              <span class="chip">${t('recipes.version', { n: r.version })}</span>
-              <span class="chip">${t(`recipes.agent.${r.editorConfig?.agent ?? 'zoo-code'}`)}</span>
-              ${
-                (r.editorConfig?.agent ?? 'zoo-code') === 'zoo-code'
-                  ? html`<span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
-                      >${r.editorConfig?.zoo ? t('recipes.zoo.custom_chip') : t(`recipes.approval.${r.approvalPolicy}`)}</span
-                    >`
-                  : nothing
-              }
-            </header>
-            <span class="muted"
-              >${t('recipes.origin')}: ${this.connName(this.repos, r.repoConnectionId)} ·
-              ${t('recipes.destination')}:
-              ${this.connName(this.pubs, r.publisherConnectionId)}</span
-            >
-            <span class="muted"
-              >${t('recipes.areas')}:
-              ${r.areaIds.length ? r.areaIds.map((id) => this.areas.find((a) => a.id === id)?.name ?? id).join(', ') : t('recipes.no_areas')}</span
-            >
-            <div class="toolbar">
-              <md-outlined-button @click=${() => this.edit(r)}
-                >${t('recipes.edit')}</md-outlined-button
-              >
-              <md-text-button @click=${() => void this.destroy(r)}
-                >${t('recipes.delete')}</md-text-button
-              >
-            </div>
+      ${this.recipes.map((r) => {
+        const agent = r.editorConfig?.agent ?? 'zoo-code';
+        const areas = r.areaIds.length
+          ? r.areaIds.map((id) => this.areas.find((a) => a.id === id)?.name ?? id).join(', ')
+          : t('recipes.no_areas');
+        const meta = `${t('recipes.origin')}: ${this.connName(this.repos, r.repoConnectionId)} · ${t('recipes.destination')}: ${this.connName(this.pubs, r.publisherConnectionId)} · ${t('recipes.areas')}: ${areas}`;
+        return html`
+          <div class="recipe">
+            <h2>${r.name}</h2>
+            <span class="chip">${t('recipes.version', { n: r.version })}</span>
+            <span class="chip">${t(`recipes.agent.${agent}`)}</span>
+            ${
+              agent === 'zoo-code'
+                ? html`<span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
+                    >${r.editorConfig?.zoo ? t('recipes.zoo.custom_chip') : t(`recipes.approval.${r.approvalPolicy}`)}</span
+                  >`
+                : nothing
+            }
+            <span class="muted meta" title=${meta}>${meta}</span>
+            <md-text-button @click=${() => this.edit(r)}>${t('recipes.edit')}</md-text-button>
+            <md-text-button @click=${() => void this.destroy(r)}>${t('recipes.delete')}</md-text-button>
           </div>
-        `,
-      )}
+        `;
+      })}
     `;
   }
 
