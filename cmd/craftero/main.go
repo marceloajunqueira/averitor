@@ -194,9 +194,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		log.Info("diretório de dados no host", "path", hostPath)
 	}
 
+	brandSvc := &branding.Service{DB: d}
 	stepDeps := &provisioning.StepDeps{
 		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
-		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey,
+		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey, Brand: brandSvc,
 	}
 	queue := &jobs.Queue{
 		Limits: map[string]int{
@@ -242,7 +243,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
-		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens, Conns: connSvc,
+		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens, Conns: connSvc, Brand: brandSvc,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	wsSvc.GateReady = true
@@ -301,7 +302,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			_, err := pushSvc.Repo.Purge(ctx, orgID, before)
 			return err
 		}}
-	brandingAPI := &api.BrandingAPI{Svc: &branding.Service{DB: d}, Audit: auditRec}
+	brandingAPI := &api.BrandingAPI{Svc: brandSvc, Audit: auditRec}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
@@ -317,7 +318,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
 	}
 
-	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, AIKeys: aiKeySvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
+	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, AIKeys: aiKeySvc, Brand: brandSvc, Settings: settingsSvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
 		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}

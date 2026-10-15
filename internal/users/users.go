@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/i18n"
 )
 
 const (
@@ -17,11 +18,12 @@ const (
 )
 
 var (
-	ErrNotFound   = errors.New("usuário não encontrado")
-	ErrLastAdmin  = errors.New("o último admin não pode ser rebaixado")
-	ErrBadRole    = errors.New("perfil inválido")
-	ErrBadEmail   = errors.New("e-mail inválido")
-	ErrEmailTaken = errors.New("já existe um usuário com esse e-mail")
+	ErrNotFound    = errors.New("usuário não encontrado")
+	ErrLastAdmin   = errors.New("o último admin não pode ser rebaixado")
+	ErrBadRole     = errors.New("perfil inválido")
+	ErrBadLanguage = errors.New("idioma inválido")
+	ErrBadEmail    = errors.New("e-mail inválido")
+	ErrEmailTaken  = errors.New("já existe um usuário com esse e-mail")
 )
 
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
@@ -35,6 +37,8 @@ type User struct {
 	Role        string
 	CreatedAt   string
 	LastLoginAt string
+	// Language é o idioma preferido da pessoa (pt-BR ou en-US); vazio enquanto ela não escolheu um.
+	Language string
 }
 
 // Store acessa a tabela users.
@@ -42,11 +46,11 @@ type Store struct{ db *db.DB }
 
 func New(d *db.DB) *Store { return &Store{db: d} }
 
-const cols = `id, org_id, email, name, role, created_at, COALESCE(last_login_at, '')`
+const cols = `id, org_id, email, name, role, created_at, COALESCE(last_login_at, ''), language`
 
 func scan(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.LastLoginAt); err != nil {
+	if err := row.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.LastLoginAt, &u.Language); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -134,6 +138,21 @@ func (s *Store) EnsureBootstrapAdmin(ctx context.Context, orgID, email string) (
 		return nil, err
 	}
 	return s.Create(ctx, orgID, email, "", RoleAdmin)
+}
+
+// SetLanguage grava o idioma preferido da pessoa; só aceita os idiomas entregues.
+func (s *Store) SetLanguage(ctx context.Context, orgID, userID, lang string) error {
+	if !i18n.Valid(lang) {
+		return ErrBadLanguage
+	}
+	res, err := s.db.Write.ExecContext(ctx, `UPDATE users SET language = ? WHERE org_id = ? AND id = ?`, lang, orgID, userID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // SetRole promove ou rebaixa um usuário; o último admin não pode ser rebaixado.

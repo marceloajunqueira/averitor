@@ -48,13 +48,24 @@ export interface Recipe {
   stack?: string;
   promptProfile?: string;
   promptWorkflow?: string;
+  /** Escolha de cada opção das instruções (nome -> valor). */
+  promptOptions?: Record<string, string>;
+  /** O app segue a identidade visual da empresa (logotipo e cor principal). */
+  visualIdentity?: boolean;
 }
 
 /** Blocos de instruções que o admin pode escolher na Receita (GET /api/v1/recipes/prompt-blocks). */
 export interface PromptBlocks {
   profiles: string[];
   workflows: string[];
-  stacks: { id: string; previewPort: number; files: { path: string; content: string }[] }[];
+  stacks: {
+    id: string;
+    startCommand: string;
+    previewPort: number;
+    files: { path: string; content: string }[];
+  }[];
+  /** Opções de instrução: cada uma tem a lista de valores ("nenhum" primeiro) e o padrão. */
+  options: { name: string; values: string[]; default: string }[];
   defaults: { profile: string; workflow: string };
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/auth"
 	"github.com/craftero/craftero/internal/connections"
+	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/orgctx"
 	"github.com/craftero/craftero/internal/providers"
 	"github.com/craftero/craftero/internal/recipes"
@@ -45,6 +46,19 @@ func actorOf(r *http.Request) string {
 		return u.ID
 	}
 	return ""
+}
+
+// languageOf devolve o idioma de quem faz a requisição: o da pessoa ou, sem preferência, o padrão da instalação.
+func languageOf(r *http.Request, st *settings.Service) string {
+	if u, ok := auth.FromContext(r.Context()); ok && i18n.Valid(u.Language) {
+		return u.Language
+	}
+	if st != nil {
+		if s, err := st.Get(r.Context(), orgOf(r)); err == nil && i18n.Valid(s.Language) {
+			return s.Language
+		}
+	}
+	return i18n.Default
 }
 
 // writeErr traduz erros de domínio para códigos da API.

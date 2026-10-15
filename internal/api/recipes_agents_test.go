@@ -128,3 +128,75 @@ func TestRecipePromptBlocksViaAPI(t *testing.T) {
 		t.Fatalf("sem blocos, a prévia é o texto da Receita: %q", legacy.Prompt)
 	}
 }
+
+func TestRecipeOptionsAndVisualIdentityViaAPI(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	repo := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "g"}))
+	pub := decodeJSON[struct{ ID string }](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "publisher", "provider": "coolify", "name": "c"}))
+
+	blocks := decodeJSON[struct {
+		Options []struct {
+			Name    string   `json:"name"`
+			Values  []string `json:"values"`
+			Default string   `json:"default"`
+		} `json:"options"`
+		Stacks []struct {
+			ID           string `json:"id"`
+			StartCommand string `json:"startCommand"`
+		} `json:"stacks"`
+	}](t, e.call("GET", "/api/v1/recipes/prompt-blocks", e.admin, nil))
+	if len(blocks.Options) < 3 || blocks.Options[0].Name != "reuse" || blocks.Options[0].Default != "avaliar" || blocks.Options[0].Values[0] != "nenhum" {
+		t.Fatalf("opções: %+v", blocks.Options)
+	}
+	if len(blocks.Stacks) < 2 || blocks.Stacks[0].ID != "streamlit" || blocks.Stacks[1].ID != "react" || blocks.Stacks[1].StartCommand == "" {
+		t.Fatalf("stacks (a padrão vem primeiro): %+v", blocks.Stacks)
+	}
+
+	body := map[string]any{"name": "Avançada", "repoConnectionId": repo.ID, "publisherConnectionId": pub.ID, "stack": "react",
+		"promptOptions": map[string]string{"tests": "automatizados"}, "visualIdentity": true}
+	rr := e.call("POST", "/api/v1/recipes", e.admin, body)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("receita react = %d %s", rr.Code, rr.Body)
+	}
+	got := decodeJSON[struct {
+		recipePreviewJSON
+		PromptOptions  map[string]string `json:"promptOptions"`
+		VisualIdentity bool              `json:"visualIdentity"`
+	}](t, rr)
+	if got.PreviewPort != 3000 || got.PromptOptions["tests"] != "automatizados" || got.PromptOptions["reuse"] != "avaliar" || !got.VisualIdentity {
+		t.Fatalf("opções e identidade visual gravadas: %+v", got)
+	}
+
+	body["name"] = "Ruim"
+	body["promptOptions"] = map[string]string{"tests": "nao-existe"}
+	if bad := e.call("POST", "/api/v1/recipes", e.admin, body); bad.Code != http.StatusBadRequest {
+		t.Errorf("opção inexistente: esperava 400, veio %d %s", bad.Code, bad.Body)
+	}
+
+	pv := decodeJSON[struct {
+		Prompt string `json:"prompt"`
+	}](t, e.call("POST", "/api/v1/recipes/prompt-preview", e.admin, map[string]any{"stack": "react", "promptOptions": map[string]string{"docs": "readme"}, "visualIdentity": true}))
+	if !strings.Contains(pv.Prompt, "## Stack: React") || !strings.Contains(pv.Prompt, "## Documentação") {
+		t.Fatalf("prévia do prompt:\n%s", pv.Prompt)
+	}
+}
+
+func TestUserLanguagePreferenceViaAPI(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	if me := e.call("GET", "/api/v1/me", e.user, nil); !strings.Contains(me.Body.String(), `"languageSet":false`) {
+		t.Fatalf("sem preferência gravada: %s", me.Body)
+	}
+	if rr := e.call("PUT", "/api/v1/me/language", e.user, map[string]any{"language": "fr-FR"}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("idioma não entregue = %d", rr.Code)
+	}
+	if rr := e.call("PUT", "/api/v1/me/language", e.user, map[string]any{"language": "en-US"}); rr.Code != http.StatusNoContent {
+		t.Fatalf("salvar idioma = %d %s", rr.Code, rr.Body)
+	}
+	me := e.call("GET", "/api/v1/me", e.user, nil).Body.String()
+	if !strings.Contains(me, `"language":"en-US"`) || !strings.Contains(me, `"languageSet":true`) {
+		t.Fatalf("preferência da pessoa: %s", me)
+	}
+	if other := e.call("GET", "/api/v1/me", e.admin, nil).Body.String(); !strings.Contains(other, `"languageSet":false`) {
+		t.Fatalf("a preferência é de cada pessoa: %s", other)
+	}
+}

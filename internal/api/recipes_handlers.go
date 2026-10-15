@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,8 +11,14 @@ import (
 	"github.com/craftero/craftero/internal/apps"
 	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/recipes"
+	"github.com/craftero/craftero/internal/settings"
 	"github.com/craftero/craftero/internal/workspaces"
 )
+
+// BrandSource entrega a identidade visual da empresa (implementado por branding.Service).
+type BrandSource interface {
+	PromptBrand(ctx context.Context, orgID string) (*prompts.Brand, error)
+}
 
 // RecipesAPI expõe as Receitas e a troca de Receita de um app (admin).
 type RecipesAPI struct {
@@ -19,32 +26,43 @@ type RecipesAPI struct {
 	Updater *apps.RecipeUpdater
 	// AIKeys (opcional) permite avisar, antes de aplicar uma versão, que a chave de IA do app não serve ao agente dela.
 	AIKeys *aikeys.Service
+	// Brand e Settings (opcionais) alimentam a prévia das instruções: a marca da empresa e o idioma padrão do sistema.
+	Brand    BrandSource
+	Settings *settings.Service
 }
 
 type versionBody struct {
-	RepoConnectionID      string          `json:"repoConnectionId"`
-	PublisherConnectionID string          `json:"publisherConnectionId"`
-	AgentsMD              string          `json:"agentsMd"`
-	InitialFiles          json.RawMessage `json:"initialFiles"`
-	EditorConfig          json.RawMessage `json:"editorConfig"`
-	ApprovalPolicy        string          `json:"approvalPolicy"`
-	ApprovalLists         json.RawMessage `json:"approvalLists"`
-	Resources             json.RawMessage `json:"resources"`
-	Image                 string          `json:"image"`
-	StartCommand          string          `json:"startCommand"`
-	PreviewPort           int             `json:"previewPort"`
-	Stack                 string          `json:"stack"`
-	PromptProfile         string          `json:"promptProfile"`
-	PromptWorkflow        string          `json:"promptWorkflow"`
+	RepoConnectionID      string            `json:"repoConnectionId"`
+	PublisherConnectionID string            `json:"publisherConnectionId"`
+	AgentsMD              string            `json:"agentsMd"`
+	InitialFiles          json.RawMessage   `json:"initialFiles"`
+	EditorConfig          json.RawMessage   `json:"editorConfig"`
+	ApprovalPolicy        string            `json:"approvalPolicy"`
+	ApprovalLists         json.RawMessage   `json:"approvalLists"`
+	Resources             json.RawMessage   `json:"resources"`
+	Image                 string            `json:"image"`
+	StartCommand          string            `json:"startCommand"`
+	PreviewPort           int               `json:"previewPort"`
+	Stack                 string            `json:"stack"`
+	PromptProfile         string            `json:"promptProfile"`
+	PromptWorkflow        string            `json:"promptWorkflow"`
+	PromptOptions         map[string]string `json:"promptOptions"`
+	VisualIdentity        bool              `json:"visualIdentity"`
 }
 
 func (b versionBody) spec() recipes.VersionSpec {
+	options := ""
+	if len(b.PromptOptions) > 0 {
+		raw, _ := json.Marshal(b.PromptOptions)
+		options = string(raw)
+	}
 	return recipes.VersionSpec{
 		RepoConnectionID: b.RepoConnectionID, PublisherConnectionID: b.PublisherConnectionID,
 		AgentsMD: b.AgentsMD, InitialFiles: string(b.InitialFiles), EditorConfig: string(b.EditorConfig),
 		ApprovalPolicy: b.ApprovalPolicy, ApprovalLists: string(b.ApprovalLists), Resources: string(b.Resources),
 		Image: b.Image, StartCommand: b.StartCommand, PreviewPort: b.PreviewPort,
 		Stack: b.Stack, PromptProfile: b.PromptProfile, PromptWorkflow: b.PromptWorkflow,
+		PromptOptions: options, VisualIdentity: b.VisualIdentity,
 	}
 }
 
@@ -72,15 +90,22 @@ type versionDTO struct {
 	Stack                 string          `json:"stack"`
 	PromptProfile         string          `json:"promptProfile"`
 	PromptWorkflow        string          `json:"promptWorkflow"`
+	PromptOptions         json.RawMessage `json:"promptOptions"`
+	VisualIdentity        bool            `json:"visualIdentity"`
 }
 
 func toVersionDTO(v *recipes.Version) versionDTO {
+	options := json.RawMessage(v.PromptOptions)
+	if v.PromptOptions == "" {
+		options = json.RawMessage("{}")
+	}
 	return versionDTO{
 		RepoConnectionID: v.RepoConnectionID, PublisherConnectionID: v.PublisherConnectionID, AgentsMD: v.AgentsMD,
 		InitialFiles: json.RawMessage(v.InitialFiles), EditorConfig: json.RawMessage(v.EditorConfig),
 		ApprovalPolicy: v.ApprovalPolicy, ApprovalLists: json.RawMessage(v.ApprovalLists), Resources: json.RawMessage(v.Resources),
 		Image: v.Image, StartCommand: v.StartCommand, PreviewPort: v.PreviewPort,
 		Stack: v.Stack, PromptProfile: v.PromptProfile, PromptWorkflow: v.PromptWorkflow,
+		PromptOptions: options, VisualIdentity: v.VisualIdentity,
 	}
 }
 
@@ -152,39 +177,52 @@ func (a *RecipesAPI) agents(w http.ResponseWriter, _ *http.Request) {
 // promptBlocks lista os blocos de instruções que o admin pode escolher na Receita.
 func (a *RecipesAPI) promptBlocks(w http.ResponseWriter, _ *http.Request) {
 	type stackDTO struct {
-		ID          string         `json:"id"`
-		PreviewPort int            `json:"previewPort"`
-		Files       []prompts.File `json:"files"`
+		ID           string         `json:"id"`
+		StartCommand string         `json:"startCommand"`
+		PreviewPort  int            `json:"previewPort"`
+		Files        []prompts.File `json:"files"`
 	}
 	stacks := []stackDTO{}
 	for _, id := range prompts.Stacks() {
 		if st, err := prompts.StackByID(id); err == nil {
-			stacks = append(stacks, stackDTO{ID: st.ID, PreviewPort: st.PreviewPort, Files: st.Files})
+			stacks = append(stacks, stackDTO{ID: st.ID, StartCommand: st.StartCommand, PreviewPort: st.PreviewPort, Files: st.Files})
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{
-		"profiles": prompts.Profiles(), "workflows": prompts.Workflows(), "stacks": stacks,
+		"profiles": prompts.Profiles(), "workflows": prompts.Workflows(), "stacks": stacks, "options": prompts.Options(),
 		"defaults": map[string]string{"profile": prompts.DefaultProfile, "workflow": prompts.DefaultWorkflow},
 	})
 }
 
-// promptPreview devolve o AGENTS.md que a Receita montaria (sem o apêndice que a plataforma acrescenta nos agentes de conversa).
+// promptPreview devolve o AGENTS.md que a Receita montaria, no idioma de quem pede (sem o apêndice que a plataforma
+// acrescenta nos agentes de conversa).
 func (a *RecipesAPI) promptPreview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		AgentsMD       string `json:"agentsMd"`
-		Stack          string `json:"stack"`
-		PromptProfile  string `json:"promptProfile"`
-		PromptWorkflow string `json:"promptWorkflow"`
+		AgentsMD       string            `json:"agentsMd"`
+		Stack          string            `json:"stack"`
+		PromptProfile  string            `json:"promptProfile"`
+		PromptWorkflow string            `json:"promptWorkflow"`
+		PromptOptions  map[string]string `json:"promptOptions"`
+		VisualIdentity bool              `json:"visualIdentity"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	sel := prompts.Selection{Profile: in.PromptProfile, Workflow: in.PromptWorkflow, Stack: in.Stack}
+	sel := prompts.Selection{Profile: in.PromptProfile, Workflow: in.PromptWorkflow, Stack: in.Stack, Options: in.PromptOptions, VisualIdentity: in.VisualIdentity}
 	if err := prompts.Validate(sel); err != nil {
 		writeErr(w, fmt.Errorf("%w: %v", recipes.ErrInvalid, err))
 		return
 	}
-	text, err := recipes.ComposePrompt(sel, in.AgentsMD, "")
+	var brand *prompts.Brand
+	if in.VisualIdentity && a.Brand != nil {
+		b, err := a.Brand.PromptBrand(r.Context(), orgOf(r))
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		brand = b
+	}
+	text, err := recipes.ComposePrompt(sel, in.AgentsMD, recipes.PromptContext(languageOf(r, a.Settings), "", brand))
 	if err != nil {
 		writeErr(w, err)
 		return

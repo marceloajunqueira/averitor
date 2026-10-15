@@ -49,6 +49,8 @@ type Version struct {
 	Stack                 string
 	PromptProfile         string
 	PromptWorkflow        string
+	PromptOptions         string // JSON nome -> valor das opções de instrução
+	VisualIdentity        bool   // o app segue a marca da empresa
 	CreatedAt             string
 }
 
@@ -68,6 +70,8 @@ type VersionSpec struct {
 	Stack                 string
 	PromptProfile         string
 	PromptWorkflow        string
+	PromptOptions         string
+	VisualIdentity        bool
 }
 
 func (s VersionSpec) withDefaults() VersionSpec {
@@ -82,6 +86,7 @@ func (s VersionSpec) withDefaults() VersionSpec {
 	s.ApprovalPolicy = def(s.ApprovalPolicy, ApprovalSafe)
 	s.ApprovalLists = def(s.ApprovalLists, "{}")
 	s.Resources = def(s.Resources, "{}")
+	s.PromptOptions = def(s.PromptOptions, "{}")
 	s.Image = strings.TrimSpace(s.Image) // vazio = imagem padrão do servidor (ImageOr)
 	return s
 }
@@ -125,15 +130,16 @@ func insertVersion(ctx context.Context, tx *sql.Tx, recipeID string, n int, spec
 		ApprovalPolicy: spec.ApprovalPolicy, ApprovalLists: spec.ApprovalLists, Resources: spec.Resources,
 		Image: spec.Image, StartCommand: spec.StartCommand, PreviewPort: spec.PreviewPort, CreatedAt: db.Now(),
 		Stack: spec.Stack, PromptProfile: spec.PromptProfile, PromptWorkflow: spec.PromptWorkflow,
+		PromptOptions: spec.PromptOptions, VisualIdentity: spec.VisualIdentity,
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO recipe_versions
 		(id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
 		 editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port,
-		 stack, prompt_profile, prompt_workflow, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 stack, prompt_profile, prompt_workflow, prompt_options, visual_identity, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.ID, v.RecipeID, v.Version, v.RepoConnectionID, v.PublisherConnectionID, v.AgentsMD, v.InitialFiles,
 		v.EditorConfig, v.ApprovalPolicy, v.ApprovalLists, v.Resources, v.Image, v.StartCommand, v.PreviewPort,
-		v.Stack, v.PromptProfile, v.PromptWorkflow, v.CreatedAt)
+		v.Stack, v.PromptProfile, v.PromptWorkflow, v.PromptOptions, v.VisualIdentity, v.CreatedAt)
 	return v, err
 }
 
@@ -207,18 +213,20 @@ func (r *Repo) ForArea(ctx context.Context, orgID, areaID string) ([]Recipe, err
 
 const verCols = `id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
 	editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port,
-	stack, prompt_profile, prompt_workflow, created_at`
+	stack, prompt_profile, prompt_workflow, prompt_options, visual_identity, created_at`
 
 func scanVersion(row interface{ Scan(...any) error }) (*Version, error) {
 	var v Version
+	var identity int
 	if err := row.Scan(&v.ID, &v.RecipeID, &v.Version, &v.RepoConnectionID, &v.PublisherConnectionID, &v.AgentsMD,
 		&v.InitialFiles, &v.EditorConfig, &v.ApprovalPolicy, &v.ApprovalLists, &v.Resources, &v.Image, &v.StartCommand, &v.PreviewPort,
-		&v.Stack, &v.PromptProfile, &v.PromptWorkflow, &v.CreatedAt); err != nil {
+		&v.Stack, &v.PromptProfile, &v.PromptWorkflow, &v.PromptOptions, &identity, &v.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
+	v.VisualIdentity = identity != 0
 	return &v, nil
 }
 

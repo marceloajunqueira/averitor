@@ -23,9 +23,9 @@ import (
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/jobs"
 	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/provisioning"
 	"github.com/craftero/craftero/internal/publications"
 	"github.com/craftero/craftero/internal/recipes"
@@ -113,6 +113,11 @@ type GitCredentials interface {
 	Access(ctx context.Context, orgID, userID string) (token string, ok bool, err error)
 }
 
+// BrandReader entrega a identidade visual da empresa (implementado por branding.Service).
+type BrandReader interface {
+	PromptBrand(ctx context.Context, orgID string) (*prompts.Brand, error)
+}
+
 // Service abre, inicia e para os ambientes, respeitando acesso, capacidade, disco e bloqueio.
 type Service struct {
 	Apps     *apps.Repo
@@ -120,6 +125,8 @@ type Service struct {
 	Recipes  *recipes.Repo
 	Settings *settings.Service
 	AIKeys   *aikeys.Service
+	// Brand (opcional) entrega a marca da empresa para as Receitas que pedem a identidade visual.
+	Brand BrandReader
 	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
 	DefaultImage string
 	ImageFor     func(suffix string) string
@@ -288,7 +295,7 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 	}
 	if starting {
 		release := func(ctx context.Context) { _ = s.Lock.ReleaseIfHeldBy(ctx, ws.ID, u.ID) }
-		if err := s.launch(ctx, u.OrgID, app, ws, identity, release); err != nil {
+		if err := s.launch(ctx, u.OrgID, app, ws, u.Language, identity, release); err != nil {
 			return nil, err
 		}
 	} else if err := identity(ctx); err != nil {
@@ -304,11 +311,11 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 
 // launch liga o ambiente. Sem fila, liga na hora e roda after (por exemplo, gravar a identidade do commit); com fila,
 // só enfileira e devolve: o trabalho roda quando houver vaga. Se a ligação falhar, failed desfaz o que a abertura
-// já tinha feito.
-func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace,
+// já tinha feito. pref é o idioma preferido de quem pediu (vazio = o padrão da instalação).
+func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, pref string,
 	after func(ctx context.Context) error, failed func(ctx context.Context)) error {
 	if s.Queue == nil {
-		if err := s.start(ctx, orgID, app, ws); err != nil {
+		if err := s.start(ctx, orgID, app, ws, pref); err != nil {
 			if failed != nil {
 				failed(ctx)
 			}
@@ -326,7 +333,7 @@ func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *a
 		return err
 	}
 	s.Queue.Submit(jobs.ClassStart, app.ID, func(ctx context.Context) error {
-		err := s.runQueuedStart(ctx, orgID, app, after)
+		err := s.runQueuedStart(ctx, orgID, app, pref, after)
 		if err != nil {
 			slog.Warn("não foi possível ligar o ambiente", "app", app.Name, "err", err)
 			if failed != nil {
@@ -338,7 +345,7 @@ func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *a
 	return nil
 }
 
-func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.App, after func(ctx context.Context) error) error {
+func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.App, pref string, after func(ctx context.Context) error) error {
 	m := s.appLock(app.ID)
 	m.Lock()
 	defer m.Unlock()
@@ -356,7 +363,7 @@ func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.Ap
 			_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")
 			return err
 		}
-		if err := s.start(ctx, orgID, app, ws); err != nil {
+		if err := s.start(ctx, orgID, app, ws, pref); err != nil {
 			return err
 		}
 	case apps.StateRunning:
@@ -612,7 +619,7 @@ func (s *Service) SyncGit(ctx context.Context, orgID string, app *apps.App, u *u
 	s.gitMu.Unlock()
 }
 
-func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace) error {
+func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, pref string) error {
 	fail := func(err error) error {
 		_ = CleanupRunDir(s.Runtime, app.ID)
 		_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateError, "", "")
@@ -633,15 +640,10 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	lang := i18n.Default
-	if s.Settings != nil {
-		if st, err := s.Settings.Get(ctx, orgID); err == nil {
-			lang = st.Language
-		}
-	}
+	lang := s.languageFor(ctx, orgID, pref)
 	var zoo []byte
 	spec, _ := recipes.Agent(cfg.Agent)
-	baseMD, err := ver.AgentsMDFor(app.Name)
+	baseMD, err := ver.AgentsMDFor(recipes.PromptContext(lang, app.Name, s.brandFor(ctx, orgID, ver)))
 	if err != nil {
 		return fail(err)
 	}
@@ -1041,7 +1043,7 @@ func (s *Service) Resume(ctx context.Context, admin *users.User, appID string) e
 	}
 	// sem janela aberta, a contagem do TTL começa já: um ambiente ligado à mão não fica para sempre
 	ttl := func(ctx context.Context) error { return s.Apps.SetTTLStart(ctx, ws.ID, ts(s.now())) }
-	return s.launch(ctx, admin.OrgID, app, ws, ttl, nil)
+	return s.launch(ctx, admin.OrgID, app, ws, admin.Language, ttl, nil)
 }
 
 // OpenTerminal abre uma janela de terminal: o admin sempre pode; os membros da área só nos apps em que o admin
@@ -1087,7 +1089,7 @@ func (s *Service) OpenTerminal(ctx context.Context, u *users.User, appID string)
 		if err := s.checkCapacity(ctx, u.OrgID, app, ws, st); err != nil {
 			return nil, err
 		}
-		if err := s.launch(ctx, u.OrgID, app, ws, nil, nil); err != nil {
+		if err := s.launch(ctx, u.OrgID, app, ws, u.Language, nil, nil); err != nil {
 			return nil, err
 		}
 	}

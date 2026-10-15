@@ -17,7 +17,9 @@ export interface Me {
   areas: { id: string; name: string; slug: string }[];
   /** Áreas em que a pessoa é admin de área (vazio para o admin da organização, que administra todas). */
   adminAreaIds?: string[];
+  /** Idioma da pessoa; languageSet diz se ela já o tem gravado no perfil (senão vale o do navegador). */
   language?: string;
+  languageSet?: boolean;
 }
 
 /** Admin de área: administra os apps das áreas dele, sem ser admin da organização. */
@@ -76,3 +78,6 @@ export function errorMessage(e: unknown): string {
 }
 
 export const fetchMe = () => get<Me>('/api/v1/me');
+
+/** Grava o idioma preferido no perfil da pessoa. */
+export const saveLanguage = (language: string) => put<void>('/api/v1/me/language', { language });

@@ -4,38 +4,63 @@ O AGENTS.md de cada ambiente é montado pelo Craftero a partir de blocos (`inter
 
 ## Ordem de montagem
 
-1. **Núcleo** (`blocks/core.md`): regras do ambiente que não dependem da Receita (testes locais, segredos, `compose.yaml`, MEMORY.md). Sempre presente.
+1. **Núcleo** (`blocks/core.md`): regras do ambiente que não dependem da Receita nem da stack (apresentação do agente e idioma, MEMORY.md, testes locais, botões da barra do topo, segredos, `compose.yaml`). Sempre presente.
 2. **Perfil** (`blocks/profile/<id>.md`): como falar com a pessoa. Hoje: `leigo` e `avancado`.
 3. **Fluxo** (`blocks/workflow/<id>.md`): como testar e publicar. Hoje: `publicar-direto`.
-4. **Stack** (`stacks/<id>/instructions.md`): instruções técnicas da tecnologia do app. Hoje: `streamlit`.
-5. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita".
-6. **Este app**: nome e pasta de trabalho.
+4. **Opções** (`blocks/option/<nome>/<valor>.md`): itens do fluxo normal que o admin liga ou desliga em listas. Hoje: `reuse` (padrão `avaliar`), `autonomy` (`confirmar`), `tests` (`automatizados`) e `docs` (`readme`). O valor `nenhum` é sempre válido e não acrescenta texto.
+5. **Stack** (`stacks/<id>/instructions.md`): instruções técnicas da tecnologia do app. Hoje: `streamlit` (a padrão, sempre a primeira da lista) e `react` (React + TypeScript com Vite e servidor Express, para quem tem conhecimento técnico).
+6. **Identidade visual** (`blocks/visual-identity*.md`): só quando a Receita marca "Seguir a identidade visual da empresa". Traz o nome, a cor principal e o caminho do logotipo da personalização (Configurações).
+7. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita". É só para o que for realmente extra; o que faz parte do fluxo normal tem lista própria.
+8. **Este app**: nome e pasta de trabalho.
 
 Nos agentes de conversa (OpenCode, OpenHands) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Craftero.
-O uso dos botões Pré-visualizar, Publicar alterações e Variáveis é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um texto livre de exemplo está em [agents-exemplo.md](agents-exemplo.md).
-`{{preview.port}}` e `{{app.name}}` são trocados nos blocos da plataforma, não no texto livre.
+O uso dos botões da barra do topo é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um exemplo de instruções realmente extras está em [agents-exemplo.md](agents-exemplo.md).
+
+Marcadores trocados nos blocos da plataforma (nunca no texto livre da Receita):
+
+- `{{preview.port}}` e `{{app.name}}`: porta da prévia da stack e nome do app.
+- `{{language}}`: nome do idioma do sistema ("português do Brasil", "English"). A frase "Você é um Agente de Software. Responda sempre em ..." faz parte do núcleo, então não precisa ser repetida no texto da Receita.
+- `{{button.preview}}`, `{{button.publish}}` e `{{button.variables}}`: nomes dos botões da barra do topo no idioma do sistema (chaves `prompt.button.*` em `internal/i18n/catalogs`).
+
+## Idioma
+
+O idioma do sistema é uma preferência de cada pessoa, guardada no perfil dela (`users.language`). No primeiro acesso a tela usa o idioma do navegador (inglês se não houver catálogo) e já o grava; o seletor ao lado do nome, no menu lateral, troca e grava de novo (`PUT /api/v1/me/language`).
+O AGENTS.md é montado quando o ambiente liga, no idioma de quem o liga (sem preferência, vale o idioma padrão das Configurações). Os textos dos blocos continuam em português; só o idioma de resposta e os nomes dos botões seguem o idioma do sistema.
+
+## Identidade visual
+
+Com a opção marcada, a versão da Receita (`visual_identity`) faz duas coisas, sempre a partir da personalização em Configurações (nome, cor principal e logotipo):
+
+- **Modelo inicial do app:** ao criar o app, o logotipo vai para a pasta `logoDir` da stack (`brand/` no Streamlit, `public/brand/` no React) e os arquivos de `stacks/<id>/branded/` trocam os de mesmo caminho em `files/`. Neles, `{{brand.name}}`, `{{brand.name_html}}`, `{{brand.color}}` e `{{brand.logo_file}}` são trocados pelos dados da marca. Sem logotipo, só a cor e o nome entram.
+- **Instruções da IA:** a seção "Identidade visual da empresa" cita a cor e o caminho do logotipo no repositório, e pede que a IA siga esse padrão em todas as telas novas.
 
 ## Na Receita
 
-Cada versão guarda `stack`, `prompt_profile` e `prompt_workflow`. Se algum for escolhido, os vazios recebem `leigo` e `publicar-direto`.
-Com todos vazios, a versão usa só o texto livre (`agents_md`) como AGENTS.md, como antes.
-No formulário, "Ver instruções completas" mostra o texto montado (`POST /api/v1/recipes/prompt-preview`; as opções vêm de `GET /api/v1/recipes/prompt-blocks`).
+Cada versão guarda `stack`, `prompt_profile`, `prompt_workflow`, `prompt_options` (JSON nome -> valor) e `visual_identity`. Se algum for escolhido, perfil e fluxo vazios recebem `leigo` e `publicar-direto`, e as opções vazias recebem o padrão de cada uma.
+Com tudo vazio, a versão usa só o texto livre (`agents_md`) como AGENTS.md, como antes.
+No formulário, "Ver instruções completas" mostra o texto montado (`POST /api/v1/recipes/prompt-preview`; as listas vêm de `GET /api/v1/recipes/prompt-blocks`).
 
-Uma stack também fornece o que a versão deixar em branco: arquivos iniciais, comando e porta da prévia. O que o admin preencher vale.
-Trocar a stack de uma Receita existente não substitui arquivos já gravados; esvazie a lista de arquivos para a nova stack preencher.
+Uma stack também fornece o que a versão deixar em branco: arquivos iniciais, comando e porta da prévia. O formulário não edita os arquivos iniciais: com uma stack escolhida ele envia a lista vazia, então eles são sempre o modelo padrão da stack. Receitas antigas, sem stack, mantêm os arquivos que já têm.
 
 ## Acrescentar uma stack
 
 1. Crie `internal/prompts/stacks/<id>/` com:
-   - `stack.json`: `{"startCommand": "... {{preview.port}} ...", "previewPort": 8501}`.
+   - `stack.json`: `{"startCommand": "... {{preview.port}} ...", "previewPort": 8501, "logoDir": "brand"}` (`logoDir` é onde o logotipo da empresa fica no repositório; sem ele a stack não recebe logotipo).
    - `instructions.md`: começa com `## Stack: <nome>` e diz como rodar, testar e organizar o app.
-   - `files/`: arquivos iniciais do repositório. Precisa incluir `compose.yaml` e nunca `AGENTS.md`.
+   - `files/`: arquivos iniciais do repositório. Precisa incluir `compose.yaml` e nunca `AGENTS.md`. Arquivos que começam com ponto (como `.gitignore`) também valem.
+   - `branded/` (opcional): versões dos arquivos que mudam com a identidade visual (cor, nome, logotipo).
 2. Acrescente os textos `recipes.stack.<id>` em `web/src/i18n/pt-BR.json` e `en-US.json`.
 3. Se a stack precisar de pacotes na imagem, coloque-os em `workspace-image/Dockerfile.base`, para que todos os ambientes compartilhem as mesmas camadas.
 
 Perfis e fluxos novos seguem o mesmo caminho: um arquivo `.md` em `blocks/profile/` ou `blocks/workflow/` e as chaves `recipes.profile.<id>` ou `recipes.workflow.<id>`.
+Valores novos de uma opção são um arquivo `.md` em `blocks/option/<nome>/` e a chave `recipes.option.<nome>.<valor>`; uma opção nova precisa entrar em `optionDefaults` (`internal/prompts/prompts.go`) e ganhar a chave `recipes.option.<nome>` com o valor `nenhum`.
+
+## Node.js no ambiente
+
+A stack `react` precisa de Node.js e npm, que a imagem base (`workspace-image/Dockerfile.base`) copia da imagem oficial `node`. O `package.json` do app é instalado como o `requirements.txt`: ao ligar o ambiente (`lib/common.sh`) e antes de cada prévia (`depsScript`), só quando o `package.json` ou o `package-lock.json` muda; o andamento aparece em `~/.craftero/deps.status`.
+A prévia do app é servida sob um endereço com prefixo e o proxy o remove antes de chegar ao app, então o modelo do React usa `base: './'` e chamadas relativas (`fetch('api/health')`).
 
 ## Limitações
 
 - Os blocos não têm versão: ao editar um bloco, todos os apps que o usam recebem o texto novo na próxima vez que o ambiente ligar.
-- Os blocos estão só em português.
+- Os blocos estão só em português: o idioma de resposta e os nomes dos botões seguem o idioma do sistema, mas o texto das instruções não é traduzido.

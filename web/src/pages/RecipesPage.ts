@@ -2,8 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { api, del, errorMessage, get, post, put } from '../api/client';
 import type { AgentId, AgentInfo, Area, Connection, EditorConfig, PromptBlocks, Recipe } from '../api/types';
-import '../components/recipe-files';
-import type { InitialFile, RecipeFiles } from '../components/recipe-files';
+import type { InitialFile } from '../components/recipe-files';
 import '../components/zoo-editor';
 import { chipPicker, pageStyles, selectField, textField } from '../components/ui';
 import { t } from '../i18n';
@@ -26,6 +25,11 @@ interface Draft {
   stack: string;
   promptProfile: string;
   promptWorkflow: string;
+  /** Escolha de cada opção das instruções (nome -> valor); o que falta vale o padrão do servidor. */
+  promptOptions: Record<string, string>;
+  visualIdentity: boolean;
+  /** Receita sem stack, perfil nem fluxo (só o texto livre): mantém os arquivos que já tem. */
+  legacy: boolean;
   approvalPolicy: 'safe' | 'full';
   agent: AgentId;
   zooCustom: boolean;
@@ -50,6 +54,9 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   stack: '',
   promptProfile: '',
   promptWorkflow: '',
+  promptOptions: {},
+  visualIdentity: false,
+  legacy: false,
   approvalPolicy: 'safe',
   agent: 'zoo-code',
   zooCustom: false,
@@ -119,6 +126,9 @@ export class RecipesPage extends LitElement {
       stack: r.stack ?? '',
       promptProfile: r.promptProfile ?? '',
       promptWorkflow: r.promptWorkflow ?? '',
+      promptOptions: { ...(r.promptOptions ?? {}) },
+      visualIdentity: r.visualIdentity ?? false,
+      legacy: !r.stack,
       approvalPolicy: r.approvalPolicy,
       agent: r.editorConfig?.agent ?? 'zoo-code',
       zooCustom: Boolean(r.editorConfig?.zoo),
@@ -143,13 +153,12 @@ export class RecipesPage extends LitElement {
     if (this.draft) this.draft = { ...this.draft, ...patch };
   }
 
-  /** Copia os arquivos iniciais de outra Receita (ponto de partida para quem cria uma nova). */
-  private copyFiles(recipeId: string): void {
-    const from = this.recipes.find((r) => r.id === recipeId);
-    if (from) this.set({ files: toFiles(from.initialFiles) });
+  /** Padrão de cada opção das instruções, como o servidor informa. */
+  private optionDefaults(): Record<string, string> {
+    return Object.fromEntries((this.blocks?.options ?? []).map((o) => [o.name, o.default]));
   }
 
-  /** Nova Receita: com a primeira stack e os blocos padrão (os arquivos vêm da stack); sem stacks, copia os arquivos de outra Receita. */
+  /** Nova Receita: com a primeira stack e os blocos padrão (os arquivos iniciais vêm da stack); sem stacks, copia os arquivos de outra Receita. */
   private startNew(): void {
     const draft = emptyDraft(this.repos[0]?.id, this.pubs[0]?.id);
     this.promptText = '';
@@ -160,25 +169,22 @@ export class RecipesPage extends LitElement {
         stack: stack.id,
         promptProfile: this.blocks.defaults.profile,
         promptWorkflow: this.blocks.defaults.workflow,
-        files: toFiles(stack.files),
+        promptOptions: this.optionDefaults(),
       };
       return;
     }
     const donor = this.recipes.find((r) => toFiles(r.initialFiles).length > 0);
-    this.draft = { ...draft, files: donor ? toFiles(donor.initialFiles) : [] };
+    this.draft = { ...draft, legacy: true, files: donor ? toFiles(donor.initialFiles) : [] };
   }
 
-  /** Troca a stack; os arquivos só acompanham se estavam vazios ou ainda eram os da stack anterior. */
+  /** Troca a stack; o comando e a porta da prévia voltam a vir da stack se ainda eram os da stack anterior. */
   private changeStack(id: string): void {
     const d = this.draft;
     if (!d) return;
-    const files = (sid: string) => toFiles(this.blocks?.stacks.find((s) => s.id === sid)?.files);
-    const prev = files(d.stack);
-    const untouched =
-      d.files.length === 0 ||
-      (d.files.length === prev.length &&
-        d.files.every((f, i) => f.path === prev[i]?.path && f.content === prev[i]?.content));
-    this.set(untouched ? { stack: id, files: files(id) } : { stack: id });
+    const prev = this.blocks?.stacks.find((s) => s.id === d.stack);
+    const stock =
+      prev !== undefined && d.startCommand === prev.startCommand && d.previewPort === String(prev.previewPort);
+    this.set(stock ? { stack: id, startCommand: '', previewPort: '' } : { stack: id });
   }
 
   /** Mostra o AGENTS.md que a Receita em edição montaria. */
@@ -191,6 +197,8 @@ export class RecipesPage extends LitElement {
         stack: d.stack,
         promptProfile: d.promptProfile,
         promptWorkflow: d.promptWorkflow,
+        promptOptions: d.promptOptions,
+        visualIdentity: d.visualIdentity,
       });
       this.promptText = res.prompt;
       this.error = '';
@@ -222,18 +230,13 @@ export class RecipesPage extends LitElement {
   }
 
   private async save(): Promise<void> {
-    // o arquivo aberto no editor de arquivos entra na lista antes de montar o envio
-    const files = this.renderRoot.querySelector<RecipeFiles>('recipe-files');
-    if (files && !files.flush()) {
-      this.error = t('recipes.file_unsaved_invalid');
-      return;
-    }
     const d = this.draft;
     if (!d) return;
     const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
     const editorConfig: EditorConfig = { ...d.keep.editorConfig, agent: d.agent };
     delete editorConfig.zoo;
     if (d.agent === 'zoo-code' && d.zooCustom && d.zoo) editorConfig.zoo = d.zoo;
+    const blocksUsed = d.stack !== '' || d.promptProfile !== '' || d.promptWorkflow !== '';
     const spec = {
       repoConnectionId: d.repoConnectionId,
       publisherConnectionId: d.publisherConnectionId,
@@ -241,12 +244,15 @@ export class RecipesPage extends LitElement {
       stack: d.stack,
       promptProfile: d.promptProfile,
       promptWorkflow: d.promptWorkflow,
+      promptOptions: blocksUsed ? d.promptOptions : {},
+      visualIdentity: blocksUsed && d.visualIdentity,
       approvalPolicy: d.approvalPolicy,
       image: d.image,
       startCommand: d.startCommand,
       previewPort: num(d.previewPort) ?? 0,
       resources: { memoryMB: num(d.memoryMB), cpus: num(d.cpus), diskMB: num(d.diskMB) },
-      initialFiles: d.files.filter((f) => f.path.trim() !== ''),
+      // com stack, os arquivos iniciais são sempre o modelo padrão dela (o servidor preenche); sem stack, ficam os que a Receita já tem
+      initialFiles: d.stack !== '' ? [] : d.files.filter((f) => f.path.trim() !== ''),
       editorConfig,
       approvalLists: d.keep.approvalLists,
     };
@@ -381,36 +387,36 @@ export class RecipesPage extends LitElement {
     `;
   }
 
-  private renderFiles(d: Draft) {
-    const donors = this.recipes.filter((r) => r.id !== d.id && toFiles(r.initialFiles).length > 0);
+  /** Opções das instruções (cada uma é uma lista) e a identidade visual da empresa. */
+  private renderOptions(d: Draft, b: PromptBlocks) {
     return html`
-      <fieldset class="agent">
-        <legend>${t('recipes.files')}</legend>
-        <p class="hint">${t('recipes.files_hint')}</p>
-        ${d.stack ? html`<p class="hint">${t('recipes.files_stack_hint')}</p>` : nothing}
-        ${
-          donors.length
-            ? selectField(
-                t('recipes.files_copy'),
-                '',
-                [['', '—'], ...donors.map((r): [string, string] => [r.id, r.name])],
-                (v) => this.copyFiles(v),
-              )
-            : nothing
-        }
-        <recipe-files
-          .files=${d.files}
-          ?optional=${d.stack !== ''}
-          @files-change=${(e: CustomEvent<InitialFile[]>) => this.set({ files: e.detail })}
-        ></recipe-files>
-      </fieldset>
+      <p class="hint">${t('recipes.options_hint')}</p>
+      <div class="row">
+        ${(b.options ?? []).map((o) =>
+          selectField(
+            t(`recipes.option.${o.name}`),
+            d.promptOptions[o.name] ?? o.default,
+            o.values.map((v): [string, string] => [v, t(`recipes.option.${o.name}.${v}`)]),
+            (v) => this.set({ promptOptions: { ...d.promptOptions, [o.name]: v } }),
+          ),
+        )}
+      </div>
+      <label class="check"
+        ><md-checkbox
+          ?checked=${d.visualIdentity}
+          @change=${(e: Event) => this.set({ visualIdentity: (e.target as HTMLInputElement).checked })}
+        ></md-checkbox
+        >${t('recipes.visual_identity')}</label
+      >
+      <p class="hint">${t('recipes.visual_identity_hint')}</p>
     `;
   }
 
   private renderPrompt(d: Draft) {
     const b = this.blocks;
+    // sem stack, perfil nem fluxo (Receita antiga) a lista aceita "—"; nas demais, sempre há uma escolha
     const opts = (ids: string[], key: string): [string, string][] => [
-      ['', '—'],
+      ...(d.legacy ? ([['', '—']] as [string, string][]) : []),
       ...ids.map((id): [string, string] => [id, t(`recipes.${key}.${id}`)]),
     ];
     const unused = d.stack === '' && d.promptProfile === '' && d.promptWorkflow === '';
@@ -432,7 +438,7 @@ export class RecipesPage extends LitElement {
                     this.set({ promptWorkflow: v }),
                   )}
                 </div>
-                ${unused ? html`<p class="hint">${t('recipes.prompt_legacy')}</p>` : nothing}
+                ${unused ? html`<p class="hint">${t('recipes.prompt_legacy')}</p>` : this.renderOptions(d, b)}
               `
             : nothing
         }
@@ -440,7 +446,7 @@ export class RecipesPage extends LitElement {
           unused ? t('recipes.agents') : t('recipes.agents_extra'),
           d.agentsMd,
           (v) => this.set({ agentsMd: v }),
-          { type: 'textarea', rows: 10, supporting: t('recipes.agents_hint') },
+          { type: 'textarea', rows: 6, supporting: t(unused ? 'recipes.agents_hint' : 'recipes.agents_extra_hint') },
         )}
         ${
           unused
@@ -499,7 +505,6 @@ export class RecipesPage extends LitElement {
                 : nothing
           }
         </fieldset>
-        ${this.renderFiles(d)}
         <div class="row">
           ${textField(t('recipes.memory'), d.memoryMB, (v) => this.set({ memoryMB: v }), { type: 'number' })}
           ${textField(t('recipes.cpus'), d.cpus, (v) => this.set({ cpus: v }), { type: 'number' })}

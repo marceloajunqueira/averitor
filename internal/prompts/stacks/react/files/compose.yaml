@@ -1,0 +1,6 @@
+services:
+  app:
+    build: .
+    expose:
+      - "3000"
+    restart: unless-stopped

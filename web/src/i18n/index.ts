@@ -27,6 +27,28 @@ export function currentLocale(): string {
   return current;
 }
 
+const defaultLocale = 'en-US';
+
+/** Idioma inicial de quem ainda não escolheu um: o primeiro idioma do navegador com catálogo; senão inglês. */
+export function detectLocale(preferred?: readonly string[]): string {
+  const wanted =
+    preferred ??
+    (typeof navigator === 'undefined'
+      ? []
+      : navigator.languages?.length
+        ? navigator.languages
+        : [navigator.language]);
+  const locales = availableLocales();
+  for (const w of wanted) {
+    const lower = w.toLowerCase();
+    const found =
+      locales.find((l) => l.toLowerCase() === lower) ??
+      locales.find((l) => l.split('-')[0]?.toLowerCase() === lower.split('-')[0]);
+    if (found) return found;
+  }
+  return defaultLocale;
+}
+
 /** Traduz uma chave; ausente no idioma atual cai em pt-BR e, por fim, na própria chave. */
 export function t(key: string, params?: Params): string {
   const text = catalogs[current]?.[key] ?? catalogs[fallbackLocale]?.[key] ?? key;

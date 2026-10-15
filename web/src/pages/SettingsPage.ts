@@ -5,7 +5,7 @@ import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
 import { withBase } from '../base';
 import { pageStyles, selectField, textField } from '../components/ui';
-import { availableLocales, setLocale, t } from '../i18n';
+import { availableLocales, t } from '../i18n';
 import { registerRoute } from '../router';
 
 @customElement('settings-page')
@@ -25,7 +25,6 @@ export class SettingsPage extends LitElement {
   @state() private logins: Connection[] = [];
   @state() private copied = false;
   @state() private gateway = false;
-  private savedLanguage = '';
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -35,7 +34,6 @@ export class SettingsPage extends LitElement {
   private async load(): Promise<void> {
     try {
       this.s = await get<Settings>('/api/v1/settings');
-      this.savedLanguage = this.s.language;
       const all = await get<Connection[]>('/api/v1/connections?kind=identity');
       this.logins = all.filter((c) => c.provider === 'oidc');
       this.gateway = (await get<{ enabled: boolean }>('/api/v1/gateway/status')).enabled;
@@ -52,15 +50,9 @@ export class SettingsPage extends LitElement {
   private async save(): Promise<void> {
     if (!this.s) return;
     try {
-      const before = this.savedLanguage;
       this.s = await put<Settings>('/api/v1/settings', this.s);
-      this.savedLanguage = this.s.language;
       this.error = '';
       this.saved = true;
-      if (this.s.language !== before) {
-        setLocale(this.s.language);
-        location.reload(); // todos os componentes passam a usar o novo idioma
-      }
     } catch (e) {
       this.error =
         e instanceof ApiError && e.code === 'settings.invalid' && e.params.field

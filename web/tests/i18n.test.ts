@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registerCatalog, setLocale, t } from '../src/i18n';
+import { detectLocale, registerCatalog, setLocale, t } from '../src/i18n';
 import { matchRoute, registerRoute } from '../src/router';
 import ptBR from '../src/i18n/pt-BR.json';
 import enUS from '../src/i18n/en-US.json';
@@ -36,6 +36,14 @@ describe('i18n', () => {
     expect(t('nav.logout')).toBe('Sign out');
     expect(t('nav.home')).toBe('Início');
     setLocale('pt-BR');
+  });
+
+  it('o idioma inicial é o do navegador, ou inglês quando não há catálogo', () => {
+    registerCatalog('en-US', enUS as Record<string, string>);
+    expect(detectLocale(['pt-PT', 'en-US'])).toBe('pt-BR');
+    expect(detectLocale(['en-GB'])).toMatch(/^en/);
+    expect(detectLocale(['fr-FR', 'de'])).toBe('en-US');
+    expect(detectLocale([])).toBe('en-US');
   });
 
   it('todo código de erro da API tem mensagem', () => {

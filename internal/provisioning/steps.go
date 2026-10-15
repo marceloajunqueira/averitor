@@ -13,6 +13,7 @@ import (
 	"github.com/craftero/craftero/internal/areas"
 	"github.com/craftero/craftero/internal/connections"
 	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/users"
 )
@@ -54,6 +55,13 @@ type StepDeps struct {
 	DeployTimeout time.Duration
 	// DetectEnv lê as variáveis declaradas no compose.yaml do repositório (appenv.Service.Detect); opcional e sem efeito na falha.
 	DetectEnv func(ctx context.Context, orgID, appID string) error
+	// Brand (opcional) entrega a marca da empresa para o modelo inicial dos apps das Receitas com identidade visual.
+	Brand BrandReader
+}
+
+// BrandReader entrega a identidade visual da empresa (implementado por branding.Service).
+type BrandReader interface {
+	PromptBrand(ctx context.Context, orgID string) (*prompts.Brand, error)
 }
 
 // Nomes das etapas (contracts/provider-adapters.md).
@@ -156,6 +164,32 @@ func seedFiles(v *recipes.Version) ([]providers.File, error) {
 	return out, nil
 }
 
+// withBrand aplica a identidade visual da empresa ao modelo inicial quando a versão da Receita pede: o logotipo e os
+// arquivos da stack que usam a cor e o nome da marca. Sem marca disponível, o modelo segue o padrão da stack.
+func (d *StepDeps) withBrand(ctx context.Context, env *Env, files []providers.File) []providers.File {
+	if d.Brand == nil || !env.Version.VisualIdentity || env.Version.Stack == "" {
+		return files
+	}
+	st, err := prompts.StackByID(env.Version.Stack)
+	if err != nil {
+		return files
+	}
+	brand, err := d.Brand.PromptBrand(ctx, env.OrgID)
+	if err != nil || brand == nil {
+		return files
+	}
+	base := make([]prompts.File, 0, len(files))
+	for _, f := range files {
+		base = append(base, prompts.File{Path: f.Path, Content: f.Content})
+	}
+	merged := prompts.MergeFiles(base, st.BrandFiles(*brand))
+	out := make([]providers.File, 0, len(merged))
+	for _, f := range merged {
+		out = append(out, providers.File{Path: f.Path, Content: f.Content})
+	}
+	return out
+}
+
 func (d *StepDeps) repository(ctx context.Context, env *Env) (map[string]any, error) {
 	repo, err := d.repoProvider(ctx, env)
 	if err != nil {
@@ -176,6 +210,7 @@ func (d *StepDeps) repository(ctx context.Context, env *Env) (map[string]any, er
 	if err != nil {
 		return nil, err
 	}
+	files = d.withBrand(ctx, env, files)
 	if err := repo.SeedFiles(ctx, rr, files); err != nil {
 		return nil, err
 	}

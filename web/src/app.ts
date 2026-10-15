@@ -1,12 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
-import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, post, type Me } from './api/client';
+import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, post, saveLanguage, type Me } from './api/client';
 import type { Brand, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
 import { textField } from './components/ui';
-import { setLocale, t } from './i18n';
+import { currentLocale, detectLocale, setLocale, t } from './i18n';
 import { stripBase, withBase } from './base';
 import { matchRoute, navigate, type Match } from './router';
 import { applyBrand } from './theme/brand';
@@ -51,6 +51,8 @@ export class CrafteroApp extends LitElement {
   @state() private setupBusy = false;
   @state() private setupAvailable = false;
   @state() private showSetup = false;
+  /** Muda a cada troca de idioma, para os componentes se redesenharem com os textos novos. */
+  @state() private locale = currentLocale();
   private brandTimer: number | undefined;
   private alertsTimer: number | undefined;
   private pageEl: HTMLElement | undefined;
@@ -146,6 +148,29 @@ export class CrafteroApp extends LitElement {
     document.title = t('app.name');
   }
 
+  /** Quem já escolheu um idioma usa o do perfil; no primeiro acesso vale o do navegador (ou inglês), que já fica gravado no perfil. */
+  private applyLanguage(me: Me): void {
+    if (me.languageSet && me.language) {
+      this.locale = setLocale(me.language);
+      return;
+    }
+    this.locale = setLocale(detectLocale());
+    void saveLanguage(this.locale).catch(() => undefined);
+  }
+
+  /** Troca o idioma pelo seletor do menu e grava a preferência no perfil. */
+  private async changeLanguage(lang: string): Promise<void> {
+    this.locale = setLocale(lang);
+    document.title = t('app.name');
+    this.pageEl = undefined; // a página é recriada para passar a usar os textos do novo idioma
+    if (this.me) this.me = { ...this.me, language: this.locale, languageSet: true };
+    try {
+      await saveLanguage(this.locale);
+    } catch (e) {
+      this.error = errorMessage(e);
+    }
+  }
+
   private async refreshBrand(): Promise<void> {
     try {
       this.setBrand(await get<Brand>('/api/v1/branding'));
@@ -157,7 +182,7 @@ export class CrafteroApp extends LitElement {
   private async loadMe(): Promise<void> {
     try {
       this.me = await fetchMe();
-      if (this.me.language) setLocale(this.me.language);
+      this.applyLanguage(this.me);
       await this.refreshBrand();
       window.clearInterval(this.brandTimer);
       this.brandTimer = window.setInterval(() => void this.refreshBrand(), BRAND_REFRESH_MS);
@@ -227,7 +252,9 @@ export class CrafteroApp extends LitElement {
       .unread=${this.unread}
       .securityCount=${this.securityCount}
       .path=${this.path}
+      .locale=${this.locale}
       @go=${(e: CustomEvent<string>) => navigate(e.detail)}
+      @language=${(e: CustomEvent<string>) => void this.changeLanguage(e.detail)}
       @logout=${() => void this.logout()}
       >${page}</admin-shell
     >`;

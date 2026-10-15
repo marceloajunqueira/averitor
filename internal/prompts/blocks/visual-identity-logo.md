@@ -1,0 +1,1 @@
+- **Logotipo:** o arquivo `{{brand.logo}}` do repositório. Mostre-o no cabeçalho do app e use-o como ícone da página quando a tecnologia permitir. Se o arquivo não existir na pasta do app, avise a pessoa em vez de inventar um logotipo.

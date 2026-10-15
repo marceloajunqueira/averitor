@@ -14,6 +14,7 @@ import (
 	"github.com/craftero/craftero/internal/audit"
 	"github.com/craftero/craftero/internal/i18n"
 	"github.com/craftero/craftero/internal/providers"
+	"github.com/craftero/craftero/internal/prompts"
 	"github.com/craftero/craftero/internal/recipes"
 	"github.com/craftero/craftero/internal/runtime/docker"
 	"github.com/craftero/craftero/internal/users"
@@ -88,9 +89,9 @@ type PreviewResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// depsScript instala o que o app pede antes de a prévia subir: os pacotes do sistema do apt.txt (craftero-apt, sem root) e o
-// requirements.txt, só se mudaram desde a última instalação. O lock evita duas instalações ao mesmo tempo (a do início do
-// ambiente usa os mesmos arquivos de estado).
+// depsScript instala o que o app pede antes de a prévia subir: os pacotes do sistema do apt.txt (craftero-apt, sem root), o
+// requirements.txt (pip) e o package.json (npm), só se mudaram desde a última instalação. O lock evita duas instalações ao
+// mesmo tempo (a do início do ambiente usa os mesmos arquivos de estado).
 const depsScript = `dir="$HOME/.craftero"; req="$PWD/requirements.txt"
 if command -v craftero-apt >/dev/null 2>&1; then craftero-apt sync || true; fi
 if [ -f /usr/local/lib/craftero/apt-env.sh ]; then . /usr/local/lib/craftero/apt-env.sh; fi
@@ -109,15 +110,35 @@ if [ -f "$req" ]; then
       fi
     ) 9>"$dir/deps.lock"
   fi
+fi
+if [ -f "$PWD/package.json" ]; then
+  nsum=$(cat "$PWD/package.json" "$PWD/package-lock.json" 2>/dev/null | sha256sum | cut -d' ' -f1)
+  if [ "$(cat "$dir/package.sha256" 2>/dev/null)" != "$nsum" ] || [ ! -d "$PWD/node_modules" ]; then
+    (
+      flock 9
+      if [ "$(cat "$dir/package.sha256" 2>/dev/null)" != "$nsum" ] || [ ! -d "$PWD/node_modules" ]; then
+        echo installing > "$dir/deps.status"
+        if timeout 1200 npm install --no-audit --no-fund --no-progress > "$dir/deps.log" 2>&1; then
+          cat "$PWD/package.json" "$PWD/package-lock.json" 2>/dev/null | sha256sum | cut -d' ' -f1 > "$dir/package.sha256"; echo done > "$dir/deps.status"
+        else
+          echo failed > "$dir/deps.status"
+        fi
+      fi
+    ) 9>"$dir/deps.lock"
+  fi
 fi`
 
-// depsStale diz se o requirements.txt ou o apt.txt da pasta do app mudou, ou nunca foi instalado, desde a última instalação.
+// depsStale diz se o requirements.txt, o package.json ou o apt.txt da pasta do app mudou, ou nunca foi instalado, desde a última instalação.
 func (s *Service) depsStale(ctx context.Context, appID, dir string) bool {
 	const script = `cd "$1" 2>/dev/null || exit 1
 stale=1
 if [ -f requirements.txt ]; then
   sum=$(sha256sum requirements.txt | cut -d' ' -f1)
   [ "$(cat "$HOME/.craftero/requirements.sha256" 2>/dev/null)" != "$sum" ] && stale=0
+fi
+if [ -f package.json ]; then
+  sum=$(cat package.json package-lock.json 2>/dev/null | sha256sum | cut -d' ' -f1)
+  if [ "$(cat "$HOME/.craftero/package.sha256" 2>/dev/null)" != "$sum" ] || [ ! -d node_modules ]; then stale=0; fi
 fi
 if [ -f apt.txt ]; then
   sum=$(sha256sum apt.txt | cut -d' ' -f1)
@@ -190,6 +211,26 @@ func (s *Service) language(ctx context.Context, orgID string) string {
 		}
 	}
 	return i18n.Default
+}
+
+// languageFor devolve o idioma preferido da pessoa; sem preferência válida, o padrão da instalação.
+func (s *Service) languageFor(ctx context.Context, orgID, pref string) string {
+	if i18n.Valid(pref) {
+		return pref
+	}
+	return s.language(ctx, orgID)
+}
+
+// brandFor devolve a marca da empresa quando a versão da Receita pede a identidade visual; sem marca disponível, nil.
+func (s *Service) brandFor(ctx context.Context, orgID string, ver *recipes.Version) *prompts.Brand {
+	if !ver.VisualIdentity || s.Brand == nil {
+		return nil
+	}
+	b, err := s.Brand.PromptBrand(ctx, orgID)
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 // editing confere o que as ações da barra exigem: acesso ao app, ambiente ligado e o bloqueio de edição com a pessoa.

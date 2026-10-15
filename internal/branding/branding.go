@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/craftero/craftero/internal/db"
+	"github.com/craftero/craftero/internal/prompts"
 )
 
 const (
@@ -142,4 +143,24 @@ func (s *Service) Logo(ctx context.Context, orgID string) ([]byte, string, error
 func (s *Service) RemoveLogo(ctx context.Context, orgID string) error {
 	_, err := s.DB.Write.ExecContext(ctx, `DELETE FROM org_settings WHERE org_id=? AND key=?`, orgID, keyLogo)
 	return err
+}
+
+var logoExts = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+
+// PromptBrand devolve a identidade visual no formato usado nas instruções da IA e no modelo inicial dos apps: nome, cor
+// principal e logotipo (se houver).
+func (s *Service) PromptBrand(ctx context.Context, orgID string) (*prompts.Brand, error) {
+	v, err := s.Get(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	b := &prompts.Brand{Name: v.Name, Color: v.PrimaryColor}
+	logo, mime, err := s.Logo(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	if len(logo) > 0 {
+		b.Logo, b.LogoExt = logo, logoExts[mime]
+	}
+	return b, nil
 }

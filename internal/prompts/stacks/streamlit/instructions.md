@@ -5,3 +5,9 @@ O app é uma aplicação Streamlit. O modelo inicial já vem criado com `app.py`
 - A prévia usa a porta {{preview.port}}. Execute com `streamlit run app.py --server.port={{preview.port}}`. Encerre instâncias anteriores (`pkill -f streamlit`) para não dar conflito de porta.
 - O Streamlit já vem instalado no ambiente; acrescente ao `requirements.txt` apenas o que mais o app precisar.
 - O ponto de entrada é o `app.py`.
+- Python 3 e pip já estão instalados (não há compiladores: prefira bibliotecas Python que tenham pacote pronto).
+  Liste as dependências do app no `requirements.txt`: o ambiente as instala sozinho ao ligar, em segundo plano, e só de novo
+  quando o arquivo muda. Para saber como está, leia `~/.craftero/deps.status` (`installing`, `done` ou `failed`) e, se falhou,
+  `~/.craftero/deps.log`. Depois de editar o `requirements.txt`, instale na hora com `pip install -r requirements.txt`.
+  **Nunca** baixe nem compile o Python por conta própria.
+- Mantenha o `requirements.txt` atualizado com todas as dependências.

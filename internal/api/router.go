@@ -83,6 +83,7 @@ func Router(d Deps) http.Handler {
 
 	api := http.NewServeMux()
 	api.Handle("GET /api/v1/me", auth.RequireAuth(http.HandlerFunc(h.me)))
+	api.Handle("PUT /api/v1/me/language", auth.RequireAuth(http.HandlerFunc(h.setLanguage)))
 	for _, m := range d.Mounts {
 		ag := &areaGuard{Areas: d.Areas, Apps: d.Apps}
 		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin), Manager: ag.manager, AppManager: ag.appManager})

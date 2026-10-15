@@ -59,15 +59,51 @@ func TestApplyBlocksRejectsUnknownBlocks(t *testing.T) {
 
 func TestAgentsMDForUsesBlocksOnlyWhenSelected(t *testing.T) {
 	legacy := &Version{AgentsMD: "# Meu texto\n"}
-	if got, err := legacy.AgentsMDFor("app"); err != nil || got != "# Meu texto\n" {
+	if got, err := legacy.AgentsMDFor(PromptContext("pt-BR", "app", nil)); err != nil || got != "# Meu texto\n" {
 		t.Fatalf("versão antiga mantém o texto como está: %q %v", got, err)
 	}
 	blocks := &Version{AgentsMD: "Regra extra.", Stack: "streamlit", PromptProfile: "leigo", PromptWorkflow: "publicar-direto"}
-	got, err := blocks.AgentsMDFor("vendas")
+	got, err := blocks.AgentsMDFor(PromptContext("pt-BR", "vendas", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(got, "## Stack: Streamlit") || !strings.Contains(got, "Regra extra.") || !strings.Contains(got, "~/vendas") {
 		t.Fatalf("composição:\n%s", got)
+	}
+	if !strings.Contains(got, "Responda sempre em português do Brasil") || !strings.Contains(got, "**Pré-visualizar**") {
+		t.Fatalf("idioma e botões em português:\n%s", got)
+	}
+}
+
+func TestAgentsMDForFollowsTheSystemLanguage(t *testing.T) {
+	v := &Version{Stack: "react", PromptProfile: "avancado", PromptWorkflow: "publicar-direto"}
+	got, err := v.AgentsMDFor(PromptContext("en-US", "sales", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "Responda sempre em English") || !strings.Contains(got, "**Preview**") || !strings.Contains(got, "**Publish changes**") {
+		t.Fatalf("idioma e botões em inglês:\n%s", got)
+	}
+	if strings.Contains(got, "{{") {
+		t.Fatalf("sobrou marcador sem trocar:\n%s", got)
+	}
+}
+
+func TestApplyBlocksStoresOptionDefaultsAndRejectsBadOptions(t *testing.T) {
+	spec, err := applyBlocks(VersionSpec{Stack: "react", PromptOptions: `{"tests":"automatizados"}`, VisualIdentity: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := ParsePromptOptions(spec.PromptOptions)
+	if err != nil || opts["tests"] != "automatizados" || opts["reuse"] != "avaliar" || opts["autonomy"] != "nenhum" {
+		t.Fatalf("opções gravadas: %v %v", opts, err)
+	}
+	if !spec.VisualIdentity || spec.PreviewPort != 3000 {
+		t.Fatalf("identidade visual e porta da stack react: %+v", spec)
+	}
+	for _, bad := range []string{`{"nao-existe":"x"}`, `{"tests":"nao-existe"}`, `{"tests":"../core"}`, `[1]`} {
+		if _, err := applyBlocks(VersionSpec{Stack: "streamlit", PromptOptions: bad}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: esperava ErrInvalid, veio %v", bad, err)
+		}
 	}
 }

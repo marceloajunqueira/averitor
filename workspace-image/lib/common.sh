@@ -89,7 +89,7 @@ craftero_sync_repo() {
 # 4c. dependências Python do app: instala o requirements.txt do repositório em segundo plano, sem atrasar o agente.
 # Só reinstala quando o arquivo muda (o hash fica em ~/.craftero); os pacotes ficam em ~/.local, que persiste.
 # O andamento fica em ~/.craftero/deps.status (installing, done ou failed) e a saída do pip em deps.log.
-craftero_install_deps() {
+craftero_install_pip() {
   local req="$WORKDIR/requirements.txt" sum deps_dir="$HOME_DIR/.craftero"
   if [ ! -f "$req" ]; then rm -f "$deps_dir/deps.status"; return 0; fi
   sum=$(sha256sum "$req" | cut -d' ' -f1)
@@ -110,6 +110,35 @@ craftero_install_deps() {
       echo failed > "$deps_dir/deps.status"
     fi
   ) 9> "$deps_dir/deps.lock"
+}
+
+# 4c'. dependências Node do app (stack react): roda o npm install do package.json, com o mesmo estado e o mesmo lock do pip.
+# Só reinstala quando o package.json ou o package-lock.json muda, ou quando a pasta node_modules sumiu.
+craftero_install_npm() {
+  local pkg="$WORKDIR/package.json" sum deps_dir="$HOME_DIR/.craftero"
+  [ -f "$pkg" ] || return 0
+  sum=$(cat "$pkg" "$WORKDIR/package-lock.json" 2>/dev/null | sha256sum | cut -d' ' -f1)
+  if [ "$(cat "$deps_dir/package.sha256" 2>/dev/null)" = "$sum" ] && [ -d "$WORKDIR/node_modules" ]; then
+    echo done > "$deps_dir/deps.status"
+    return 0
+  fi
+  echo installing > "$deps_dir/deps.status"
+  (
+    flock 9
+    if [ "$(cat "$deps_dir/package.sha256" 2>/dev/null)" = "$sum" ] && [ -d "$WORKDIR/node_modules" ]; then
+      echo done > "$deps_dir/deps.status"
+    elif (cd "$WORKDIR" && timeout 1200 npm install --no-audit --no-fund --no-progress) > "$deps_dir/deps.log" 2>&1; then
+      cat "$pkg" "$WORKDIR/package-lock.json" 2>/dev/null | sha256sum | cut -d' ' -f1 > "$deps_dir/package.sha256"
+      echo done > "$deps_dir/deps.status"
+    else
+      echo failed > "$deps_dir/deps.status"
+    fi
+  ) 9> "$deps_dir/deps.lock"
+}
+
+craftero_install_deps() {
+  craftero_install_pip
+  craftero_install_npm
 }
 
 # 4d. pacotes do sistema pedidos no apt.txt (craftero-apt, sem root) e, depois, as dependências Python: as bibliotecas

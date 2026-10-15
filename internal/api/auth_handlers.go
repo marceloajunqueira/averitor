@@ -182,7 +182,10 @@ type meResponse struct {
 	Areas []areaDTO `json:"areas"`
 	// AdminAreaIDs são as áreas em que a pessoa é admin de área (o admin da organização administra todas e não precisa delas).
 	AdminAreaIDs []string `json:"adminAreaIds"`
-	Language     string   `json:"language"`
+	// Language é o idioma da pessoa: o que ela escolheu ou, se ainda não escolheu, o padrão da instalação.
+	// LanguageSet diz se a pessoa já tem a preferência gravada no perfil (senão a tela usa o idioma do navegador).
+	Language    string `json:"language"`
+	LanguageSet bool   `json:"languageSet"`
 }
 
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
@@ -200,6 +203,9 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 		if st, err := h.Settings.Get(r.Context(), u.OrgID); err == nil {
 			resp.Language = st.Language
 		}
+	}
+	if i18n.Valid(u.Language) {
+		resp.Language, resp.LanguageSet = u.Language, true
 	}
 	if h.Areas != nil {
 		list, err := h.Areas.ListForUser(r.Context(), u.OrgID, u.ID)
@@ -220,6 +226,30 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	apierr.WriteJSON(w, http.StatusOK, resp)
+}
+
+// setLanguage grava o idioma preferido da pessoa no perfil dela.
+func (h *handlers) setLanguage(w http.ResponseWriter, r *http.Request) {
+	u, ok := auth.FromContext(r.Context())
+	if !ok {
+		apierr.Write(w, apierr.Unauthorized())
+		return
+	}
+	var in struct {
+		Language string `json:"language"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := h.Users.SetLanguage(r.Context(), u.OrgID, u.ID, in.Language); err != nil {
+		if errors.Is(err, users.ErrBadLanguage) {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeBadRequest, nil))
+			return
+		}
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // setupLimiter barra tentativas em série do token de primeiro acesso: 5 erros por minuto, no total.

@@ -1,0 +1,5 @@
+{
+  "startCommand": "npm run build && PORT={{preview.port}} node server/index.js",
+  "previewPort": 3000,
+  "logoDir": "public/brand"
+}

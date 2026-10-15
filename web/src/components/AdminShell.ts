@@ -4,7 +4,7 @@ import '@material/web/button/text-button.js';
 import { isAreaAdmin, type Me } from '../api/client';
 import type { Brand } from '../api/types';
 import { withBase } from '../base';
-import { t } from '../i18n';
+import { availableLocales, currentLocale, t } from '../i18n';
 import { icon } from './icons';
 import { ALERTS_HREF as ALERTS, SECURITY_HREF as SECURITY, navFor, type NavItem } from './nav';
 
@@ -197,6 +197,17 @@ export class AdminShell extends LitElement {
       font-size: 0.75rem;
       color: var(--md-sys-color-on-surface-variant);
     }
+    .lang {
+      flex: none;
+      padding: 4px 6px;
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: 8px;
+      background: var(--md-sys-color-surface-container);
+      color: var(--md-sys-color-on-surface);
+      font: inherit;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
     .signout {
       justify-self: start;
     }
@@ -299,6 +310,8 @@ export class AdminShell extends LitElement {
   /** Vulnerabilidades em aberto, mostradas como chip vermelho no item Segurança. */
   @property({ type: Number }) securityCount = 0;
   @property() path = '/';
+  /** Idioma atual; muda a cada troca para o menu se redesenhar com os textos novos. */
+  @property() locale = '';
   @state() private drawerOpen = false;
 
   /** Editor, terminal e pré-visualização usam a tela toda: sem menu, só o conteúdo da própria página. */
@@ -374,6 +387,25 @@ export class AdminShell extends LitElement {
       : html`<span class="mark" aria-hidden="true">C</span>${t('app.name')}`;
   }
 
+  /** Seletor do idioma do sistema; a escolha vai para a aplicação, que a grava no perfil da pessoa. */
+  private languagePicker() {
+    const current = currentLocale();
+    return html`<select
+      class="lang"
+      aria-label=${t('shell.language')}
+      title=${t('shell.language')}
+      @change=${(e: Event) =>
+        this.dispatchEvent(new CustomEvent('language', { detail: (e.target as HTMLSelectElement).value }))}
+    >
+      ${availableLocales().map(
+        (l) =>
+          html`<option value=${l} title=${t(`settings.language.${l}`)} ?selected=${l === current}>
+            ${t(`language.short.${l}`)}
+          </option>`,
+      )}
+    </select>`;
+  }
+
   override render() {
     const { user } = this.me;
     return html`
@@ -410,6 +442,7 @@ export class AdminShell extends LitElement {
                 <span class="name">${user.name || user.email}</span>
                 <span class="role">${t(isAreaAdmin(this.me) ? 'role.area_admin' : `role.${user.role}`)}</span>
               </span>
+              ${this.languagePicker()}
             </div>
             <md-text-button
               class="signout"
