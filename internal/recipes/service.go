@@ -74,6 +74,9 @@ func (s *Service) validate(ctx context.Context, orgID string, spec VersionSpec) 
 		return fmt.Errorf("%w: política de aprovação", ErrInvalid)
 	}
 	for _, f := range []struct{ id, kind string }{{spec.RepoConnectionID, "repo"}, {spec.PublisherConnectionID, "publisher"}} {
+		if f.id == "" && f.kind == "publisher" {
+			continue // "Não publicar": a Receita só cria o ambiente de desenvolvimento
+		}
 		if f.id == "" {
 			return fmt.Errorf("%w: conexão de %s obrigatória", ErrInvalid, f.kind)
 		}

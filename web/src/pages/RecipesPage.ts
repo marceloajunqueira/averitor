@@ -339,6 +339,7 @@ export class RecipesPage extends LitElement {
   }
 
   private connName(list: Connection[], id: string): string {
+    if (id === '') return t('recipes.no_publish');
     return list.find((c) => c.id === id)?.name ?? '—';
   }
 
@@ -362,7 +363,7 @@ export class RecipesPage extends LitElement {
   }
 
   private renderList() {
-    const blocked = this.repos.length === 0 || this.pubs.length === 0;
+    const blocked = this.repos.length === 0;
     return html`
       <div class="toolbar">
         <md-filled-button ?disabled=${blocked} @click=${() => this.startNew()}
@@ -525,8 +526,11 @@ export class RecipesPage extends LitElement {
         ${textField(t('recipes.name'), d.name, (v) => this.set({ name: v }))}
         <div class="row">
           ${selectField(t('recipes.origin'), d.repoConnectionId, conns(this.repos), (v) => this.set({ repoConnectionId: v }))}
-          ${selectField(t('recipes.destination'), d.publisherConnectionId, conns(this.pubs), (v) => this.set({ publisherConnectionId: v }))}
+          ${selectField(t('recipes.destination'), d.publisherConnectionId, [['', t('recipes.no_publish')], ...conns(this.pubs)], (v) =>
+            this.set({ publisherConnectionId: v }),
+          )}
         </div>
+        ${d.publisherConnectionId === '' ? html`<p class="hint">${t('recipes.no_publish_hint')}</p>` : nothing}
         ${this.renderPrompt(d)}
         <fieldset class="agent">
           <legend>${t('recipes.agent_section')}</legend>

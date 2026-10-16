@@ -120,7 +120,7 @@ func (d *Deleter) Delete(ctx context.Context, orgID, actorID, appID string, opt 
 			UUID string `json:"appUuid"`
 			Name string `json:"appName"`
 		}
-		if json.Unmarshal([]byte(app.PublisherRef), &ref) == nil && ref.UUID != "" {
+		if json.Unmarshal([]byte(app.PublisherRef), &ref) == nil && ref.UUID != "" && ver.Publishes() {
 			pub, err := d.Publisher.Publisher(ctx, orgID, ver.PublisherConnectionID)
 			if err != nil {
 				return err

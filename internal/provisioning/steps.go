@@ -12,8 +12,8 @@ import (
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/areas"
 	"github.com/averitor/averitor/internal/connections"
-	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/users"
 )
@@ -113,12 +113,14 @@ func (d *StepDeps) validate(ctx context.Context, env *Env) (map[string]any, erro
 	if err := apps.ValidateName(env.App.Name); err != nil {
 		return nil, Fail("name_invalid", err)
 	}
-	suffix, err := d.domainSuffix(ctx, env)
-	if err != nil {
-		return nil, err
-	}
-	if first, _, _ := strings.Cut(apps.PublicHost(env.App.Name, suffix), "."); len(first) > 63 {
-		return nil, Fail("name_invalid", fmt.Errorf("o primeiro trecho do endereço (%q) passa de 63 caracteres", first))
+	if env.Version.Publishes() {
+		suffix, err := d.domainSuffix(ctx, env)
+		if err != nil {
+			return nil, err
+		}
+		if first, _, _ := strings.Cut(apps.PublicHost(env.App.Name, suffix), "."); len(first) > 63 {
+			return nil, Fail("name_invalid", fmt.Errorf("o primeiro trecho do endereço (%q) passa de 63 caracteres", first))
+		}
 	}
 	if _, err := recipes.ParseResources(env.Version.Resources); err != nil {
 		return nil, Fail("recipe_resources", err)
@@ -129,6 +131,9 @@ func (d *StepDeps) validate(ctx context.Context, env *Env) (map[string]any, erro
 	}
 	if err := repo.Test(ctx); err != nil {
 		return nil, err
+	}
+	if !env.Version.Publishes() {
+		return map[string]any{"publishes": false}, nil
 	}
 	pub, err := d.publisher(ctx, env)
 	if err != nil {
@@ -313,6 +318,9 @@ func (d *StepDeps) environment(ctx context.Context, env *Env) (map[string]any, e
 }
 
 func (d *StepDeps) publication(ctx context.Context, env *Env) (map[string]any, error) {
+	if !env.Version.Publishes() {
+		return map[string]any{"skipped": true}, nil
+	}
 	pub, err := d.publisher(ctx, env)
 	if err != nil {
 		return nil, err
@@ -377,15 +385,15 @@ func (d *StepDeps) webhooks(ctx context.Context, env *Env) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
-	pub, err := d.publisher(ctx, env)
-	if err != nil {
-		return nil, err
-	}
 	rr := remoteRepo(env)
 	// o gatilho de deploy do destino exige um cabeçalho de autorização; provedores cujo webhook não o aceita
-	// (GitHub) não recebem esse gancho e dependem do gatilho próprio do destino
-	deploy := repo.Capabilities().WebhookAuthHeader
+	// (GitHub) não recebem esse gancho e dependem do gatilho próprio do destino; sem destino não há o que acionar
+	deploy := env.Version.Publishes() && repo.Capabilities().WebhookAuthHeader
 	if deploy {
+		pub, err := d.publisher(ctx, env)
+		if err != nil {
+			return nil, err
+		}
 		hookURL, auth, err := pub.DeployHookURL(ctx, d.remoteApp(env))
 		if err != nil {
 			return nil, err
@@ -405,6 +413,9 @@ func (d *StepDeps) webhooks(ctx context.Context, env *Env) (map[string]any, erro
 }
 
 func (d *StepDeps) firstPublication(ctx context.Context, env *Env) (map[string]any, error) {
+	if !env.Version.Publishes() {
+		return map[string]any{"skipped": true}, nil
+	}
 	if d.DetectEnv != nil {
 		_ = d.DetectEnv(ctx, env.App.OrgID, env.App.ID) // melhor esforço: o admin pode reler as variáveis depois
 	}

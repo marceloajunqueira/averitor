@@ -244,3 +244,33 @@ func TestDefaultRecipeSeededOnceAfterConnectionsExist(t *testing.T) {
 		t.Fatal("a Receita padrão excluída não pode ressurgir")
 	}
 }
+
+// "Não publicar": o destino é opcional, a origem continua obrigatória e um destino informado precisa existir.
+func TestRecipeWithoutPublisher(t *testing.T) {
+	e := newRecipeEnv(t)
+	area, _ := e.areas.Create(e.ctx, e.org, "Financeiro")
+	spec := e.spec("v1")
+	spec.PublisherConnectionID = ""
+	r, v1, err := e.svc.Create(e.ctx, e.org, "", "Só desenvolvimento", spec, []string{area.ID})
+	if err != nil {
+		t.Fatalf("receita sem destino deve valer: %v", err)
+	}
+	got, err := e.svc.Repo.GetVersion(e.ctx, v1.ID)
+	if err != nil || got.PublisherConnectionID != "" || got.Publishes() {
+		t.Fatalf("a versão gravada não deve ter destino: %+v %v", got, err)
+	}
+	if v2, err := e.svc.NewVersion(e.ctx, e.org, "", r.ID, e.spec("v2")); err != nil || !v2.Publishes() {
+		t.Fatalf("a nova versão pode voltar a ter destino: %+v %v", v2, err)
+	}
+
+	noRepo := e.spec("")
+	noRepo.RepoConnectionID = ""
+	if _, _, err := e.svc.Create(e.ctx, e.org, "", "Sem origem", noRepo, nil); !errors.Is(err, recipes.ErrInvalid) {
+		t.Fatalf("a origem continua obrigatória: %v", err)
+	}
+	unknown := e.spec("")
+	unknown.PublisherConnectionID = "nao-existe"
+	if _, _, err := e.svc.Create(e.ctx, e.org, "", "Destino ruim", unknown, nil); !errors.Is(err, recipes.ErrInvalid) {
+		t.Fatalf("destino informado precisa existir: %v", err)
+	}
+}

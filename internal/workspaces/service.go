@@ -24,8 +24,8 @@ import (
 	"github.com/averitor/averitor/internal/connections"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/jobs"
-	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/provisioning"
 	"github.com/averitor/averitor/internal/publications"
 	"github.com/averitor/averitor/internal/recipes"
@@ -160,8 +160,8 @@ type Service struct {
 	// HostMemory (opcional) devolve a memória total e a disponível do servidor; com menos de minHostFreeBytes livres, nenhum ambiente liga.
 	HostMemory func() (total, available uint64, err error)
 
-	readyMu   sync.Mutex
-	readyApps map[string]bool // app -> a interface do agente já atendeu desde que o ambiente ligou
+	readyMu      sync.Mutex
+	readyApps    map[string]bool // app -> a interface do agente já atendeu desde que o ambiente ligou
 	previewMu    sync.Mutex
 	previewSince map[string]time.Time // app -> quando a prévia foi iniciada
 	portMu       sync.Mutex
@@ -170,9 +170,9 @@ type Service struct {
 	mu    sync.Mutex
 	perID map[string]*sync.Mutex
 
-	gitMu   sync.Mutex
-	gitSeen map[string]string // app -> pessoa e hash do último token gravado no ambiente
-	checking map[string]bool  // app -> o checkout inicial está sendo repetido (ensureCheckout)
+	gitMu    sync.Mutex
+	gitSeen  map[string]string // app -> pessoa e hash do último token gravado no ambiente
+	checking map[string]bool   // app -> o checkout inicial está sendo repetido (ensureCheckout)
 }
 
 func (s *Service) now() time.Time {

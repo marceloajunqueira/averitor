@@ -378,6 +378,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			if err != nil {
 				return ""
 			}
+			if !ver.Publishes() {
+				return ""
+			}
 			c, err := connSvc.Get(ctx, orgID, ver.PublisherConnectionID)
 			if err != nil {
 				return ""

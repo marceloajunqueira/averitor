@@ -74,6 +74,9 @@ type VersionSpec struct {
 	VisualIdentity        bool
 }
 
+// Publishes diz se a Receita tem destino de publicação; sem ele, os apps só têm o ambiente de desenvolvimento.
+func (v *Version) Publishes() bool { return v.PublisherConnectionID != "" }
+
 func (s VersionSpec) withDefaults() VersionSpec {
 	def := func(v, d string) string {
 		if strings.TrimSpace(v) == "" {
@@ -136,7 +139,7 @@ func insertVersion(ctx context.Context, tx *sql.Tx, recipeID string, n int, spec
 		(id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
 		 editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port,
 		 stack, prompt_profile, prompt_workflow, prompt_options, visual_identity, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.ID, v.RecipeID, v.Version, v.RepoConnectionID, v.PublisherConnectionID, v.AgentsMD, v.InitialFiles,
 		v.EditorConfig, v.ApprovalPolicy, v.ApprovalLists, v.Resources, v.Image, v.StartCommand, v.PreviewPort,
 		v.Stack, v.PromptProfile, v.PromptWorkflow, v.PromptOptions, v.VisualIdentity, v.CreatedAt)
@@ -211,7 +214,8 @@ func (r *Repo) ForArea(ctx context.Context, orgID, areaID string) ([]Recipe, err
 		WHERE r.org_id = ? AND ra.area_id = ? AND r.archived = 0 ORDER BY r.name`, orgID, areaID)
 }
 
-const verCols = `id, recipe_id, version, repo_connection_id, publisher_connection_id, agents_md, initial_files,
+// publisher_connection_id é NULL quando a Receita não publica (PublisherConnectionID vazio).
+const verCols = `id, recipe_id, version, repo_connection_id, COALESCE(publisher_connection_id, ''), agents_md, initial_files,
 	editor_config, approval_policy, approval_lists, resources, image, start_command, preview_port,
 	stack, prompt_profile, prompt_workflow, prompt_options, visual_identity, created_at`
 
