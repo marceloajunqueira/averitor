@@ -13,7 +13,7 @@ O AGENTS.md de cada ambiente é montado pelo Averitor a partir de blocos (`inter
 7. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita". É só para o que for realmente extra; o que faz parte do fluxo normal tem lista própria.
 8. **Este app**: nome e pasta de trabalho.
 
-Nos agentes de conversa (OpenCode, OpenHands) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Averitor.
+Nos agentes de conversa (OpenCode) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Averitor.
 O uso dos botões da barra do topo é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um exemplo de instruções realmente extras está em [agents-exemplo.md](agents-exemplo.md).
 
 Marcadores trocados nos blocos da plataforma (nunca no texto livre da Receita):

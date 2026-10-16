@@ -66,9 +66,9 @@ Portões técnicos (detalhes em `specs/003-openhands-opencode-support/research.m
 | G1: interface do OpenCode sob `/w/{slug}/` | Passa com a reescrita de HTML/CSS e o script do proxy (Chromium e teste em Go com o binário real) |
 | G3: Streamlit em `sandbox` | Passa com o script de compatibilidade da prévia; nada muda no comando da Receita padrão |
 | V1/V2/G4/G5: configuração, permissões, plugin de auditoria, precedência, tema, idioma | Passam; `OPENCODE_CONFIG_CONTENT` garante a política da Receita |
-| G2/V3/G1 (OpenHands), V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `ENABLE_AGENTS=opencode` |
+| V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `ENABLE_AGENTS=opencode` |
 
-Imagens publicadas por `.github/workflows/workspace-image.yml`: `averitor-workspace-base` (camadas comuns), `averitor-workspace` e `averitor-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
+Imagens publicadas por `.github/workflows/workspace-image.yml`: `averitor-workspace-base` (camadas comuns), `averitor-workspace` e `averitor-workspace-opencode` (amd64 e arm64).
 
 | Agente (versão) | Verificação | Resultado | Exceção |
 |---|---|---|---|

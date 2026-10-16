@@ -23,8 +23,7 @@ const (
 
 // Agentes de código dos agentes de conversa (sem code-server).
 const (
-	AgentOpenCode  = "opencode"
-	AgentOpenHands = "openhands"
+	AgentOpenCode = "opencode"
 )
 
 // AgentSpec descreve um agente de código; a tabela abaixo é a única fonte do que muda de agente para agente.
@@ -61,8 +60,6 @@ var agents = []AgentSpec{
 	{ID: AgentCopilot, Kind: KindIDE, ReadyPath: "/healthz", DescriptionKey: "recipes.agent.github-copilot.desc", Released: true},
 	{ID: AgentOpenCode, Kind: KindChat, ImageSuffix: "-opencode", ReadyPath: "/global/health", KeyKinds: []string{KeyOpenAI, KeyAzure, KeyFoundry}, MinContext: 32000,
 		DescriptionKey: "recipes.agent.opencode.desc", ActionAudit: ActionAuditFull},
-	{ID: AgentOpenHands, Kind: KindChat, ImageSuffix: "-openhands", ReadyPath: "/", KeyKinds: []string{KeyOpenAI},
-		DescriptionKey: "recipes.agent.openhands.desc", ActionAudit: ActionAuditFiles},
 }
 
 // Agent devolve o agente de código pelo identificador.

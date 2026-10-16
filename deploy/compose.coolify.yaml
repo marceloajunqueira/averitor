@@ -43,7 +43,6 @@ services:
       # Agentes de conversa: em branco, a imagem é derivada da padrão (averitor-workspace-opencode); ENABLE_AGENTS=opencode
       # libera, nesta instalação, um agente ainda em validação.
       WORKSPACE_IMAGE_OPENCODE: ${WORKSPACE_IMAGE_OPENCODE:-}
-      WORKSPACE_IMAGE_OPENHANDS: ${WORKSPACE_IMAGE_OPENHANDS:-}
       ENABLE_AGENTS: ${ENABLE_AGENTS:-}
       WORKSPACE_UID: ${WORKSPACE_UID:-1000}
       # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do

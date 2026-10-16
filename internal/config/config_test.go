@@ -57,12 +57,12 @@ func TestLoadEnabledAgents(t *testing.T) {
 	if c, _ := Load(env(m)); len(c.EnabledAgents) != 0 {
 		t.Fatalf("sem a variável nenhum agente em validação é liberado: %v", c.EnabledAgents)
 	}
-	m["ENABLE_AGENTS"] = " opencode, ,openhands "
+	m["ENABLE_AGENTS"] = " opencode, ,outro "
 	c, err := Load(env(m))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.EnabledAgents) != 2 || c.EnabledAgents[0] != "opencode" || c.EnabledAgents[1] != "openhands" {
+	if len(c.EnabledAgents) != 2 || c.EnabledAgents[0] != "opencode" || c.EnabledAgents[1] != "outro" {
 		t.Fatalf("EnabledAgents = %v", c.EnabledAgents)
 	}
 }
@@ -166,7 +166,7 @@ func TestGatewayConfigIsOptionalButAllOrNothing(t *testing.T) {
 func TestAgentImageInsertsTheSuffixBeforeTheTagOrDigest(t *testing.T) {
 	for _, c := range []struct{ base, suffix, want string }{
 		{"ghcr.io/dono/averitor-workspace:latest", "-opencode", "ghcr.io/dono/averitor-workspace-opencode:latest"},
-		{"ghcr.io/dono/averitor-workspace:1.2", "-openhands", "ghcr.io/dono/averitor-workspace-openhands:1.2"},
+		{"ghcr.io/dono/averitor-workspace:1.2", "-opencode", "ghcr.io/dono/averitor-workspace-opencode:1.2"},
 		{"averitor-workspace", "-opencode", "averitor-workspace-opencode"},
 		{"localhost:5000/ws", "-opencode", "localhost:5000/ws-opencode"},
 		{"localhost:5000/ws:2", "-opencode", "localhost:5000/ws-opencode:2"},
@@ -184,9 +184,8 @@ func TestAgentImagesFollowTheDefaultImageUnlessOverridden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.WorkspaceImageOpenCode != "ghcr.io/marceloajunqueira/averitor-workspace-opencode:latest" ||
-		c.WorkspaceImageOpenHands != "ghcr.io/marceloajunqueira/averitor-workspace-openhands:latest" {
-		t.Fatalf("derivação padrão: %q %q", c.WorkspaceImageOpenCode, c.WorkspaceImageOpenHands)
+	if c.WorkspaceImageOpenCode != "ghcr.io/marceloajunqueira/averitor-workspace-opencode:latest" {
+		t.Fatalf("derivação padrão: %q", c.WorkspaceImageOpenCode)
 	}
 	m := validEnv()
 	m["WORKSPACE_IMAGE"] = "registro.local/ws:7"
@@ -199,7 +198,7 @@ func TestAgentImagesFollowTheDefaultImageUnlessOverridden(t *testing.T) {
 	}
 	m["WORKSPACE_IMAGE_OPENCODE"] = "outro/opencode:9"
 	c, _ = Load(env(m))
-	if c.ImageForSuffix(ImageSuffixOpenCode) != "outro/opencode:9" || c.ImageForSuffix(ImageSuffixOpenHands) != "registro.local/ws-openhands:7" {
-		t.Fatalf("a variável explícita vence só para o seu agente: %q %q", c.ImageForSuffix(ImageSuffixOpenCode), c.ImageForSuffix(ImageSuffixOpenHands))
+	if got := c.ImageForSuffix(ImageSuffixOpenCode); got != "outro/opencode:9" {
+		t.Fatalf("a variável explícita vence a derivação: %q", got)
 	}
 }

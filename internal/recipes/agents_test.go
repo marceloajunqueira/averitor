@@ -19,7 +19,7 @@ func TestAgentRegistry(t *testing.T) {
 			t.Errorf("%s: falta caminho de prontidão ou descrição", a.ID)
 		}
 	}
-	for _, id := range []string{AgentZoo, AgentCopilot, AgentOpenCode, AgentOpenHands} {
+	for _, id := range []string{AgentZoo, AgentCopilot, AgentOpenCode} {
 		if _, ok := Agent(id); !ok {
 			t.Errorf("agente %s ausente do registro", id)
 		}
@@ -35,11 +35,10 @@ func TestAgentRegistry(t *testing.T) {
 		t.Errorf("github-copilot mudou: %+v", cp)
 	}
 	oc, _ := Agent(AgentOpenCode)
-	oh, _ := Agent(AgentOpenHands)
-	if !oc.IsChat() || !oh.IsChat() || oc.ImageSuffix != "-opencode" || oh.ImageSuffix != "-openhands" {
-		t.Errorf("agentes de conversa: %+v %+v", oc, oh)
+	if !oc.IsChat() || oc.ImageSuffix != "-opencode" {
+		t.Errorf("agente de conversa: %+v", oc)
 	}
-	if oc.Released || oh.Released {
+	if oc.Released {
 		t.Error("os agentes de conversa só são liberados depois dos portões técnicos")
 	}
 }
@@ -56,7 +55,7 @@ func TestSetAgentReleased(t *testing.T) {
 }
 
 func TestParseEditorConfigWithNewAgents(t *testing.T) {
-	for _, id := range []string{AgentOpenCode, AgentOpenHands} {
+	for _, id := range []string{AgentOpenCode} {
 		c, err := ParseEditorConfig(`{"agent":"` + id + `","zoo":{"k":"v"}}`)
 		if err != nil || c.Agent != id {
 			t.Fatalf("%s: %+v %v", id, c, err)
@@ -74,7 +73,6 @@ func TestVersionImageForFollowsTheAgentUnlessTheRecipeSetsOne(t *testing.T) {
 	base := "ghcr.io/x/ws:latest"
 	ide := &Version{EditorConfig: `{"agent":"github-copilot"}`}
 	oc := &Version{EditorConfig: `{"agent":"opencode"}`}
-	oh := &Version{EditorConfig: `{"agent":"openhands"}`}
 	custom := &Version{EditorConfig: `{"agent":"opencode"}`, Image: "meu/imagem:1"}
 	if got := ide.ImageFor(base, nil); got != base {
 		t.Errorf("code-server usa a padrão: %q", got)
@@ -84,9 +82,6 @@ func TestVersionImageForFollowsTheAgentUnlessTheRecipeSetsOne(t *testing.T) {
 	}
 	if got := oc.ImageFor(base, nil); got != "ghcr.io/x/ws-opencode:latest" {
 		t.Errorf("opencode: %q", got)
-	}
-	if got := oh.ImageFor(base, nil); got != "ghcr.io/x/ws-openhands:latest" {
-		t.Errorf("openhands: %q", got)
 	}
 	if got := custom.ImageFor(base, nil); got != "meu/imagem:1" {
 		t.Errorf("a imagem da Receita vale: %q", got)

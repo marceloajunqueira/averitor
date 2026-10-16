@@ -17,8 +17,8 @@ export interface Connection {
   lastTestOk?: boolean;
 }
 
-/** Agentes de código da Receita; opencode e openhands abrem só a conversa, sem o code-server. */
-export type AgentId = 'zoo-code' | 'github-copilot' | 'opencode' | 'openhands';
+/** Agentes de código da Receita; opencode abre só a conversa, sem o code-server. */
+export type AgentId = 'zoo-code' | 'github-copilot' | 'opencode';
 
 /** Campo editor_config da Receita: ajustes do code-server, agente de código e o JSON completo do Zoo Code. */
 export interface EditorConfig {

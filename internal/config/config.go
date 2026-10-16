@@ -17,8 +17,7 @@ const DefaultWorkspaceImage = "ghcr.io/marceloajunqueira/averitor-workspace:late
 
 // Sufixos do nome da imagem dos agentes de conversa (recipes.AgentSpec.ImageSuffix).
 const (
-	ImageSuffixOpenCode  = "-opencode"
-	ImageSuffixOpenHands = "-openhands"
+	ImageSuffixOpenCode = "-opencode"
 )
 
 // AgentImage deriva o nome da imagem de um agente inserindo o sufixo no nome, antes da etiqueta ou do digest:
@@ -50,10 +49,9 @@ type Config struct {
 	WorkspaceUID        int
 	DockerHost          string
 	WorkspaceImage      string // imagem do ambiente de edição; também usada no contêiner auxiliar do diretório
-	// WorkspaceImageOpenCode e WorkspaceImageOpenHands são as imagens dos agentes de conversa: a variável de ambiente, se definida,
+	// WorkspaceImageOpenCode é a imagem do agente de conversa: a variável de ambiente, se definida,
 	// ou a imagem padrão com o sufixo do agente.
-	WorkspaceImageOpenCode  string
-	WorkspaceImageOpenHands string
+	WorkspaceImageOpenCode string
 	// EnabledAgents lista (ENABLE_AGENTS, separados por vírgula) os agentes de código ainda em validação que o admin
 	// pode escolher nesta instalação, por exemplo "opencode".
 	EnabledAgents []string
@@ -85,8 +83,6 @@ func (c *Config) ImageForSuffix(suffix string) string {
 	switch suffix {
 	case ImageSuffixOpenCode:
 		return c.WorkspaceImageOpenCode
-	case ImageSuffixOpenHands:
-		return c.WorkspaceImageOpenHands
 	}
 	return AgentImage(c.WorkspaceImage, suffix)
 }
@@ -126,7 +122,6 @@ func Load(getenv func(string) string) (*Config, error) {
 	}
 	c.DataHostPath = get("DATA_HOST_PATH", c.DataDir)
 	c.WorkspaceImageOpenCode = get("WORKSPACE_IMAGE_OPENCODE", AgentImage(c.WorkspaceImage, ImageSuffixOpenCode))
-	c.WorkspaceImageOpenHands = get("WORKSPACE_IMAGE_OPENHANDS", AgentImage(c.WorkspaceImage, ImageSuffixOpenHands))
 	c.DataHostPathAuto = strings.TrimSpace(getenv("DATA_HOST_PATH")) == ""
 	for _, id := range strings.Split(getenv("ENABLE_AGENTS"), ",") {
 		if id = strings.TrimSpace(id); id != "" {
