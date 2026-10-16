@@ -86,6 +86,8 @@ describe('access-panel', () => {
     ],
     emails: [],
     canPublic: false,
+    domains: [] as string[],
+    canDomain: false,
     members: 3,
     loginConfigured: false,
   };
@@ -167,5 +169,57 @@ describe('access-panel', () => {
     const ext = await mount({ ...base, external: true, provider: '' }, 'Nenhum provedor');
     expect(ext.shadowRoot!.textContent).toContain('Nenhum provedor de acesso está configurado');
     expect(ext.shadowRoot!.querySelector('input[type=radio]')).toBeNull();
+  });
+});
+
+describe('access-panel: aberto para o domínio', () => {
+  const base = {
+    external: false,
+    provider: 'gateway',
+    mode: 'areas',
+    areas: [{ id: 'a1', name: 'Financeiro', selected: true, locked: false }],
+    emails: [],
+    canPublic: true,
+    domains: [] as string[],
+    canDomain: false,
+    members: 1,
+    loginConfigured: true,
+  };
+
+  async function mount(view: unknown, ready = 'Financeiro') {
+    stubApi({ '/api/v1/apps/app1/publication/access': view });
+    const el = document.createElement('access-panel') as HTMLElement & { appId: string };
+    el.appId = 'app1';
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain(ready));
+    return el;
+  }
+  const radio = (el: HTMLElement, mode: string) =>
+    el.shadowRoot!.querySelector<HTMLInputElement>(`#mode-${mode}`);
+
+  it('não oferece a opção quando o login dos apps não tem domínios', async () => {
+    const el = await mount(base);
+    expect(radio(el, 'areas')).toBeTruthy();
+    expect(radio(el, 'domain')).toBeNull();
+  });
+
+  it('oferece a opção ao admin quando há domínios', async () => {
+    const el = await mount({ ...base, domains: ['acme.com'], canDomain: true });
+    expect(radio(el, 'domain')?.disabled).toBe(false);
+  });
+
+  it('mostra a opção travada a quem não é admin', async () => {
+    const el = await mount({ ...base, domains: ['acme.com'], canPublic: false });
+    expect(radio(el, 'domain')?.disabled).toBe(true);
+    expect(el.shadowRoot!.textContent).toContain('Só o administrador pode escolher esta opção');
+  });
+
+  it('mantém a opção enquanto o app estiver nesse modo e lista os domínios', async () => {
+    const el = await mount(
+      { ...base, mode: 'domain', domains: ['acme.com'], canDomain: true },
+      'Aberto para o domínio',
+    );
+    expect(radio(el, 'domain')?.checked).toBe(true);
+    expect(el.shadowRoot!.textContent).toContain('Domínios liberados: acme.com');
   });
 });

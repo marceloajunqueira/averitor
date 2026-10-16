@@ -137,10 +137,23 @@ func (h *handlers) callback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeUnauthorized, http.StatusFound)
 		return
 	}
-	if !strings.EqualFold(id.Email, h.BootstrapMail) && !auth.DomainAllowed(id.Email, allowed) {
-		h.Log.Warn("login recusado: domínio não autorizado")
-		http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeDomainNotAllowed, http.StatusFound)
-		return
+	if !strings.EqualFold(id.Email, h.BootstrapMail) {
+		switch {
+		case len(allowed) == 0:
+			// sem domínios no provedor, só entra quem já foi cadastrado em Usuários
+			if _, err := h.Users.GetByEmail(r.Context(), orgID, id.Email); errors.Is(err, users.ErrNotFound) {
+				h.Log.Warn("login recusado: pessoa não cadastrada")
+				http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeNotRegistered, http.StatusFound)
+				return
+			} else if err != nil {
+				apierr.Write(w, err)
+				return
+			}
+		case !auth.DomainAllowed(id.Email, allowed):
+			h.Log.Warn("login recusado: domínio não autorizado")
+			http.Redirect(w, r, h.BasePath+"/?login_error="+apierr.CodeDomainNotAllowed, http.StatusFound)
+			return
+		}
 	}
 	u, err := h.Users.UpsertLogin(r.Context(), orgID, id.Email, id.Name, h.BootstrapMail)
 	if err != nil {

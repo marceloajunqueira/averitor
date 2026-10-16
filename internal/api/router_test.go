@@ -32,6 +32,9 @@ func (f *fakeIDP) Exchange(_ context.Context, code, nonce string) (auth.Identity
 	return f.id, f.err
 }
 
+// acmeOnly é o provedor com domínio autorizado: a pessoa é criada no primeiro login.
+func acmeOnly(context.Context, string) ([]string, error) { return []string{"acme.com"}, nil }
+
 func newRouter(t *testing.T, idp auth.IdentityProvider) (http.Handler, *users.Store, string) {
 	t.Helper()
 	d := dbtest.Open(t)
@@ -43,7 +46,7 @@ func newRouter(t *testing.T, idp auth.IdentityProvider) (http.Handler, *users.St
 	}
 	return Router(Deps{
 		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com",
-		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp},
+		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp, Domains: acmeOnly},
 		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour),
 		Users:    us, Web: web,
 	}), us, org
@@ -214,10 +217,11 @@ func (l twoLogins) Provider(_ context.Context, _, id string) (auth.IdentityProvi
 func TestLoginWithSeveralProvidersAsksForChoiceAndAppliesPerProviderDomains(t *testing.T) {
 	d := dbtest.Open(t)
 	org := dbtest.SeedOrg(t, d)
+	us := users.New(d)
 	h := Router(Deps{
 		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
 		Logins:   twoLogins{idp: &fakeIDP{id: auth.Identity{Email: "eve@evil.com", Name: "Eve"}}},
-		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: users.New(d),
+		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: us,
 	})
 	list := do(h, "GET", "/auth/providers")
 	if list.Code != 200 || !strings.Contains(list.Body.String(), `"preset":"google"`) || !strings.Contains(list.Body.String(), `"name":"Gitea"`) {
@@ -237,8 +241,14 @@ func TestLoginWithSeveralProvidersAsksForChoiceAndAppliesPerProviderDomains(t *t
 		}
 		return do(h, "GET", "/auth/callback?code=ok&state="+state.Value, state, nonce, prov)
 	}
+	if cb := callback("a"); !strings.Contains(cb.Header().Get("Location"), "auth.not_registered") || cookieByName(cb, auth.CookieName) != nil {
+		t.Fatalf("provedor sem domínios só aceita quem já está cadastrado: %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if _, err := us.Preregister(context.Background(), org, "eve@evil.com", "Eve"); err != nil {
+		t.Fatal(err)
+	}
 	if cb := callback("a"); cb.Code != http.StatusFound || cookieByName(cb, auth.CookieName) == nil {
-		t.Fatalf("provedor sem restrição deveria aceitar: %d %s", cb.Code, cb.Header().Get("Location"))
+		t.Fatalf("pessoa cadastrada deveria entrar: %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 	if cb := callback("b"); !strings.Contains(cb.Header().Get("Location"), "auth.domain_not_allowed") || cookieByName(cb, auth.CookieName) != nil {
 		t.Fatalf("domínio fora da lista do provedor deveria ser recusado: %d %s", cb.Code, cb.Header().Get("Location"))
@@ -315,5 +325,41 @@ func TestSetupBlocksRepeatedWrongTokens(t *testing.T) {
 	}
 	if rr := postJSON(h, "/auth/setup", `{"token":"um-token-bem-longo-123"}`); rr.Code != http.StatusTooManyRequests {
 		t.Fatalf("depois de 5 erros até o token certo espera: %d", rr.Code)
+	}
+}
+
+// Sem domínios no provedor, a plataforma só aceita quem foi cadastrado em Usuários; o admin da instalação entra sempre.
+func TestLoginWithoutDomainsOnlyAcceptsRegisteredPeople(t *testing.T) {
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	us := users.New(d)
+	build := func(email string) http.Handler {
+		return Router(Deps{
+			PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
+			Logins:   auth.StaticLogins{IDP: &fakeIDP{id: auth.Identity{Email: email, Name: "X"}}},
+			Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: us,
+		})
+	}
+	attempt := func(h http.Handler) *httptest.ResponseRecorder {
+		rr := do(h, "GET", "/auth/login")
+		state, nonce := cookieByName(rr, stateCookie), cookieByName(rr, nonceCookie)
+		return do(h, "GET", "/auth/callback?code=ok&state="+state.Value, state, nonce, cookieByName(rr, providerCookie))
+	}
+
+	cb := attempt(build("maria@acme.com"))
+	if !strings.Contains(cb.Header().Get("Location"), "auth.not_registered") || cookieByName(cb, auth.CookieName) != nil {
+		t.Fatalf("pessoa não cadastrada deveria ser recusada: %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if _, err := us.GetByEmail(context.Background(), org, "maria@acme.com"); !errors.Is(err, users.ErrNotFound) {
+		t.Fatalf("a recusa não pode criar o usuário: %v", err)
+	}
+	if _, err := us.Preregister(context.Background(), org, "maria@acme.com", "Maria"); err != nil {
+		t.Fatal(err)
+	}
+	if cb := attempt(build("Maria@Acme.com")); cb.Code != http.StatusFound || cookieByName(cb, auth.CookieName) == nil {
+		t.Fatalf("pessoa cadastrada deveria entrar: %d %s", cb.Code, cb.Header().Get("Location"))
+	}
+	if cb := attempt(build("admin@acme.com")); cb.Code != http.StatusFound || cookieByName(cb, auth.CookieName) == nil {
+		t.Fatalf("o admin da instalação entra mesmo sem cadastro: %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 }

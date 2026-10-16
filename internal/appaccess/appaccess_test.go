@@ -36,3 +36,14 @@ func TestHeartbeatsTrackGatewayAndHosts(t *testing.T) {
 		t.Fatal("aviso antigo")
 	}
 }
+
+func TestEmailInDomainsIsExact(t *testing.T) {
+	list := []string{"acme.com"}
+	for email, want := range map[string]bool{
+		"ana@acme.com": true, "ANA@ACME.COM": true, "ana@sub.acme.com": false, "ana@evilacme.com": false, "ana@": false, "sem-arroba": false,
+	} {
+		if got := EmailInDomains(email, list); got != want {
+			t.Errorf("EmailInDomains(%q) = %v, quer %v", email, got, want)
+		}
+	}
+}

@@ -407,7 +407,7 @@ export interface LogPage {
   source: 'live' | 'stored';
 }
 
-export type AccessMode = 'areas' | 'emails' | 'public';
+export type AccessMode = 'areas' | 'emails' | 'domain' | 'public';
 
 export interface AccessArea {
   id: string;
@@ -429,6 +429,9 @@ export interface AccessView {
   areas: AccessArea[];
   emails: string[];
   canPublic: boolean;
+  /** Domínios de e-mail do login dos apps; vazio = o modo "domain" não existe. */
+  domains: string[];
+  canDomain: boolean;
   members: number;
   loginConfigured: boolean;
   sync?: AccessSync;

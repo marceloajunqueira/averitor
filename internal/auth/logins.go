@@ -32,7 +32,7 @@ type LoginOption struct {
 // Logins entrega os provedores de login da organização.
 type Logins interface {
 	Options(ctx context.Context, orgID string) ([]LoginOption, error)
-	// Provider devolve o provedor e os domínios de e-mail autorizados a entrar por ele (vazio = qualquer domínio).
+	// Provider devolve o provedor e os domínios de e-mail autorizados a entrar por ele (vazio = sem restrição de domínio: no portal só entra quem já está cadastrado).
 	Provider(ctx context.Context, orgID, id string) (IdentityProvider, []string, error)
 }
 

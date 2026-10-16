@@ -29,6 +29,8 @@ type Route struct {
 	Visibility string   `json:"visibility"`
 	Upstream   string   `json:"upstream"`
 	Emails     []string `json:"emails,omitempty"`
+	// Domains libera qualquer e-mail destes domínios (igualdade exata), além de Emails.
+	Domains []string `json:"domains,omitempty"`
 }
 
 // Snapshot é o retrato do acesso a todos os apps, calculado pelo Averitor e consumido pelo gateway.
@@ -51,13 +53,15 @@ func ETagOf(s *Snapshot) string {
 
 // view é o snapshot com os e-mails indexados.
 type view struct {
-	snap   *Snapshot
-	etag   string
-	emails map[string]map[string]struct{}
+	snap    *Snapshot
+	etag    string
+	emails  map[string]map[string]struct{}
+	domains map[string]map[string]struct{}
 }
 
 func newView(s *Snapshot, etag string) *view {
-	v := &view{snap: s, etag: etag, emails: make(map[string]map[string]struct{}, len(s.Routes))}
+	v := &view{snap: s, etag: etag, emails: make(map[string]map[string]struct{}, len(s.Routes)),
+		domains: make(map[string]map[string]struct{}, len(s.Routes))}
 	if s.Routes == nil {
 		s.Routes = map[string]Route{}
 	}
@@ -67,6 +71,11 @@ func newView(s *Snapshot, etag string) *view {
 			set[strings.ToLower(e)] = struct{}{}
 		}
 		v.emails[host] = set
+		ds := make(map[string]struct{}, len(r.Domains))
+		for _, d := range r.Domains {
+			ds[strings.ToLower(d)] = struct{}{}
+		}
+		v.domains[host] = ds
 	}
 	return v
 }
@@ -166,7 +175,15 @@ func (s *Store) Allowed(host, email string) bool {
 	if v == nil {
 		return false
 	}
-	_, ok := v.emails[host][strings.ToLower(email)]
+	email = strings.ToLower(email)
+	if _, ok := v.emails[host][email]; ok {
+		return true
+	}
+	at := strings.LastIndexByte(email, '@')
+	if at < 0 || at == len(email)-1 {
+		return false
+	}
+	_, ok := v.domains[host][email[at+1:]]
 	return ok
 }
 

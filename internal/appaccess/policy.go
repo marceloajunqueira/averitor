@@ -9,10 +9,12 @@ import (
 	"github.com/averitor/averitor/internal/users"
 )
 
-// Modos de acesso de um app: áreas escolhidas, e-mails específicos ou público (sem login; só o administrador define).
+// Modos de acesso de um app: áreas escolhidas, e-mails específicos, qualquer pessoa dos domínios do login dos apps ou
+// público (sem login). Domínio e público só o administrador define.
 const (
 	ModeAreas  = "areas"
 	ModeEmails = "emails"
+	ModeDomain = "domain"
 	ModePublic = "public"
 )
 
@@ -26,11 +28,13 @@ type Policy struct {
 	Emails  []string `json:"emails"`
 }
 
-// AppAccess é a política de um app com a lista de e-mails que ela libera (vazia no modo público).
+// AppAccess é a política de um app com a lista de e-mails que ela libera (vazia no modo público) e, no modo domínio,
+// os domínios cujas pessoas também entram.
 type AppAccess struct {
-	App    *apps.App
-	Policy Policy
-	Emails []string
+	App     *apps.App
+	Policy  Policy
+	Emails  []string
+	Domains []string
 }
 
 // PolicyOf monta a política a partir do que está gravado (sem escolha de áreas, vale a área do app).
@@ -39,7 +43,7 @@ func PolicyOf(app *apps.App, areaIDs, emails []string) Policy {
 	if app.Visibility == apps.VisibilityPublic {
 		p.Mode = ModePublic
 	}
-	if p.Mode != ModeEmails && p.Mode != ModePublic {
+	if p.Mode != ModeEmails && p.Mode != ModeDomain && p.Mode != ModePublic {
 		p.Mode = ModeAreas
 	}
 	if len(p.AreaIDs) == 0 {
@@ -75,6 +79,8 @@ func (s *Service) Desired(ctx context.Context, orgID string) (map[string]*AppAcc
 	if err != nil {
 		return nil, err
 	}
+	var domains []string
+	domainsLoaded := false
 	out := make(map[string]*AppAccess, len(list))
 	for i := range list {
 		a := &list[i]
@@ -91,12 +97,21 @@ func (s *Service) Desired(ctx context.Context, orgID string) (map[string]*AppAcc
 				}
 			}
 			add(admins)
-			if p.Mode == ModeAreas {
+			switch p.Mode {
+			case ModeAreas:
 				for _, id := range p.AreaIDs {
 					add(members[id])
 				}
-			} else {
+			case ModeEmails:
 				add(p.Emails)
+			case ModeDomain:
+				if !domainsLoaded {
+					if domains, err = s.loginDomains(ctx, orgID); err != nil {
+						return nil, err
+					}
+					domainsLoaded = true
+				}
+				d.Domains = domains // sem domínios no login, só os administradores entram
 			}
 			d.Emails = make([]string, 0, len(set))
 			for e := range set {
@@ -107,6 +122,39 @@ func (s *Service) Desired(ctx context.Context, orgID string) (map[string]*AppAcc
 		out[a.ID] = d
 	}
 	return out, nil
+}
+
+// loginDomains devolve os domínios de e-mail do login dos apps, em minúsculas e sem "@" (vazio = login sem domínios).
+func (s *Service) loginDomains(ctx context.Context, orgID string) ([]string, error) {
+	if s.Domains == nil {
+		return nil, nil
+	}
+	raw, err := s.Domains(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(raw))
+	for _, d := range raw {
+		if d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@")); d != "" {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// EmailInDomains diz se o e-mail é de um dos domínios (igualdade exata: subdomínio não vale, como no login).
+func EmailInDomains(email string, domains []string) bool {
+	at := strings.LastIndexByte(email, '@')
+	if at < 0 || at == len(email)-1 {
+		return false
+	}
+	d := strings.ToLower(email[at+1:])
+	for _, a := range domains {
+		if d == a {
+			return true
+		}
+	}
+	return false
 }
 
 // PolicyInput é o que a pessoa envia ao salvar o acesso de um app.
@@ -141,6 +189,8 @@ type View struct {
 	Emails          []string     `json:"emails"`
 	CanPublic       bool         `json:"canPublic"`
 	Members         int          `json:"members"`
+	Domains         []string     `json:"domains"`         // domínios do login dos apps (vazio = o modo domínio não existe)
+	CanDomain       bool         `json:"canDomain"`       // o modo domínio está disponível para quem vê a tela
 	LoginConfigured bool         `json:"loginConfigured"` // só vale com o gateway
 	Sync            *SyncView    `json:"sync,omitempty"`
 }
@@ -191,7 +241,11 @@ func (s *Service) Access(ctx context.Context, orgID string, actor *users.User, a
 		selected[id] = true
 	}
 	admin := actor.Role == users.RoleAdmin
-	v := &View{External: s.external(ctx, orgID), Provider: s.providerName(ctx, orgID), Mode: pol.Mode, Emails: pol.Emails,
+	domains, err := s.loginDomains(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	v := &View{Domains: domains, CanDomain: admin && len(domains) > 0, External: s.external(ctx, orgID), Provider: s.providerName(ctx, orgID), Mode: pol.Mode, Emails: pol.Emails,
 		CanPublic: admin, LoginConfigured: s.loginConfigured(ctx, orgID), Areas: []AreaOption{}}
 	for _, a := range all {
 		if !admin && !mine[a.ID] && !selected[a.ID] {
@@ -224,6 +278,17 @@ func (s *Service) SetPolicy(ctx context.Context, orgID string, actor *users.User
 	admin := actor.Role == users.RoleAdmin
 	switch in.Mode {
 	case ModeAreas, ModeEmails:
+	case ModeDomain:
+		if !admin {
+			return ErrDomainAdminOnly
+		}
+		domains, err := s.loginDomains(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if len(domains) == 0 {
+			return ErrNoDomains
+		}
 	case ModePublic:
 		if !admin {
 			return ErrPublicAdminOnly

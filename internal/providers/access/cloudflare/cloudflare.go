@@ -147,12 +147,15 @@ func policyBody(spec providers.AccessSpec) map[string]any {
 	switch {
 	case spec.Public:
 		body["decision"], body["include"] = "bypass", []any{map[string]any{"everyone": map[string]any{}}}
-	case len(spec.Emails) == 0:
+	case len(spec.Emails) == 0 && len(spec.Domains) == 0:
 		body["decision"], body["include"] = "deny", []any{map[string]any{"everyone": map[string]any{}}}
 	default:
-		rules := make([]any, 0, len(spec.Emails))
+		rules := make([]any, 0, len(spec.Emails)+len(spec.Domains))
 		for _, e := range spec.Emails {
 			rules = append(rules, map[string]any{"email": map[string]any{"email": e}})
+		}
+		for _, d := range spec.Domains {
+			rules = append(rules, map[string]any{"email_domain": map[string]any{"domain": d}})
 		}
 		body["decision"], body["include"] = "allow", rules
 	}

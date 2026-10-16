@@ -78,7 +78,9 @@ func (y *Syncer) forget(ctx context.Context, appID string) error {
 func specHash(provider string, spec providers.AccessSpec) string {
 	emails := append([]string(nil), spec.Emails...)
 	sort.Strings(emails)
-	sum := sha256.Sum256([]byte(provider + "\n" + spec.Name + "\n" + spec.Host + "\n" + boolStr(spec.Public) + "\n" + strings.Join(emails, ",")))
+	domains := append([]string(nil), spec.Domains...)
+	sort.Strings(domains)
+	sum := sha256.Sum256([]byte(provider + "\n" + spec.Name + "\n" + spec.Host + "\n" + boolStr(spec.Public) + "\n" + strings.Join(emails, ",") + "\n" + strings.Join(domains, ",")))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -112,7 +114,7 @@ func (y *Syncer) one(ctx context.Context, prov providers.AccessProvider, pname, 
 		}
 		return y.forget(ctx, appID)
 	}
-	spec := providers.AccessSpec{Name: "Averitor: " + d.App.Name, Host: host, Public: d.Policy.Mode == ModePublic, Emails: d.Emails}
+	spec := providers.AccessSpec{Name: "Averitor: " + d.App.Name, Host: host, Public: d.Policy.Mode == ModePublic, Emails: d.Emails, Domains: d.Domains}
 	hash := specHash(pname, spec)
 	var cur providers.RemoteAccess
 	if row != nil && row.Provider == pname {

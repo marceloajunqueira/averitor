@@ -2,7 +2,8 @@ package auth
 
 import "strings"
 
-// DomainAllowed diz se o e-mail pertence a um dos domínios autorizados. Lista vazia autoriza qualquer domínio.
+// DomainAllowed diz se o e-mail pertence a um dos domínios autorizados. Lista vazia não restringe por domínio: quem decide
+// é o chamador (no login do portal, lista vazia só admite pessoas já cadastradas; nos apps, a política de acesso).
 // Subdomínios não valem: "filial.acme.com" precisa estar na lista para entrar.
 func DomainAllowed(email string, allowed []string) bool {
 	if len(allowed) == 0 {
