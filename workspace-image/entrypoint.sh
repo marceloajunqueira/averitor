@@ -14,11 +14,24 @@ DATA_DIR="$HOME_DIR/.local/share/code-server"
 mkdir -p "$DATA_DIR/User" "$DATA_DIR/extensions"
 craftero_prepare_repo
 
-# 3b. Spec Kit (só com o Copilot): copia os comandos do chat (.github/skills) e os modelos (.specify) da imagem para a pasta do
-# app, uma única vez; depois disso os arquivos são do app (versionados e editáveis).
-if [ "$AGENT" = "github-copilot" ] && [ -d /opt/speckit ] && [ ! -e "$WORKDIR/.specify" ]; then
-  cp -r /opt/speckit/. "$WORKDIR/" || echo "aviso: não foi possível copiar o Spec Kit" >&2
-fi
+# 3b. Spec Kit: copia da imagem os modelos (.specify) e os comandos do chat do agente da Receita (.github/skills no Copilot,
+# .roo/commands no Zoo Code) para a pasta do app. Cada parte é copiada uma única vez (só se ainda não existir); depois disso os
+# arquivos são do app, versionados e editáveis.
+craftero_install_speckit() {
+  local src=/opt/speckit marker
+  [ -d "$src/common" ] || return 0
+  if [ ! -e "$WORKDIR/.specify" ]; then
+    cp -r "$src/common/." "$WORKDIR/" || echo "aviso: não foi possível copiar o Spec Kit" >&2
+  fi
+  if [ "$AGENT" = "github-copilot" ]; then
+    marker=".github/skills/speckit-plan"
+    [ -e "$WORKDIR/$marker" ] || cp -r "$src/copilot/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
+  else
+    marker=".roo/commands/speckit-plan.md"
+    [ -e "$WORKDIR/$marker" ] || cp -r "$src/zoo/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
+  fi
+}
+craftero_install_speckit
 
 # 4. configuração do code-server: padrões + o que a Receita definiu (CRAFTERO_EDITOR_CONFIG)
 BASE_SETTINGS=$(cat <<'JSON'
@@ -53,7 +66,20 @@ EDITOR_SETTINGS='{}'
 if [ -n "${CRAFTERO_EDITOR_CONFIG:-}" ]; then
   EDITOR_SETTINGS=$(printf '%s' "$CRAFTERO_EDITOR_CONFIG" | jq -c '(.settings // {})' 2>/dev/null || echo '{}')
 fi
-jq -s '.[0] * .[1] * .[2]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$AGENT_SETTINGS") <(printf '%s' "$EDITOR_SETTINGS") > "$DATA_DIR/User/settings.json"
+# O settings.json é regerado a cada ligação, mas o que a pessoa mudou nele é mantido: ficam as chaves que diferem do que o
+# Craftero gerou da última vez (~/.craftero/settings.generated.json). A ordem é padrões < pessoa < agente < Receita, então o que
+# o agente e a Receita definem sempre vale.
+SETTINGS_FILE="$DATA_DIR/User/settings.json"
+GENERATED_FILE="$HOME_DIR/.craftero/settings.generated.json"
+USER_SETTINGS='{}'
+if [ -f "$SETTINGS_FILE" ]; then
+  PREV_SETTINGS='{}'
+  if [ -f "$GENERATED_FILE" ]; then PREV_SETTINGS=$(cat "$GENERATED_FILE"); fi
+  USER_SETTINGS=$(jq -c --argjson prev "$PREV_SETTINGS" 'with_entries(select(.value != $prev[.key]))' "$SETTINGS_FILE" 2>/dev/null) \
+    || { USER_SETTINGS='{}'; echo "aviso: não foi possível ler o settings.json do editor; as mudanças dele não foram mantidas" >&2; }
+fi
+jq -s '.[0] * .[1] * .[2] * .[3]' <(printf '%s' "$BASE_SETTINGS") <(printf '%s' "$USER_SETTINGS") <(printf '%s' "$AGENT_SETTINGS") <(printf '%s' "$EDITOR_SETTINGS") > "$SETTINGS_FILE.new" \
+  && mv "$SETTINGS_FILE.new" "$SETTINGS_FILE" && cp "$SETTINGS_FILE" "$GENERATED_FILE"
 
 LOCALE_LC=$(printf '%s' "$LOCALE" | tr 'A-Z_' 'a-z-')
 # o code-server usa "en" para o inglês (embutido); só o pt-BR tem pacote de idioma na imagem

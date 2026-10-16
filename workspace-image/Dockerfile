@@ -63,9 +63,9 @@ RUN set -eu; \
 COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
 RUN chmod 0755 /usr/local/bin/craftero-entrypoint
 
-# Spec Kit pronto (comandos do chat e modelos, sem a constitution do projeto): o entrypoint o copia para a pasta do app com o Copilot
+# Spec Kit pronto (modelos e comandos do chat de cada agente, sem a constitution do projeto): o entrypoint copia para a pasta do app
 COPY speckit/ /opt/speckit/
-RUN chmod -R a+rX /opt/speckit && chmod 0755 /opt/speckit/.specify/scripts/bash/*.sh
+RUN chmod -R a+rX /opt/speckit && chmod 0755 /opt/speckit/common/.specify/scripts/bash/*.sh
 
 USER craftero
 ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]

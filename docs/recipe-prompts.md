@@ -60,9 +60,13 @@ Valores novos de uma opção são um arquivo `.md` em `blocks/option/<nome>/` e 
 A stack `react` precisa de Node.js e npm, que a imagem base (`workspace-image/Dockerfile.base`) copia da imagem oficial `node`. O `package.json` do app é instalado como o `requirements.txt`: ao ligar o ambiente (`lib/common.sh`) e antes de cada prévia (`depsScript`), só quando o `package.json` ou o `package-lock.json` muda; o andamento aparece em `~/.craftero/deps.status`.
 A prévia do app é servida sob um endereço com prefixo e o proxy o remove antes de chegar ao app, então o modelo do React usa `base: './'` e chamadas relativas (`fetch('api/health')`).
 
-## Spec Kit nos ambientes com Copilot
+## Spec Kit nos ambientes
 
-A imagem do editor traz o Spec Kit pronto em `/opt/speckit` (cópia de `workspace-image/speckit`: comandos do chat em `.github/skills/speckit-*` e modelos e scripts em `.specify/`, com a constitution em branco). Só com o agente `github-copilot`, o entrypoint copia esses arquivos para a pasta do app uma única vez (se `.specify` ainda não existe). Depois disso eles são do app: entram na publicação e podem ser editados. Para atualizar a cópia da imagem, gere o Spec Kit com `specify init --here` num repositório limpo e troque o conteúdo de `workspace-image/speckit`. Os comandos de skills exigem um code-server com VS Code recente; a imagem instala a versão mais recente, ou a do build-arg `CODE_SERVER_VERSION`.
+A imagem do editor traz o Spec Kit pronto em `/opt/speckit` (cópia de `workspace-image/speckit`), em três partes: `common/.specify` (modelos e scripts, com a constitution em branco), `copilot/.github/skills` (comandos do chat do Copilot) e `zoo/.roo/commands` (os mesmos comandos no formato do Zoo Code, gerados a partir das skills; chamam-se `/speckit-plan` etc.). Ao ligar o ambiente, o entrypoint copia para a pasta do app os modelos e os comandos do agente da Receita, cada parte uma única vez (só se ainda não existir). Depois disso os arquivos são do app: entram na publicação e podem ser editados. Para atualizar a cópia da imagem, gere o Spec Kit com `specify init --here` num repositório limpo e refaça as três partes. Os comandos de skills exigem um code-server com VS Code recente; a imagem instala a versão mais recente, ou a do build-arg `CODE_SERVER_VERSION`.
+
+## O que a pessoa pode configurar nos ambientes com editor
+
+O `settings.json` do editor é regerado a cada ligação, mas as chaves que a pessoa mudou nele são mantidas (as que diferem do que o Craftero gerou da última vez, em `~/.craftero/settings.generated.json`). O que o agente e a Receita definem, como a trava de IA no Zoo Code, sempre vale sobre o que a pessoa escreveu. Se o arquivo tiver comentários ou não for um JSON válido, as mudanças dele não são mantidas. MCP, comandos e skills da pessoa ficam em arquivos próprios (`mcp.json`, `.roo/`, `.github/skills`) e não são tocados.
 
 ## Limitações
 
