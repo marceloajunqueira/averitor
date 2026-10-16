@@ -13,13 +13,13 @@ import (
 	"github.com/averitor/averitor/internal/workspaces"
 )
 
-// Isolamento do agente de conversa (FR-009, SC-004), com a imagem de verdade. Roda com AVERITOR_TEST_DOCKER=1 e
-// AVERITOR_TEST_OPENCODE_IMAGE=<imagem averitor-workspace-opencode>: da imagem em execução, o agente não vê o socket do
+// Isolamento do agente de conversa (FR-009, SC-004), com a imagem de verdade. Roda com TEST_DOCKER=1 e
+// TEST_OPENCODE_IMAGE=<imagem averitor-workspace-opencode>: da imagem em execução, o agente não vê o socket do
 // Docker, não alcança o Averitor e não alcança a rede de outro app.
 func TestOpenCodeImageIsIsolated(t *testing.T) {
-	img := os.Getenv("AVERITOR_TEST_OPENCODE_IMAGE")
+	img := os.Getenv("TEST_OPENCODE_IMAGE")
 	if img == "" {
-		t.Skip("defina AVERITOR_TEST_OPENCODE_IMAGE para rodar o teste de isolamento do OpenCode")
+		t.Skip("defina TEST_OPENCODE_IMAGE para rodar o teste de isolamento do OpenCode")
 	}
 	c, helper := dockerClient(t)
 	ctx := context.Background()

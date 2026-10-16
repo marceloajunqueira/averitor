@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Config é a configuração do processo `averitor gateway` (variáveis AVERITOR_GATEWAY_*).
+// Config é a configuração do processo `averitor gateway` (variáveis GATEWAY_*).
 type Config struct {
 	Listen     string
 	ControlURL string
@@ -31,22 +31,22 @@ func ConfigFromEnv(getenv func(string) string) (*Config, error) {
 		return def
 	}
 	c := &Config{
-		Listen:     get("AVERITOR_GATEWAY_LISTEN", ":8081"),
-		ControlURL: strings.TrimRight(get("AVERITOR_GATEWAY_CONTROL_URL", ""), "/"),
-		ConsoleURL: strings.TrimRight(get("AVERITOR_GATEWAY_CONSOLE_URL", ""), "/"),
-		Token:      get("AVERITOR_GATEWAY_TOKEN", ""),
-		Key:        []byte(get("AVERITOR_GATEWAY_KEY", "")),
-		Secure:     !strings.EqualFold(get("AVERITOR_GATEWAY_SECURE_COOKIES", "true"), "false"),
-		DataDir:    get("AVERITOR_GATEWAY_DATA_DIR", "/data/gateway"),
+		Listen:     get("GATEWAY_LISTEN", ":8081"),
+		ControlURL: strings.TrimRight(get("GATEWAY_CONTROL_URL", ""), "/"),
+		ConsoleURL: strings.TrimRight(get("GATEWAY_CONSOLE_URL", ""), "/"),
+		Token:      get("GATEWAY_TOKEN", ""),
+		Key:        []byte(get("GATEWAY_KEY", "")),
+		Secure:     !strings.EqualFold(get("GATEWAY_SECURE_COOKIES", "true"), "false"),
+		DataDir:    get("GATEWAY_DATA_DIR", "/data/gateway"),
 	}
 	var errs []error
-	for k, v := range map[string]string{"AVERITOR_GATEWAY_CONTROL_URL": c.ControlURL, "AVERITOR_GATEWAY_CONSOLE_URL": c.ConsoleURL, "AVERITOR_GATEWAY_TOKEN": c.Token} {
+	for k, v := range map[string]string{"GATEWAY_CONTROL_URL": c.ControlURL, "GATEWAY_CONSOLE_URL": c.ConsoleURL, "GATEWAY_TOKEN": c.Token} {
 		if v == "" {
 			errs = append(errs, errors.New(k+" é obrigatória"))
 		}
 	}
 	if len(c.Key) < MinKeyBytes {
-		errs = append(errs, errors.New("AVERITOR_GATEWAY_KEY deve ter ao menos 32 bytes"))
+		errs = append(errs, errors.New("GATEWAY_KEY deve ter ao menos 32 bytes"))
 	}
 	return c, errors.Join(errs...)
 }

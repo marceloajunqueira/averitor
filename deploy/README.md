@@ -14,8 +14,8 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 ## Passo a passo
 
 1. Use `deploy/compose.coolify.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
-   `AVERITOR_PUBLIC_URL`, `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, `AVERITOR_SECRET_KEY` e `AVERITOR_BOOTSTRAP_TOKEN`; as demais têm padrão). Para um OIDC inicial, acrescente os três
-   `AVERITOR_OIDC_*` ao bloco `environment` (não vêm no arquivo porque o Coolify não aceita variável em branco).
+   `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY` e `BOOTSTRAP_TOKEN`; as demais têm padrão). Para um OIDC inicial, acrescente os três
+   `OIDC_*` ao bloco `environment` (não vêm no arquivo porque o Coolify não aceita variável em branco).
    No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
    recurso, sem editar o arquivo. O arquivo é feito para o Averitor rodar no mesmo servidor do Coolify: ele entra na rede
    externa `coolify`, e na integração de publicação você pode usar o endereço interno (`http://coolify:8080`), sem passar
@@ -34,14 +34,14 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
    docker build -t averitor-workspace:latest workspace-image/   # ou use a imagem publicada (veja abaixo)
    docker compose up -d
    ```
-5. Abra o Averitor e entre com a conta do e-mail definido em `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`: ela vira o primeiro
+5. Abra o Averitor e entre com a conta do e-mail definido em `BOOTSTRAP_ADMIN_EMAIL`: ela vira o primeiro
    admin.
 6. Em **Integrações**, escolha no catálogo a origem do código (Gitea ou GitHub) e o destino de publicação (Coolify) e use
    **Testar conexão**. No GitHub, prefira o **GitHub App** (o formulário abre o cadastro do App já com as permissões);
    o token pessoal continua disponível. O **sufixo de domínio dos apps** é informado no destino de publicação.
    A **Receita padrão** aparece sozinha quando existirem a origem e o destino.
 7. Ainda em **Integrações**, na aba **Provedores de login**, ajuste os domínios de e-mail autorizados do login criado a
-   partir das variáveis `AVERITOR_OIDC_*` ou adicione outros provedores (Google, Microsoft Entra ID, Keycloak, Okta,
+   partir das variáveis `OIDC_*` ou adicione outros provedores (Google, Microsoft Entra ID, Keycloak, Okta,
    qualquer OpenID Connect). Cadastre o modelo de IA em **Chaves de IA**: cada app escolhe uma chave ao ser criado.
    Em **Configurações** ficam os tempos e limites e a **Personalização** (logotipo e cor).
 8. Crie uma área, adicione pessoas a ela, libere a Receita para a área e crie o primeiro app.
@@ -50,23 +50,23 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 
 | Variável | Obrigatória | Descrição |
 |---|---|---|
-| `AVERITOR_PUBLIC_URL` | sim | Endereço público do Averitor (usado no login e nos webhooks). |
-| `AVERITOR_BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
-| `AVERITOR_SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
-| `AVERITOR_OIDC_ISSUER`, `AVERITOR_OIDC_CLIENT_ID`, `AVERITOR_OIDC_CLIENT_SECRET` | não (acrescente ao compose) | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `AVERITOR_BOOTSTRAP_TOKEN` estiver definida. |
-| `AVERITOR_BOOTSTRAP_TOKEN` | sim, sem OIDC | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`AVERITOR_BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Com um provedor ativo ele continua disponível (link "Não consigo entrar" na tela de login, ou `/?setup=1`) até alguém entrar com sucesso por um provedor; só então deixa de funcionar. Depois disso pode remover a variável. |
-| `AVERITOR_PROVISION_CONCURRENCY`, `AVERITOR_START_CONCURRENCY`, `AVERITOR_STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
-| `AVERITOR_GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Averitor e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
-| `AVERITOR_GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
-| `AVERITOR_GATEWAY_TRAEFIK`, `AVERITOR_APPS_DOMAIN`, `AVERITOR_CERT_RESOLVER`, `AVERITOR_INSTANCE` | só com `compose.coolify.gateway.yaml`, sem túnel | `AVERITOR_GATEWAY_TRAEFIK=true` liga as etiquetas do Traefik no gateway (padrão `false`); `AVERITOR_APPS_DOMAIN` é o sufixo dos apps (por exemplo, `apps.exemplo.com`); `AVERITOR_CERT_RESOLVER` é o resolvedor do Traefik (padrão `letsencrypt`); `AVERITOR_INSTANCE` nomeia o router do Traefik (padrão `averitor`; use um nome diferente em cada instalação do servidor). Veja "Com o gateway e o Traefik do Coolify, sem túnel". |
-| `AVERITOR_GATEWAY_CONTROL_URL`, `AVERITOR_GATEWAY_CONSOLE_URL`, `AVERITOR_GATEWAY_LISTEN`, `AVERITOR_GATEWAY_SECURE_COOKIES`, `AVERITOR_GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Averitor, endereço público do Averitor (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
-| `AVERITOR_DATA_DIR` | não | Padrão `/data`: onde o Averitor grava o banco e os diretórios dos apps. |
-| `AVERITOR_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Averitor descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Averitor não rodar em contêiner. |
-| `AVERITOR_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
-| `AVERITOR_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/averitor-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/averitor-workspace:latest`), o Docker baixa a imagem sozinho. |
-| `AVERITOR_WORKSPACE_IMAGE_OPENCODE`, `AVERITOR_WORKSPACE_IMAGE_OPENHANDS` | não | Imagem padrão de cada agente de conversa. Em branco, o nome é **derivado** de `AVERITOR_WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/averitor-workspace:latest` vira `ghcr.io/dono/averitor-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence os dois. O workflow `workspace-image.yml` publica as imagens. |
-| `AVERITOR_ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 1024 MB da Receita comporta. |
-| `AVERITOR_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `averitor` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
+| `PUBLIC_URL` | sim | Endereço público do Averitor (usado no login e nos webhooks). |
+| `BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
+| `SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | não (acrescente ao compose) | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `BOOTSTRAP_TOKEN` estiver definida. |
+| `BOOTSTRAP_TOKEN` | sim, sem OIDC | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Com um provedor ativo ele continua disponível (link "Não consigo entrar" na tela de login, ou `/?setup=1`) até alguém entrar com sucesso por um provedor; só então deixa de funcionar. Depois disso pode remover a variável. |
+| `PROVISION_CONCURRENCY`, `START_CONCURRENCY`, `STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
+| `GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Averitor e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
+| `GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
+| `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE` | só com `compose.coolify.gateway.yaml`, sem túnel | `GATEWAY_TRAEFIK=true` liga as etiquetas do Traefik no gateway (padrão `false`); `APPS_DOMAIN` é o sufixo dos apps (por exemplo, `apps.exemplo.com`); `CERT_RESOLVER` é o resolvedor do Traefik (padrão `letsencrypt`); `INSTANCE` nomeia o router do Traefik (padrão `averitor`; use um nome diferente em cada instalação do servidor). Veja "Com o gateway e o Traefik do Coolify, sem túnel". |
+| `GATEWAY_CONTROL_URL`, `GATEWAY_CONSOLE_URL`, `GATEWAY_LISTEN`, `GATEWAY_SECURE_COOKIES`, `GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Averitor, endereço público do Averitor (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
+| `DATA_DIR` | não | Padrão `/data`: onde o Averitor grava o banco e os diretórios dos apps. |
+| `DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Averitor descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Averitor não rodar em contêiner. |
+| `DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
+| `WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/averitor-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/averitor-workspace:latest`), o Docker baixa a imagem sozinho. |
+| `WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_IMAGE_OPENHANDS` | não | Imagem padrão de cada agente de conversa. Em branco, o nome é **derivado** de `WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/averitor-workspace:latest` vira `ghcr.io/dono/averitor-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence os dois. O workflow `workspace-image.yml` publica as imagens. |
+| `ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 1024 MB da Receita comporta. |
+| `WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `averitor` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
 
 O idioma do sistema (`pt-BR`, o padrão, ou `en-US`) não é variável de ambiente: o admin escolhe em **Configurações**, e vale para o
 Averitor, para o editor e para os textos que o Averitor escreve nos apps.
@@ -79,7 +79,7 @@ serviços, segredos e sistema ficam negados. A rede do proxy é interna (sem sa�
 
 ## Onde ficam os dados (backup)
 
-Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averitor_data`, ou a pasta indicada em `AVERITOR_DATA_HOST_PATH`):
+Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averitor_data`, ou a pasta indicada em `DATA_HOST_PATH`):
 
 - `averitor.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
@@ -87,7 +87,7 @@ Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averi
 - `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Averitor (veja abaixo).
 
 Para um backup consistente do banco, use `sqlite3 averitor.db ".backup 'copia.db'"` (ou pare o Averitor por um instante).
-Guarde também a `AVERITOR_SECRET_KEY`. Os apps já publicados **não** dependem do Averitor para continuar no ar.
+Guarde também a `SECRET_KEY`. Os apps já publicados **não** dependem do Averitor para continuar no ar.
 
 ### Backup dos dados dos apps
 
@@ -135,7 +135,7 @@ admin torna um app **público** só com confirmação, no painel de acesso do ap
 
 O gateway (`averitor gateway`, serviço `gateway` do `deploy/compose.coolify.gateway.yaml`) é um processo separado e sem banco.
 Para usá-lo, no Coolify troque o **Docker Compose Location** do recurso para `/deploy/compose.coolify.gateway.yaml` (o arquivo
-padrão `compose.coolify.yaml` não o inclui) e preencha `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY`. Ele busca no
+padrão `compose.coolify.yaml` não o inclui) e preencha `GATEWAY_TOKEN` e `GATEWAY_KEY`. Ele busca no
 Averitor um *snapshot* do acesso (quem entra em cada host), guarda uma cópia em `/data/gateway/snapshot.json` e encaminha as
 requisições ao destino de publicação. Por isso:
 
@@ -146,7 +146,7 @@ requisições ao destino de publicação. Por isso:
 
 ### Gateway ligado ou desligado (automático)
 
-O gateway só é usado quando `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` estão **as duas** definidas (não há opção em
+O gateway só é usado quando `GATEWAY_TOKEN` e `GATEWAY_KEY` estão **as duas** definidas (não há opção em
 Configurações). Por isso há dois arquivos de compose, e você escolhe no Coolify em **Docker Compose Location**:
 
 | Arquivo | Gateway | Quando usar |
@@ -182,13 +182,13 @@ Topologia e requisitos de rede:
    (por exemplo `http://coolify-proxy:80`, alcançável pela rede `coolify`). O endereço é de confiança do admin: o gateway
    encaminha tudo o que é de um app a ele, então aponte só para o Traefik do Coolify.
 3. `/internal/gateway/*` (snapshot e heartbeat) **não** pode ser roteado no ingresso: só o gateway fala com essas rotas, pela
-   rede interna, com o bearer `AVERITOR_GATEWAY_TOKEN`.
+   rede interna, com o bearer `GATEWAY_TOKEN`.
 4. O app recebe `X-Averitor-User-Email`, `X-Averitor-User-Name` e `X-Averitor-Gateway: 1`; qualquer cabeçalho de identidade
    enviado pelo cliente é descartado. Apps não podem usar o prefixo `/_averitor/` (reservado ao gateway).
 5. Em **Integrações → Provedores de login**, cadastre o login dos apps (OIDC) e, em **Configurações**, escolha-o em *Login dos
-   apps*. No provedor, registre o endereço de retorno `{AVERITOR_PUBLIC_URL}/apps-auth/callback` (a tela mostra com botão de
+   apps*. No provedor, registre o endereço de retorno `{PUBLIC_URL}/apps-auth/callback` (a tela mostra com botão de
    copiar). O GitHub não serve como login dos apps.
-6. **Rotação dos segredos**: troque `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` nos dois serviços e reinicie ambos. Trocar a
+6. **Rotação dos segredos**: troque `GATEWAY_TOKEN` e `GATEWAY_KEY` nos dois serviços e reinicie ambos. Trocar a
    chave encerra as sessões dos apps (todos fazem login de novo).
 
 O indicador "Protegido e recebendo tráfego" do painel de acesso e o alerta "login dos apps indisponível" (gateway sem avisar por
@@ -209,8 +209,8 @@ flowchart LR
 
 1. **DNS**: um registro curinga `*.apps.exemplo.com` apontando para o IP do servidor.
 2. **Certificado curinga**: no Coolify, em *Servers → Proxy → Configuration*, configure no Traefik o desafio **DNS-01** do seu
-   provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `AVERITOR_CERT_RESOLVER` (padrão `letsencrypt`).
-3. **Variáveis do Averitor**: `AVERITOR_GATEWAY_TRAEFIK=true` e `AVERITOR_APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
+   provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `CERT_RESOLVER` (padrão `letsencrypt`).
+3. **Variáveis do Averitor**: `GATEWAY_TRAEFIK=true` e `APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
    `http://`). Elas ligam as etiquetas do serviço `gateway` em `compose.coolify.gateway.yaml`.
 4. **Destino de publicação** (Integrações, conexão do Coolify): **sufixo de domínio** `apps.exemplo.com` (com um hífen no começo, como
    `-instancia.exemplo.com`, o endereço vira `nome-instancia.exemplo.com`, sem ponto: serve para túnel ou certificado de um só nível de
@@ -249,7 +249,7 @@ do Averitor.
 O fluxo `.github/workflows/workspace-image.yml` constrói as imagens (amd64 e arm64) e as publica em
 `ghcr.io/DONO/averitor-workspace`, `averitor-workspace-opencode` e na base comum `averitor-workspace-base` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
 primeiro envio, deixe os pacotes **públicos** (GitHub → Packages → averitor-workspace → Package settings → Change visibility),
-senão o servidor precisa de login no registro para baixar. Defina `AVERITOR_WORKSPACE_IMAGE` com esse nome e reinicie o
+senão o servidor precisa de login no registro para baixar. Defina `WORKSPACE_IMAGE` com esse nome e reinicie o
 Averitor: todo app cujo Receita não define imagem própria passa a usá-la na próxima vez que o ambiente ligar. Receitas que
 tinham só o valor padrão antigo foram migradas para "sem imagem própria".
 
@@ -270,7 +270,7 @@ de novo. Receitas com imagem própria fixada por etiqueta ou digest não mudam.
 ## Atrás de um proxy reverso
 
 Só é preciso repassar TCP/HTTP, incluindo WebSocket (`Upgrade`) em `/w/` e `/t/`. Nada de recursos específicos do
-proxy. Com HTTPS no proxy, defina `AVERITOR_PUBLIC_URL` com `https://`: os cookies passam a ser `Secure`.
+proxy. Com HTTPS no proxy, defina `PUBLIC_URL` com `https://`: os cookies passam a ser `Secure`.
 
 ## Segurança
 

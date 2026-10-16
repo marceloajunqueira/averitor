@@ -10,12 +10,12 @@ import (
 	"github.com/averitor/averitor/internal/providers/access/cloudflare"
 )
 
-// Roda contra uma conta Cloudflare real e só quando AVERITOR_CF_TOKEN, AVERITOR_CF_ACCOUNT e AVERITOR_CF_HOST estão definidas;
+// Roda contra uma conta Cloudflare real e só quando CF_TOKEN, CF_ACCOUNT e CF_HOST estão definidas;
 // cria uma aplicação de teste no host e a remove no fim.
 func TestCloudflareAccessLive(t *testing.T) {
-	token, account, host := os.Getenv("AVERITOR_CF_TOKEN"), os.Getenv("AVERITOR_CF_ACCOUNT"), os.Getenv("AVERITOR_CF_HOST")
+	token, account, host := os.Getenv("CF_TOKEN"), os.Getenv("CF_ACCOUNT"), os.Getenv("CF_HOST")
 	if token == "" || account == "" || host == "" {
-		t.Skip("defina AVERITOR_CF_TOKEN, AVERITOR_CF_ACCOUNT e AVERITOR_CF_HOST para rodar contra o Cloudflare")
+		t.Skip("defina CF_TOKEN, CF_ACCOUNT e CF_HOST para rodar contra o Cloudflare")
 	}
 	raw, _ := json.Marshal(map[string]string{"accountId": account, "sessionDuration": "1h"})
 	p, err := cloudflare.New(providers.Config{Name: "cf", Token: token, Raw: raw})

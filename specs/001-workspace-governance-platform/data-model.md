@@ -16,7 +16,7 @@ Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto
 
 ### Usuário (`users`)
 - `id`, `org_id`, `email` (único por organização), `name`, `role` (`admin` | `user`), `created_at`, `last_login_at`
-- Criado no primeiro login com `role=user` e sem áreas; o primeiro admin vem de `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`.
+- Criado no primeiro login com `role=user` e sem áreas; o primeiro admin vem de `BOOTSTRAP_ADMIN_EMAIL`.
 - Regra: o último admin não pode ser rebaixado (FR-015c).
 
 ### Área (`areas`) e Participação (`area_members`)

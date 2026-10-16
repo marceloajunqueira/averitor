@@ -31,7 +31,7 @@ type Service struct {
 	LoginConfigured func(ctx context.Context, orgID string) bool
 	// Upstream devolve o endereço por onde o destino de publicação recebe o tráfego do app ("" = o gateway não encaminha).
 	Upstream func(ctx context.Context, orgID string, app *apps.App) string
-	// External (opcional) diz se a proteção dos apps é feita fora do Averitor (AVERITOR_GATEWAY_* ausentes): sem gateway, sem
+	// External (opcional) diz se a proteção dos apps é feita fora do Averitor (GATEWAY_* ausentes): sem gateway, sem
 	// visibilidade nem concessões, e o snapshot sai vazio.
 	External func(ctx context.Context, orgID string) bool
 	// OnChange (opcional) é chamado depois de gravar uma política, para sincronizar com o provedor de acesso.

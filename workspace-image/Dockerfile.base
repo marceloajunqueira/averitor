@@ -27,7 +27,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version && npm --version
 
-# usuário averitor (uid/gid 1000, igual a AVERITOR_WORKSPACE_UID). O ambiente é isolado (rede própria, sem socket do Docker,
+# usuário averitor (uid/gid 1000, igual a WORKSPACE_UID). O ambiente é isolado (rede própria, sem socket do Docker,
 # capacidades limitadas pelo Averitor) e descartável, então o usuário pode virar root dentro dele com sudo, para a IA instalar
 # o que o app precisar com apt.
 RUN groupadd -g 1000 averitor && useradd -m -u 1000 -g 1000 -s /bin/bash averitor \

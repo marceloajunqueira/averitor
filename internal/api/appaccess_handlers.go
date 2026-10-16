@@ -106,7 +106,7 @@ func accessErr(w http.ResponseWriter, err error) {
 
 // ---- gestão (admin ou membro liberado) ----
 
-// status diz se o gateway está em uso (AVERITOR_GATEWAY_TOKEN e AVERITOR_GATEWAY_KEY definidos); a tela de Configurações
+// status diz se o gateway está em uso (GATEWAY_TOKEN e GATEWAY_KEY definidos); a tela de Configurações
 // só mostra os campos do login dos apps quando está.
 func (a *AppAccessAPI) status(w http.ResponseWriter, _ *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"enabled": a.Enabled()})

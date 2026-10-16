@@ -11,20 +11,20 @@ import (
 	"github.com/averitor/averitor/internal/runtime/docker"
 )
 
-// Testes que precisam de um Docker de verdade. Rodam com AVERITOR_TEST_DOCKER=1 em uma máquina em que
+// Testes que precisam de um Docker de verdade. Rodam com TEST_DOCKER=1 em uma máquina em que
 // o diretório temporário é visto igual pelo Averitor e pelo Docker (por exemplo, o host de desenvolvimento).
-// AVERITOR_TEST_IMAGE troca a imagem (padrão alpine:3.21, que basta para estes testes).
+// TEST_IMAGE troca a imagem (padrão alpine:3.21, que basta para estes testes).
 func dockerClient(t *testing.T) (*docker.Client, string) {
 	t.Helper()
-	if os.Getenv("AVERITOR_TEST_DOCKER") != "1" {
-		t.Skip("defina AVERITOR_TEST_DOCKER=1 para rodar os testes com Docker")
+	if os.Getenv("TEST_DOCKER") != "1" {
+		t.Skip("defina TEST_DOCKER=1 para rodar os testes com Docker")
 	}
-	img := os.Getenv("AVERITOR_TEST_IMAGE")
+	img := os.Getenv("TEST_IMAGE")
 	if img == "" {
 		img = "alpine:3.21"
 	}
 	dir := t.TempDir()
-	c, err := docker.New(docker.Config{Host: os.Getenv("AVERITOR_TEST_DOCKER_HOST"), DataDir: dir, HostPath: dir, HelperImage: img, UID: 1000})
+	c, err := docker.New(docker.Config{Host: os.Getenv("TEST_DOCKER_HOST"), DataDir: dir, HostPath: dir, HelperImage: img, UID: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}

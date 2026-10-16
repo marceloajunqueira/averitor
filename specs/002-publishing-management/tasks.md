@@ -166,7 +166,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 
 ### Implementation for User Story 4
 
-- [X] T058 [P] [US4] Ler `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` (mínimo de 32 bytes) em `internal/config/config.go`; sem eles, as rotas internas e o fluxo `/apps-auth/*` ficam desligados e a visibilidade `protected` mostra "login dos apps indisponível"
+- [X] T058 [P] [US4] Ler `GATEWAY_TOKEN` e `GATEWAY_KEY` (mínimo de 32 bytes) em `internal/config/config.go`; sem eles, as rotas internas e o fluxo `/apps-auth/*` ficam desligados e a visibilidade `protected` mostra "login dos apps indisponível"
 - [X] T059 [P] [US4] Expor `EmailVerified` na identidade retornada por `internal/auth/oidc.go` e recusar o provedor `github` como login dos apps em `internal/auth/logins.go`
 - [X] T060 [P] [US4] Implementar o repositório de concessões em `internal/appaccess/repo.go` sobre `app_access_grants` (e-mail em minúsculas, formato validado, domínio dentro dos `allowedEmailDomains` da conexão de login dos apps)
 - [X] T061 [US4] Implementar o serviço em `internal/appaccess/service.go`: `Authorize(host, email)` (admin, membro da área ou concessão), troca de visibilidade (`public` só com `confirm`; `unmanaged` não aceito como destino) e a auditoria `app.visibility`, `app.access.grant` e `app.access.revoke`
@@ -179,7 +179,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 - [X] T068 [P] [US4] Implementar o cookie `__Host-averitor_app` (host-only, `HttpOnly`, `Secure`, `SameSite=Lax`, sem `Domain`, `exp = iat + sessionHours`) e a validação do ticket com cache de `jti` de uso único por 2 min em `internal/gateway/cookie.go`
 - [X] T069 [P] [US4] Implementar o cache do snapshot com espera longa, recuo de 1 s a 30 s, gravação em `/data/gateway/snapshot.json` e restauração na subida em `internal/gateway/snapshot.go`; sem snapshot, responder `503` aos hosts
 - [X] T070 [P] [US4] Implementar as rotas reservadas `/_averitor/callback`, `/_averitor/logout` e `/_averitor/health` e o heartbeat de 30 s em `internal/gateway/reserved.go`
-- [X] T071 [US4] Adicionar o subcomando `gateway` (variáveis `AVERITOR_GATEWAY_*` de `contracts/gateway.md`) em `cmd/averitor/main.go`
+- [X] T071 [US4] Adicionar o subcomando `gateway` (variáveis `GATEWAY_*` de `contracts/gateway.md`) em `cmd/averitor/main.go`
 - [X] T072 [US4] Implementar o job de saúde do acesso em `internal/scheduler/gateway_job.go`: alerta `app_login_unavailable` se há apps `protected` e o provedor não está configurado ou falha na descoberta, ou se o heartbeat do gateway faltou por 3 min; indicador `gateway.receivingTraffic` por host no `GET /apps/{id}/publication`
 - [X] T073 [P] [US4] Adicionar o serviço `gateway` ao `deploy/compose.coolify.yaml` e documentar a topologia (hosts dos apps para o ingresso e o gateway, Traefik só alcançável pelo gateway, `/internal/gateway/*` fora do ingresso, rotação dos segredos, limite de revogação com o Averitor parado) em `deploy/README.md`
 - [X] T074 [P] [US4] Acrescentar tipos e métodos de acesso em `web/src/api/types.ts` e `web/src/api/client.ts`
@@ -237,7 +237,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 - [X] T097 [P] Test: orçamento de memória do gateway (500 hosts, meta de menos de 64 MB) e do Averitor com a feature (menos de 512 MB) em `tests/memory/rss_test.go`
 - [X] T098 [P] Verificar que nenhum texto fixo entrou em `web/src` e que os catálogos estão completos (`tests/e2e/i18n_lint.spec.ts`)
 - [X] T099 [P] Test: auditoria cobre todas as ações novas de `data-model.md` em `tests/integration/audit_coverage_test.go`
-- [X] T100 [P] Atualizar `docs/providers.md` com `Publisher` ampliado, `PublisherCapabilities` e `ReadFile`, e `docs/release-checklist.md` com a topologia do gateway, os segredos `AVERITOR_GATEWAY_*` e a verificação dos cenários 4 e 8
+- [X] T100 [P] Atualizar `docs/providers.md` com `Publisher` ampliado, `PublisherCapabilities` e `ReadFile`, e `docs/release-checklist.md` com a topologia do gateway, os segredos `GATEWAY_*` e a verificação dos cenários 4 e 8
 - [X] T101 [P] Atualizar o conjunto de ordem de provisionamento em `specs/001-workspace-governance-platform/contracts/provider-adapters.md` com a leitura das variáveis e `visibility = 'protected'` (referência cruzada para a 002)
 - [ ] T102 Executar e ajustar os 9 cenários de `specs/002-publishing-management/quickstart.md` contra um ambiente real e registrar o resultado em `specs/002-publishing-management/research.md`
 - [X] T103 Revisar a segurança (OWASP Top 10): redirecionamento aberto em `rd`, CSRF no handshake, XSS nos registros exibidos, SSRF em `gatewayUpstream`, validação de e-mail e de nomes, limites de tamanho dos corpos, em `internal/appaccess/`, `internal/gateway/`, `internal/api/publication_handlers.go` e `internal/api/appaccess_handlers.go`

@@ -326,7 +326,7 @@ func (h *handlers) setupStatus(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"available": open})
 }
 
-// setup é o primeiro acesso: com o primeiro acesso aberto (setupOpen), o token da instalação (AVERITOR_BOOTSTRAP_TOKEN)
+// setup é o primeiro acesso: com o primeiro acesso aberto (setupOpen), o token da instalação (BOOTSTRAP_TOKEN)
 // abre uma sessão do admin da instalação, para cadastrar ou consertar o login em Integrações.
 func (h *handlers) setup(w http.ResponseWriter, r *http.Request) {
 	orgID, err := orgctx.Must(r.Context())

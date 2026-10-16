@@ -11,10 +11,10 @@ dependências Python do app, instaladas em segundo plano pelo entrypoint (FR-026
   removida ao parar, na qual só esse contêiner e o Averitor estão conectados; sem portas publicadas no host; o proxy acessa
   `:13337` por essa rede. Nenhum outro contêiner alcança o editor.
 - Usuário `averitor` com `sudo` sem senha (root só dentro do ambiente, para instalar pacotes com apt; sem `no-new-privileges`), sem `--privileged`, sem socket do Docker e apenas com as capacidades necessárias ao apt/dpkg (`CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `FSETID`, `SETUID`, `SETGID`, `SYS_CHROOT`, `KILL`, `AUDIT_WRITE`).
-- O usuário `averitor` tem uid/gid 1000 (`AVERITOR_WORKSPACE_UID`). O diretório do app precisa pertencer a esse uid: o Averitor,
+- O usuário `averitor` tem uid/gid 1000 (`WORKSPACE_UID`). O diretório do app precisa pertencer a esse uid: o Averitor,
   que roda sem privilégios, cria e remove o diretório por um contêiner auxiliar de vida curta (usuário root, só com
   `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER`, sem rede, com a mesma imagem do workspace). Os bind mounts usam o caminho do host informado em
-  `AVERITOR_DATA_HOST_PATH` (o `/data` visto do host), não o caminho de dentro do contêiner do Averitor.
+  `DATA_HOST_PATH` (o `/data` visto do host), não o caminho de dentro do contêiner do Averitor.
 - Limites da Receita: `Memory`, `NanoCPUs` e limite de disco. O disco é verificado por medição de uso feita pelo agendador
   (ambientes ligados a cada 5 minutos e ao parar); acima do limite há o alerta `disk_limit` e o start é recusado, sem
   derrubar um ambiente em uso. Quota de projeto do sistema de arquivos é opcional, aplicada fora do Averitor e documentada.

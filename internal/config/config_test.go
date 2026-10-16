@@ -12,12 +12,12 @@ func env(m map[string]string) func(string) string {
 
 func validEnv() map[string]string {
 	return map[string]string{
-		"AVERITOR_PUBLIC_URL":            "https://averitor.example.com/",
-		"AVERITOR_BOOTSTRAP_ADMIN_EMAIL": "Admin@Example.com",
-		"AVERITOR_SECRET_KEY":            base64.StdEncoding.EncodeToString(make([]byte, 32)),
-		"AVERITOR_OIDC_ISSUER":           "https://gitea.example.com",
-		"AVERITOR_OIDC_CLIENT_ID":        "id",
-		"AVERITOR_OIDC_CLIENT_SECRET":    "secret",
+		"PUBLIC_URL":            "https://averitor.example.com/",
+		"BOOTSTRAP_ADMIN_EMAIL": "Admin@Example.com",
+		"SECRET_KEY":            base64.StdEncoding.EncodeToString(make([]byte, 32)),
+		"OIDC_ISSUER":           "https://gitea.example.com",
+		"OIDC_CLIENT_ID":        "id",
+		"OIDC_CLIENT_SECRET":    "secret",
 	}
 }
 
@@ -42,7 +42,7 @@ func TestLoadDefaults(t *testing.T) {
 
 func TestLoadHostPathOverride(t *testing.T) {
 	m := validEnv()
-	m["AVERITOR_DATA_HOST_PATH"] = "/srv/averitor"
+	m["DATA_HOST_PATH"] = "/srv/averitor"
 	c, err := Load(env(m))
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestLoadEnabledAgents(t *testing.T) {
 	if c, _ := Load(env(m)); len(c.EnabledAgents) != 0 {
 		t.Fatalf("sem a variável nenhum agente em validação é liberado: %v", c.EnabledAgents)
 	}
-	m["AVERITOR_ENABLE_AGENTS"] = " opencode, ,openhands "
+	m["ENABLE_AGENTS"] = " opencode, ,openhands "
 	c, err := Load(env(m))
 	if err != nil {
 		t.Fatal(err)
@@ -69,12 +69,12 @@ func TestLoadEnabledAgents(t *testing.T) {
 
 func TestLoadRejectsInvalid(t *testing.T) {
 	cases := map[string]func(map[string]string){
-		"chave curta":  func(m map[string]string) { m["AVERITOR_SECRET_KEY"] = "abc" },
-		"url invalida": func(m map[string]string) { m["AVERITOR_PUBLIC_URL"] = "averitor" },
-		"sem email":    func(m map[string]string) { delete(m, "AVERITOR_BOOTSTRAP_ADMIN_EMAIL") },
-		"uid invalido": func(m map[string]string) { m["AVERITOR_WORKSPACE_UID"] = "0" },
-		"sem oidc":     func(m map[string]string) { delete(m, "AVERITOR_OIDC_ISSUER") },
-		"email sem @":  func(m map[string]string) { m["AVERITOR_BOOTSTRAP_ADMIN_EMAIL"] = "admin" },
+		"chave curta":  func(m map[string]string) { m["SECRET_KEY"] = "abc" },
+		"url invalida": func(m map[string]string) { m["PUBLIC_URL"] = "averitor" },
+		"sem email":    func(m map[string]string) { delete(m, "BOOTSTRAP_ADMIN_EMAIL") },
+		"uid invalido": func(m map[string]string) { m["WORKSPACE_UID"] = "0" },
+		"sem oidc":     func(m map[string]string) { delete(m, "OIDC_ISSUER") },
+		"email sem @":  func(m map[string]string) { m["BOOTSTRAP_ADMIN_EMAIL"] = "admin" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestLoadReportsAllMissing(t *testing.T) {
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
-	for _, k := range []string{"AVERITOR_PUBLIC_URL", "AVERITOR_SECRET_KEY", "AVERITOR_OIDC_ISSUER"} {
+	for _, k := range []string{"PUBLIC_URL", "SECRET_KEY", "OIDC_ISSUER"} {
 		if !strings.Contains(err.Error(), k) {
 			t.Errorf("erro não cita %s: %v", k, err)
 		}
@@ -101,17 +101,17 @@ func TestLoadReportsAllMissing(t *testing.T) {
 
 func TestLoginCanBeConfiguredLaterWithTheBootstrapToken(t *testing.T) {
 	m := validEnv()
-	delete(m, "AVERITOR_OIDC_ISSUER")
-	delete(m, "AVERITOR_OIDC_CLIENT_ID")
-	delete(m, "AVERITOR_OIDC_CLIENT_SECRET")
+	delete(m, "OIDC_ISSUER")
+	delete(m, "OIDC_CLIENT_ID")
+	delete(m, "OIDC_CLIENT_SECRET")
 	if _, err := Load(env(m)); err == nil {
 		t.Fatal("sem OIDC e sem token ninguém conseguiria entrar")
 	}
-	m["AVERITOR_BOOTSTRAP_TOKEN"] = "curto"
+	m["BOOTSTRAP_TOKEN"] = "curto"
 	if _, err := Load(env(m)); err == nil {
 		t.Fatal("token curto deve ser recusado")
 	}
-	m["AVERITOR_BOOTSTRAP_TOKEN"] = "um-token-bem-longo-123"
+	m["BOOTSTRAP_TOKEN"] = "um-token-bem-longo-123"
 	c, err := Load(env(m))
 	if err != nil || c.OIDC.Configured() || c.BootstrapToken != "um-token-bem-longo-123" {
 		t.Fatalf("OIDC opcional com token: %+v %v", c, err)
@@ -124,11 +124,11 @@ func TestQueueLimitsHaveDefaultsAndMustBePositive(t *testing.T) {
 		t.Fatalf("padrões: %+v %v", c, err)
 	}
 	m := validEnv()
-	m["AVERITOR_START_CONCURRENCY"] = "8"
+	m["START_CONCURRENCY"] = "8"
 	if c, err = Load(env(m)); err != nil || c.StartConcurrency != 8 {
 		t.Fatalf("valor definido: %+v %v", c, err)
 	}
-	m["AVERITOR_STOP_CONCURRENCY"] = "0"
+	m["STOP_CONCURRENCY"] = "0"
 	if _, err = Load(env(m)); err == nil {
 		t.Fatal("zero não é um limite válido")
 	}
@@ -147,18 +147,18 @@ func TestGatewayConfigIsOptionalButAllOrNothing(t *testing.T) {
 		t.Fatalf("sem gateway: %v enabled=%v", err, c != nil && c.GatewayEnabled())
 	}
 	m := validEnv()
-	m["AVERITOR_GATEWAY_TOKEN"] = "token-comprido-1234"
-	m["AVERITOR_GATEWAY_KEY"] = strings.Repeat("k", 32)
+	m["GATEWAY_TOKEN"] = "token-comprido-1234"
+	m["GATEWAY_KEY"] = strings.Repeat("k", 32)
 	if c, err = Load(env(m)); err != nil || !c.GatewayEnabled() {
 		t.Fatalf("com gateway: %v", err)
 	}
-	m["AVERITOR_GATEWAY_KEY"] = "curta"
-	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "AVERITOR_GATEWAY_KEY") {
+	m["GATEWAY_KEY"] = "curta"
+	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "GATEWAY_KEY") {
 		t.Fatalf("chave curta deve falhar: %v", err)
 	}
-	delete(m, "AVERITOR_GATEWAY_TOKEN")
-	m["AVERITOR_GATEWAY_KEY"] = strings.Repeat("k", 32)
-	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "AVERITOR_GATEWAY_TOKEN") {
+	delete(m, "GATEWAY_TOKEN")
+	m["GATEWAY_KEY"] = strings.Repeat("k", 32)
+	if _, err = Load(env(m)); err == nil || !strings.Contains(err.Error(), "GATEWAY_TOKEN") {
 		t.Fatalf("chave sem token deve falhar: %v", err)
 	}
 }
@@ -189,7 +189,7 @@ func TestAgentImagesFollowTheDefaultImageUnlessOverridden(t *testing.T) {
 		t.Fatalf("derivação padrão: %q %q", c.WorkspaceImageOpenCode, c.WorkspaceImageOpenHands)
 	}
 	m := validEnv()
-	m["AVERITOR_WORKSPACE_IMAGE"] = "registro.local/ws:7"
+	m["WORKSPACE_IMAGE"] = "registro.local/ws:7"
 	c, _ = Load(env(m))
 	if got := c.ImageForSuffix(ImageSuffixOpenCode); got != "registro.local/ws-opencode:7" {
 		t.Fatalf("derivada da padrão da instalação: %q", got)
@@ -197,7 +197,7 @@ func TestAgentImagesFollowTheDefaultImageUnlessOverridden(t *testing.T) {
 	if got := c.ImageForSuffix(""); got != "registro.local/ws:7" {
 		t.Fatalf("code-server usa a padrão: %q", got)
 	}
-	m["AVERITOR_WORKSPACE_IMAGE_OPENCODE"] = "outro/opencode:9"
+	m["WORKSPACE_IMAGE_OPENCODE"] = "outro/opencode:9"
 	c, _ = Load(env(m))
 	if c.ImageForSuffix(ImageSuffixOpenCode) != "outro/opencode:9" || c.ImageForSuffix(ImageSuffixOpenHands) != "registro.local/ws-openhands:7" {
 		t.Fatalf("a variável explícita vence só para o seu agente: %q %q", c.ImageForSuffix(ImageSuffixOpenCode), c.ImageForSuffix(ImageSuffixOpenHands))

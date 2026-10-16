@@ -21,8 +21,8 @@ RUN addgroup -g 10001 averitor && adduser -D -u 10001 -G averitor averitor \
     && mkdir -p /data/gateway && chown -R averitor:averitor /data
 COPY --from=build /out/averitor /usr/local/bin/averitor
 USER averitor
-ENV AVERITOR_LISTEN_ADDR=:8080 \
-    AVERITOR_DATA_DIR=/data \
+ENV LISTEN_ADDR=:8080 \
+    DATA_DIR=/data \
     GOMEMLIMIT=400MiB
 VOLUME /data
 EXPOSE 8080

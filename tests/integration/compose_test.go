@@ -31,7 +31,7 @@ func envWithoutGateway(svc map[string]any) map[string]any {
 	out := map[string]any{}
 	env, _ := svc["environment"].(map[string]any)
 	for k, v := range env {
-		if !strings.HasPrefix(k, "AVERITOR_GATEWAY_") {
+		if !strings.HasPrefix(k, "GATEWAY_") {
 			out[k] = v
 		}
 	}
@@ -53,7 +53,7 @@ func TestComposeVariantsDifferOnlyByTheGateway(t *testing.T) {
 	for name, svc := range base.Services {
 		env, _ := svc["environment"].(map[string]any)
 		if len(envWithoutGateway(svc)) != len(env) {
-			t.Fatalf("%s: o compose padrão não pode exigir AVERITOR_GATEWAY_*", name)
+			t.Fatalf("%s: o compose padrão não pode exigir GATEWAY_*", name)
 		}
 	}
 
@@ -61,7 +61,7 @@ func TestComposeVariantsDifferOnlyByTheGateway(t *testing.T) {
 		t.Fatal("a versão com gateway precisa do serviço gateway")
 	}
 	averitor, _ := gw.Services["averitor"]["environment"].(map[string]any)
-	for _, k := range []string{"AVERITOR_GATEWAY_TOKEN", "AVERITOR_GATEWAY_KEY"} {
+	for _, k := range []string{"GATEWAY_TOKEN", "GATEWAY_KEY"} {
 		if _, ok := averitor[k]; !ok {
 			t.Fatalf("averitor sem %s na versão com gateway", k)
 		}

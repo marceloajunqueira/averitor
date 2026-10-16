@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Sobe o Averitor para testes locais (reconstrói o que mudou) com um login de teste (cmd/devidp).
 # Opções via ambiente ou .env.local: ADMIN_EMAIL, PORT (8081), IDP_PORT (9090), PUBLIC_URL, IDP_PUBLIC_URL,
-# AVERITOR_OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET (com OIDC real o login de teste não sobe),
-# AVERITOR_WORKSPACE_IMAGE, AVERITOR_DOCKER_HOST.
+# OIDC_ISSUER/CLIENT_ID/CLIENT_SECRET (com OIDC real o login de teste não sobe),
+# WORKSPACE_IMAGE, DOCKER_HOST.
 # Dentro do code-server, PUBLIC_URL sai de VSCODE_PROXY_URI (o navegador acessa por um proxy com prefixo).
 set -euo pipefail
 
@@ -16,11 +16,11 @@ DATA="$PWD/.data"
 mkdir -p "$DATA" bin
 
 # o Averitor exige o Docker (ambientes de edição); falhar aqui é mais claro do que subir e quebrar na criação do app
-DOCKER_TARGET="${AVERITOR_DOCKER_HOST:-${DOCKER_HOST:-unix:///var/run/docker.sock}}"
+DOCKER_TARGET="${DOCKER_HOST:-unix:///var/run/docker.sock}"
 if ! docker -H "$DOCKER_TARGET" version --format '{{.Server.Version}}' >/dev/null 2>&1; then
   echo "!! O Docker não responde em $DOCKER_TARGET." >&2
   echo "   O Averitor precisa de um daemon Docker acessível (o cliente 'docker' sozinho não basta)." >&2
-  echo "   Inicie o Docker, monte o socket do host neste ambiente ou aponte AVERITOR_DOCKER_HOST (.env.local)." >&2
+  echo "   Inicie o Docker, monte o socket do host neste ambiente ou aponte DOCKER_HOST (.env.local)." >&2
   exit 1
 fi
 
@@ -45,23 +45,23 @@ pids=()
 cleanup() { [ ${#pids[@]} -gt 0 ] && kill "${pids[@]}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
-if [ -z "${AVERITOR_OIDC_ISSUER:-}" ]; then
+if [ -z "${OIDC_ISSUER:-}" ]; then
   echo ">> sem OIDC configurado: subindo o login de teste (porta $IDP_PORT)"
   CGO_ENABLED=0 go build -o bin/devidp ./cmd/devidp
   DEVIDP_LISTEN_ADDR="127.0.0.1:$IDP_PORT" DEVIDP_ISSUER="http://127.0.0.1:$IDP_PORT" DEVIDP_PUBLIC_URL="$IDP_PUBLIC_URL" ./bin/devidp &
   pids+=($!)
-  export AVERITOR_OIDC_ISSUER="http://127.0.0.1:$IDP_PORT" AVERITOR_OIDC_CLIENT_ID="averitor-dev" AVERITOR_OIDC_CLIENT_SECRET="dev"
+  export OIDC_ISSUER="http://127.0.0.1:$IDP_PORT" OIDC_CLIENT_ID="averitor-dev" OIDC_CLIENT_SECRET="dev"
   for _ in $(seq 1 50); do
     curl -fs "http://127.0.0.1:$IDP_PORT/.well-known/openid-configuration" >/dev/null 2>&1 && break
     sleep 0.1
   done
 fi
 
-export AVERITOR_LISTEN_ADDR="${AVERITOR_LISTEN_ADDR:-127.0.0.1:$PORT}"
-export AVERITOR_PUBLIC_URL="${AVERITOR_PUBLIC_URL:-$PUBLIC_URL}"
-export AVERITOR_DATA_DIR="${AVERITOR_DATA_DIR:-$DATA}"
-export AVERITOR_BOOTSTRAP_ADMIN_EMAIL="${ADMIN_EMAIL:-${AVERITOR_BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}}"
-export AVERITOR_SECRET_KEY="${AVERITOR_SECRET_KEY:-$(cat "$DATA/secret.key")}"
+export LISTEN_ADDR="${LISTEN_ADDR:-127.0.0.1:$PORT}"
+export PUBLIC_URL="${PUBLIC_URL:-$PUBLIC_URL}"
+export DATA_DIR="${DATA_DIR:-$DATA}"
+export BOOTSTRAP_ADMIN_EMAIL="${ADMIN_EMAIL:-${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}}"
+export SECRET_KEY="${SECRET_KEY:-$(cat "$DATA/secret.key")}"
 
-echo ">> Averitor em $AVERITOR_PUBLIC_URL (admin: $AVERITOR_BOOTSTRAP_ADMIN_EMAIL, dados em $AVERITOR_DATA_DIR)"
+echo ">> Averitor em $PUBLIC_URL (admin: $BOOTSTRAP_ADMIN_EMAIL, dados em $DATA_DIR)"
 ./bin/averitor

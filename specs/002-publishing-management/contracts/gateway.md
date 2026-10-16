@@ -23,13 +23,13 @@ o Traefik do Coolify só aceita conexões do gateway; `/internal/gateway/*` não
 
 | Variável | Obrigatória | Descrição |
 |---|---|---|
-| `AVERITOR_GATEWAY_LISTEN` | não | Padrão `:8081` |
-| `AVERITOR_GATEWAY_CONTROL_URL` | sim | Endereço interno do Averitor (para `/internal/gateway/*`) |
-| `AVERITOR_GATEWAY_CONSOLE_URL` | sim | Endereço público do Averitor (destino do redirecionamento de login) |
-| `AVERITOR_GATEWAY_TOKEN` | sim | Bearer das rotas internas (o mesmo no Averitor) |
-| `AVERITOR_GATEWAY_KEY` | sim | Segredo (≥ 32 bytes) das assinaturas de ticket e cookie (o mesmo no Averitor) |
-| `AVERITOR_GATEWAY_SECURE_COOKIES` | não | Padrão `true`; `false` só para testes sem TLS |
-| `AVERITOR_GATEWAY_DATA_DIR` | não | Padrão `/data/gateway` |
+| `GATEWAY_LISTEN` | não | Padrão `:8081` |
+| `GATEWAY_CONTROL_URL` | sim | Endereço interno do Averitor (para `/internal/gateway/*`) |
+| `GATEWAY_CONSOLE_URL` | sim | Endereço público do Averitor (destino do redirecionamento de login) |
+| `GATEWAY_TOKEN` | sim | Bearer das rotas internas (o mesmo no Averitor) |
+| `GATEWAY_KEY` | sim | Segredo (≥ 32 bytes) das assinaturas de ticket e cookie (o mesmo no Averitor) |
+| `GATEWAY_SECURE_COOKIES` | não | Padrão `true`; `false` só para testes sem TLS |
+| `GATEWAY_DATA_DIR` | não | Padrão `/data/gateway` |
 
 O upstream de cada app vem do snapshot (`config.gatewayUpstream` do destino); o gateway não tem valor fixo de destino.
 
@@ -86,7 +86,7 @@ Apps não podem usar o prefixo `/_averitor/`; a documentação de Receita avisa.
 ## Ticket (Averitor → gateway, via navegador)
 
 JWS compacto (HS256, `go-jose`), campos: `aud` = host, `sub` = e-mail, `name`, `exp` (agora + 60 s), `jti` (nonce de uso único).
-O gateway aceita o `jti` uma só vez em 2 min (cache em memória). Assinatura com subchave HKDF de `AVERITOR_GATEWAY_KEY`
+O gateway aceita o `jti` uma só vez em 2 min (cache em memória). Assinatura com subchave HKDF de `GATEWAY_KEY`
 (`"averitor/gateway/ticket"`).
 
 ## Cookie (gateway → navegador)

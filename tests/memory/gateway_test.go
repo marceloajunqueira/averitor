@@ -72,9 +72,9 @@ func TestGatewayStaysUnderItsMemoryBudgetWithManyHosts(t *testing.T) {
 	addr := freePort(t)
 	cmd := exec.Command(bin, "gateway")
 	cmd.Env = append(os.Environ(),
-		"AVERITOR_GATEWAY_LISTEN="+addr, "AVERITOR_GATEWAY_CONTROL_URL="+control.URL, "AVERITOR_GATEWAY_CONSOLE_URL=https://averitor.acme.com",
-		"AVERITOR_GATEWAY_TOKEN="+token, "AVERITOR_GATEWAY_KEY="+secret, "AVERITOR_GATEWAY_SECURE_COOKIES=false",
-		"AVERITOR_GATEWAY_DATA_DIR="+t.TempDir(), "GOMEMLIMIT=48MiB",
+		"GATEWAY_LISTEN="+addr, "GATEWAY_CONTROL_URL="+control.URL, "GATEWAY_CONSOLE_URL=https://averitor.acme.com",
+		"GATEWAY_TOKEN="+token, "GATEWAY_KEY="+secret, "GATEWAY_SECURE_COOKIES=false",
+		"GATEWAY_DATA_DIR="+t.TempDir(), "GOMEMLIMIT=48MiB",
 	)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs

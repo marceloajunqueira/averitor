@@ -9,7 +9,7 @@ Guia de validação ponta a ponta, que prova os fluxos da spec. Não contém có
 - Gitea (organização de teste) e Coolify acessíveis em endereços configuráveis; um app OAuth/OIDC no Gitea.
 - Um endpoint compatível com a API OpenAI e uma chave (pode ser um servidor falso para os testes automáticos).
 - Um domínio curinga para os apps, protegido pela infraestrutura de publicação (hoje, o túnel do Cloudflare).
-- Variáveis de instalação: `AVERITOR_SECRET_KEY`, `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, `AVERITOR_PUBLIC_URL`, endereço do OIDC.
+- Variáveis de instalação: `SECRET_KEY`, `BOOTSTRAP_ADMIN_EMAIL`, `PUBLIC_URL`, endereço do OIDC.
 
 ## Subir
 
@@ -70,7 +70,7 @@ Cada cenário lista o que provar (referência à spec).
 ## Automação e cobertura (estado da implementação)
 
 Comandos: `go test -race ./cmd/... ./internal/... ./tests/...` (Go) e, em `web/`, `npm run build && npx vitest run &&
-node scripts/i18n-lint.mjs`. Testes com Docker real exigem `AVERITOR_TEST_DOCKER=1`; os de Playwright rodam em
+node scripts/i18n-lint.mjs`. Testes com Docker real exigem `TEST_DOCKER=1`; os de Playwright rodam em
 `tests/e2e` (`npm ci && npx playwright test`).
 
 | # | Cenário | Verificação automatizada | Só manual / ambiente real |

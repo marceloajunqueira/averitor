@@ -7,11 +7,11 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
 
 - Averitor da 001 funcionando, com uma conexão de repositório (GitHub ou Gitea) e um destino de publicação (Coolify).
 - Um provedor de login dos apps: no Google Cloud ou no Entra ID, crie um cliente OIDC e registre o endereço de retorno
-  `{AVERITOR_PUBLIC_URL}/apps-auth/callback`. No Averitor, cadastre-o como conexão de identidade (`oidc`) com os domínios de e-mail
+  `{PUBLIC_URL}/apps-auth/callback`. No Averitor, cadastre-o como conexão de identidade (`oidc`) com os domínios de e-mail
   autorizados e escolha-o em **Configurações → Login dos apps**.
 - Topologia de rede (ver `deploy/README.md`):
-  1. O serviço `gateway` do `deploy/compose.coolify.yaml` está de pé, com `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` iguais nos
-     dois serviços e `AVERITOR_GATEWAY_CONTROL_URL` apontando para o Averitor.
+  1. O serviço `gateway` do `deploy/compose.coolify.yaml` está de pé, com `GATEWAY_TOKEN` e `GATEWAY_KEY` iguais nos
+     dois serviços e `GATEWAY_CONTROL_URL` apontando para o Averitor.
   2. O túnel (ou balanceador) encaminha `*.{sufixo-dos-apps}` ao gateway, não ao Traefik do Coolify.
   3. O Traefik do Coolify só é alcançável a partir do gateway.
   4. Na conexão do Coolify, `gatewayUpstream` aponta para o Traefik (por exemplo, `http://coolify-proxy:80`).

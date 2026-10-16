@@ -16,7 +16,7 @@ type AgentSpec struct {
 	MinContext     int      // 0 = sem exigência
 	DescriptionKey string   // chave de i18n
 	ActionAudit    string   // "full" ou "files"
-	Released       bool     // falso até os portões técnicos passarem; AVERITOR_ENABLE_AGENTS libera por instalação
+	Released       bool     // falso até os portões técnicos passarem; ENABLE_AGENTS libera por instalação
 	// Os geradores (Render) ficam em internal/workspaces (agentcfg.go), indexados pelo ID do agente, para não criar
 	// ciclo de importação entre recipes e workspaces: RenderAgent(id, RenderInput) ([]AgentFile, error).
 }

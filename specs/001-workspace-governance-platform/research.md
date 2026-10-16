@@ -49,7 +49,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   alerta `disk_limit` e recusa de novo start acima do limite, sem privilégio no Averitor (Princípio V). A quota de projeto
   do sistema de arquivos (XFS/ext4) fica como opção documentada, aplicada fora do Averitor.
 - **Propriedade do diretório**: o Averitor não roda como root; o diretório de cada app (uid/gid 1000) é criado e removido por
-  um contêiner auxiliar de vida curta com apenas `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER` (necessárias para trocar o dono e remover arquivos de outro uid), e os bind mounts usam `AVERITOR_DATA_HOST_PATH`.
+  um contêiner auxiliar de vida curta com apenas `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER` (necessárias para trocar o dono e remover arquivos de outro uid), e os bind mounts usam `DATA_HOST_PATH`.
 - **Justificativa**: é o que o sistema anterior usa e o Coolify já roda no mesmo Docker; ambientes isolados (FR-019).
 - **Risco**: o socket do Docker equivale a root no host. Mitigação: o Averitor deve usar um `docker-socket-proxy`
   restrito às chamadas de contêiner/rede/exec necessárias (documentado no quickstart); contêineres de workspace sem
@@ -154,9 +154,9 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 - **Decisão**: OIDC com `coreos/go-oidc` + `golang.org/x/oauth2`; sessão em cookie assinado, com estado em SQLite;
   domínios de e-mail autorizados configuráveis (FR-014b); primeiro admin por variável de instalação
-  (`AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, FR-015c). O OIDC inicial vem das variáveis de instalação (sem ele ninguém entra
+  (`BOOTSTRAP_ADMIN_EMAIL`, FR-015c). O OIDC inicial vem das variáveis de instalação (sem ele ninguém entra
   para configurar); Conexões `identity` cadastradas depois são adicionais. Segredos em repouso com AES-256-GCM e chave mestra fornecida por variável
-  de ambiente (`AVERITOR_SECRET_KEY`); a API nunca devolve segredos.
+  de ambiente (`SECRET_KEY`); a API nunca devolve segredos.
 - **Alternativas**: biblioteca de auth completa (mais dependências); segredos em texto (proibido, Princípio V).
 
 ## D13. Métricas e painel de operação

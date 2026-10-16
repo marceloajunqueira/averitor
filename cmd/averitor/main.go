@@ -164,7 +164,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
 	for _, id := range cfg.EnabledAgents {
 		if _, ok := recipes.Agent(id); !ok {
-			log.Warn("AVERITOR_ENABLE_AGENTS cita um agente desconhecido", "agent", id)
+			log.Warn("ENABLE_AGENTS cita um agente desconhecido", "agent", id)
 			continue
 		}
 		recipes.SetAgentReleased(id, true)
@@ -186,12 +186,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	defer dockerClient.Close()
 	// o Docker é requisito: sem ele nenhum ambiente nasce, então é melhor não subir do que subir quebrado
 	if err := dockerClient.Ping(ctx); err != nil {
-		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste AVERITOR_DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
+		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
 	}
 	if cfg.DataHostPathAuto {
 		hostPath, err := dockerClient.DetectHostPath(ctx)
 		if err != nil {
-			return fmt.Errorf("descobrir onde /data está no host (defina AVERITOR_DATA_HOST_PATH): %w", err)
+			return fmt.Errorf("descobrir onde /data está no host (defina DATA_HOST_PATH): %w", err)
 		}
 		log.Info("diretório de dados no host", "path", hostPath)
 	}
@@ -215,7 +215,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
-	// sem AVERITOR_GATEWAY_TOKEN e AVERITOR_GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
+	// sem GATEWAY_TOKEN e GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
 	// provedor de acesso externo (Cloudflare Zero Trust): a primeira conexão do tipo access que está ligada
 	accessConn := func(ctx context.Context, orgID string) *connections.Connection {
 		list, err := connSvc.List(ctx, orgID, connections.KindAccess)

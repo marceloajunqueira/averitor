@@ -98,8 +98,8 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
 
 ## D7. Autenticação gateway ↔ Averitor
 
-- **Decisão**: dois segredos de instalação: `AVERITOR_GATEWAY_TOKEN` (bearer do gateway nas rotas `/internal/gateway/*`) e
-  `AVERITOR_GATEWAY_KEY` (HMAC de ticket e cookie, derivado em HKDF em dois usos). As rotas internas ficam fora do
+- **Decisão**: dois segredos de instalação: `GATEWAY_TOKEN` (bearer do gateway nas rotas `/internal/gateway/*`) e
+  `GATEWAY_KEY` (HMAC de ticket e cookie, derivado em HKDF em dois usos). As rotas internas ficam fora do
   roteamento público do ingresso (documentado) e exigem o bearer.
 - **Justificativa**: simples, sem PKI e sem banco. Rotação: trocar o segredo e reiniciar os dois processos (as sessões dos apps
   caem e as pessoas refazem o login).
@@ -233,7 +233,7 @@ pronto para a publicação interna futura (D15 e `contracts/provider-adapters.md
 | Cabeçalhos de identidade | `X-Averitor-*`, `X-Forwarded-User/Email` e `X-Auth-Request-*` do cliente são descartados; nome e e-mail injetados passam por `headerSafe`. |
 | XSS | Logs e variáveis são exibidos por interpolação do Lit (escapada); a página de acesso negado do gateway usa `html.EscapeString`; o log guardado tem os segredos mascarados. |
 | SSRF em `gatewayUpstream` | Só `http(s)` com host, definido pelo admin na conexão; o gateway escolhe o destino pelo host do snapshot, nunca pelo cabeçalho `Host` livre. Quem é admin pode apontar para um serviço interno: é confiança de admin, documentada em `deploy/README.md`. |
-| Rotas internas | Bearer comparado em tempo constante; desligadas sem `AVERITOR_GATEWAY_TOKEN`; fora do ingresso (README); `Cache-Control: no-store`. |
+| Rotas internas | Bearer comparado em tempo constante; desligadas sem `GATEWAY_TOKEN`; fora do ingresso (README); `Cache-Control: no-store`. |
 | Validação | E-mail (formato, 254 caracteres, domínio do login dos apps), nome de variável (`NamePattern`), tamanho de valor, `confirm` para público e para voltar versão. SQL só com parâmetros. |
 | Tamanho de corpos | `/api/`, `/auth/`, `/hooks/` e `/internal/` passam por `MaxBytesReader`; o heartbeat limita a 1 MB; o snapshot lido pelo gateway, a 32 MB. |
 | Segredos | Valores cifrados em repouso, nunca devolvidos nem gravados na auditoria; testado em `internal/api` e `tests/integration`. |

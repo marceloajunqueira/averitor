@@ -33,14 +33,14 @@ código (caminhos citados) e são firmes.
 ### R3. Uma imagem por agente, escolhida pelo agente
 
 - **Fato do código**: `Version.ImageOr(def)` devolve a imagem da versão ou a padrão da instalação
-  (`AVERITOR_WORKSPACE_IMAGE`); a migração `0007` já zerou o valor antigo `averitor-workspace`, então Receitas existentes
+  (`WORKSPACE_IMAGE`); a migração `0007` já zerou o valor antigo `averitor-workspace`, então Receitas existentes
   seguem a padrão.
 - **Decisão**: `ImageOr` passa a receber a imagem padrão **do agente** já resolvida pelo chamador:
   `ImageOr(agentDefault string)` devolve a imagem da versão, se houver; senão, `agentDefault`. O chamador calcula
   `agentDefault` com `config.AgentImage(base, spec.ImageSuffix)` (IDE: a padrão atual; `opencode` e `openhands`: a padrão com o
   sufixo `-opencode`/`-openhands` no nome, antes da etiqueta), por exemplo
   `ghcr.io/dono/averitor-workspace:latest` → `ghcr.io/dono/averitor-workspace-opencode:latest`. As variáveis
-  `AVERITOR_WORKSPACE_IMAGE_OPENCODE` e `AVERITOR_WORKSPACE_IMAGE_OPENHANDS` substituem a derivação quando definidas.
+  `WORKSPACE_IMAGE_OPENCODE` e `WORKSPACE_IMAGE_OPENHANDS` substituem a derivação quando definidas.
   O fluxo `workspace-image.yml` passa a publicar uma matriz de imagens (amd64 e arm64).
 - **Justificativa**: FR-012; o admin só escolhe o agente. Sem configuração nova na instalação padrão.
 - **Alternativas**: imagem única com todos os agentes (rejeitada: tamanho e acoplamento de versões); exigir imagem na

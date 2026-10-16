@@ -18,7 +18,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 )
 
-// MinKeyBytes é o tamanho mínimo do segredo compartilhado (AVERITOR_GATEWAY_KEY).
+// MinKeyBytes é o tamanho mínimo do segredo compartilhado (GATEWAY_KEY).
 const MinKeyBytes = 32
 
 // TicketTTL é a validade do ticket entregue ao navegador no retorno do login; StateTTL, a do pedido de login.

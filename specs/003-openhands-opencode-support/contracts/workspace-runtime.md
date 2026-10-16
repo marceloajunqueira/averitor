@@ -6,14 +6,14 @@ publicada, limites de recursos, rótulos e reconciliação).
 
 ## 1. Imagens
 
-| Imagem (padrão, derivada de `AVERITOR_WORKSPACE_IMAGE`) | Agentes | `kind` |
+| Imagem (padrão, derivada de `WORKSPACE_IMAGE`) | Agentes | `kind` |
 |---|---|---|
 | `averitor-workspace` | `zoo-code`, `github-copilot` | `ide` |
 | `averitor-workspace-opencode` | `opencode` | `chat` |
 | `averitor-workspace-openhands` | `openhands` | `chat` |
 
 - Regra de escolha (`Version.ImageOr`): imagem da versão da Receita, se houver; senão a variável do agente
-  (`AVERITOR_WORKSPACE_IMAGE_OPENCODE`, `AVERITOR_WORKSPACE_IMAGE_OPENHANDS`), se definida; senão o nome padrão com o sufixo do agente
+  (`WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_IMAGE_OPENHANDS`), se definida; senão o nome padrão com o sufixo do agente
   antes da etiqueta.
 - Todas as imagens têm o rótulo `averitor.image` (versão do contrato), rodam como `averitor` (uid 1000) e **não** incluem o
   socket do Docker nem ferramentas de administração do contêiner.

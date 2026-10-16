@@ -162,10 +162,10 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 	addr := freePort(t)
 	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(),
-		"AVERITOR_LISTEN_ADDR="+addr, "AVERITOR_PUBLIC_URL=http://"+addr, "AVERITOR_DATA_DIR="+dataDir,
-		"AVERITOR_SECRET_KEY="+base64.StdEncoding.EncodeToString(key), "AVERITOR_BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
-		"AVERITOR_OIDC_ISSUER="+issuer.URL, "AVERITOR_OIDC_CLIENT_ID=x", "AVERITOR_OIDC_CLIENT_SECRET=y",
-		"AVERITOR_DOCKER_HOST=unix://"+fakeDocker(t), "GOMEMLIMIT=",
+		"LISTEN_ADDR="+addr, "PUBLIC_URL=http://"+addr, "DATA_DIR="+dataDir,
+		"SECRET_KEY="+base64.StdEncoding.EncodeToString(key), "BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
+		"OIDC_ISSUER="+issuer.URL, "OIDC_CLIENT_ID=x", "OIDC_CLIENT_SECRET=y",
+		"DOCKER_HOST=unix://"+fakeDocker(t), "GOMEMLIMIT=",
 	)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
@@ -275,7 +275,7 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(scanOut.String()), "[") {
 		t.Fatalf("a varredura não devolveu JSON: %q", scanOut.String())
 	}
-	if p := os.Getenv("AVERITOR_MEM_REPORT"); p != "" {
+	if p := os.Getenv("MEM_REPORT"); p != "" {
 		f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err == nil {
 			fmt.Fprintf(f, "%s servidor=%dMB varredura=%dMB total=%dMB\n", time.Now().Format("2006-01-02"), peakServer>>20, peakScan>>20, total>>20)

@@ -59,7 +59,7 @@ Respostas de leitura incluem `Cache-Control: no-store`. O estado simples (`state
 O endereço de retorno `{PublicURL}/apps-auth/callback` precisa ser cadastrado pelo admin no provedor (Google ou Microsoft); a tela
 de configuração o exibe com botão de copiar.
 
-## Rotas internas do gateway (bearer `AVERITOR_GATEWAY_TOKEN`; não expor no ingresso)
+## Rotas internas do gateway (bearer `GATEWAY_TOKEN`; não expor no ingresso)
 
 | Método e caminho | Descrição |
 |---|---|

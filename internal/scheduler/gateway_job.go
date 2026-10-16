@@ -19,7 +19,7 @@ type GatewayJob struct {
 	LoginProblem func(ctx context.Context, orgID string) string
 	// GatewayAlive diz se o gateway avisou dentro do prazo.
 	GatewayAlive func(within time.Duration) bool
-	// External (opcional) diz que o gateway não está em uso (AVERITOR_GATEWAY_* ausentes): não há o que vigiar.
+	// External (opcional) diz que o gateway não está em uso (GATEWAY_* ausentes): não há o que vigiar.
 	External func(ctx context.Context, orgID string) bool
 	// Grace é o tempo de silêncio do gateway tolerado (padrão 3 min).
 	Grace time.Duration
