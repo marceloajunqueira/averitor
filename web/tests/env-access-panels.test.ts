@@ -116,7 +116,7 @@ describe('access-panel', () => {
     expect(text).toContain('Falha ao sincronizar');
     expect(text).toContain('falhou');
     const radios = [...el.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=radio]')];
-    expect(radios.map((r) => r.disabled)).toEqual([false, false, true]);
+    expect(radios.map((r) => r.disabled)).toEqual([false, false, true, true]); // áreas, e-mails, domínio e público
     const save = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean }>(
       'md-filled-button',
     )!;
@@ -141,8 +141,8 @@ describe('access-panel', () => {
   it('o admin escolhe público e só salva depois de confirmar o aviso', async () => {
     const el = await mount({ ...base, canPublic: true });
     const radios = el.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=radio]');
-    expect(radios[2]!.disabled).toBe(false);
-    radios[2]!.click();
+    expect(radios[3]!.disabled).toBe(false);
+    radios[3]!.click();
     await vi.waitFor(() =>
       expect(el.shadowRoot?.textContent).toContain('Qualquer pessoa na internet'),
     );
@@ -197,10 +197,10 @@ describe('access-panel: aberto para o domínio', () => {
   const radio = (el: HTMLElement, mode: string) =>
     el.shadowRoot!.querySelector<HTMLInputElement>(`#mode-${mode}`);
 
-  it('não oferece a opção quando o login dos apps não tem domínios', async () => {
+  it('mostra a opção travada, com o motivo, quando o login dos apps não tem domínios', async () => {
     const el = await mount(base);
-    expect(radio(el, 'areas')).toBeTruthy();
-    expect(radio(el, 'domain')).toBeNull();
+    expect(radio(el, 'domain')?.disabled).toBe(true);
+    expect(el.shadowRoot!.textContent).toContain('Indisponível: o login dos apps');
   });
 
   it('oferece a opção a quem gere o acesso quando há domínios, mesmo sem poder tornar público', async () => {
@@ -215,7 +215,7 @@ describe('access-panel: aberto para o domínio', () => {
       'Aberto para o domínio',
     );
     expect(radio(el, 'domain')?.disabled).toBe(true);
-    expect(el.shadowRoot!.textContent).toContain('Indisponível: o login dos apps não tem domínios');
+    expect(el.shadowRoot!.textContent).toContain('Indisponível: o login dos apps');
   });
 
   it('mantém a opção enquanto o app estiver nesse modo e lista os domínios', async () => {

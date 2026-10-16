@@ -811,7 +811,7 @@
   "access.mode.emails.hint": "Only the people in the list below (and administrators) get in.",
   "access.mode.domain": "Open to the domain",
   "access.mode.domain.hint": "Anyone with an email from the apps login domains can open the app, without being in an area or on the list.",
-  "access.domain_unavailable": "Unavailable: the apps login has no email domains set.",
+  "access.domain_unavailable": "Unavailable: the apps login (Settings) is not set or has no email domains. GitHub login does not work for apps; use an OpenID Connect provider (Google, Microsoft 365…) with the domains filled in.",
   "access.domain_list": "Allowed domains: {domains}",
   "access.mode.public": "Public",
   "access.mode.public.hint": "Anyone on the internet opens the app, without signing in.",

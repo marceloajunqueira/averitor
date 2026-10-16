@@ -174,7 +174,7 @@ export class AccessPanel extends LitElement {
       }
       <p class="muted">${t('access.hint')}</p>
       <div class="modes" role="radiogroup" aria-label=${t('access.title')}>
-        ${MODES.filter((m) => m !== 'domain' || v.domains.length > 0 || v.mode === 'domain').map((m) => this.renderMode(v, m))}
+        ${MODES.map((m) => this.renderMode(v, m))}
       </div>
       ${
         this.mode === 'public' && v.canPublic
