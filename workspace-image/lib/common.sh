@@ -19,9 +19,26 @@ averitor_step() {
   mkdir -p "$HOME_DIR/.averitor" && echo "$1" > "$HOME_DIR/.averitor/boot.step" || true
 }
 
+# Ambientes criados quando o usuário era "craftero" (home /home/craftero): traz o estado de ~/.craftero e corrige os
+# caminhos gravados no histórico do agente e no git, senão o histórico some por pertencer a outra pasta. Roda uma vez.
+averitor_migrate_legacy_home() {
+  local old=/home/craftero marker="$HOME_DIR/.averitor/.legacy-home-migrated" f
+  [ -e "$marker" ] && return 0
+  if [ -d "$HOME_DIR/.craftero" ]; then
+    cp -an "$HOME_DIR/.craftero/." "$HOME_DIR/.averitor/" 2>/dev/null && rm -rf "$HOME_DIR/.craftero" || true
+  fi
+  for f in "$HOME_DIR/.gitconfig" $(grep -rlsF "$old" \
+      "$HOME_DIR/.local/share/code-server/User/globalStorage" "$HOME_DIR/.local/share/opencode" \
+      --include='*.json' 2>/dev/null || true); do
+    sed -i "s#$old#$HOME_DIR#g" "$f" 2>/dev/null || true
+  done
+  touch "$marker" || true
+}
+
 # 1. diretórios necessários (idempotente)
 averitor_prepare_dirs() {
   mkdir -p "$HOME_DIR/.averitor" "$HOME_DIR/.ssh" "$WORKDIR"
+  averitor_migrate_legacy_home
   chmod 700 "$HOME_DIR/.ssh"
   # terminais interativos não leem BASH_ENV: carregam o mesmo arquivo pelo .bashrc
   grep -qs 'averitor/apt-env.sh' "$HOME_DIR/.bashrc" 2>/dev/null \
