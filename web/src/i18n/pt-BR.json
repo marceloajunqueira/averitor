@@ -511,7 +511,7 @@
   "integrations.enabled.on": "Ativo",
   "integrations.enabled.off": "Desligado",
   "integrations.hint.github_client": "Já vem preenchido quando o App é registrado pelo Averitor. Fica em Client ID, nas configurações do App.",
-  "integrations.hint.allowed_domains_github": "Obrigatório para ligar: qualquer pessoa tem conta no GitHub, então só entram e-mails destes domínios (vale o e-mail principal verificado).",
+  "integrations.hint.allowed_domains_github": "Separe por vírgula. Em branco, só entram pessoas já cadastradas em Usuários. Com domínios, entram os e-mails destes domínios (vale o e-mail principal verificado do GitHub).",
   "recipes.image_hint": "Deixe em branco para usar a imagem padrão do servidor. Preencha só para uma imagem própria.",
   "apps.attempts": "Tentativas: {n}",
   "apps.retrying": "Tentando de novo…",

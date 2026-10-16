@@ -511,7 +511,7 @@
   "integrations.enabled.on": "Active",
   "integrations.enabled.off": "Off",
   "integrations.hint.github_client": "Already filled in when the App is registered by Averitor. It is the Client ID in the App settings.",
-  "integrations.hint.allowed_domains_github": "Required to turn on: anyone has a GitHub account, so only emails from these domains can sign in (the verified primary email is used).",
+  "integrations.hint.allowed_domains_github": "Separate with commas. When empty, only people already registered under Users can sign in. With domains, emails from these domains can sign in (the verified primary GitHub email is used).",
   "recipes.image_hint": "Leave blank to use the server's default image. Fill in only for a custom image.",
   "apps.attempts": "Attempts: {n}",
   "apps.retrying": "Trying again…",
