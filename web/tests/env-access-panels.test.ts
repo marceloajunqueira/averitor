@@ -203,15 +203,19 @@ describe('access-panel: aberto para o domínio', () => {
     expect(radio(el, 'domain')).toBeNull();
   });
 
-  it('oferece a opção ao admin quando há domínios', async () => {
-    const el = await mount({ ...base, domains: ['acme.com'], canDomain: true });
+  it('oferece a opção a quem gere o acesso quando há domínios, mesmo sem poder tornar público', async () => {
+    const el = await mount({ ...base, domains: ['acme.com'], canDomain: true, canPublic: false });
     expect(radio(el, 'domain')?.disabled).toBe(false);
+    expect(radio(el, 'public')?.disabled).toBe(true);
   });
 
-  it('mostra a opção travada a quem não é admin', async () => {
-    const el = await mount({ ...base, domains: ['acme.com'], canPublic: false });
+  it('mostra a opção travada, com o motivo, se o app está nesse modo mas o login ficou sem domínios', async () => {
+    const el = await mount(
+      { ...base, mode: 'domain', domains: [], canDomain: false },
+      'Aberto para o domínio',
+    );
     expect(radio(el, 'domain')?.disabled).toBe(true);
-    expect(el.shadowRoot!.textContent).toContain('Só o administrador pode escolher esta opção');
+    expect(el.shadowRoot!.textContent).toContain('Indisponível: o login dos apps não tem domínios');
   });
 
   it('mantém a opção enquanto o app estiver nesse modo e lista os domínios', async () => {

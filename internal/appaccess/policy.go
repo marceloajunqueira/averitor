@@ -10,7 +10,7 @@ import (
 )
 
 // Modos de acesso de um app: áreas escolhidas, e-mails específicos, qualquer pessoa dos domínios do login dos apps ou
-// público (sem login). Domínio e público só o administrador define.
+// público (sem login; só o administrador define).
 const (
 	ModeAreas  = "areas"
 	ModeEmails = "emails"
@@ -245,7 +245,7 @@ func (s *Service) Access(ctx context.Context, orgID string, actor *users.User, a
 	if err != nil {
 		return nil, err
 	}
-	v := &View{Domains: domains, CanDomain: admin && len(domains) > 0, External: s.external(ctx, orgID), Provider: s.providerName(ctx, orgID), Mode: pol.Mode, Emails: pol.Emails,
+	v := &View{Domains: domains, CanDomain: len(domains) > 0, External: s.external(ctx, orgID), Provider: s.providerName(ctx, orgID), Mode: pol.Mode, Emails: pol.Emails,
 		CanPublic: admin, LoginConfigured: s.loginConfigured(ctx, orgID), Areas: []AreaOption{}}
 	for _, a := range all {
 		if !admin && !mine[a.ID] && !selected[a.ID] {
@@ -279,9 +279,6 @@ func (s *Service) SetPolicy(ctx context.Context, orgID string, actor *users.User
 	switch in.Mode {
 	case ModeAreas, ModeEmails:
 	case ModeDomain:
-		if !admin {
-			return ErrDomainAdminOnly
-		}
 		domains, err := s.loginDomains(ctx, orgID)
 		if err != nil {
 			return err

@@ -65,7 +65,6 @@ const (
 	CodeAccessDomainNotAllowed     = "access.domain_not_allowed"
 	CodeAccessExternal             = "access.external"
 	CodeAccessPublicAdminOnly      = "access.public_admin_only"
-	CodeAccessDomainAdminOnly      = "access.domain_admin_only"
 	CodeAccessNoDomains            = "access.no_domains"
 	CodeAccessAreaInvalid          = "access.area_invalid"
 	CodeAccessAreaNotAllowed       = "access.area_not_allowed"

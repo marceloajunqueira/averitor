@@ -397,7 +397,7 @@ func TestGatewayStatusFollowsTheEnvironmentConfiguration(t *testing.T) {
 	}
 }
 
-// "Aberto para o domínio": qualquer pessoa dos domínios do login dos apps entra; só o admin escolhe, e só com domínios definidos.
+// "Aberto para o domínio": qualquer pessoa dos domínios do login dos apps entra; quem gere o acesso escolhe, e só com domínios definidos.
 func TestAppAccessOpenToTheDomain(t *testing.T) {
 	e := newPubAPIEnv(t)
 	ctx := context.Background()
@@ -415,11 +415,14 @@ func TestAppAccessOpenToTheDomain(t *testing.T) {
 	}
 
 	e.domains = []string{"acme.com"}
-	if got := e.call("GET", path, e.maria, ""); !strings.Contains(got.Body.String(), `"canDomain":false`) {
-		t.Fatalf("o membro não escolhe o domínio = %s", got.Body)
+	if got := e.call("GET", path, e.maria, ""); !strings.Contains(got.Body.String(), `"canDomain":true`) || !strings.Contains(got.Body.String(), `"canPublic":false`) {
+		t.Fatalf("o membro liberado escolhe o domínio, mas não o público = %s", got.Body)
 	}
-	if rr := e.call("PUT", path, e.maria, body); rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "access.domain_admin_only") {
+	if rr := e.call("PUT", path, e.maria, body); rr.Code != http.StatusNoContent {
 		t.Fatalf("membro abrindo para o domínio = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PUT", path, e.maria, `{"mode":"domain","areaIds":["`+area+`","nao-existe"]}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("as regras de área continuam valendo no modo domínio = %d %s", rr.Code, rr.Body)
 	}
 	if rr := e.call("PUT", path, e.admin, body); rr.Code != http.StatusNoContent {
 		t.Fatalf("admin abrindo para o domínio = %d %s", rr.Code, rr.Body)

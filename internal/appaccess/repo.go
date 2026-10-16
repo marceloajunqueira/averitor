@@ -24,7 +24,6 @@ var (
 	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Averitor")
 	ErrBadMode            = errors.New("modo de acesso inválido")
 	ErrPublicAdminOnly    = errors.New("só o administrador pode tornar o app público")
-	ErrDomainAdminOnly    = errors.New("só o administrador pode abrir o app para o domínio")
 	ErrNoDomains          = errors.New("o login dos apps não tem domínios de e-mail definidos")
 	ErrAreaInvalid        = errors.New("área inexistente")
 	ErrAreaNotAllowed     = errors.New("só dá para escolher ou tirar áreas das quais você faz parte")
