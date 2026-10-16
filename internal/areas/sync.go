@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Mirror é o espelho de uma área em um provedor (organização e equipe) usado por algum app da área.
@@ -26,7 +26,7 @@ type TeamSyncer interface {
 	SyncTeam(ctx context.Context, orgID, connID, remoteOrg, teamID string, emails []string) error
 }
 
-// Syncer mantém a equipe de cada área no provedor igual aos membros do Craftero (adiciona e remove).
+// Syncer mantém a equipe de cada área no provedor igual aos membros do Averitor (adiciona e remove).
 // Depois de tirar alguém da área o acesso ao repositório cai na hora; o reconciliador periódico (5 min)
 // cobre falhas e mudanças feitas por fora (FR-018).
 type Syncer struct {

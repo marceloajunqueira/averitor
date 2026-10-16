@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/metrics"
-	"github.com/craftero/craftero/internal/scheduler"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/metrics"
+	"github.com/averitor/averitor/internal/scheduler"
 )
 
 func TestCollectorSamplesOncePerMinuteComputesCPUAndPrunes(t *testing.T) {

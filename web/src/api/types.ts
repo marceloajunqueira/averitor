@@ -290,7 +290,7 @@ export interface WorkspaceOps {
 export interface Operations {
   running: number;
   max: number;
-  /** memBytes e cpuMillis são do processo do Craftero; os campos host*, do servidor inteiro. */
+  /** memBytes e cpuMillis são do processo do Averitor; os campos host*, do servidor inteiro. */
   server: {
     memBytes: number;
     cpuMillis: number;
@@ -329,7 +329,7 @@ export interface Brand {
   logoUrl?: string;
 }
 
-/** Quem pode acessar o app publicado; "unmanaged" é o app anterior à gestão pelo Craftero. */
+/** Quem pode acessar o app publicado; "unmanaged" é o app anterior à gestão pelo Averitor. */
 export type Visibility = 'protected' | 'public' | 'unmanaged';
 
 /** Estado simples da publicação, visível a qualquer pessoa com acesso ao app. */

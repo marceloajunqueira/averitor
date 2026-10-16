@@ -11,15 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // Tipos de execução e estados (data-model.md).

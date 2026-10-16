@@ -41,13 +41,13 @@ func TestCatalogsHaveTheSameKeysAndPlaceholders(t *testing.T) {
 }
 
 func TestTranslatesFallsBackAndReplacesParams(t *testing.T) {
-	if got := T(PTBR, "commit.message", nil); got != "Alterações feitas no Craftero" {
+	if got := T(PTBR, "commit.message", nil); got != "Alterações feitas no Averitor" {
 		t.Fatalf("pt-BR: %q", got)
 	}
-	if got := T(ENUS, "commit.message", nil); got != "Changes made in Craftero" {
+	if got := T(ENUS, "commit.message", nil); got != "Changes made in Averitor" {
 		t.Fatalf("en-US: %q", got)
 	}
-	if got := T("fr-FR", "commit.message", nil); got != "Alterações feitas no Craftero" {
+	if got := T("fr-FR", "commit.message", nil); got != "Alterações feitas no Averitor" {
 		t.Fatalf("idioma desconhecido cai para pt-BR: %q", got)
 	}
 	if got := T(PTBR, "nao.existe", nil); got != "nao.existe" {
@@ -66,7 +66,7 @@ func TestTranslatesFallsBackAndReplacesParams(t *testing.T) {
 func TestAppendixMentionsTheFilesTheAgentMustCheck(t *testing.T) {
 	for _, lang := range Languages() {
 		a := T(lang, "agents.appendix", nil)
-		for _, want := range []string{"~/.craftero/last-save.txt", "~/.craftero/last-publication-error.txt", "~/.craftero/agent-notice.txt", "/run/craftero/", "origin/main"} {
+		for _, want := range []string{"~/.averitor/last-save.txt", "~/.averitor/last-publication-error.txt", "~/.averitor/agent-notice.txt", "/run/averitor/", "origin/main"} {
 			if !strings.Contains(a, want) {
 				t.Errorf("%s: o apêndice precisa citar %s", lang, want)
 			}

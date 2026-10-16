@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/providers/repo/github"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/providers/repo/github"
 )
 
 const (
@@ -29,7 +29,7 @@ const (
 
 var githubOrgRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`)
 
-// newAppName gera "Craftero-xxxxxxxxx": o nome do GitHub App é único em todo o GitHub, e o sufixo aleatório
+// newAppName gera "Averitor-xxxxxxxxx": o nome do GitHub App é único em todo o GitHub, e o sufixo aleatório
 // permite registrar várias instâncias sem escolher nomes.
 func newAppName() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -38,11 +38,11 @@ func newAppName() string {
 	for i := range b {
 		b[i] = alphabet[int(b[i])%len(alphabet)]
 	}
-	return "Craftero-" + string(b)
+	return "Averitor-" + string(b)
 }
 
 // GitHubAppAPI registra um GitHub App pelo fluxo de manifesto: o admin é levado ao GitHub, confirma, e o
-// Craftero recebe as credenciais do App e cria a integração de origem e o login com GitHub (este desligado).
+// Averitor recebe as credenciais do App e cria a integração de origem e o login com GitHub (este desligado).
 type GitHubAppAPI struct {
 	Conns     *connections.Service
 	Audit     *audit.Recorder
@@ -78,7 +78,7 @@ type manifestState struct {
 }
 
 func (a *GitHubAppAPI) mac(payload []byte) []byte {
-	m := hmac.New(sha256.New, append([]byte("craftero/github-app-manifest/"), a.MasterKey...))
+	m := hmac.New(sha256.New, append([]byte("averitor/github-app-manifest/"), a.MasterKey...))
 	m.Write(payload)
 	return m.Sum(nil)
 }
@@ -112,7 +112,7 @@ func (a *GitHubAppAPI) fail(w http.ResponseWriter, r *http.Request, why string, 
 }
 
 // register devolve uma página que envia o manifesto ao GitHub. O envio é feito por esta página, e não pela SPA,
-// porque a política de conteúdo da SPA só permite formulários para o próprio Craftero.
+// porque a política de conteúdo da SPA só permite formulários para o próprio Averitor.
 func (a *GitHubAppAPI) register(w http.ResponseWriter, r *http.Request) {
 	org := r.URL.Query().Get("org")
 	api := strings.TrimRight(r.URL.Query().Get("baseUrl"), "/")

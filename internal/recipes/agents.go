@@ -1,6 +1,6 @@
 package recipes
 
-import "github.com/craftero/craftero/internal/config"
+import "github.com/averitor/averitor/internal/config"
 
 // Tipos de interface de um agente de código.
 const (

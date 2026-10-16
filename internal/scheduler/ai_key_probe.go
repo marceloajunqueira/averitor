@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
 )
 
 // AIKeyProbe testa cada chave de IA em uso com uma chamada barata ao endpoint e gera o alerta

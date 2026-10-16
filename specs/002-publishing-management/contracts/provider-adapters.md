@@ -62,7 +62,7 @@ type Publisher interface {
 - **Mapa de estado do Coolify** (já usado no adaptador): `finished|success → success`; `failed|error|cancelled-by-user → failed`
   (`cancelled` quando substituída por outra); `in_progress|running → running`; demais → `queued`. Etapas por marcadores do log, com
   *fallback* `building` (V6 da pesquisa).
-- **`PinCommit`**: no Coolify, grava `git_commit_sha` do app; vazio restaura `HEAD`. Depois o Craftero pede `Deploy`.
+- **`PinCommit`**: no Coolify, grava `git_commit_sha` do app; vazio restaura `HEAD`. Depois o Averitor pede `Deploy`.
 - **Testes de contrato** (`tests/contract/coolify_test.go`): para cada método novo, servidor HTTP falso com cria/atualiza,
   repete sem duplicar, erro 5xx uma vez e retoma, credencial inválida e destino fora do ar.
 
@@ -89,6 +89,6 @@ valor). O app é criado no Coolify com domínio igual ao existente; o gateway n�
 2. Descarta entrega duplicada (`X-GitHub-Delivery` ou `X-Gitea-Delivery` já visto).
 3. Lê o payload: `ref`, `pusher`, `commits[]` (autor, mensagem, SHA), `head_commit`/`after`, `forced`.
 4. Grava `repo_pushes`, resolve `pusher_user_id` pelo e-mail e a origem (D11) e escreve `repo.push` na auditoria.
-5. Se o ramo é o publicado e o app **não** está com commit fixado: dispara a publicação (GitHub: o Craftero chama `Deploy`;
+5. Se o ramo é o publicado e o app **não** está com commit fixado: dispara a publicação (GitHub: o Averitor chama `Deploy`;
    Gitea: o gatilho do Coolify já dispara) e cria a linha em `publications`; o `Tracker` assume o acompanhamento.
 6. Em qualquer caso mantém a fila da varredura de segredos (`OnPush`).

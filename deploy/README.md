@@ -1,6 +1,6 @@
-# Instalação do Craftero
+# Instalação do Averitor
 
-O Craftero é um único contêiner (binário Go com o frontend embutido) mais um contêiner `docker-socket-proxy` que o
+O Averitor é um único contêiner (binário Go com o frontend embutido) mais um contêiner `docker-socket-proxy` que o
 separa do Docker do host. Cabe em menos de 512 MB de memória.
 
 ## O que você precisa
@@ -14,10 +14,10 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 ## Passo a passo
 
 1. Use `deploy/compose.coolify.yaml` como está: toda configuração vem de variáveis de ambiente (as obrigatórias são
-   `CRAFTERO_PUBLIC_URL`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_SECRET_KEY` e `CRAFTERO_BOOTSTRAP_TOKEN`; as demais têm padrão). Para um OIDC inicial, acrescente os três
-   `CRAFTERO_OIDC_*` ao bloco `environment` (não vêm no arquivo porque o Coolify não aceita variável em branco).
+   `AVERITOR_PUBLIC_URL`, `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, `AVERITOR_SECRET_KEY` e `AVERITOR_BOOTSTRAP_TOKEN`; as demais têm padrão). Para um OIDC inicial, acrescente os três
+   `AVERITOR_OIDC_*` ao bloco `environment` (não vêm no arquivo porque o Coolify não aceita variável em branco).
    No **Coolify**, aponte o recurso (Docker Compose) para esse arquivo no repositório e preencha as variáveis na tela do
-   recurso, sem editar o arquivo. O arquivo é feito para o Craftero rodar no mesmo servidor do Coolify: ele entra na rede
+   recurso, sem editar o arquivo. O arquivo é feito para o Averitor rodar no mesmo servidor do Coolify: ele entra na rede
    externa `coolify`, e na integração de publicação você pode usar o endereço interno (`http://coolify:8080`), sem passar
    pela internet. Fora do Coolify, crie a rede antes (`docker network create coolify`), defina as variáveis em um `.env`
    na raiz do repositório e suba com `docker compose --project-directory . -f deploy/compose.coolify.yaml up -d --build`.
@@ -25,23 +25,23 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
    ```bash
    openssl rand -base64 32
    ```
-3. No Gitea, crie um aplicativo OAuth2 com o endereço de retorno `https://SEU_CRAFTERO/auth/callback` e anote o
+3. No Gitea, crie um aplicativo OAuth2 com o endereço de retorno `https://SEU_AVERITOR/auth/callback` e anote o
    identificador e o segredo.
 4. Construa as duas imagens e suba:
    ```bash
-   docker build -f deploy/Dockerfile -t craftero:latest .
-   docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image/
-   docker build -t craftero-workspace:latest workspace-image/   # ou use a imagem publicada (veja abaixo)
+   docker build -f deploy/Dockerfile -t averitor:latest .
+   docker build -f workspace-image/Dockerfile.base -t averitor-workspace-base:dev workspace-image/
+   docker build -t averitor-workspace:latest workspace-image/   # ou use a imagem publicada (veja abaixo)
    docker compose up -d
    ```
-5. Abra o Craftero e entre com a conta do e-mail definido em `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`: ela vira o primeiro
+5. Abra o Averitor e entre com a conta do e-mail definido em `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`: ela vira o primeiro
    admin.
 6. Em **Integrações**, escolha no catálogo a origem do código (Gitea ou GitHub) e o destino de publicação (Coolify) e use
    **Testar conexão**. No GitHub, prefira o **GitHub App** (o formulário abre o cadastro do App já com as permissões);
    o token pessoal continua disponível. O **sufixo de domínio dos apps** é informado no destino de publicação.
    A **Receita padrão** aparece sozinha quando existirem a origem e o destino.
 7. Ainda em **Integrações**, na aba **Provedores de login**, ajuste os domínios de e-mail autorizados do login criado a
-   partir das variáveis `CRAFTERO_OIDC_*` ou adicione outros provedores (Google, Microsoft Entra ID, Keycloak, Okta,
+   partir das variáveis `AVERITOR_OIDC_*` ou adicione outros provedores (Google, Microsoft Entra ID, Keycloak, Okta,
    qualquer OpenID Connect). Cadastre o modelo de IA em **Chaves de IA**: cada app escolhe uma chave ao ser criado.
    Em **Configurações** ficam os tempos e limites e a **Personalização** (logotipo e cor).
 8. Crie uma área, adicione pessoas a ela, libere a Receita para a área e crie o primeiro app.
@@ -50,48 +50,48 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 
 | Variável | Obrigatória | Descrição |
 |---|---|---|
-| `CRAFTERO_PUBLIC_URL` | sim | Endereço público do Craftero (usado no login e nos webhooks). |
-| `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
-| `CRAFTERO_SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
-| `CRAFTERO_OIDC_ISSUER`, `CRAFTERO_OIDC_CLIENT_ID`, `CRAFTERO_OIDC_CLIENT_SECRET` | não (acrescente ao compose) | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `CRAFTERO_BOOTSTRAP_TOKEN` estiver definida. |
-| `CRAFTERO_BOOTSTRAP_TOKEN` | sim, sem OIDC | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Com um provedor ativo ele continua disponível (link "Não consigo entrar" na tela de login, ou `/?setup=1`) até alguém entrar com sucesso por um provedor; só então deixa de funcionar. Depois disso pode remover a variável. |
-| `CRAFTERO_PROVISION_CONCURRENCY`, `CRAFTERO_START_CONCURRENCY`, `CRAFTERO_STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
-| `CRAFTERO_GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Craftero e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
-| `CRAFTERO_GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
-| `CRAFTERO_GATEWAY_TRAEFIK`, `CRAFTERO_APPS_DOMAIN`, `CRAFTERO_CERT_RESOLVER`, `CRAFTERO_INSTANCE` | só com `compose.coolify.gateway.yaml`, sem túnel | `CRAFTERO_GATEWAY_TRAEFIK=true` liga as etiquetas do Traefik no gateway (padrão `false`); `CRAFTERO_APPS_DOMAIN` é o sufixo dos apps (por exemplo, `apps.exemplo.com`); `CRAFTERO_CERT_RESOLVER` é o resolvedor do Traefik (padrão `letsencrypt`); `CRAFTERO_INSTANCE` nomeia o router do Traefik (padrão `craftero`; use um nome diferente em cada instalação do servidor). Veja "Com o gateway e o Traefik do Coolify, sem túnel". |
-| `CRAFTERO_GATEWAY_CONTROL_URL`, `CRAFTERO_GATEWAY_CONSOLE_URL`, `CRAFTERO_GATEWAY_LISTEN`, `CRAFTERO_GATEWAY_SECURE_COOKIES`, `CRAFTERO_GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Craftero, endereço público do Craftero (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
-| `CRAFTERO_DATA_DIR` | não | Padrão `/data`: onde o Craftero grava o banco e os diretórios dos apps. |
-| `CRAFTERO_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Craftero descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Craftero não rodar em contêiner. |
-| `CRAFTERO_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
-| `CRAFTERO_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/craftero-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/craftero-workspace:latest`), o Docker baixa a imagem sozinho. |
-| `CRAFTERO_WORKSPACE_IMAGE_OPENCODE`, `CRAFTERO_WORKSPACE_IMAGE_OPENHANDS` | não | Imagem padrão de cada agente de conversa. Em branco, o nome é **derivado** de `CRAFTERO_WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/craftero-workspace:latest` vira `ghcr.io/dono/craftero-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence os dois. O workflow `workspace-image.yml` publica as imagens. |
-| `CRAFTERO_ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 1024 MB da Receita comporta. |
-| `CRAFTERO_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `craftero` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
+| `AVERITOR_PUBLIC_URL` | sim | Endereço público do Averitor (usado no login e nos webhooks). |
+| `AVERITOR_BOOTSTRAP_ADMIN_EMAIL` | sim | E-mail do primeiro admin. |
+| `AVERITOR_SECRET_KEY` | sim | 32 bytes em base64 ou hexadecimal; criptografa as credenciais em repouso. **Não perca**: sem ela as credenciais gravadas não abrem. |
+| `AVERITOR_OIDC_ISSUER`, `AVERITOR_OIDC_CLIENT_ID`, `AVERITOR_OIDC_CLIENT_SECRET` | não (acrescente ao compose) | Login inicial (OIDC), os três juntos. Na primeira inicialização vira o provedor "Login padrão" em **Integrações**; depois a configuração do banco vale. Dispensável se `AVERITOR_BOOTSTRAP_TOKEN` estiver definida. |
+| `AVERITOR_BOOTSTRAP_TOKEN` | sim, sem OIDC | Token (16+ caracteres) do **primeiro acesso**: sem nenhum provedor de login ativo, a tela de entrada pede esse token e abre a sessão do admin (`AVERITOR_BOOTSTRAP_ADMIN_EMAIL`) para você cadastrar o login em Integrações (por exemplo, registrar um GitHub App e ativar o login com GitHub). Com um provedor ativo ele continua disponível (link "Não consigo entrar" na tela de login, ou `/?setup=1`) até alguém entrar com sucesso por um provedor; só então deixa de funcionar. Depois disso pode remover a variável. |
+| `AVERITOR_PROVISION_CONCURRENCY`, `AVERITOR_START_CONCURRENCY`, `AVERITOR_STOP_CONCURRENCY` | não (acrescente ao compose) | Quantos processos pesados rodam ao mesmo tempo: criação de apps (padrão 2), ligar ambientes (4) e desligar ambientes (4). O excedente espera numa fila, em ordem de chegada, e a pessoa vê a posição dela ao abrir o ambiente; o painel **Operação** mostra a fila de cada tipo. Baixar a mesma imagem várias vezes ao mesmo tempo acontece uma vez só. |
+| `AVERITOR_GATEWAY_TOKEN` | só com `compose.coolify.gateway.yaml` | Token (16+ caracteres) das rotas internas `/internal/gateway/*`, igual no Averitor e no gateway. Com a chave abaixo, liga o acesso aos apps publicados. |
+| `AVERITOR_GATEWAY_KEY` | só com `compose.coolify.gateway.yaml` | Segredo (32+ caracteres) das assinaturas de ticket e cookie, igual nos dois. |
+| `AVERITOR_GATEWAY_TRAEFIK`, `AVERITOR_APPS_DOMAIN`, `AVERITOR_CERT_RESOLVER`, `AVERITOR_INSTANCE` | só com `compose.coolify.gateway.yaml`, sem túnel | `AVERITOR_GATEWAY_TRAEFIK=true` liga as etiquetas do Traefik no gateway (padrão `false`); `AVERITOR_APPS_DOMAIN` é o sufixo dos apps (por exemplo, `apps.exemplo.com`); `AVERITOR_CERT_RESOLVER` é o resolvedor do Traefik (padrão `letsencrypt`); `AVERITOR_INSTANCE` nomeia o router do Traefik (padrão `averitor`; use um nome diferente em cada instalação do servidor). Veja "Com o gateway e o Traefik do Coolify, sem túnel". |
+| `AVERITOR_GATEWAY_CONTROL_URL`, `AVERITOR_GATEWAY_CONSOLE_URL`, `AVERITOR_GATEWAY_LISTEN`, `AVERITOR_GATEWAY_SECURE_COOKIES`, `AVERITOR_GATEWAY_DATA_DIR` | só no gateway | Endereço interno do Averitor, endereço público do Averitor (para onde o login redireciona), porta (padrão `:8081`), cookies seguros (padrão `true`; `false` só em teste sem TLS) e pasta do snapshot (padrão `/data/gateway`). |
+| `AVERITOR_DATA_DIR` | não | Padrão `/data`: onde o Averitor grava o banco e os diretórios dos apps. |
+| `AVERITOR_DATA_HOST_PATH` | não (acrescente ao compose) | O mesmo `/data`, visto pelo Docker do **host** (os ambientes montam subpastas dele). Em branco, o Averitor descobre sozinho olhando as montagens do próprio contêiner, o que serve a volumes nomeados. Defina só se os dados ficarem em uma pasta do host e o Averitor não rodar em contêiner. |
+| `AVERITOR_DOCKER_HOST` | não | Padrão `unix:///var/run/docker.sock`; no exemplo, `tcp://docker-proxy:2375`. |
+| `AVERITOR_WORKSPACE_IMAGE` | não | Padrão `ghcr.io/marceloajunqueira/averitor-workspace:latest`. É a imagem **padrão** de todos os ambientes: as Receitas só têm imagem própria se o admin preencher o campo opcional **Imagem do ambiente**. Também é a do contêiner auxiliar que ajusta o dono do diretório. Com um nome de registro (por exemplo `ghcr.io/dono/averitor-workspace:latest`), o Docker baixa a imagem sozinho. |
+| `AVERITOR_WORKSPACE_IMAGE_OPENCODE`, `AVERITOR_WORKSPACE_IMAGE_OPENHANDS` | não | Imagem padrão de cada agente de conversa. Em branco, o nome é **derivado** de `AVERITOR_WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/averitor-workspace:latest` vira `ghcr.io/dono/averitor-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence os dois. O workflow `workspace-image.yml` publica as imagens. |
+| `AVERITOR_ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 1024 MB da Receita comporta. |
+| `AVERITOR_WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `averitor` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
 
 O idioma do sistema (`pt-BR`, o padrão, ou `en-US`) não é variável de ambiente: o admin escolhe em **Configurações**, e vale para o
-Craftero, para o editor e para os textos que o Craftero escreve nos apps.
+Averitor, para o editor e para os textos que o Averitor escreve nos apps.
 
 ## docker-socket-proxy
 
-O Craftero **não** recebe o socket do Docker diretamente. O `docker-socket-proxy` expõe só o necessário:
+O Averitor **não** recebe o socket do Docker diretamente. O `docker-socket-proxy` expõe só o necessário:
 contêineres, redes, imagens e exec (`CONTAINERS`, `NETWORKS`, `IMAGES`, `EXEC`, `POST`, `DELETE`). Volumes, swarm,
 serviços, segredos e sistema ficam negados. A rede do proxy é interna (sem saída para a internet).
 
 ## Onde ficam os dados (backup)
 
-Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `craftero_data`, ou a pasta indicada em `CRAFTERO_DATA_HOST_PATH`):
+Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averitor_data`, ou a pasta indicada em `AVERITOR_DATA_HOST_PATH`):
 
-- `craftero.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
+- `averitor.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
 - `cache/npm/{areaId}`: cache de pacotes do npm, compartilhado só entre os apps da mesma área (descartável: pode ser apagado sem perda; só deixa as próximas instalações mais lentas). Não entra no limite de disco dos apps nem nos backups.
-- `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Craftero (veja abaixo).
+- `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Averitor (veja abaixo).
 
-Para um backup consistente do banco, use `sqlite3 craftero.db ".backup 'copia.db'"` (ou pare o Craftero por um instante).
-Guarde também a `CRAFTERO_SECRET_KEY`. Os apps já publicados **não** dependem do Craftero para continuar no ar.
+Para um backup consistente do banco, use `sqlite3 averitor.db ".backup 'copia.db'"` (ou pare o Averitor por um instante).
+Guarde também a `AVERITOR_SECRET_KEY`. Os apps já publicados **não** dependem do Averitor para continuar no ar.
 
 ### Backup dos dados dos apps
 
-Uma vez por dia, a partir da hora configurada em **Configurações → Backup dos dados dos apps** (padrão 3h, fuso do servidor), o Craftero compacta
+Uma vez por dia, a partir da hora configurada em **Configurações → Backup dos dados dos apps** (padrão 3h, fuso do servidor), o Averitor compacta
 `workspaces/{appId}` em `backups/{appId}/AAAAMMDDTHHMMSSZ-auto.tar.gz` e apaga os backups mais velhos que o prazo configurado (padrão 7 dias; 0 desliga;
 o mais recente nunca é apagado). Na lista de apps, o admin vê os backups, faz um manual, exclui ou restaura. Restaurar desliga o ambiente, guarda o estado
 atual como backup `pre-restore` e troca a pasta pelo conteúdo do backup. A compactação e a restauração rodam num contêiner auxiliar (a imagem do ambiente,
@@ -108,19 +108,19 @@ Cada app tem uma política de acesso com **três opções** (aba **Acesso** da p
 | Aberto para e-mails específicos | Administradores e os e-mails da lista | Admin ou membro liberado |
 | Público | Qualquer pessoa, sem login | **Somente o admin**, com confirmação; os demais veem a opção desativada |
 
-Quem executa a política é o **Cloudflare Zero Trust** (recomendado) ou, opcionalmente, o gateway próprio do Craftero.
+Quem executa a política é o **Cloudflare Zero Trust** (recomendado) ou, opcionalmente, o gateway próprio do Averitor.
 
 ### Cloudflare Zero Trust (Access)
 
-O Cloudflare cuida do login e do certificado; o Craftero só cria e mantém a política de cada app (uma *Access application* por
-endereço de app, com uma política "Craftero" que libera os e-mails calculados, ou `bypass` para os públicos).
+O Cloudflare cuida do login e do certificado; o Averitor só cria e mantém a política de cada app (uma *Access application* por
+endereço de app, com uma política "Averitor" que libera os e-mails calculados, ou `bypass` para os públicos).
 
 1. No Cloudflare, o túnel, o *public hostname* dos apps (por exemplo `*.apps.exemplo.com`, ou um por app) e o provedor de login do
    Zero Trust (Google, Microsoft, e-mail com código...) continuam sendo feitos por você, uma vez.
 2. Crie um **token de API** com a permissão **Account → Access: Apps and Policies → Edit** e anote o **ID da conta** (32 caracteres).
-3. No Craftero, em **Integrações → Acesso aos apps**, escolha **Cloudflare** e informe o ID da conta, o token e (opcional) a duração
+3. No Averitor, em **Integrações → Acesso aos apps**, escolha **Cloudflare** e informe o ID da conta, o token e (opcional) a duração
    da sessão. Use **Testar** para validar o token.
-4. Pronto: ao salvar a política de um app, o Craftero a sincroniza com o Cloudflare (o estado aparece na aba **Acesso**, com **Tentar de
+4. Pronto: ao salvar a política de um app, o Averitor a sincroniza com o Cloudflare (o estado aparece na aba **Acesso**, com **Tentar de
    novo** em caso de falha). Uma tarefa do agendador (`sincronizar-acesso`, a cada minuto) reaplica o que mudou sem passar pelo portal,
    como a entrada ou saída de membros das áreas. Excluir o app remove a aplicação do Cloudflare.
 
@@ -130,29 +130,29 @@ depois; apps públicos viram uma política de *bypass*. Um app só é sincroniza
 ### Gateway próprio (opcional)
 
 Os apps nascem **protegidos**: só entram admins, membros da área do app e pessoas que o admin liberou por e-mail. O login é
-feito por um provedor próprio dos apps (Google, Microsoft 365 ou outro OpenID Connect), independente do login do Craftero. O
+feito por um provedor próprio dos apps (Google, Microsoft 365 ou outro OpenID Connect), independente do login do Averitor. O
 admin torna um app **público** só com confirmação, no painel de acesso do app.
 
-O gateway (`craftero gateway`, serviço `gateway` do `deploy/compose.coolify.gateway.yaml`) é um processo separado e sem banco.
+O gateway (`averitor gateway`, serviço `gateway` do `deploy/compose.coolify.gateway.yaml`) é um processo separado e sem banco.
 Para usá-lo, no Coolify troque o **Docker Compose Location** do recurso para `/deploy/compose.coolify.gateway.yaml` (o arquivo
-padrão `compose.coolify.yaml` não o inclui) e preencha `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY`. Ele busca no
-Craftero um *snapshot* do acesso (quem entra em cada host), guarda uma cópia em `/data/gateway/snapshot.json` e encaminha as
+padrão `compose.coolify.yaml` não o inclui) e preencha `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY`. Ele busca no
+Averitor um *snapshot* do acesso (quem entra em cada host), guarda uma cópia em `/data/gateway/snapshot.json` e encaminha as
 requisições ao destino de publicação. Por isso:
 
-- **Craftero parado**: quem já tem sessão continua entrando nos apps e os públicos seguem no ar; ninguém novo consegue entrar
-  (o login passa pelo Craftero) e o gateway segue com o último snapshot, sem ver mudanças de acesso até o Craftero voltar.
-- **Revogação**: retirar uma pessoa vale em segundos com o Craftero no ar (o gateway espera mudanças) e, no pior caso, no prazo
+- **Averitor parado**: quem já tem sessão continua entrando nos apps e os públicos seguem no ar; ninguém novo consegue entrar
+  (o login passa pelo Averitor) e o gateway segue com o último snapshot, sem ver mudanças de acesso até o Averitor voltar.
+- **Revogação**: retirar uma pessoa vale em segundos com o Averitor no ar (o gateway espera mudanças) e, no pior caso, no prazo
   de **revogação** definido em Configurações (padrão 5 minutos), porque a autorização é reavaliada no snapshot a cada requisição.
 
 ### Gateway ligado ou desligado (automático)
 
-O gateway só é usado quando `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY` estão **as duas** definidas (não há opção em
+O gateway só é usado quando `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` estão **as duas** definidas (não há opção em
 Configurações). Por isso há dois arquivos de compose, e você escolhe no Coolify em **Docker Compose Location**:
 
 | Arquivo | Gateway | Quando usar |
 |---|---|---|
 | `deploy/compose.coolify.yaml` (padrão) | Não tem o serviço nem as variáveis | A proteção dos apps é feita por fora (por exemplo, túnel do Cloudflare com Access) ou os apps não precisam de login |
-| `deploy/compose.coolify.gateway.yaml` | Serviço `gateway` e as duas variáveis | O Craftero controla o acesso aos apps (login Google ou Microsoft, lista por e-mail) |
+| `deploy/compose.coolify.gateway.yaml` | Serviço `gateway` e as duas variáveis | O Averitor controla o acesso aos apps (login Google ou Microsoft, lista por e-mail) |
 
 Sem o gateway **e sem uma integração de acesso** (Cloudflare):
 - os apps novos nascem **sem gestão de acesso** (`unmanaged`) e aparecem assim no portal, mesmo que estejam marcados como
@@ -163,11 +163,11 @@ Sem o gateway **e sem uma integração de acesso** (Cloudflare):
 - variáveis, progresso, logs, histórico, reiniciar, voltar versão e publicar continuam iguais.
 
 Para ligar o gateway depois, troque o arquivo, defina as duas variáveis e proteja os apps existentes um a um no painel de
-acesso. Definir só uma das duas impede o Craftero de subir (erro de configuração).
+acesso. Definir só uma das duas impede o Averitor de subir (erro de configuração).
 
 ### Com o gateway e um túnel do Cloudflare
 
-Se quiser que o Craftero controle o acesso (login Google ou Microsoft, lista por e-mail) mesmo usando túnel, o túnel passa a
+Se quiser que o Averitor controle o acesso (login Google ou Microsoft, lista por e-mail) mesmo usando túnel, o túnel passa a
 encaminhar o domínio dos apps ao gateway em vez do Traefik: no Cloudflare Zero Trust, o *public hostname*
 `*.apps.exemplo.com` aponta para `http://gateway:8081` (se o `cloudflared` estiver na rede `coolify`) ou para o endereço do
 host e a porta 8081. Desligue o Access desses hostnames para não pedir login duas vezes, e feche o Traefik a conexões que não
@@ -182,17 +182,17 @@ Topologia e requisitos de rede:
    (por exemplo `http://coolify-proxy:80`, alcançável pela rede `coolify`). O endereço é de confiança do admin: o gateway
    encaminha tudo o que é de um app a ele, então aponte só para o Traefik do Coolify.
 3. `/internal/gateway/*` (snapshot e heartbeat) **não** pode ser roteado no ingresso: só o gateway fala com essas rotas, pela
-   rede interna, com o bearer `CRAFTERO_GATEWAY_TOKEN`.
-4. O app recebe `X-Craftero-User-Email`, `X-Craftero-User-Name` e `X-Craftero-Gateway: 1`; qualquer cabeçalho de identidade
-   enviado pelo cliente é descartado. Apps não podem usar o prefixo `/_craftero/` (reservado ao gateway).
+   rede interna, com o bearer `AVERITOR_GATEWAY_TOKEN`.
+4. O app recebe `X-Averitor-User-Email`, `X-Averitor-User-Name` e `X-Averitor-Gateway: 1`; qualquer cabeçalho de identidade
+   enviado pelo cliente é descartado. Apps não podem usar o prefixo `/_averitor/` (reservado ao gateway).
 5. Em **Integrações → Provedores de login**, cadastre o login dos apps (OIDC) e, em **Configurações**, escolha-o em *Login dos
-   apps*. No provedor, registre o endereço de retorno `{CRAFTERO_PUBLIC_URL}/apps-auth/callback` (a tela mostra com botão de
+   apps*. No provedor, registre o endereço de retorno `{AVERITOR_PUBLIC_URL}/apps-auth/callback` (a tela mostra com botão de
    copiar). O GitHub não serve como login dos apps.
-6. **Rotação dos segredos**: troque `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY` nos dois serviços e reinicie ambos. Trocar a
+6. **Rotação dos segredos**: troque `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` nos dois serviços e reinicie ambos. Trocar a
    chave encerra as sessões dos apps (todos fazem login de novo).
 
 O indicador "Protegido e recebendo tráfego" do painel de acesso e o alerta "login dos apps indisponível" (gateway sem avisar por
-3 minutos, ou provedor de login sem resposta) dependem do aviso periódico (*heartbeat*) que o gateway envia ao Craftero.
+3 minutos, ou provedor de login sem resposta) dependem do aviso periódico (*heartbeat*) que o gateway envia ao Averitor.
 
 ### Com o gateway e o Traefik do Coolify, sem túnel
 
@@ -209,25 +209,25 @@ flowchart LR
 
 1. **DNS**: um registro curinga `*.apps.exemplo.com` apontando para o IP do servidor.
 2. **Certificado curinga**: no Coolify, em *Servers → Proxy → Configuration*, configure no Traefik o desafio **DNS-01** do seu
-   provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `CRAFTERO_CERT_RESOLVER` (padrão `letsencrypt`).
-3. **Variáveis do Craftero**: `CRAFTERO_GATEWAY_TRAEFIK=true` e `CRAFTERO_APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
+   provedor de DNS (o curinga não sai por HTTP-01) e use o nome do resolvedor em `AVERITOR_CERT_RESOLVER` (padrão `letsencrypt`).
+3. **Variáveis do Averitor**: `AVERITOR_GATEWAY_TRAEFIK=true` e `AVERITOR_APPS_DOMAIN=apps.exemplo.com` (o sufixo dos apps, sem
    `http://`). Elas ligam as etiquetas do serviço `gateway` em `compose.coolify.gateway.yaml`.
 4. **Destino de publicação** (Integrações, conexão do Coolify): **sufixo de domínio** `apps.exemplo.com` (com um hífen no começo, como
    `-instancia.exemplo.com`, o endereço vira `nome-instancia.exemplo.com`, sem ponto: serve para túnel ou certificado de um só nível de
    subdomínio; as etiquetas do Traefik deste modo valem só para o formato com ponto), **esquema do domínio**
    `http` e **Endereço do destino para o gateway** `http://coolify-proxy:80`. Com `http`, o Coolify cria só a rota da porta 80
-   (sem redirecionamento nem certificado por app); o Craftero continua guardando e devolvendo a pessoa ao endereço `https://`.
+   (sem redirecionamento nem certificado por app); o Averitor continua guardando e devolvendo a pessoa ao endereço `https://`.
 5. **Feche a porta 80 do servidor para a internet** (firewall, ou removendo o mapeamento `80:80` da configuração do proxy no
    Coolify). Aberta, quem souber o IP chama o app direto, com o cabeçalho `Host`, e pula o login. O gateway a alcança pela
    rede `coolify`, sem passar pelo host.
 
-O Craftero e o Coolify seguem nos próprios domínios, normalmente pela 443. Sem o Cloudflare, não há esconder o IP de origem,
+O Averitor e o Coolify seguem nos próprios domínios, normalmente pela 443. Sem o Cloudflare, não há esconder o IP de origem,
 WAF nem proteção contra DDoS na borda. As etiquetas usam a sintaxe `HostRegexp` do Traefik v3 e a prioridade alta faz o
 gateway vencer a rota do app na 443; confira com um app de teste antes de usar em produção.
 
 ## Rede por ambiente
 
-Ao ligar um ambiente, o Craftero cria uma rede própria (`craftero-net-{appId}`) e a remove ao desligar; assim nenhum
+Ao ligar um ambiente, o Averitor cria uma rede própria (`averitor-net-{appId}`) e a remove ao desligar; assim nenhum
 ambiente alcança outro. Cada rede usa um bloco de endereços do Docker. Com o padrão do Docker, há poucos blocos
 disponíveis; amplie o intervalo em `/etc/docker/daemon.json`:
 
@@ -239,30 +239,30 @@ O limite de ambientes ligados ao mesmo tempo (padrão 20, configurável em Confi
 
 ## Limite de disco por ambiente
 
-O limite da Receita é aplicado por **medição**: o Craftero mede o diretório do ambiente a cada 5 minutos (e ao
+O limite da Receita é aplicado por **medição**: o Averitor mede o diretório do ambiente a cada 5 minutos (e ao
 parar), gera um alerta e recusa novo início acima do limite, sem derrubar quem está usando. Se quiser um limite duro,
 aplique uma quota de projeto do sistema de arquivos (XFS/ext4 `prjquota`) em `/data/workspaces`; isso fica **fora**
-do Craftero.
+do Averitor.
 
 ## Imagem do workspace publicada (sem build no servidor)
 
 O fluxo `.github/workflows/workspace-image.yml` constrói as imagens (amd64 e arm64) e as publica em
-`ghcr.io/DONO/craftero-workspace`, `craftero-workspace-opencode` e na base comum `craftero-workspace-base` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
-primeiro envio, deixe os pacotes **públicos** (GitHub → Packages → craftero-workspace → Package settings → Change visibility),
-senão o servidor precisa de login no registro para baixar. Defina `CRAFTERO_WORKSPACE_IMAGE` com esse nome e reinicie o
-Craftero: todo app cujo Receita não define imagem própria passa a usá-la na próxima vez que o ambiente ligar. Receitas que
+`ghcr.io/DONO/averitor-workspace`, `averitor-workspace-opencode` e na base comum `averitor-workspace-base` a cada mudança em `workspace-image/` (ou manualmente, em *Actions*). Depois do
+primeiro envio, deixe os pacotes **públicos** (GitHub → Packages → averitor-workspace → Package settings → Change visibility),
+senão o servidor precisa de login no registro para baixar. Defina `AVERITOR_WORKSPACE_IMAGE` com esse nome e reinicie o
+Averitor: todo app cujo Receita não define imagem própria passa a usá-la na próxima vez que o ambiente ligar. Receitas que
 tinham só o valor padrão antigo foram migradas para "sem imagem própria".
 
 ## Atualizar a imagem do workspace
 
-1. Construa a nova imagem com outra etiqueta (a base `craftero-workspace-base:dev` precisa existir): `docker build -t craftero-workspace:2 workspace-image/`.
+1. Construa a nova imagem com outra etiqueta (a base `averitor-workspace-base:dev` precisa existir): `docker build -t averitor-workspace:2 workspace-image/`.
 2. Crie uma nova versão da Receita apontando para a imagem nova (campo **Imagem do ambiente**).
 3. Aplique a versão aos apps (troca de Receita). O ambiente usa a imagem nova na próxima vez que for ligado; o
    diretório do app (arquivos, conversa, extensões) não muda.
 
 ## Verificação automática das imagens
 
-Com imagens publicadas com a etiqueta `latest`, o Docker não baixa uma versão nova sozinho. O Craftero verifica isso a cada 6 horas e
+Com imagens publicadas com a etiqueta `latest`, o Docker não baixa uma versão nova sozinho. O Averitor verifica isso a cada 6 horas e
 pelo botão **Verificar agora** em *Configurações > Imagens dos ambientes*: ele baixa de novo só as imagens que já existem no servidor
 e, se o conteúdo mudou, mostra um aviso ao admin. Ambientes já ligados continuam com a versão antiga até serem desligados e ligados
 de novo. Receitas com imagem própria fixada por etiqueta ou digest não mudam.
@@ -270,11 +270,11 @@ de novo. Receitas com imagem própria fixada por etiqueta ou digest não mudam.
 ## Atrás de um proxy reverso
 
 Só é preciso repassar TCP/HTTP, incluindo WebSocket (`Upgrade`) em `/w/` e `/t/`. Nada de recursos específicos do
-proxy. Com HTTPS no proxy, defina `CRAFTERO_PUBLIC_URL` com `https://`: os cookies passam a ser `Secure`.
+proxy. Com HTTPS no proxy, defina `AVERITOR_PUBLIC_URL` com `https://`: os cookies passam a ser `Secure`.
 
 ## Segurança
 
 - Executa sem privilégios (uid 10001) e sem acesso ao socket do Docker.
 - Credenciais (tokens de conexão, chave de IA) ficam criptografadas (AES-256-GCM) e nunca voltam pela API.
-- Cada ambiente roda isolado: rede própria, sem socket do Docker, sem `--privileged` e com poucas capacidades. O usuário `craftero` pode virar root dentro do ambiente (`sudo`, sem `no-new-privileges`) para a IA instalar pacotes com `apt`; o que ela instala é descartado quando o ambiente desliga, e só o `apt.txt` do app é reinstalado ao ligar.
+- Cada ambiente roda isolado: rede própria, sem socket do Docker, sem `--privileged` e com poucas capacidades. O usuário `averitor` pode virar root dentro do ambiente (`sudo`, sem `no-new-privileges`) para a IA instalar pacotes com `apt`; o que ela instala é descartado quando o ambiente desliga, e só o `apt.txt` do app é reinstalado ao ligar.
 - O acesso ao editor exige sessão, pertencimento à área e o bloqueio do editor.

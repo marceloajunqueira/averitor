@@ -1,5 +1,5 @@
 // Package proxy entrega o editor de cada app por caminho (/w/{slug}/), com verificação de sessão, de acesso
-// à área e do bloqueio do editor. Só o Craftero alcança o contêiner: ele está em uma rede própria por app.
+// à área e do bloqueio do editor. Só o Averitor alcança o contêiner: ele está em uma rede própria por app.
 package proxy
 
 import (
@@ -13,14 +13,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 const activityThrottle = 5 * time.Second
@@ -46,7 +46,7 @@ type Proxy struct {
 	// Addr devolve host:porta do editor do app na rede do ambiente (docker.Addr).
 	Addr func(appID string) string
 	Now  func() time.Time
-	// Base é o prefixo público do Craftero (vazio na raiz); entra nos redirecionamentos para o navegador.
+	// Base é o prefixo público do Averitor (vazio na raiz); entra nos redirecionamentos para o navegador.
 	Base string
 	// Secret (a chave mestra) assina os tokens da prévia; vazio gera uma chave aleatória por processo.
 	Secret []byte
@@ -234,7 +234,7 @@ func (p *Proxy) closeWindow(w http.ResponseWriter, r *http.Request, u *users.Use
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// forward monta o proxy reverso do app: remove o prefixo, esconde o cookie de sessão do Craftero do editor e
+// forward monta o proxy reverso do app: remove o prefixo, esconde o cookie de sessão do Averitor do editor e
 // reescreve redirecionamentos absolutos do editor para dentro do prefixo.
 func (p *Proxy) forward(app *apps.App, slug string, chat bool) http.Handler {
 	prefix := "/w/" + slug

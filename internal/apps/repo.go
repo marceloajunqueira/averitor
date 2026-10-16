@@ -8,8 +8,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
 )
 
 var (
@@ -31,7 +31,7 @@ const (
 const (
 	VisibilityProtected = "protected"
 	VisibilityPublic    = "public"
-	// VisibilityUnmanaged marca apps anteriores à gestão pelo portal: a proteção fica fora do Craftero.
+	// VisibilityUnmanaged marca apps anteriores à gestão pelo portal: a proteção fica fora do Averitor.
 	VisibilityUnmanaged = "unmanaged"
 
 	// Quem entra num app protegido: administradores mais as áreas escolhidas, ou mais as pessoas liberadas por e-mail.

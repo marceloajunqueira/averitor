@@ -31,9 +31,9 @@ func APIBase(apiBase string) string {
 	return defaultAPI
 }
 
-// ManifestURLs reúne os endereços do Craftero que o GitHub usa depois do registro do App.
+// ManifestURLs reúne os endereços do Averitor que o GitHub usa depois do registro do App.
 type ManifestURLs struct {
-	Home     string // página inicial do App (endereço público do Craftero)
+	Home     string // página inicial do App (endereço público do Averitor)
 	Redirect string // para onde o GitHub volta com o código de conversão
 	Login    string // retorno do login (/auth/callback)
 	Setup    string // para onde o GitHub volta depois de instalar o App (organização)

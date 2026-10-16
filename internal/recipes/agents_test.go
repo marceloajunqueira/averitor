@@ -95,7 +95,7 @@ func TestVersionImageForFollowsTheAgentUnlessTheRecipeSetsOne(t *testing.T) {
 	if got := oc.ImageFor(base, override); got != "reg/-opencode:v" {
 		t.Errorf("a resolução da instalação vence a derivação: %q", got)
 	}
-	if got := oc.ImageFor("", nil); got != "ghcr.io/marceloajunqueira/craftero-workspace-opencode:latest" {
+	if got := oc.ImageFor("", nil); got != "ghcr.io/marceloajunqueira/averitor-workspace-opencode:latest" {
 		t.Errorf("sem base vale o padrão embutido: %q", got)
 	}
 }

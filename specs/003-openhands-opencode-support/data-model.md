@@ -17,7 +17,7 @@ ou em arquivos do ambiente. Nenhuma tabela nova. Todo dado continua com `org_id`
 | `minContext` | inteiro | Janela de contexto mínima da chave (0 = não exige) |
 | `descriptionKey` | texto | Chave de i18n da descrição mostrada ao admin (FR-001) |
 | `actionAudit` | `full`, `files` | Se os comandos são capturados (`full`) ou só os arquivos alterados (`files`); lacuna visível ao admin (FR-024) |
-| `render` | função | Gera os arquivos de `/run/craftero/` a partir da chave, da política e do idioma |
+| `render` | função | Gera os arquivos de `/run/averitor/` a partir da chave, da política e do idioma |
 
 Registro inicial:
 
@@ -53,20 +53,20 @@ Registro inicial:
 - `OpenResult`: ganha `agent`, `ui` (`ide`|`chat`) e `preview` (booleano: a Receita define como iniciar o app).
 - `Version` (API de Receitas): ganha `previewPort`; `startCommand` já existe.
 
-## Arquivos do ambiente (persistentes em `/home/craftero`, ou montados somente leitura)
+## Arquivos do ambiente (persistentes em `/home/averitor`, ou montados somente leitura)
 
 | Caminho | Quem escreve | Conteúdo | Observação |
 |---|---|---|---|
-| `/run/craftero/ai-key` | Craftero, ao ligar | Chave de IA do app | `0600`, só os agentes `chat`; nunca em variável (FR-006) |
-| `/run/craftero/opencode.json` | Craftero, ao ligar | Provedor, modelo, permissões da política, `autoupdate=false`, `share=disabled` | Somente leitura |
-| `/run/craftero/openhands.toml` | Craftero, ao ligar | Modelo, modo de confirmação (após V3) | Somente leitura |
-| `/run/craftero/zoo-settings.json` | Craftero, ao ligar | Como hoje, com `language` do sistema | Só `zoo-code` |
-| `~/{app}/AGENTS.md` | Craftero, ao ligar | Texto da Receita + apêndice da plataforma | Somente leitura, fora do commit (FR-007) |
-| `~/.craftero/preview.log`, `preview.pid` | Craftero (exec) | Saída e PID do app da prévia | Evita segunda instância (FR-023) |
-| `~/.craftero/last-publication-error.txt` | Craftero (exec) | Trecho do erro da publicação, já mascarado | Lido pela IA a cada mensagem da pessoa (R10); apagado quando uma publicação seguinte dá certo; sincronizado também ao ligar o ambiente |
-| `~/.craftero/last-save.txt` | Craftero (exec) | Resultado do último "Salvar": `pushed`, `conflict` ou `unreachable`, sem conteúdo de arquivos | Lido pela IA a cada mensagem da pessoa, para oferecer a mesclagem (R9) |
-| `~/.craftero/agent-notice.txt` | Entrypoint do agente | Código `state_reset`: o estado gravado não pôde ser lido pela nova versão (o estado foi movido para `*.bak`) | Devolvido como `notice` em `GET .../changes` e traduzido na barra (`agent.notice.state_reset`) |
-| `~/.craftero/agent-actions.jsonl` | Plugin do agente | Comandos executados (hora, código de saída) | Lido e limpo pelo Craftero ao fechar a janela |
+| `/run/averitor/ai-key` | Averitor, ao ligar | Chave de IA do app | `0600`, só os agentes `chat`; nunca em variável (FR-006) |
+| `/run/averitor/opencode.json` | Averitor, ao ligar | Provedor, modelo, permissões da política, `autoupdate=false`, `share=disabled` | Somente leitura |
+| `/run/averitor/openhands.toml` | Averitor, ao ligar | Modelo, modo de confirmação (após V3) | Somente leitura |
+| `/run/averitor/zoo-settings.json` | Averitor, ao ligar | Como hoje, com `language` do sistema | Só `zoo-code` |
+| `~/{app}/AGENTS.md` | Averitor, ao ligar | Texto da Receita + apêndice da plataforma | Somente leitura, fora do commit (FR-007) |
+| `~/.averitor/preview.log`, `preview.pid` | Averitor (exec) | Saída e PID do app da prévia | Evita segunda instância (FR-023) |
+| `~/.averitor/last-publication-error.txt` | Averitor (exec) | Trecho do erro da publicação, já mascarado | Lido pela IA a cada mensagem da pessoa (R10); apagado quando uma publicação seguinte dá certo; sincronizado também ao ligar o ambiente |
+| `~/.averitor/last-save.txt` | Averitor (exec) | Resultado do último "Salvar": `pushed`, `conflict` ou `unreachable`, sem conteúdo de arquivos | Lido pela IA a cada mensagem da pessoa, para oferecer a mesclagem (R9) |
+| `~/.averitor/agent-notice.txt` | Entrypoint do agente | Código `state_reset`: o estado gravado não pôde ser lido pela nova versão (o estado foi movido para `*.bak`) | Devolvido como `notice` em `GET .../changes` e traduzido na barra (`agent.notice.state_reset`) |
+| `~/.averitor/agent-actions.jsonl` | Plugin do agente | Comandos executados (hora, código de saída) | Lido e limpo pelo Averitor ao fechar a janela |
 
 **Estado de cada agente** (FR-010, FR-015), em pastas separadas, que a troca de agente nunca apaga:
 

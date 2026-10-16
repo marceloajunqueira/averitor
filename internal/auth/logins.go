@@ -14,9 +14,9 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 
-	"github.com/craftero/craftero/internal/config"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/providers/repo/github"
+	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/providers/repo/github"
 )
 
 // ErrNoLogin indica que o provedor de login pedido não existe.
@@ -107,7 +107,7 @@ const discoveryTimeout = 15 * time.Second
 // ConnLogins monta os provedores de login a partir das conexões do tipo identity (OIDC).
 type ConnLogins struct {
 	Conns       ConnectionSource
-	RedirectURL string // endereço de retorno do Craftero (/auth/callback)
+	RedirectURL string // endereço de retorno do Averitor (/auth/callback)
 	// ForApps marca a instância do login dos apps publicados: só aceita provedores OIDC (nunca o GitHub, cujas contas
 	// públicas não identificam a pessoa na organização).
 	ForApps bool

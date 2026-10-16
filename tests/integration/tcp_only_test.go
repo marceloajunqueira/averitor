@@ -13,12 +13,12 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
 // tcpForwarder repassa apenas fluxos TCP: representa o ambiente restrito (só TCP de saída, sem UDP,
-// sem portas extras) onde o Craftero precisa funcionar (FR-036, SC-014).
+// sem portas extras) onde o Averitor precisa funcionar (FR-036, SC-014).
 func tcpForwarder(t *testing.T, target string) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -109,7 +109,7 @@ func TestEditorProxyHTTPAndWebSocketOverPlainTCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	_, _ = conn.Write([]byte("GET /w/orcamento/ws HTTP/1.1\r\nHost: craftero.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"))
+	_, _ = conn.Write([]byte("GET /w/orcamento/ws HTTP/1.1\r\nHost: averitor.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"))
 	br := bufio.NewReader(conn)
 	status, _ := br.ReadString('\n')
 	if !strings.Contains(status, "101") {

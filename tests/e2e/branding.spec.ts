@@ -17,17 +17,17 @@ test('a mudança de cor aparece na tela do user em menos de 1 minuto', async ({ 
     .not.toBe(before);
 });
 
-test('a tela do user mostra só o logotipo da empresa, sem o nome do Craftero', async ({ page }) => {
+test('a tela do user mostra só o logotipo da empresa, sem o nome do Averitor', async ({ page }) => {
   const s = state(user);
   s.brand.logoUrl = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   await mockApi(page, s);
   await page.goto('/');
   await expect(page.locator('user-shell header img').first()).toBeVisible();
-  await expect(page.locator('user-shell header').first()).not.toContainText('Craftero');
+  await expect(page.locator('user-shell header').first()).not.toContainText('Averitor');
 });
 
-test('sem logotipo, a tela do user mostra o nome do Craftero', async ({ page }) => {
+test('sem logotipo, a tela do user mostra o nome do Averitor', async ({ page }) => {
   await mockApi(page, state(user));
   await page.goto('/');
-  await expect(page.locator('user-shell header').first()).toContainText('Craftero');
+  await expect(page.locator('user-shell header').first()).toContainText('Averitor');
 });

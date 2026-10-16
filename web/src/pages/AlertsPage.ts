@@ -25,7 +25,7 @@ export class AlertsPage extends LitElement {
       const res = await get<{ alerts: AlertItem[]; unread: number }>('/api/v1/alerts');
       this.items = res.alerts;
       this.error = '';
-      window.dispatchEvent(new CustomEvent('craftero:alerts', { detail: res.unread }));
+      window.dispatchEvent(new CustomEvent('averitor:alerts', { detail: res.unread }));
     } catch (e) {
       this.error = errorMessage(e);
     } finally {

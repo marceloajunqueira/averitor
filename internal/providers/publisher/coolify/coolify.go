@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 const name = "coolify"
@@ -57,8 +57,8 @@ type named struct {
 	Description string `json:"description"`
 }
 
-// appMarker marca, na descrição do app criado no Coolify, de qual app do Craftero ele é.
-const appMarker = "craftero-app:"
+// appMarker marca, na descrição do app criado no Coolify, de qual app do Averitor ele é.
+const appMarker = "averitor-app:"
 
 func markerOf(description string) string {
 	_, rest, ok := strings.Cut(description, appMarker)
@@ -112,7 +112,7 @@ func (a *Adapter) ensureKey(ctx context.Context, title, pem string) (string, err
 		}
 	}
 	var created named
-	body := map[string]string{"name": title, "description": "Chave de leitura do repositório (Craftero)", "private_key": pem}
+	body := map[string]string{"name": title, "description": "Chave de leitura do repositório (Averitor)", "private_key": pem}
 	if err := a.http.Expect(ctx, "ensure_app", http.MethodPost, "/api/v1/security/keys", body, &created, http.StatusCreated, http.StatusOK); err != nil {
 		return "", err
 	}
@@ -128,9 +128,9 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 		if ap.Name != spec.Name {
 			continue
 		}
-		// sobra de um app do Craftero já excluído, com a chave de acesso antiga: recria em vez de reaproveitar
+		// sobra de um app do Averitor já excluído, com a chave de acesso antiga: recria em vez de reaproveitar
 		if mark := markerOf(ap.Description); mark != "" && spec.AppID != "" && mark != spec.AppID {
-			providers.Tracef(ctx, providers.TraceWarn, "já existe no Coolify um app %q de outro app do Craftero (já excluído); removendo para recriar", ap.Name)
+			providers.Tracef(ctx, providers.TraceWarn, "já existe no Coolify um app %q de outro app do Averitor (já excluído); removendo para recriar", ap.Name)
 			if err := a.DeleteApp(ctx, providers.RemoteApp{UUID: ap.UUID, Name: ap.Name}); err != nil {
 				return providers.RemoteApp{}, err
 			}
@@ -159,7 +159,7 @@ func (a *Adapter) EnsureApp(ctx context.Context, spec providers.PublishSpec) (pr
 		"private_key_uuid": keyID, "git_repository": gitRepository(spec.Repo.SSHURL), "git_branch": spec.Branch,
 		"build_pack": "dockercompose", "docker_compose_location": compose, "ports_exposes": port,
 		"name": spec.Name, "instant_deploy": spec.InstantDeploy,
-		"description": "Criado pelo Craftero (" + appMarker + spec.AppID + ")",
+		"description": "Criado pelo Averitor (" + appMarker + spec.AppID + ")",
 	}
 	var created named
 	if err := a.http.Expect(ctx, "ensure_app", http.MethodPost, "/api/v1/applications/private-deploy-key", body, &created, http.StatusCreated, http.StatusOK); err != nil {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/averitor/averitor/internal/api/apierr"
 )
 
 // MaxAPIBody é o maior corpo aceito nas rotas da API e nos webhooks (o logotipo define o próprio limite, maior).
@@ -15,7 +15,7 @@ const spaCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-
 	"connect-src 'self' ws: wss:; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
 
 // harden aplica, a todas as respostas, os cabeçalhos de segurança, o limite de corpo e a recuperação de pânico.
-// O editor (/w/) e o terminal (/t/) ficam sem a política de conteúdo do Craftero: o code-server define a sua.
+// O editor (/w/) e o terminal (/t/) ficam sem a política de conteúdo do Averitor: o code-server define a sua.
 func harden(secure bool, log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {

@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // teamSyncer liga o Syncer ao provedor de mentira.

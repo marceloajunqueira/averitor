@@ -27,7 +27,7 @@ async function mockApi(page: Page, audit: { from: string; to: string }[]) {
   });
 }
 
-test('trocar o idioma deixa o Craftero em inglês e volta para português', async ({ page }) => {
+test('trocar o idioma deixa o Averitor em inglês e volta para português', async ({ page }) => {
   const audit: { from: string; to: string }[] = [];
   await mockApi(page, audit);
   await page.goto('/admin/settings');

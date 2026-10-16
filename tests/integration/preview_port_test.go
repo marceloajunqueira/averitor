@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // procLine é uma linha de /proc/net/tcp de uma porta em escuta (loopback = só em localhost).
@@ -51,7 +51,7 @@ func TestPreviewFollowsThePortTheAppDeclaresOverTheRecipe(t *testing.T) {
 	if got := e.svc.PreviewPortFor(e.ctx, e.app); got != 8501 {
 		t.Fatalf("sem dica vale a porta da Receita: %d", got)
 	}
-	write(t, filepath.Join(e.work, ".craftero", "preview.json"), `{"port": 5000}`)
+	write(t, filepath.Join(e.work, ".averitor", "preview.json"), `{"port": 5000}`)
 	e.advance(10 * time.Second)
 	if got := e.svc.PreviewPortFor(e.ctx, e.app); got != 5000 {
 		t.Fatalf("a dica do app vence: %d", got)
@@ -141,7 +141,7 @@ func TestForwarderReallyRelaysALocalhostOnlyApp(t *testing.T) {
 	rt.realForward, rt.listing, rt.onlyPorts = true, "", []int{local, local + 10000}
 	e.svc.Probe = nil
 	t.Cleanup(func() {
-		if pid := strings.TrimSpace(e.read(t, fmt.Sprintf(".craftero/forward-%d.pid", local+10000))); pid != "" {
+		if pid := strings.TrimSpace(e.read(t, fmt.Sprintf(".averitor/forward-%d.pid", local+10000))); pid != "" {
 			_ = exec.Command("kill", pid).Run()
 		}
 	})

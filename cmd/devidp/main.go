@@ -1,4 +1,4 @@
-// Comando devidp: provedor OIDC falso, só para testar o Craftero localmente. NÃO use em produção:
+// Comando devidp: provedor OIDC falso, só para testar o Averitor localmente. NÃO use em produção:
 // qualquer pessoa que alcance a porta entra com o e-mail que quiser.
 package main
 
@@ -24,7 +24,7 @@ func main() {
 	issuer := env("DEVIDP_ISSUER", "http://localhost:9090")
 	// endereço pelo qual o navegador chega aqui (pode ser um proxy com prefixo); o servidor usa o issuer
 	publicURL := strings.TrimRight(env("DEVIDP_PUBLIC_URL", issuer), "/")
-	clientID := env("DEVIDP_CLIENT_ID", "craftero-dev")
+	clientID := env("DEVIDP_CLIENT_ID", "averitor-dev")
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

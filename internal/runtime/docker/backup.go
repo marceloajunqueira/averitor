@@ -15,7 +15,7 @@ const backupTimeout = 45 * time.Minute
 
 var backupNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.tar\.gz$`)
 
-// LocalBackupDir é a pasta dos backups do app vista pelo Craftero: /data/backups/{appId}.
+// LocalBackupDir é a pasta dos backups do app vista pelo Averitor: /data/backups/{appId}.
 func (c *Client) LocalBackupDir(appID string) string {
 	return filepath.Join(c.cfg.DataDir, "backups", appID)
 }
@@ -25,7 +25,7 @@ func (c *Client) backupBind() string {
 }
 
 // BackupDataDir compacta /data/workspaces/{appId} em /data/backups/{appId}/{name} (tar.gz). O arquivo fica com o dono do
-// Craftero, que o lista e apaga sem privilégios. Escreve num temporário e só renomeia no fim, então não sobra arquivo pela metade.
+// Averitor, que o lista e apaga sem privilégios. Escreve num temporário e só renomeia no fim, então não sobra arquivo pela metade.
 func (c *Client) BackupDataDir(ctx context.Context, appID, name string) error {
 	if err := checkID(appID); err != nil {
 		return err

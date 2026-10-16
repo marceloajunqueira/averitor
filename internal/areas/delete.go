@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/averitor/averitor/internal/api/apierr"
 )
 
 // HasAppsError impede excluir uma área que ainda tem apps; traz os nomes para o admin ver (area.has_apps).

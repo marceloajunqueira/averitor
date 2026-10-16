@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Service decide e registra o acesso aos apps publicados.
@@ -31,7 +31,7 @@ type Service struct {
 	LoginConfigured func(ctx context.Context, orgID string) bool
 	// Upstream devolve o endereço por onde o destino de publicação recebe o tráfego do app ("" = o gateway não encaminha).
 	Upstream func(ctx context.Context, orgID string, app *apps.App) string
-	// External (opcional) diz se a proteção dos apps é feita fora do Craftero (CRAFTERO_GATEWAY_* ausentes): sem gateway, sem
+	// External (opcional) diz se a proteção dos apps é feita fora do Averitor (AVERITOR_GATEWAY_* ausentes): sem gateway, sem
 	// visibilidade nem concessões, e o snapshot sai vazio.
 	External func(ctx context.Context, orgID string) bool
 	// OnChange (opcional) é chamado depois de gravar uma política, para sincronizar com o provedor de acesso.

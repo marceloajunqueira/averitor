@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/api"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/api"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/users"
 )
 
 type stubIDP struct{ id auth.Identity }
@@ -37,11 +37,11 @@ func loginWith(t *testing.T, h http.Handler, extra ...*http.Cookie) *httptest.Re
 	var st, nn, pv *http.Cookie
 	for _, c := range rr.Result().Cookies() {
 		switch c.Name {
-		case "craftero_oidc_state":
+		case "averitor_oidc_state":
 			st = c
-		case "craftero_oidc_nonce":
+		case "averitor_oidc_nonce":
 			nn = c
-		case "craftero_oidc_provider":
+		case "averitor_oidc_provider":
 			pv = c
 		}
 	}
@@ -60,7 +60,7 @@ func TestFirstLoginRefusesUnauthorizedDomainAndCreatesUserWithoutAreas(t *testin
 	us, ar := users.New(d), areas.NewRepo(d)
 	idp := &stubIDP{}
 	h := api.Router(api.Deps{
-		PublicURL: "https://craftero.acme.com", BootstrapMail: "dono@outro.com", Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp, Domains: func(context.Context, string) ([]string, error) { return []string{"acme.com"}, nil }},
+		PublicURL: "https://averitor.acme.com", BootstrapMail: "dono@outro.com", Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp, Domains: func(context.Context, string) ([]string, error) { return []string{"acme.com"}, nil }},
 		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: us, Areas: ar,
 	})
 

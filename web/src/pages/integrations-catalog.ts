@@ -436,7 +436,7 @@ export function missingField(i: Integration, v: Values, editing: boolean): strin
   return '';
 }
 
-/** O GitHub registra o App por manifesto: o Craftero só precisa da organização. */
+/** O GitHub registra o App por manifesto: o Averitor só precisa da organização. */
 export function usesManifest(i: Integration, v: Values): boolean {
   return i.id === 'github' && isManifest(v);
 }

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 func waitFor(t *testing.T, cond func() bool) {

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/gateway"
+	"github.com/averitor/averitor/internal/gateway"
 )
 
 const gatewayBudget = 64 << 20
@@ -24,8 +24,8 @@ const gatewayBudget = 64 << 20
 // GOMEMLIMIT é o do compose.coolify.yaml.
 func TestGatewayStaysUnderItsMemoryBudgetWithManyHosts(t *testing.T) {
 	root := repoRoot(t)
-	bin := filepath.Join(t.TempDir(), "craftero")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/craftero")
+	bin := filepath.Join(t.TempDir(), "averitor")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/averitor")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("não foi possível compilar o servidor: %v\n%s", err, out)
@@ -72,9 +72,9 @@ func TestGatewayStaysUnderItsMemoryBudgetWithManyHosts(t *testing.T) {
 	addr := freePort(t)
 	cmd := exec.Command(bin, "gateway")
 	cmd.Env = append(os.Environ(),
-		"CRAFTERO_GATEWAY_LISTEN="+addr, "CRAFTERO_GATEWAY_CONTROL_URL="+control.URL, "CRAFTERO_GATEWAY_CONSOLE_URL=https://craftero.acme.com",
-		"CRAFTERO_GATEWAY_TOKEN="+token, "CRAFTERO_GATEWAY_KEY="+secret, "CRAFTERO_GATEWAY_SECURE_COOKIES=false",
-		"CRAFTERO_GATEWAY_DATA_DIR="+t.TempDir(), "GOMEMLIMIT=48MiB",
+		"AVERITOR_GATEWAY_LISTEN="+addr, "AVERITOR_GATEWAY_CONTROL_URL="+control.URL, "AVERITOR_GATEWAY_CONSOLE_URL=https://averitor.acme.com",
+		"AVERITOR_GATEWAY_TOKEN="+token, "AVERITOR_GATEWAY_KEY="+secret, "AVERITOR_GATEWAY_SECURE_COOKIES=false",
+		"AVERITOR_GATEWAY_DATA_DIR="+t.TempDir(), "GOMEMLIMIT=48MiB",
 	)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
@@ -86,7 +86,7 @@ func TestGatewayStaysUnderItsMemoryBudgetWithManyHosts(t *testing.T) {
 	base := "http://" + addr
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		resp, err := http.Get(base + "/_craftero/health")
+		resp, err := http.Get(base + "/_averitor/health")
 		if err == nil {
 			var h struct{ Version int64 }
 			_ = json.NewDecoder(resp.Body).Decode(&h)

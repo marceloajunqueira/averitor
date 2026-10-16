@@ -8,7 +8,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 const keyStatus = "image_update"

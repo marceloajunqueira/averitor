@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/i18n"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/i18n"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Erros das ações da barra do editor (todos viram códigos estáveis da API).
@@ -43,16 +43,16 @@ const (
 	PreviewUnconfigured = "unconfigured"
 	PreviewFailed       = "failed"
 	PreviewStopped      = "stopped"
-	PreviewLocalOnly    = "local_only" // o app roda, mas escuta só em localhost e o Craftero não o alcança
+	PreviewLocalOnly    = "local_only" // o app roda, mas escuta só em localhost e o Averitor não o alcança
 )
 
 const (
-	craftHome        = "/home/craftero"
-	lastSaveFile     = craftHome + "/.craftero/last-save.txt"
-	pubErrorFile     = craftHome + "/.craftero/last-publication-error.txt"
-	agentNoticeFile  = craftHome + "/.craftero/agent-notice.txt"
-	previewPIDFile   = craftHome + "/.craftero/preview.pid"
-	previewLogFile   = craftHome + "/.craftero/preview.log"
+	craftHome        = "/home/averitor"
+	lastSaveFile     = craftHome + "/.averitor/last-save.txt"
+	pubErrorFile     = craftHome + "/.averitor/last-publication-error.txt"
+	agentNoticeFile  = craftHome + "/.averitor/agent-notice.txt"
+	previewPIDFile   = craftHome + "/.averitor/preview.pid"
+	previewLogFile   = craftHome + "/.averitor/preview.log"
 	previewTimeout   = 60 * time.Second
 	maxChangedShown  = 200
 	publicationError = 4000 // caracteres do fim do log gravados para a IA
@@ -89,12 +89,12 @@ type PreviewResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// depsScript instala o que o app pede antes de a prévia subir: os pacotes do sistema do apt.txt (craftero-apt, sem root), o
+// depsScript instala o que o app pede antes de a prévia subir: os pacotes do sistema do apt.txt (averitor-apt, sem root), o
 // requirements.txt (pip) e o package.json (npm), só se mudaram desde a última instalação. O lock evita duas instalações ao
 // mesmo tempo (a do início do ambiente usa os mesmos arquivos de estado).
-const depsScript = `dir="$HOME/.craftero"; req="$PWD/requirements.txt"
-if command -v craftero-apt >/dev/null 2>&1; then craftero-apt sync || true; fi
-if [ -f /usr/local/lib/craftero/apt-env.sh ]; then . /usr/local/lib/craftero/apt-env.sh; fi
+const depsScript = `dir="$HOME/.averitor"; req="$PWD/requirements.txt"
+if command -v averitor-apt >/dev/null 2>&1; then averitor-apt sync || true; fi
+if [ -f /usr/local/lib/averitor/apt-env.sh ]; then . /usr/local/lib/averitor/apt-env.sh; fi
 if [ -f "$req" ]; then
   sum=$(sha256sum "$req" | cut -d' ' -f1)
   if [ "$(cat "$dir/requirements.sha256" 2>/dev/null)" != "$sum" ]; then
@@ -134,15 +134,15 @@ func (s *Service) depsStale(ctx context.Context, appID, dir string) bool {
 stale=1
 if [ -f requirements.txt ]; then
   sum=$(sha256sum requirements.txt | cut -d' ' -f1)
-  [ "$(cat "$HOME/.craftero/requirements.sha256" 2>/dev/null)" != "$sum" ] && stale=0
+  [ "$(cat "$HOME/.averitor/requirements.sha256" 2>/dev/null)" != "$sum" ] && stale=0
 fi
 if [ -f package.json ]; then
   sum=$(cat package.json package-lock.json 2>/dev/null | sha256sum | cut -d' ' -f1)
-  if [ "$(cat "$HOME/.craftero/package.sha256" 2>/dev/null)" != "$sum" ] || [ ! -d node_modules ]; then stale=0; fi
+  if [ "$(cat "$HOME/.averitor/package.sha256" 2>/dev/null)" != "$sum" ] || [ ! -d node_modules ]; then stale=0; fi
 fi
 if [ -f apt.txt ]; then
   sum=$(sha256sum apt.txt | cut -d' ' -f1)
-  [ "$(cat "$HOME/.craftero/apt.sha256" 2>/dev/null)" != "$sum" ] && stale=0
+  [ "$(cat "$HOME/.averitor/apt.sha256" 2>/dev/null)" != "$sum" ] && stale=0
 fi
 exit $stale`
 	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script, "sh", dir}, nil)
@@ -152,7 +152,7 @@ exit $stale`
 // depsState diz como vai a instalação das dependências do app, pacotes do sistema e Python (installing, done ou failed);
 // vazio se não há informação.
 func (s *Service) depsState(ctx context.Context, appID string) string {
-	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `cat "$HOME/.craftero/deps.status" "$HOME/.craftero/apt.status" 2>/dev/null; true`}, nil)
+	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `cat "$HOME/.averitor/deps.status" "$HOME/.averitor/apt.status" 2>/dev/null; true`}, nil)
 	if err != nil {
 		return ""
 	}
@@ -191,7 +191,7 @@ func (s *Service) previewFailed(ctx context.Context, appID string) *PreviewResul
 // depsLogTail devolve o fim do log de quem falhou, o apt ou o pip (sem segredos conhecidos), para a pessoa ver o motivo.
 func (s *Service) depsLogTail(ctx context.Context, appID string) string {
 	const script = `for k in apt deps; do
-  if [ "$(cat "$HOME/.craftero/$k.status" 2>/dev/null)" = failed ]; then tail -n 12 "$HOME/.craftero/$k.log" 2>/dev/null; fi
+  if [ "$(cat "$HOME/.averitor/$k.status" 2>/dev/null)" = failed ]; then tail -n 12 "$HOME/.averitor/$k.log" 2>/dev/null; fi
 done; true`
 	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script}, nil)
 	if err != nil {
@@ -272,7 +272,7 @@ func (s *Service) git(ctx context.Context, app *apps.App, args ...string) (strin
 	return s.Runtime.ExecOutput(ctx, app.ID, "", cmd, nil)
 }
 
-// writeEnvFile grava (ou, com content vazio, remove) um arquivo em ~/.craftero do ambiente; o conteúdo vai por stdin.
+// writeEnvFile grava (ou, com content vazio, remove) um arquivo em ~/.averitor do ambiente; o conteúdo vai por stdin.
 func (s *Service) writeEnvFile(ctx context.Context, appID, path, content string) error {
 	if content == "" {
 		_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"rm", "-f", path}, nil)
@@ -420,7 +420,7 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 	return &SaveResult{Result: SavePushed, Commit: strings.TrimSpace(sha)}, files, nil
 }
 
-// SyncPublicationError mantém ~/.craftero/last-publication-error.txt igual à última publicação: com falha, grava o fim do
+// SyncPublicationError mantém ~/.averitor/last-publication-error.txt igual à última publicação: com falha, grava o fim do
 // log já mascarado; com sucesso (ou sem publicação), apaga. Só faz algo com o ambiente ligado.
 func (s *Service) SyncPublicationError(ctx context.Context, appID string, failed bool, stage, logTail string) {
 	content := ""
@@ -507,7 +507,7 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 		return &PreviewResult{State: PreviewRunning, URL: url}, nil
 	}
 	if found.LocalOnly != 0 {
-		// o app só aceita conexões locais: o Craftero põe de pé um encaminhador dentro do ambiente, uma vez por clique
+		// o app só aceita conexões locais: o Averitor põe de pé um encaminhador dentro do ambiente, uma vez por clique
 		s.previewMu.Lock()
 		since, tried := s.previewSince[app.ID]
 		s.previewMu.Unlock()
@@ -551,10 +551,10 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	}
 	rendered := recipes.RenderStartCommand(cmd, port, "/w/"+app.Name+"/preview")
 	// antes de iniciar, encerra o que ainda segura a porta (um teste da IA, uma instância anterior): senão o app não sobe
-	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.craftero"; ` +
-		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.craftero/free-port.log" 2>&1; ` +
+	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.averitor"; ` +
+		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.averitor/free-port.log" 2>&1; ` +
 		`setsid sh -c "$5
-set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.craftero/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.craftero/preview.pid"`
+set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.averitor/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.averitor/preview.pid"`
 	free := ""
 	if appPort(port) {
 		free = strconv.Itoa(port)

@@ -7,16 +7,16 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // PublicationAPI expõe a gestão da publicação de cada app (spec 002): variáveis, progresso, histórico e logs.

@@ -3,8 +3,8 @@ package workspaces
 import (
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 func TestCheckAgentKey(t *testing.T) {

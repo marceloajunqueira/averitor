@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // WorkspacesAPI expõe a tela do user (listar e abrir) e as ações de bloqueio e de liga/desliga do admin.

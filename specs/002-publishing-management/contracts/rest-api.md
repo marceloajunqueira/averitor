@@ -1,7 +1,7 @@
 # Contrato: API REST (alterações da 002)
 
 Estende `specs/001-workspace-governance-platform/contracts/rest-api.md`. Mesmas convenções: base `/api/v1`, JSON, cookie de
-sessão do Craftero, erros `{ "error": { "code", "params" } }` traduzidos pelo cliente, segredos só como `"set": true|false`.
+sessão do Averitor, erros `{ "error": { "code", "params" } }` traduzidos pelo cliente, segredos só como `"set": true|false`.
 
 Perfis nas tabelas: **A** = admin; **G** = gestor da publicação (admin, ou membro da área do app **com a liberação**
 `publicationMgmtEnabled`); **M** = qualquer membro da área do app (estado simples). O guard de G responde `forbidden` a quem
@@ -48,7 +48,7 @@ Respostas de leitura incluem `Cache-Control: no-store`. O estado simples (`state
 | `POST /connections/{id}/test` | Sem mudança; para o provedor de login dos apps, testa a descoberta OIDC |
 | `GET/PATCH /connections` | `config.gatewayUpstream` no destino de publicação |
 
-## Fluxo de login dos apps (sem sessão do Craftero)
+## Fluxo de login dos apps (sem sessão do Averitor)
 
 | Caminho | Descrição |
 |---|---|
@@ -59,7 +59,7 @@ Respostas de leitura incluem `Cache-Control: no-store`. O estado simples (`state
 O endereço de retorno `{PublicURL}/apps-auth/callback` precisa ser cadastrado pelo admin no provedor (Google ou Microsoft); a tela
 de configuração o exibe com botão de copiar.
 
-## Rotas internas do gateway (bearer `CRAFTERO_GATEWAY_TOKEN`; não expor no ingresso)
+## Rotas internas do gateway (bearer `AVERITOR_GATEWAY_TOKEN`; não expor no ingresso)
 
 | Método e caminho | Descrição |
 |---|---|
@@ -76,4 +76,4 @@ de configuração o exibe com botão de copiar.
 ## Auditoria (leitura, sem mudança de rota)
 
 `GET /audit?action=repo.push&from=&to=&actor=` e demais filtros existentes cobrem os eventos novos (`data-model.md`). A tela
-de auditoria passa a exibir `message`, `branch` e o selo "fora do Craftero" para `repo.push`.
+de auditoria passa a exibir `message`, `branch` e o selo "fora do Averitor" para `repo.push`.

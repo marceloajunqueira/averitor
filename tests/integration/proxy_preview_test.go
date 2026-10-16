@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // newPreviewEnv liga o ambiente da Maria e aponta o proxy para um app de prévia de teste.

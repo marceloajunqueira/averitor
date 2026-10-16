@@ -8,8 +8,8 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 // Erros do repositório de variáveis.
@@ -34,7 +34,7 @@ const (
 	StateUnused   = "unused" // deixou de ser declarada no repositório
 )
 
-// Row é uma variável como o Craftero a guarda. Value só vem preenchido por OpenValue.
+// Row é uma variável como o Averitor a guarda. Value só vem preenchido por OpenValue.
 type Row struct {
 	ID         string
 	OrgID      string

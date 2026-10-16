@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // ErrDuplicate indica uma entrega de aviso já registrada.

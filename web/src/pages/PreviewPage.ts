@@ -15,7 +15,7 @@ type Phase = 'starting' | 'unconfigured' | 'local_only' | 'failed' | 'error';
 
 /**
  * "Pré-visualizar": inicia o app da prévia (uma vez), acompanha em linguagem simples e, com ele no ar, troca para
- * /w/{slug}/preview/, que roda isolado do Craftero.
+ * /w/{slug}/preview/, que roda isolado do Averitor.
  */
 @customElement('preview-page')
 export class PreviewPage extends LitElement {

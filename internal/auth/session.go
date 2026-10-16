@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // ErrNoSession indica cookie ausente, inválido, adulterado ou expirado.
@@ -28,7 +28,7 @@ type Sessions struct {
 
 // NewSessions deriva a chave de assinatura da chave mestra; ttl é a duração da sessão.
 func NewSessions(d *db.DB, masterKey []byte, ttl time.Duration) *Sessions {
-	sum := sha256.Sum256(append([]byte("craftero/session/"), masterKey...))
+	sum := sha256.Sum256(append([]byte("averitor/session/"), masterKey...))
 	return &Sessions{db: d, key: sum[:], ttl: ttl, now: time.Now}
 }
 

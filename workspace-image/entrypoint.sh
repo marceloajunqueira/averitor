@@ -4,20 +4,20 @@
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
-. /usr/local/lib/craftero/common.sh
+. /usr/local/lib/averitor/common.sh
 
 # agente de código escolhido na Receita: zoo-code (padrão) ou github-copilot (o chat próprio do code-server)
-AGENT="${CRAFTERO_AGENT:-zoo-code}"
+AGENT="${AVERITOR_AGENT:-zoo-code}"
 DATA_DIR="$HOME_DIR/.local/share/code-server"
 
 # 1 a 3. pastas, credencial do git e repositório (lib/common.sh), mais as pastas do code-server
 mkdir -p "$DATA_DIR/User" "$DATA_DIR/extensions"
-craftero_prepare_repo
+averitor_prepare_repo
 
 # 3b. Spec Kit: copia da imagem os modelos (.specify) e os comandos do chat do agente da Receita (.github/skills no Copilot,
 # .roo/commands no Zoo Code) para a pasta do app. Cada parte é copiada uma única vez (só se ainda não existir); depois disso os
 # arquivos são do app, versionados e editáveis.
-craftero_install_speckit() {
+averitor_install_speckit() {
   local src=/opt/speckit marker
   [ -d "$src/common" ] || return 0
   if [ ! -e "$WORKDIR/.specify" ]; then
@@ -31,9 +31,9 @@ craftero_install_speckit() {
     [ -e "$WORKDIR/$marker" ] || cp -r "$src/zoo/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
   fi
 }
-craftero_install_speckit
+averitor_install_speckit
 
-# 4. configuração do code-server: padrões + o que a Receita definiu (CRAFTERO_EDITOR_CONFIG)
+# 4. configuração do code-server: padrões + o que a Receita definiu (AVERITOR_EDITOR_CONFIG)
 BASE_SETTINGS=$(cat <<'JSON'
 {
   "files.autoSave": "afterDelay",
@@ -55,7 +55,7 @@ if [ "$AGENT" = "github-copilot" ]; then
 else
   AGENT_SETTINGS=$(cat <<'JSON'
 {
-  "zoo-code.autoImportSettingsPath": "/run/craftero/zoo-settings.json",
+  "zoo-code.autoImportSettingsPath": "/run/averitor/zoo-settings.json",
   "workbench.secondarySideBar.defaultVisibility": "hidden",
   "chat.commandCenter.enabled": false,
   "chat.disableAIFeatures": true
@@ -64,14 +64,14 @@ JSON
 )
 fi
 EDITOR_SETTINGS='{}'
-if [ -n "${CRAFTERO_EDITOR_CONFIG:-}" ]; then
-  EDITOR_SETTINGS=$(printf '%s' "$CRAFTERO_EDITOR_CONFIG" | jq -c '(.settings // {})' 2>/dev/null || echo '{}')
+if [ -n "${AVERITOR_EDITOR_CONFIG:-}" ]; then
+  EDITOR_SETTINGS=$(printf '%s' "$AVERITOR_EDITOR_CONFIG" | jq -c '(.settings // {})' 2>/dev/null || echo '{}')
 fi
 # O settings.json é regerado a cada ligação, mas o que a pessoa mudou nele é mantido: ficam as chaves que diferem do que o
-# Craftero gerou da última vez (~/.craftero/settings.generated.json). A ordem é padrões < pessoa < agente < Receita, então o que
+# Averitor gerou da última vez (~/.averitor/settings.generated.json). A ordem é padrões < pessoa < agente < Receita, então o que
 # o agente e a Receita definem sempre vale.
 SETTINGS_FILE="$DATA_DIR/User/settings.json"
-GENERATED_FILE="$HOME_DIR/.craftero/settings.generated.json"
+GENERATED_FILE="$HOME_DIR/.averitor/settings.generated.json"
 USER_SETTINGS='{}'
 if [ -f "$SETTINGS_FILE" ]; then
   PREV_SETTINGS='{}'
@@ -107,10 +107,10 @@ if [ -f /opt/extensions/extensions.json ]; then
 fi
 
 # 4c. dependências Python do app em segundo plano (lib/common.sh)
-craftero_install_all &
+averitor_install_all &
 
 # 5. inicia o code-server (extensões do usuário no diretório do app; baseline somente leitura na imagem)
-craftero_step agent
+averitor_step agent
 exec code-server \
   --auth none \
   --bind-addr 0.0.0.0:13337 \

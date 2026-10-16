@@ -1,6 +1,6 @@
 # Lista de entrega (release checklist)
 
-Preencha a cada entrega. O objetivo é que o Craftero continue leve (constituição, princípio I: menos de 512 MB) e que
+Preencha a cada entrega. O objetivo é que o Averitor continue leve (constituição, princípio I: menos de 512 MB) e que
 nenhuma dependência nova entre sem o impacto medido e registrado.
 
 ## 1. Verificações obrigatórias
@@ -16,22 +16,22 @@ cd web && npm run build && npx vitest run && node scripts/i18n-lint.mjs
 Com Docker disponível no host de desenvolvimento:
 
 ```bash
-CRAFTERO_TEST_DOCKER=1 go test ./tests/integration/ -run 'Persistence|Isolation' -v
+AVERITOR_TEST_DOCKER=1 go test ./tests/integration/ -run 'Persistence|Isolation' -v
 cd tests/e2e && npm install && npx playwright install --with-deps chromium && npx playwright test
-docker build -f deploy/Dockerfile -t craftero:dev .
-docker build -f workspace-image/Dockerfile.base -t craftero-workspace-base:dev workspace-image/
-docker build -t craftero-workspace:dev workspace-image/
+docker build -f deploy/Dockerfile -t averitor:dev .
+docker build -f workspace-image/Dockerfile.base -t averitor-workspace-base:dev workspace-image/
+docker build -t averitor-workspace:dev workspace-image/
 ```
 
 ## 2. Orçamento de memória (`tests/memory/rss_test.go`)
 
 O teste compila o servidor, semeia **200 usuários e 500 apps** (ambientes em pausa), sobe o processo com um OIDC de
 mentira, aplica carga nas telas do admin com 8 clientes simultâneos e roda a varredura de segredos ao mesmo tempo.
-O resultado é a soma do pico de memória residente do servidor e do subprocesso `craftero scan`; precisa ficar
+O resultado é a soma do pico de memória residente do servidor e do subprocesso `averitor scan`; precisa ficar
 **abaixo de 512 MB**.
 
 ```bash
-CRAFTERO_MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
+AVERITOR_MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
 ```
 
 | Data | Servidor | Varredura (pico) | Total | Observação |
@@ -41,7 +41,7 @@ CRAFTERO_MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
 
 ### Gateway de acesso aos apps
 
-`tests/memory/gateway_test.go` compila o binário, sobe `craftero gateway` (com `GOMEMLIMIT=48MiB`, como no compose) com um
+`tests/memory/gateway_test.go` compila o binário, sobe `averitor gateway` (com `GOMEMLIMIT=48MiB`, como no compose) com um
 snapshot de **500 hosts × 50 e-mails** e aplica carga com 8 clientes; o pico de memória residente precisa ficar **abaixo de 64 MB**
 (medido: 44 MB em 2026-10-08, aarch64).
 
@@ -57,7 +57,7 @@ Medição por agente (a cada entrega; o plano de controle continua no orçamento
 |---|---|---|---|---|
 | 2026-10-09 | OpenCode 1.18.35 | 373 MB | 579 MB | `opencode web`, aarch64, modelo falso; cabe no padrão de 1024 MB da Receita |
 
-Interfaces de terceiros (FR-017 e FR-027): o Craftero não altera a interface do agente; cada lacuna é registrada aqui como exceção documentada.
+Interfaces de terceiros (FR-017 e FR-027): o Averitor não altera a interface do agente; cada lacuna é registrada aqui como exceção documentada.
 
 Portões técnicos (detalhes em `specs/003-openhands-opencode-support/research.md`):
 
@@ -66,13 +66,13 @@ Portões técnicos (detalhes em `specs/003-openhands-opencode-support/research.m
 | G1: interface do OpenCode sob `/w/{slug}/` | Passa com a reescrita de HTML/CSS e o script do proxy (Chromium e teste em Go com o binário real) |
 | G3: Streamlit em `sandbox` | Passa com o script de compatibilidade da prévia; nada muda no comando da Receita padrão |
 | V1/V2/G4/G5: configuração, permissões, plugin de auditoria, precedência, tema, idioma | Passam; `OPENCODE_CONFIG_CONTENT` garante a política da Receita |
-| G2/V3/G1 (OpenHands), V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `CRAFTERO_ENABLE_AGENTS=opencode` |
+| G2/V3/G1 (OpenHands), V4/V5 (Docker) | Pendentes: exigem Docker; OpenCode segue fora da lista até `AVERITOR_ENABLE_AGENTS=opencode` |
 
-Imagens publicadas por `.github/workflows/workspace-image.yml`: `craftero-workspace-base` (camadas comuns), `craftero-workspace` e `craftero-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
+Imagens publicadas por `.github/workflows/workspace-image.yml`: `averitor-workspace-base` (camadas comuns), `averitor-workspace` e `averitor-workspace-opencode` (amd64 e arm64); a do OpenHands entra com a US2.
 
 | Agente (versão) | Verificação | Resultado | Exceção |
 |---|---|---|---|
-| OpenCode 1.18.35 | axe-core, WCAG 2.1 AA, tela inicial em tema escuro, atrás do proxy de `/w/{slug}/` | 1 violação: `aria-allowed-attr` (1 elemento) | Aceita: atributo ARIA não suportado em um elemento da interface do agente; fora do controle do Craftero. Repetir a cada atualização da versão fixada. |
+| OpenCode 1.18.35 | axe-core, WCAG 2.1 AA, tela inicial em tema escuro, atrás do proxy de `/w/{slug}/` | 1 violação: `aria-allowed-attr` (1 elemento) | Aceita: atributo ARIA não suportado em um elemento da interface do agente; fora do controle do Averitor. Repetir a cada atualização da versão fixada. |
 | OpenCode 1.18.35 | Idioma | A interface tem `pt-BR`; o proxy fixa o idioma pelo `?lang=` do quadro. Textos que o agente não traduz seguem em inglês. | Aceita (registro único com o tema e a acessibilidade) |
 | OpenCode 1.18.35 | Tema escuro | O proxy grava `opencode-color-scheme=dark` antes de a interface iniciar | Sem exceção |
 
@@ -82,7 +82,7 @@ sessão (mesmo site), então a API recusa qualquer pedido que mude estado vindo 
 
 ## 3. Impacto de cada dependência relevante
 
-Meça o binário (`go build -o /tmp/craftero ./cmd/craftero && ls -l /tmp/craftero`) antes e depois de adicionar uma
+Meça o binário (`go build -o /tmp/averitor ./cmd/averitor && ls -l /tmp/averitor`) antes e depois de adicionar uma
 dependência e registre aqui.
 
 | Dependência | Para que serve | Impacto no binário | Impacto em memória |
@@ -94,7 +94,7 @@ dependência e registre aqui.
 | `gopkg.in/yaml.v3` | Leitura do `compose.yaml` (variáveis declaradas) | a medir | coberto pelo teste de memória do servidor |
 | `github.com/gorilla/websocket` | Terminal do ambiente | +0,3 MB | desprezível |
 | `golang.org/x/crypto` (ssh) | Geração das chaves de implantação | +0,5 MB | desprezível |
-| `github.com/zricethezav/gitleaks/v8` | Detecção de segredos (regras padrão) | +9 MB (17,5 → 26,7 MB) | só no subprocesso `craftero scan` (pico 55 MB; teto de 256 MB) |
+| `github.com/zricethezav/gitleaks/v8` | Detecção de segredos (regras padrão) | +9 MB (17,5 → 26,7 MB) | só no subprocesso `averitor scan` (pico 55 MB; teto de 256 MB) |
 | Lit + `@material/web` + xterm.js | Interface | 66 KB gz (principal) + 76 KB gz (terminal, sob demanda) | no navegador |
 
 ## 4. Documentação e compatibilidade
@@ -102,23 +102,23 @@ dependência e registre aqui.
 - [ ] `deploy/README.md` reflete as variáveis e os passos de instalação desta versão.
 - [ ] `docs/providers.md` reflete as interfaces (`RepoProvider`, `Publisher`).
 - [ ] Migrações novas em `internal/db/migrations/` são apenas de acréscimo (sem apagar colunas em uso).
-- [ ] A imagem do workspace foi versionada (`craftero.image`) e a Receita padrão aponta para ela.
+- [ ] A imagem do workspace foi versionada (`averitor.image`) e a Receita padrão aponta para ela.
 - [ ] `specs/001-workspace-governance-platform/tasks.md` e `quickstart.md` atualizados.
 
 ## 5. Acesso aos apps publicados (gateway)
 
-Só se aplica a quem usa o gateway do Craftero (`deploy/compose.coolify.gateway.yaml`). Com a proteção externa (Cloudflare Access
-ou similar), use `deploy/compose.coolify.yaml`, sem `CRAFTERO_GATEWAY_*`; o gateway fica desligado sozinho e nada deste bloco é
+Só se aplica a quem usa o gateway do Averitor (`deploy/compose.coolify.gateway.yaml`). Com a proteção externa (Cloudflare Access
+ou similar), use `deploy/compose.coolify.yaml`, sem `AVERITOR_GATEWAY_*`; o gateway fica desligado sozinho e nada deste bloco é
 necessário.
 
-- [ ] `CRAFTERO_GATEWAY_TOKEN` (16+ caracteres) e `CRAFTERO_GATEWAY_KEY` (32+ caracteres) definidos, **iguais** no Craftero e no
+- [ ] `AVERITOR_GATEWAY_TOKEN` (16+ caracteres) e `AVERITOR_GATEWAY_KEY` (32+ caracteres) definidos, **iguais** no Averitor e no
   gateway; guardados fora do repositório. Rotação: trocar nos dois serviços e reiniciar ambos (encerra as sessões dos apps).
 - [ ] Topologia conferida (`deploy/README.md`, "Acesso aos apps publicados"): os endereços dos apps apontam para o ingresso e
   este para o gateway; o Traefik do Coolify só aceita conexões do gateway; `/internal/gateway/*` **não** é roteado no ingresso.
 - [ ] No destino de publicação, `gatewayUpstream` preenchido (por exemplo, `http://coolify-proxy:80`); em Configurações, o login
-  dos apps escolhido e o endereço `{CRAFTERO_PUBLIC_URL}/apps-auth/callback` cadastrado no provedor (Google ou Microsoft).
+  dos apps escolhido e o endereço `{AVERITOR_PUBLIC_URL}/apps-auth/callback` cadastrado no provedor (Google ou Microsoft).
 - [ ] **Cenário 4** (quickstart): app protegido sem sessão leva ao login e volta; pessoa fora da área e sem concessão vê o acesso
   negado; conceder e retirar por e-mail vale dentro do prazo de revogação; app público só com confirmação.
-- [ ] **Cenário 8** (quickstart): com o contêiner do Craftero parado (`scripts/decoupling-check.sh <contêiner> <url-público>
+- [ ] **Cenário 8** (quickstart): com o contêiner do Averitor parado (`scripts/decoupling-check.sh <contêiner> <url-público>
   <url-protegido@cookie>`), apps públicos respondem e quem já tem sessão continua entrando; ao religar, o snapshot atualiza.
 - [ ] O alerta "login dos apps indisponível" aparece quando o gateway fica 3 minutos sem avisar.

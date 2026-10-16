@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/users"
 )
 
 type fixture struct {
@@ -130,7 +130,7 @@ func TestWorkspaceLifecycleFields(t *testing.T) {
 	if n, _ := f.repo.CountRunning(ctx, f.org); n != 0 {
 		t.Fatalf("CountRunning = %d", n)
 	}
-	_ = f.repo.SetWorkspaceRuntime(ctx, w.ID, StateRunning, "cont-1", "craftero-net-"+a.ID)
+	_ = f.repo.SetWorkspaceRuntime(ctx, w.ID, StateRunning, "cont-1", "averitor-net-"+a.ID)
 	_ = f.repo.SetTTLStart(ctx, w.ID, db.Now())
 	_ = f.repo.TouchActivity(ctx, w.ID)
 	got, _ := f.repo.WorkspaceByApp(ctx, a.ID)

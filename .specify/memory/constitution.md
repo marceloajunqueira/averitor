@@ -4,7 +4,7 @@ Sync Impact Report
 - Modified principles: II (a exceção das interfaces de terceiros embutidas passa a dizer que o texto
   da interface própria segue o idioma do produto quando não há tradução no idioma do sistema, e
   que isso também é registrado como exceção documentada; a regra de i18n continua valendo para
-  todo texto controlado pelo Craftero)
+  todo texto controlado pelo Averitor)
 - Added sections: none; Removed sections: none
 - Templates: nenhum modelo alterado
 - Follow-up TODOs: none
@@ -36,13 +36,13 @@ Sync Impact Report
 - Templates: plan/spec/tasks templates read this file at runtime; no template files modified
 - Follow-up TODOs: none
 -->
-# Craftero Constitution
+# Averitor Constitution
 
 ## Core Principles
 
 ### I. Leveza em Primeiro Lugar
 
-- O plano de controle do Craftero, sem ambientes ligados e com a carga máxima da versão
+- O plano de controle do Averitor, sem ambientes ligados e com a carga máxima da versão
   vigente cadastrada, MUST consumir menos de 512 MB de memória.
 - Toda nova dependência, serviço auxiliar ou processo residente MUST ter justificativa
   explícita no plano (seção Complexity Tracking) e medição do impacto em memória.
@@ -51,7 +51,7 @@ Sync Impact Report
 - Ambientes de edição MUST ficar desligados quando ninguém os usa (TTL) e nascer desligados.
 
 Justificativa: o sistema anterior consumia cerca de 3 GB ocioso; a leveza é a razão de existir
-do Craftero e condição para ser self-hosted em servidores modestos.
+do Averitor e condição para ser self-hosted em servidores modestos.
 
 ### II. Simplicidade para Não Técnicos
 
@@ -68,10 +68,10 @@ do Craftero e condição para ser self-hosted em servidores modestos.
 - Toda interface MUST seguir Material Design em tema escuro e atender à WCAG 2.1 nível AA.
   Exceção (spec 003): interfaces de terceiros embutidas no ambiente (o editor e os agentes de
   código) MUST ser exibidas em tema escuro e MUST ter cada lacuna de acessibilidade que o
-  Craftero não puder corrigir registrada como exceção documentada (agente, versão e lacuna),
+  Averitor não puder corrigir registrada como exceção documentada (agente, versão e lacuna),
   revista a cada atualização da versão do agente. O texto da interface própria desses agentes
   que não tiver tradução no idioma do sistema segue o idioma do produto e MUST entrar no mesmo
-  registro. Os elementos controlados pelo Craftero
+  registro. Os elementos controlados pelo Averitor
   (barras, botões, avisos, mensagens e telas próprias) continuam sujeitos integralmente à regra.
 - Campos com valores conhecidos (área, Receita, pasta) MUST ser escolhidos em lista, nunca
   digitados livremente.
@@ -100,9 +100,9 @@ de erros e retrabalho.
   provedor MUST NOT exigir mudança em Receitas ou apps existentes.
 - O ambiente de edição (IDE e assistente de IA) MUST ser substituível alterando apenas a
   configuração da Receita.
-- Apps publicados MUST ser independentes do plano de controle do Craftero: o Craftero cria e
+- Apps publicados MUST ser independentes do plano de controle do Averitor: o Averitor cria e
   prepara o app no destino de publicação e MUST NOT ficar no caminho de dados dele pelo plano de
-  controle; os apps MUST continuar funcionando com o Craftero fora do ar e podem estar em outro
+  controle; os apps MUST continuar funcionando com o Averitor fora do ar e podem estar em outro
   servidor. A verificação de acesso MAY ser feita por um gateway (processo separado do plano de
   controle) que valide sessões sem consultar o plano de controle e mantenha o último estado
   conhecido, de modo que quem já tem sessão siga acessando com o plano de controle parado.
@@ -143,8 +143,8 @@ destrói a confiança na plataforma.
 
 ### VII. Self-Hosted e Pronto para Multi-Tenant
 
-- O Craftero MUST poder ser instalado e operado pela empresa cliente sem depender de serviços
-  hospedados pelo fornecedor do Craftero.
+- O Averitor MUST poder ser instalado e operado pela empresa cliente sem depender de serviços
+  hospedados pelo fornecedor do Averitor.
 - Todo dado e toda configuração MUST pertencer a uma organização, mesmo quando houver uma só,
   para que a operação multi-tenant possa ser habilitada sem migração destrutiva.
 - A marca (nome, logotipo, cores, textos) MUST ser configurável por organização sem alterar

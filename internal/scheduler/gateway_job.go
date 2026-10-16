@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // GatewayJob confere a saúde do acesso aos apps: com apps protegidos, o login dos apps precisa estar configurado e
@@ -19,7 +19,7 @@ type GatewayJob struct {
 	LoginProblem func(ctx context.Context, orgID string) string
 	// GatewayAlive diz se o gateway avisou dentro do prazo.
 	GatewayAlive func(within time.Duration) bool
-	// External (opcional) diz que o gateway não está em uso (CRAFTERO_GATEWAY_* ausentes): não há o que vigiar.
+	// External (opcional) diz que o gateway não está em uso (AVERITOR_GATEWAY_* ausentes): não há o que vigiar.
 	External func(ctx context.Context, orgID string) bool
 	// Grace é o tempo de silêncio do gateway tolerado (padrão 3 min).
 	Grace time.Duration

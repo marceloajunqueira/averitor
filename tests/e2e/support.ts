@@ -180,9 +180,9 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, {
           template: {
             providerProfiles: {
-              currentApiConfigName: "craftero",
+              currentApiConfigName: "averitor",
               apiConfigs: {
-                craftero: {
+                averitor: {
                   openAiApiKey: "{{ai.apiKey}}",
                   reasoningEffort: "medium",
                 },

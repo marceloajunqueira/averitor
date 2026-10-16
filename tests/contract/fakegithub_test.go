@@ -62,7 +62,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	seg := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.URL.Path == "/user":
-		writeJSON(w, 200, map[string]string{"login": "craftero-bot"})
+		writeJSON(w, 200, map[string]string{"login": "averitor-bot"})
 	case len(seg) == 3 && seg[0] == "orgs" && seg[2] == "repos" && r.Method == "POST":
 		f.creates["repo"]++
 		name := body["name"].(string)

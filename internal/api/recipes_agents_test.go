@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/recipes"
-	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
+	"github.com/averitor/averitor/internal/recipes"
+	defaultrecipe "github.com/averitor/averitor/internal/recipes/default"
 )
 
 type recipePreviewJSON struct {

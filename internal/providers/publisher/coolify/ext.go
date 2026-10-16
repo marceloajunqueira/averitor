@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // Capabilities: o Coolify oferece tudo isso na API v4 (a validação contra a versão em uso está pendente: research.md V1 a V4).
@@ -187,7 +187,7 @@ func parseTime(s string) time.Time {
 	return time.Time{}
 }
 
-// mapState traduz o status do Coolify para os estados do Craftero.
+// mapState traduz o status do Coolify para os estados do Averitor.
 func mapState(status string) string {
 	switch strings.ToLower(status) {
 	case "finished", "success":

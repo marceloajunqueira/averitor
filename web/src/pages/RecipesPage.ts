@@ -89,7 +89,7 @@ export class RecipesPage extends LitElement {
         gap: 10px;
         padding: 4px 8px 4px 14px;
         margin-bottom: 6px;
-        border-radius: var(--craftero-radius);
+        border-radius: var(--averitor-radius);
         background: var(--md-sys-color-surface-container-high);
       }
       .recipe h2 {

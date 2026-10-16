@@ -3,7 +3,7 @@ package integration
 import (
 	"testing"
 
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 func TestOpenResultTellsTheAgentTheInterfaceAndWhetherThereIsAPreview(t *testing.T) {

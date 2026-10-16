@@ -1,8 +1,8 @@
 package workspaces
 
 import (
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // Motivos de incompatibilidade entre o agente da Receita e a chave de IA do app.

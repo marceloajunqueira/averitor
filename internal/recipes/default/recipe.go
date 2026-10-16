@@ -6,8 +6,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // Name é o nome da Receita semeada.

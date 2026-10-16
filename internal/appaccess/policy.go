@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Modos de acesso de um app: áreas escolhidas, e-mails específicos ou público (sem login; só o administrador define).

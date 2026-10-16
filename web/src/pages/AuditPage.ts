@@ -134,7 +134,7 @@ export class AuditPage extends LitElement {
       return html`<span class="chip">${t('audit.branch', { branch: String(d.branch ?? '') })}</span>
         <span class="mono">${String(d.sha ?? '')}</span> ${String(d.message ?? '')}
         <span class="muted">${pusher}</span>
-        ${d.outsideCraftero ? html`<span class="chip warn">${t('audit.out_of_craftero')}</span>` : nothing}
+        ${d.outsideAveritor ? html`<span class="chip warn">${t('audit.out_of_averitor')}</span>` : nothing}
         ${d.origin === 'external' ? html`<span class="chip warn">${t('audit.out_of_editor')}</span>` : nothing}`;
     }
     if (e.action === 'publication.finished') {

@@ -1,9 +1,9 @@
 ---
 
-description: "Lista de tarefas do Craftero: Gestão da publicação pelo portal"
+description: "Lista de tarefas do Averitor: Gestão da publicação pelo portal"
 ---
 
-# Tasks: Gestão da publicação pelo portal do Craftero
+# Tasks: Gestão da publicação pelo portal do Averitor
 
 **Input**: documentos de design em `/specs/002-publishing-management/`
 
@@ -37,7 +37,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 **⚠️ CRITICAL**: T001 a T003 são portões; nenhuma tarefa de código começa antes de T001 e T003
 
 - [X] T001 Gate: aprovar e aplicar as emendas E1 (Princípio II), E2 (Princípio IV) e E3 (Princípio V) de `specs/002-publishing-management/plan.md` (seção "Emendas propostas") em `.specify/memory/constitution.md`, subindo a versão de 1.0.0 para 1.1.0 e atualizando o Sync Impact Report (usar `/speckit-constitution`)
-- [X] T002 Gate: decidir e registrar em `specs/002-publishing-management/spec.md` (FR-017, Assumptions e Clarifications) o ajuste de `research.md` D11: em pushes do editor, o provedor só enxerga a identidade técnica do Craftero, então a autoria passa a ser do detentor do bloqueio no instante do envio, conferida com o e-mail do commit
+- [X] T002 Gate: decidir e registrar em `specs/002-publishing-management/spec.md` (FR-017, Assumptions e Clarifications) o ajuste de `research.md` D11: em pushes do editor, o provedor só enxerga a identidade técnica do Averitor, então a autoria passa a ser do detentor do bloqueio no instante do envio, conferida com o e-mail do commit
 - [X] T003 Gate: validar V1 a V8 de `specs/002-publishing-management/research.md` contra o Coolify em uso (instância de teste) e registrar, no fim do mesmo arquivo, o resultado de cada uma e a alternativa adotada (envs em lote, reinício, logs do app, rollback/commit fixo, rótulos, marcadores do log, `pusher` por chave de implantação e HTTP entre gateway e Traefik)
 - [X] T004 Promover `gopkg.in/yaml.v3` a dependência direta em `go.mod` e `go.sum` (`go mod tidy`)
 - [X] T005 [P] Criar os pacotes novos com `doc.go` e comentário de propósito: `internal/publications/`, `internal/appenv/`, `internal/pushes/`, `internal/appaccess/`, `internal/gateway/`
@@ -58,7 +58,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 - [X] T011 Ampliar os contratos em `internal/providers/types.go` conforme `contracts/provider-adapters.md`: `PublisherCapabilities`, `EnvVar`, `Deployment`, os métodos novos de `Publisher` (`Capabilities`, `ListEnv`, `SyncEnv`, `Restart`, `ListDeployments`, `DeploymentLog`, `AppLog`, `PinCommit`) e `RepoProvider.ReadFile`; manter o projeto compilando com implementações que devolvem `*providers.Error` com `CodeNotFound` e capacidades `false` em `internal/providers/publisher/coolify/coolify.go`, `internal/providers/repo/gitea/gitea.go` e `internal/providers/repo/github/github.go`, e atualizar os dublês de teste em `tests/contract/` e `tests/integration/`
 - [X] T012 Implementar o repositório de publicações em `internal/publications/repo.go` (criar, atualizar etapa e `stage_log`, finalizar, marcar `active` com no máximo uma por app, substituir publicação queued/running por `cancelled`, listar por app e retenção que preserva a ativa e a última com falha) com testes em `internal/publications/repo_test.go`, incluindo o índice parcial que impede publicações simultâneas (FR-036)
 - [X] T013 [P] Implementar a máscara de segredos de logs em `internal/publications/mask.go`: substitui por `***` os valores de segredos conhecidos do app (correspondência exata, mínimo 4 caracteres) e aplica as regras do gitleaks já usadas em `internal/scan/`; teste em `internal/publications/mask_test.go` (FR-013, SC-006)
-- [X] T014 Implementar o guard `RequirePublicationManager` (admin, ou membro da área do app com `publication_mgmt_enabled`) e o esqueleto `PublicationAPI` com `Mount` em `internal/api/publication_handlers.go`, registrando-o em `cmd/craftero/main.go` na lista `Mounts`; respostas `forbidden` valem também para chamadas diretas (FR-034)
+- [X] T014 Implementar o guard `RequirePublicationManager` (admin, ou membro da área do app com `publication_mgmt_enabled`) e o esqueleto `PublicationAPI` com `Mount` em `internal/api/publication_handlers.go`, registrando-o em `cmd/averitor/main.go` na lista `Mounts`; respostas `forbidden` valem também para chamadas diretas (FR-034)
 - [X] T015 [P] Test: guard da gestão — admin passa, membro sem liberação e pessoa fora da área recebem `forbidden`, membro com liberação passa, remoção da área tem efeito imediato (FR-034, FR-035) em `tests/integration/publication_guard_test.go`
 
 **Checkpoint**: base pronta; as histórias podem começar (US4 pode correr em paralelo às demais)
@@ -85,9 +85,9 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 - [X] T022 [P] [US1] Implementar o leitor de `compose.yaml` com `gopkg.in/yaml.v3` e a inferência de segredo por nome (`KEY`, `SECRET`, `TOKEN`, `PASSWORD`, `PASS`, `PRIVATE`) em `internal/appenv/compose.go`
 - [X] T023 [US1] Implementar o repositório de variáveis em `internal/appenv/repo.go` sobre `app_env_vars`: valor selado com `secrets.Sealer` (nunca devolvido se `is_secret`), `name` validado por `^[A-Za-z_][A-Za-z0-9_]{0,127}$`, valor de até 8 KB, `state` em `declared`/`set`/`unused` e as transições de `data-model.md`, `value_hash` e `applied_hash`, exclusão negada para `declared` ainda referenciada (`env.declared_in_use`)
 - [X] T024 [US1] Implementar o serviço em `internal/appenv/service.go`: `Detect` (lê o `compose.yaml` do ramo publicado por `RepoProvider.ReadFile` e atualiza as declaradas), `List`, `Set`, `Create`, `Delete`, `Apply` (calcula o delta pendente, chama `SyncEnv` e `Restart`, cria a publicação de origem `env_apply` em `internal/publications/repo.go` e grava `applied_hash`), `MissingRequired` (FR-008) e o alerta `env_missing` para variáveis novas sem valor
-- [X] T025 [US1] Implementar a deriva e a importação em `internal/appenv/drift.go`: compara nomes e hashes das variáveis do Craftero com `ListEnv` (FR-003) e importa, selando, as variáveis atuais do Coolify na primeira abertura de apps `unmanaged` (D14); gera o alerta `drift`
+- [X] T025 [US1] Implementar a deriva e a importação em `internal/appenv/drift.go`: compara nomes e hashes das variáveis do Averitor com `ListEnv` (FR-003) e importa, selando, as variáveis atuais do Coolify na primeira abertura de apps `unmanaged` (D14); gera o alerta `drift`
 - [X] T026 [US1] Chamar `Detect` ao fim da etapa `primeira_publicacao` e gravar `visibility = 'protected'` na criação do app em `internal/provisioning/steps.go`, com o teste em `tests/integration/provisioning_test.go`
-- [X] T027 [US1] Ligar `Detect` ao `OnPush` já existente (detecta variáveis novas a cada push no ramo publicado) na composição de `cmd/craftero/main.go`
+- [X] T027 [US1] Ligar `Detect` ao `OnPush` já existente (detecta variáveis novas a cada push no ramo publicado) na composição de `cmd/averitor/main.go`
 - [X] T028 [US1] Implementar as rotas `GET/POST /apps/{id}/publication/env`, `PUT/DELETE /apps/{id}/publication/env/{name}`, `POST /apps/{id}/publication/env/apply` e `GET /apps/{id}/publication/drift` em `internal/api/publication_handlers.go`, com `Cache-Control: no-store` e auditoria `env.set`, `env.delete` e `env.apply` (só nomes, nunca valores) via `internal/audit/audit.go`
 - [X] T029 [P] [US1] Acrescentar os tipos e métodos de variáveis em `web/src/api/types.ts` e `web/src/api/client.ts`
 - [X] T030 [US1] Criar `web/src/components/PublicationPanel.ts` com a aba "Variáveis" (estado sem valor/preenchida/não usada/pendente, valor mascarado dos segredos, adicionar, excluir com confirmação, botão "Aplicar" e aviso de mudanças pendentes) e integrá-la ao detalhe do app em `web/src/pages/AppsPage.ts`
@@ -112,7 +112,7 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 ### Implementation for User Story 2
 
 - [X] T035 [US2] Implementar `ListDeployments`, `DeploymentLog`, `AppLog` (conforme V3, com `PublisherCapabilities.AppLogs = false` se não existir) e a derivação das etapas `queued`/`fetching`/`building`/`starting`/`verifying`/`live`/`failed` por marcadores do log (V6) em `internal/providers/publisher/coolify/coolify.go` e `internal/providers/publisher/coolify/stages.go`
-- [X] T036 [US2] Implementar `Tracker` em `internal/publications/tracker.go`, substituindo `PublicationTracker` de `internal/apps/publication_status.go`: consulta o destino a cada 5 s enquanto há publicação ativa, grava etapa e `stage_log`, finaliza com resultado, guarda o trecho final mascarado do log (`log_tail`, `log_truncated`), atualiza `apps.last_publication_status`, cria o alerta `publication_failed` com `stage` e audita `publication.finished`; remover o código antigo e ajustar `cmd/craftero/main.go` e `internal/api/hooks_handlers.go`
+- [X] T036 [US2] Implementar `Tracker` em `internal/publications/tracker.go`, substituindo `PublicationTracker` de `internal/apps/publication_status.go`: consulta o destino a cada 5 s enquanto há publicação ativa, grava etapa e `stage_log`, finaliza com resultado, guarda o trecho final mascarado do log (`log_tail`, `log_truncated`), atualiza `apps.last_publication_status`, cria o alerta `publication_failed` com `stage` e audita `publication.finished`; remover o código antigo e ajustar `cmd/averitor/main.go` e `internal/api/hooks_handlers.go`
 - [X] T037 [US2] Implementar o serviço em `internal/publications/service.go`: `Summary` (`live`, `publishing`, `failed`, `none`), `List`, `Get`, `Log(offset)` (busca ao vivo no destino com máscara; se o destino já não tem, devolve o trecho guardado com `source: stored`) e `AppLog` (até 500 linhas)
 - [X] T038 [US2] Implementar as rotas `GET /apps/{id}/publication`, `GET /apps/{id}/publications`, `GET /apps/{id}/publications/{pid}`, `GET /apps/{id}/publications/{pid}/log` e `GET /apps/{id}/publication/app-log` em `internal/api/publication_handlers.go`, com `Cache-Control: no-store` e `publication.capability_missing` quando o destino não oferece logs de execução
 - [X] T039 [US2] Estender o `RetentionJob` em `internal/scheduler/retention_job.go` para apagar publicações acima de `publicationsPerApp` ou mais antigas que `publicationLogRetentionDays`, preservando a ativa e a última com falha, com teste em `internal/scheduler/scheduler_test.go`
@@ -134,17 +134,17 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 ### Tests for User Story 3
 
 - [X] T044 [P] [US3] Test: leitura dos payloads de push do GitHub e do Gitea (ref, `pusher`, commits, autor, `forced`, cabeçalhos de entrega) com amostras reais em `internal/pushes/payload_test.go`
-- [X] T045 [P] [US3] Test de integração: duplicata descartada por `delivery_id`, ramo não publicado registrado sem publicar, origem `editor` x `external`, nome do usuário pelo e-mail ou "fora do Craftero", vínculo com a publicação em `tests/integration/pushes_audit_test.go` (FR-017 a FR-021, SC-005)
+- [X] T045 [P] [US3] Test de integração: duplicata descartada por `delivery_id`, ramo não publicado registrado sem publicar, origem `editor` x `external`, nome do usuário pelo e-mail ou "fora do Averitor", vínculo com a publicação em `tests/integration/pushes_audit_test.go` (FR-017 a FR-021, SC-005)
 
 ### Implementation for User Story 3
 
 - [X] T046 [P] [US3] Implementar a leitura dos payloads de push (GitHub e Gitea) em `internal/pushes/payload.go`
 - [X] T047 [US3] Implementar `Service.Record` em `internal/pushes/service.go` e o repositório em `internal/pushes/repo.go` sobre `repo_pushes`: `delivery_id` único por (`app_id`, `delivery_id`), `head_message` só com a primeira linha e até 200 caracteres (sem conteúdo do código), `pusher_user_id` pelo e-mail do usuário, `origin` (`editor` ou `external`) conforme `research.md` D11 e a auditoria `repo.push` com os campos de `data-model.md`
-- [X] T048 [P] [US3] Implementar o relato da identidade técnica do Craftero (`IdentityReporter` opcional nos adaptadores) em `internal/providers/repo/gitea/gitea.go` e `internal/providers/repo/github/github.go` e gravá-la como `config.botLogin` da conexão ao testar, em `internal/connections/service.go`
+- [X] T048 [P] [US3] Implementar o relato da identidade técnica do Averitor (`IdentityReporter` opcional nos adaptadores) em `internal/providers/repo/gitea/gitea.go` e `internal/providers/repo/github/github.go` e gravá-la como `config.botLogin` da conexão ao testar, em `internal/connections/service.go`
 - [X] T049 [P] [US3] Implementar `HolderAt(ctx, appID, t)` (detentor do bloqueio no instante, considerando `acquired_at`, `released_at` e `grace_until`) em `internal/workspaces/lock.go`, com teste em `tests/integration/lock_test.go`
 - [X] T050 [US3] Reescrever o tratamento do push em `internal/api/hooks_handlers.go`: validar assinatura, descartar entrega duplicada, registrar o push, e só disparar publicação (GitHub: `Deploy`; Gitea: gatilho do Coolify) quando o ramo é o publicado e `apps.pinned_commit` está vazio, criando a linha em `publications` (`source = 'push'`) e iniciando o `Tracker`; manter a fila da varredura de segredos
 - [X] T051 [US3] Estender `internal/audit/query.go` e `internal/api/audit_handlers.go` para devolver os campos de `repo.push` e `publication.finished` e permitir o filtro por app, e acrescentar o vínculo "ver publicação" nos detalhes
-- [X] T052 [US3] Exibir `repo.push` e `publication.finished` (mensagem, ramo, SHA curto, selo "fora do ambiente de edição" e "fora do Craftero", link para a publicação) em `web/src/pages/AuditPage.ts` e `web/src/i18n/pt-BR.json`
+- [X] T052 [US3] Exibir `repo.push` e `publication.finished` (mensagem, ramo, SHA curto, selo "fora do ambiente de edição" e "fora do Averitor", link para a publicação) em `web/src/pages/AuditPage.ts` e `web/src/i18n/pt-BR.json`
 - [X] T053 [US3] Estender a retenção de `repo_pushes` à mesma regra de `auditRetentionMonths` em `internal/scheduler/retention_job.go`
 - [X] T054 [P] [US3] Test: filtro de auditoria por app e por `repo.push`, exibição dos selos e acessibilidade em `tests/e2e/admin_pages.spec.ts`
 
@@ -154,40 +154,40 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 
 ## Phase 6: User Story 4 - Definir quem acessa o app publicado (Priority: P2)
 
-**Goal**: apps protegidos por login no provedor de login dos apps (Google, Microsoft 365 ou outro OIDC), com lista de acesso gerida no Craftero e app público opcional, sem Craftero no caminho de dados.
+**Goal**: apps protegidos por login no provedor de login dos apps (Google, Microsoft 365 ou outro OIDC), com lista de acesso gerida no Averitor e app público opcional, sem Averitor no caminho de dados.
 
-**Independent Test**: sem sessão, o app leva ao login e volta; fora da área, acesso negado; concessão e retirada têm efeito dentro do prazo de revogação; o app continua acessível com o Craftero parado para quem tem sessão (quickstart, cenários 4, 5 e 8).
+**Independent Test**: sem sessão, o app leva ao login e volta; fora da área, acesso negado; concessão e retirada têm efeito dentro do prazo de revogação; o app continua acessível com o Averitor parado para quem tem sessão (quickstart, cenários 4, 5 e 8).
 
 ### Tests for User Story 4
 
-- [X] T055 [P] [US4] Test de contrato do gateway com as propriedades de `contracts/gateway.md`: cabeçalhos `X-Craftero-User-*` e `X-Forwarded-User` descartados, ticket de outro host, expirado, adulterado ou reutilizado recusado, `rd` externo ou com `//` recusado, cookie de um host não vale em outro, remoção do e-mail do snapshot nega na próxima requisição, snapshot em cache mantém quem tem cookie com o Craftero parado, reinício restaura o snapshot do arquivo em `tests/contract/gateway_test.go`
+- [X] T055 [P] [US4] Test de contrato do gateway com as propriedades de `contracts/gateway.md`: cabeçalhos `X-Averitor-User-*` e `X-Forwarded-User` descartados, ticket de outro host, expirado, adulterado ou reutilizado recusado, `rd` externo ou com `//` recusado, cookie de um host não vale em outro, remoção do e-mail do snapshot nega na próxima requisição, snapshot em cache mantém quem tem cookie com o Averitor parado, reinício restaura o snapshot do arquivo em `tests/contract/gateway_test.go`
 - [X] T056 [P] [US4] Test de integração: handshake `/apps-auth/start` e `/apps-auth/callback` (e-mail verificado, domínio autorizado, autorização por admin, membro e concessão), tela de acesso negado, `public` exige `confirm`, revogação em até `revocationMinutes` em `tests/integration/appaccess_test.go`
 - [X] T057 [P] [US4] Test: construção e ETag do snapshot (admins, membros, concessões; `unmanaged` fora das rotas) em `internal/appaccess/snapshot_test.go`
 
 ### Implementation for User Story 4
 
-- [X] T058 [P] [US4] Ler `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY` (mínimo de 32 bytes) em `internal/config/config.go`; sem eles, as rotas internas e o fluxo `/apps-auth/*` ficam desligados e a visibilidade `protected` mostra "login dos apps indisponível"
+- [X] T058 [P] [US4] Ler `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` (mínimo de 32 bytes) em `internal/config/config.go`; sem eles, as rotas internas e o fluxo `/apps-auth/*` ficam desligados e a visibilidade `protected` mostra "login dos apps indisponível"
 - [X] T059 [P] [US4] Expor `EmailVerified` na identidade retornada por `internal/auth/oidc.go` e recusar o provedor `github` como login dos apps em `internal/auth/logins.go`
 - [X] T060 [P] [US4] Implementar o repositório de concessões em `internal/appaccess/repo.go` sobre `app_access_grants` (e-mail em minúsculas, formato validado, domínio dentro dos `allowedEmailDomains` da conexão de login dos apps)
 - [X] T061 [US4] Implementar o serviço em `internal/appaccess/service.go`: `Authorize(host, email)` (admin, membro da área ou concessão), troca de visibilidade (`public` só com `confirm`; `unmanaged` não aceito como destino) e a auditoria `app.visibility`, `app.access.grant` e `app.access.revoke`
 - [X] T062 [US4] Implementar o snapshot em `internal/appaccess/snapshot.go` (rotas por host com `appId`, `visibility`, `upstream` vindo de `config.gatewayUpstream` e `emails`; `ETag`; notificação de mudança para a espera longa de até 30 s)
-- [X] T063 [US4] Implementar ticket e estado em `internal/appaccess/sso.go`: JWS HS256 com `go-jose` (campos `aud`, `sub`, `name`, `exp` de 60 s e `jti`), subchaves HKDF `"craftero/gateway/ticket"` e `"craftero/gateway/cookie"`, `state` assinado, `rd` apenas relativo e sem `//`
-- [X] T064 [US4] Implementar as rotas `GET /apps-auth/start` e `GET /apps-auth/callback` (instância própria de `auth.ConnLogins` com retorno `{PublicURL}/apps-auth/callback`, nonce em cookie de 10 min com `SameSite=Lax`) e as rotas de admin `GET/PUT /apps/{id}/publication/access` e `PUT/DELETE /apps/{id}/publication/access/grants` em `internal/api/appaccess_handlers.go`, mais as rotas internas `GET /internal/gateway/snapshot` e `POST /internal/gateway/heartbeat` (bearer) em `internal/api/gateway_internal_handlers.go`; registrá-las em `cmd/craftero/main.go`
+- [X] T063 [US4] Implementar ticket e estado em `internal/appaccess/sso.go`: JWS HS256 com `go-jose` (campos `aud`, `sub`, `name`, `exp` de 60 s e `jti`), subchaves HKDF `"averitor/gateway/ticket"` e `"averitor/gateway/cookie"`, `state` assinado, `rd` apenas relativo e sem `//`
+- [X] T064 [US4] Implementar as rotas `GET /apps-auth/start` e `GET /apps-auth/callback` (instância própria de `auth.ConnLogins` com retorno `{PublicURL}/apps-auth/callback`, nonce em cookie de 10 min com `SameSite=Lax`) e as rotas de admin `GET/PUT /apps/{id}/publication/access` e `PUT/DELETE /apps/{id}/publication/access/grants` em `internal/api/appaccess_handlers.go`, mais as rotas internas `GET /internal/gateway/snapshot` e `POST /internal/gateway/heartbeat` (bearer) em `internal/api/gateway_internal_handlers.go`; registrá-las em `cmd/averitor/main.go`
 - [X] T065 [US4] Validar `appLoginConnectionId` (conexão `identity` de provedor `oidc`; erro `settings.app_login_invalid`) ao salvar `GET/PUT /settings`, em `internal/settings/settings.go` e no handler de configurações em `internal/api/operations_handlers.go`
 - [X] T066 [P] [US4] Acrescentar `config.gatewayUpstream` à normalização da conexão do destino de publicação em `internal/connections/service.go` e o campo no formulário do Coolify em `web/src/pages/IntegrationsPage.ts`
-- [X] T067 [US4] Implementar o gateway em `internal/gateway/server.go`: resolução do host, visibilidades `public` e `protected`, `httputil.ReverseProxy` com `Transport` compartilhado, WebSocket, remoção dos cabeçalhos de identidade recebidos e injeção de `X-Craftero-User-Email`, `X-Craftero-User-Name` e `X-Craftero-Gateway`, `302` para o login em `GET`/`HEAD` e `401` com `loginUrl` nas demais ou quando pede JSON, `403` com página de acesso negado
-- [X] T068 [P] [US4] Implementar o cookie `__Host-craftero_app` (host-only, `HttpOnly`, `Secure`, `SameSite=Lax`, sem `Domain`, `exp = iat + sessionHours`) e a validação do ticket com cache de `jti` de uso único por 2 min em `internal/gateway/cookie.go`
+- [X] T067 [US4] Implementar o gateway em `internal/gateway/server.go`: resolução do host, visibilidades `public` e `protected`, `httputil.ReverseProxy` com `Transport` compartilhado, WebSocket, remoção dos cabeçalhos de identidade recebidos e injeção de `X-Averitor-User-Email`, `X-Averitor-User-Name` e `X-Averitor-Gateway`, `302` para o login em `GET`/`HEAD` e `401` com `loginUrl` nas demais ou quando pede JSON, `403` com página de acesso negado
+- [X] T068 [P] [US4] Implementar o cookie `__Host-averitor_app` (host-only, `HttpOnly`, `Secure`, `SameSite=Lax`, sem `Domain`, `exp = iat + sessionHours`) e a validação do ticket com cache de `jti` de uso único por 2 min em `internal/gateway/cookie.go`
 - [X] T069 [P] [US4] Implementar o cache do snapshot com espera longa, recuo de 1 s a 30 s, gravação em `/data/gateway/snapshot.json` e restauração na subida em `internal/gateway/snapshot.go`; sem snapshot, responder `503` aos hosts
-- [X] T070 [P] [US4] Implementar as rotas reservadas `/_craftero/callback`, `/_craftero/logout` e `/_craftero/health` e o heartbeat de 30 s em `internal/gateway/reserved.go`
-- [X] T071 [US4] Adicionar o subcomando `gateway` (variáveis `CRAFTERO_GATEWAY_*` de `contracts/gateway.md`) em `cmd/craftero/main.go`
+- [X] T070 [P] [US4] Implementar as rotas reservadas `/_averitor/callback`, `/_averitor/logout` e `/_averitor/health` e o heartbeat de 30 s em `internal/gateway/reserved.go`
+- [X] T071 [US4] Adicionar o subcomando `gateway` (variáveis `AVERITOR_GATEWAY_*` de `contracts/gateway.md`) em `cmd/averitor/main.go`
 - [X] T072 [US4] Implementar o job de saúde do acesso em `internal/scheduler/gateway_job.go`: alerta `app_login_unavailable` se há apps `protected` e o provedor não está configurado ou falha na descoberta, ou se o heartbeat do gateway faltou por 3 min; indicador `gateway.receivingTraffic` por host no `GET /apps/{id}/publication`
-- [X] T073 [P] [US4] Adicionar o serviço `gateway` ao `deploy/compose.coolify.yaml` e documentar a topologia (hosts dos apps para o ingresso e o gateway, Traefik só alcançável pelo gateway, `/internal/gateway/*` fora do ingresso, rotação dos segredos, limite de revogação com o Craftero parado) em `deploy/README.md`
+- [X] T073 [P] [US4] Adicionar o serviço `gateway` ao `deploy/compose.coolify.yaml` e documentar a topologia (hosts dos apps para o ingresso e o gateway, Traefik só alcançável pelo gateway, `/internal/gateway/*` fora do ingresso, rotação dos segredos, limite de revogação com o Averitor parado) em `deploy/README.md`
 - [X] T074 [P] [US4] Acrescentar tipos e métodos de acesso em `web/src/api/types.ts` e `web/src/api/client.ts`
 - [X] T075 [US4] Criar `web/src/components/AccessPanel.ts` (visibilidade, aviso e confirmação para tornar público, selo "Público", concessões por e-mail, indicador "Protegido e recebendo tráfego") integrado a `web/src/pages/AppsPage.ts`
 - [X] T076 [P] [US4] Criar a página de acesso negado em `web/src/pages/AppDeniedPage.ts` e a rota `/apps-auth/denied` em `web/src/router.ts`
 - [X] T077 [P] [US4] Acrescentar em `web/src/pages/SettingsPage.ts` a escolha do login dos apps, o endereço de retorno `{PublicURL}/apps-auth/callback` com botão de copiar e os campos `appSessionHours` e `revocationMinutes`, com os textos em `web/src/i18n/pt-BR.json`
 - [X] T078 [P] [US4] Test: painel de acesso, tela de acesso negado e acessibilidade em `tests/e2e/app_access.spec.ts`
-- [X] T079 [US4] Ajustar `scripts/decoupling-check.sh` e `tests/integration/decoupling_test.go` para parar só o Craftero e manter o gateway, conferindo apps protegidos (com sessão) e públicos (FR-032)
+- [X] T079 [US4] Ajustar `scripts/decoupling-check.sh` e `tests/integration/decoupling_test.go` para parar só o Averitor e manter o gateway, conferindo apps protegidos (com sessão) e públicos (FR-032)
 
 **Checkpoint**: US4 funcional e testável sozinha (cenários 4, 5 e 8)
 
@@ -234,10 +234,10 @@ Aplicação web em um único repositório (ver plan.md): `cmd/`, `internal/`, `w
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [X] T097 [P] Test: orçamento de memória do gateway (500 hosts, meta de menos de 64 MB) e do Craftero com a feature (menos de 512 MB) em `tests/memory/rss_test.go`
+- [X] T097 [P] Test: orçamento de memória do gateway (500 hosts, meta de menos de 64 MB) e do Averitor com a feature (menos de 512 MB) em `tests/memory/rss_test.go`
 - [X] T098 [P] Verificar que nenhum texto fixo entrou em `web/src` e que os catálogos estão completos (`tests/e2e/i18n_lint.spec.ts`)
 - [X] T099 [P] Test: auditoria cobre todas as ações novas de `data-model.md` em `tests/integration/audit_coverage_test.go`
-- [X] T100 [P] Atualizar `docs/providers.md` com `Publisher` ampliado, `PublisherCapabilities` e `ReadFile`, e `docs/release-checklist.md` com a topologia do gateway, os segredos `CRAFTERO_GATEWAY_*` e a verificação dos cenários 4 e 8
+- [X] T100 [P] Atualizar `docs/providers.md` com `Publisher` ampliado, `PublisherCapabilities` e `ReadFile`, e `docs/release-checklist.md` com a topologia do gateway, os segredos `AVERITOR_GATEWAY_*` e a verificação dos cenários 4 e 8
 - [X] T101 [P] Atualizar o conjunto de ordem de provisionamento em `specs/001-workspace-governance-platform/contracts/provider-adapters.md` com a leitura das variáveis e `visibility = 'protected'` (referência cruzada para a 002)
 - [ ] T102 Executar e ajustar os 9 cenários de `specs/002-publishing-management/quickstart.md` contra um ambiente real e registrar o resultado em `specs/002-publishing-management/research.md`
 - [X] T103 Revisar a segurança (OWASP Top 10): redirecionamento aberto em `rd`, CSRF no handshake, XSS nos registros exibidos, SSRF em `gatewayUpstream`, validação de e-mail e de nomes, limites de tamanho dos corpos, em `internal/appaccess/`, `internal/gateway/`, `internal/api/publication_handlers.go` e `internal/api/appaccess_handlers.go`

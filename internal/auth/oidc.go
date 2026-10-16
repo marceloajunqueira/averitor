@@ -11,10 +11,10 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/craftero/craftero/internal/config"
+	"github.com/averitor/averitor/internal/config"
 )
 
-// Identity é o que o Craftero usa do provedor de login.
+// Identity é o que o Averitor usa do provedor de login.
 type Identity struct {
 	Subject string
 	Email   string
@@ -52,7 +52,7 @@ func (o *OIDC) Refresh(ctx context.Context, tok *oauth2.Token) (*oauth2.Token, e
 	return o.oauth.TokenSource(ctx, &oauth2.Token{RefreshToken: tok.RefreshToken}).Token()
 }
 
-// NewOIDC descobre o emissor e monta o cliente OAuth2; redirectURL é a URL de callback do Craftero.
+// NewOIDC descobre o emissor e monta o cliente OAuth2; redirectURL é a URL de callback do Averitor.
 func NewOIDC(ctx context.Context, cfg config.OIDC, redirectURL string) (*OIDC, error) {
 	provider, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {

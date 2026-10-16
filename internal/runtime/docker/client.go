@@ -30,9 +30,9 @@ const EditorPort = 13337
 
 // Rótulos usados na reconciliação após reiniciar o servidor.
 const (
-	LabelApp   = "craftero.app"
-	LabelOrg   = "craftero.org"
-	LabelImage = "craftero.image"
+	LabelApp   = "averitor.app"
+	LabelOrg   = "averitor.org"
+	LabelImage = "averitor.image"
 )
 
 var idPattern = regexp.MustCompile(`^[a-z0-9]{8,64}$`)
@@ -43,7 +43,7 @@ var ErrBadID = errors.New("id de app inválido")
 // Config reúne o que o cliente precisa saber da instalação.
 type Config struct {
 	Host        string // ex.: unix:///var/run/docker.sock ou tcp://docker-socket-proxy:2375
-	DataDir     string // /data visto pelo Craftero
+	DataDir     string // /data visto pelo Averitor
 	HostPath    string // o mesmo /data visto pelo Docker do host (usado nos bind mounts)
 	HelperImage string // imagem do contêiner auxiliar (a do workspace)
 	UID         int    // uid/gid do usuário do workspace
@@ -56,7 +56,7 @@ type Client struct {
 	selfID string
 }
 
-// New cria o cliente; o id do próprio Craftero (hostname do contêiner) é usado para conectá-lo às redes dos ambientes.
+// New cria o cliente; o id do próprio Averitor (hostname do contêiner) é usado para conectá-lo às redes dos ambientes.
 func New(cfg Config) (*Client, error) {
 	if cfg.UID < 1 {
 		cfg.UID = 1000
@@ -78,7 +78,7 @@ func New(cfg Config) (*Client, error) {
 
 func (c *Client) Close() error { return c.cli.Close() }
 
-// hostPathFromMounts acha, entre as montagens do contêiner do Craftero, onde dataDir está no host.
+// hostPathFromMounts acha, entre as montagens do contêiner do Averitor, onde dataDir está no host.
 func hostPathFromMounts(mounts []container.MountPoint, dataDir string) (string, bool) {
 	best := ""
 	for _, m := range mounts {
@@ -101,7 +101,7 @@ func hostPathFromMounts(mounts []container.MountPoint, dataDir string) (string, 
 	return "", false
 }
 
-// DetectHostPath descobre, pelo contêiner do próprio Craftero, onde o diretório de dados está no host (pasta ou
+// DetectHostPath descobre, pelo contêiner do próprio Averitor, onde o diretório de dados está no host (pasta ou
 // volume nomeado). Fora de um contêiner mantém o caminho configurado, que então é o mesmo do host.
 func (c *Client) DetectHostPath(ctx context.Context) (string, error) {
 	res, err := c.cli.ContainerInspect(ctx, c.selfID, client.ContainerInspectOptions{})
@@ -123,13 +123,13 @@ func (c *Client) Ping(ctx context.Context) error {
 }
 
 // ContainerName e NetworkName seguem o contrato de runtime.
-func ContainerName(appID string) string { return "craftero-ws-" + appID }
-func NetworkName(appID string) string   { return "craftero-net-" + appID }
+func ContainerName(appID string) string { return "averitor-ws-" + appID }
+func NetworkName(appID string) string   { return "averitor-net-" + appID }
 
-// Addr é o endereço do editor visto pelo Craftero (DNS da rede do ambiente).
+// Addr é o endereço do editor visto pelo Averitor (DNS da rede do ambiente).
 func Addr(appID string) string { return fmt.Sprintf("%s:%d", ContainerName(appID), EditorPort) }
 
-// LocalDir e HostDir devolvem o diretório do app visto pelo Craftero e pelo Docker do host.
+// LocalDir e HostDir devolvem o diretório do app visto pelo Averitor e pelo Docker do host.
 func (c *Client) LocalDir(appID string) string {
 	return filepath.Join(c.cfg.DataDir, "workspaces", appID)
 }
@@ -138,7 +138,7 @@ func (c *Client) HostDir(appID string) string {
 }
 
 // LocalRunDir e HostRunDir são a pasta temporária de arquivos entregues ao ambiente (AGENTS.md, configuração
-// do Zoo Code, chave de implantação). Fica em /data/run/{appId}, com permissão 0700 do Craftero, e é apagada ao parar.
+// do Zoo Code, chave de implantação). Fica em /data/run/{appId}, com permissão 0700 do Averitor, e é apagada ao parar.
 func (c *Client) LocalRunDir(appID string) string { return filepath.Join(c.cfg.DataDir, "run", appID) }
 func (c *Client) HostRunDir(appID string) string  { return filepath.Join(c.cfg.HostPath, "run", appID) }
 
@@ -152,7 +152,7 @@ func checkID(appID string) error {
 // ---------- diretório do app (contêiner auxiliar de vida curta) ----------
 
 // EnsureDataDir cria /data/workspaces/{appId}/home com o dono do workspace.
-// O Craftero cria as pastas (roda sem privilégios) e um contêiner auxiliar só com CAP_CHOWN ajusta o dono.
+// O Averitor cria as pastas (roda sem privilégios) e um contêiner auxiliar só com CAP_CHOWN ajusta o dono.
 func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 	if err := checkID(appID); err != nil {
 		return err
@@ -160,7 +160,7 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 	home := filepath.Join(c.LocalDir(appID), "home")
 	err := os.MkdirAll(home, 0o755)
 	if errors.Is(err, os.ErrPermission) {
-		// /data/workspaces pode ter sido criada como root pelo Docker (origem de uma montagem do auxiliar): devolve-a ao Craftero
+		// /data/workspaces pode ter sido criada como root pelo Docker (origem de uma montagem do auxiliar): devolve-a ao Averitor
 		self := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 		if herr := c.runHelper(ctx, []string{"chown", self, "/w"}, []string{"CHOWN"}); herr != nil {
 			return c.reachable(ctx, herr)
@@ -175,7 +175,7 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 }
 
 // EnsureCacheDir cria /data/cache/{kind}/{key} (cache de pacotes compartilhado pelos ambientes de uma mesma área) e devolve
-// o caminho no host para a montagem. A pasta é de escrita livre: o usuário do ambiente é outro uid, e o Craftero roda sem privilégios.
+// o caminho no host para a montagem. A pasta é de escrita livre: o usuário do ambiente é outro uid, e o Averitor roda sem privilégios.
 func (c *Client) EnsureCacheDir(kind, key string) (string, error) {
 	if !kindPattern.MatchString(kind) || !idPattern.MatchString(key) {
 		return "", ErrBadID
@@ -194,7 +194,7 @@ var kindPattern = regexp.MustCompile(`^[a-z]{2,16}$`)
 
 var workdirRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
-// PrepareWorkdir garante que /home/craftero/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
+// PrepareWorkdir garante que /home/averitor/{name} existe e é do usuário do ambiente antes de ligá-lo. Sem isso o Docker
 // cria essa pasta como root (ela é o ponto de montagem do AGENTS.md) e o editor não consegue criar o .git dentro dela.
 func (c *Client) PrepareWorkdir(ctx context.Context, appID, name string) error {
 	if err := checkID(appID); err != nil {
@@ -252,7 +252,7 @@ func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
 	if c.cfg.HelperImage == "" {
 		return errors.New("imagem do contêiner auxiliar não configurada")
 	}
-	// O Docker cria como root a pasta de origem de uma montagem que não existe; criada aqui, ela fica com o dono do Craftero.
+	// O Docker cria como root a pasta de origem de uma montagem que não existe; criada aqui, ela fica com o dono do Averitor.
 	if err := os.MkdirAll(filepath.Join(c.cfg.DataDir, "workspaces"), 0o755); err != nil {
 		return err
 	}
@@ -260,7 +260,7 @@ func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
 		return err
 	}
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: map[string]string{"craftero.helper": "1"}},
+		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: map[string]string{"averitor.helper": "1"}},
 		HostConfig: &container.HostConfig{
 			Binds:          append([]string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"}, h.binds...),
 			CapDrop:        []string{"ALL"},
@@ -381,14 +381,14 @@ type StartSpec struct {
 	Cmd      []string
 }
 
-// Started devolve o que o Craftero precisa guardar e usar no proxy.
+// Started devolve o que o Averitor precisa guardar e usar no proxy.
 type Started struct {
 	ContainerID string
 	Network     string
 	Addr        string
 }
 
-// Start cria a rede e o contêiner do ambiente, inicia-o e conecta o Craftero à rede. É idempotente.
+// Start cria a rede e o contêiner do ambiente, inicia-o e conecta o Averitor à rede. É idempotente.
 func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 	if err := checkID(spec.AppID); err != nil {
 		return nil, err
@@ -417,7 +417,7 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		swap = spec.MemoryB
 	}
 	pids := int64(1024)
-	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/craftero"}
+	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/averitor"}
 	for _, m := range spec.Mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
 	}
@@ -465,7 +465,7 @@ func (e *StartError) Error() string {
 	return fmt.Sprintf("o ambiente encerrou logo ao iniciar (código %d): %s", e.ExitCode, e.Log)
 }
 
-// startGrace é quanto o Craftero espera para ver se o ambiente se mantém de pé antes de dá-lo como ligado.
+// startGrace é quanto o Averitor espera para ver se o ambiente se mantém de pé antes de dá-lo como ligado.
 const startGrace = 2 * time.Second
 
 // settle confere que o contêiner continua em execução e, se ele já saiu, devolve o código e o fim do log.
@@ -517,7 +517,7 @@ func (c *Client) ensureNetwork(ctx context.Context, name, appID, orgID string) e
 	return err
 }
 
-// connectSelf liga o Craftero à rede do ambiente para alcançar o editor pelo DNS do Docker.
+// connectSelf liga o Averitor à rede do ambiente para alcançar o editor pelo DNS do Docker.
 func (c *Client) connectSelf(ctx context.Context, netName string) {
 	if c.selfID == "" {
 		return
@@ -525,7 +525,7 @@ func (c *Client) connectSelf(ctx context.Context, netName string) {
 	_, _ = c.cli.NetworkConnect(ctx, netName, client.NetworkConnectOptions{Container: c.selfID, EndpointConfig: &network.EndpointSettings{}})
 }
 
-// Stop desconecta o Craftero, remove o contêiner e a rede; o diretório do app permanece. É idempotente.
+// Stop desconecta o Averitor, remove o contêiner e a rede; o diretório do app permanece. É idempotente.
 func (c *Client) Stop(ctx context.Context, appID string) error {
 	if err := checkID(appID); err != nil {
 		return err

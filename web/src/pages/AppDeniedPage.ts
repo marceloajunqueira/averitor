@@ -5,7 +5,7 @@ import { registerRoute } from '../router';
 
 const REASONS = ['unavailable', 'login_failed', 'email_unverified', 'domain'];
 
-/** Tela simples de acesso negado a um app publicado. Abre sem sessão do Craftero (quem só usa apps não precisa de conta). */
+/** Tela simples de acesso negado a um app publicado. Abre sem sessão do Averitor (quem só usa apps não precisa de conta). */
 @customElement('app-denied-page')
 export class AppDeniedPage extends LitElement {
   static override styles = css`
@@ -18,7 +18,7 @@ export class AppDeniedPage extends LitElement {
     main {
       max-width: 440px;
       padding: 32px;
-      border-radius: var(--craftero-radius);
+      border-radius: var(--averitor-radius);
       background: var(--md-sys-color-surface-container-high);
       display: grid;
       gap: 12px;

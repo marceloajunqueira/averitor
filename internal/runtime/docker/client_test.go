@@ -8,21 +8,21 @@ import (
 
 func TestNamesAndAddr(t *testing.T) {
 	id := "0123456789abcdef0123456789abcdef"
-	if ContainerName(id) != "craftero-ws-"+id || NetworkName(id) != "craftero-net-"+id {
+	if ContainerName(id) != "averitor-ws-"+id || NetworkName(id) != "averitor-net-"+id {
 		t.Fatal("nomes fora do contrato")
 	}
-	if Addr(id) != "craftero-ws-"+id+":13337" {
+	if Addr(id) != "averitor-ws-"+id+":13337" {
 		t.Fatalf("Addr = %q", Addr(id))
 	}
 }
 
 func TestPathsUseHostPathForMounts(t *testing.T) {
-	c := &Client{cfg: Config{DataDir: "/data", HostPath: "/srv/craftero"}}
+	c := &Client{cfg: Config{DataDir: "/data", HostPath: "/srv/averitor"}}
 	id := "0123456789abcdef0123456789abcdef"
 	if got, want := c.LocalDir(id), filepath.Join("/data", "workspaces", id); got != want {
 		t.Fatalf("LocalDir = %q", got)
 	}
-	if got, want := c.HostDir(id), filepath.Join("/srv/craftero", "workspaces", id); got != want {
+	if got, want := c.HostDir(id), filepath.Join("/srv/averitor", "workspaces", id); got != want {
 		t.Fatalf("HostDir = %q", got)
 	}
 }
@@ -57,7 +57,7 @@ func TestHelperRequiresImage(t *testing.T) {
 }
 
 func TestParseDU(t *testing.T) {
-	if n, err := parseDU("12345\t/home/craftero\n"); err != nil || n != 12345 {
+	if n, err := parseDU("12345\t/home/averitor\n"); err != nil || n != 12345 {
 		t.Fatalf("parseDU = %d, %v", n, err)
 	}
 	for _, bad := range []string{"", "abc /x", "-5 /x"} {

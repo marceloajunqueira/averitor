@@ -16,7 +16,7 @@ import (
 // ErrMemoryLimit indica que o subprocesso de análise passou do teto de memória e foi encerrado.
 var ErrMemoryLimit = errors.New("a análise passou do limite de memória")
 
-// SubprocessRunner roda `craftero scan <dir>` como processo filho de vida curta, com teto de memória:
+// SubprocessRunner roda `averitor scan <dir>` como processo filho de vida curta, com teto de memória:
 // o limite vai para o runtime do Go (GOMEMLIMIT) e um vigia encerra o processo se a memória residente passar do teto.
 type SubprocessRunner struct {
 	Exe      string   // padrão: o próprio executável

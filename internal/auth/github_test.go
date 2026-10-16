@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/connections"
+	"github.com/averitor/averitor/internal/connections"
 )
 
 func fakeGitHubOAuth(t *testing.T, emails string) *httptest.Server {
@@ -44,7 +44,7 @@ func fakeGitHubOAuth(t *testing.T, emails string) *httptest.Server {
 
 func TestGitHubOAuthUsesPrimaryVerifiedEmail(t *testing.T) {
 	srv := fakeGitHubOAuth(t, `[{"email":"x@outro.com","primary":false,"verified":true},{"email":"maria@acme.com","primary":true,"verified":true},{"email":"nao@acme.com","primary":false,"verified":false}]`)
-	g := NewGitHubOAuth("cid", "csec", srv.URL, "https://craftero.test/auth/callback")
+	g := NewGitHubOAuth("cid", "csec", srv.URL, "https://averitor.test/auth/callback")
 	if u := g.AuthCodeURL("st", "n"); !strings.HasPrefix(u, srv.URL+"/login/oauth/authorize?") || !strings.Contains(u, "client_id=cid") || !strings.Contains(u, "state=st") {
 		t.Fatalf("url = %s", u)
 	}

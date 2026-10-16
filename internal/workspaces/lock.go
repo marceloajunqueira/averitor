@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Clock permite fixar o tempo nos testes.

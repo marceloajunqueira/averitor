@@ -11,14 +11,14 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/pushes"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/pushes"
 )
 
 // HooksAPI recebe os webhooks de push dos repositórios (sem sessão; autenticados por assinatura).

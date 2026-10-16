@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/craftero/craftero/internal/config"
+	"github.com/averitor/averitor/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,20 +14,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/recipes"
-	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/recipes"
+	defaultrecipe "github.com/averitor/averitor/internal/recipes/default"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // fakeRepo é um RepoProvider em memória que conta o que foi criado e permite injetar falhas.
@@ -405,7 +405,7 @@ func newProvEnv(t *testing.T) *provEnv {
 	e.keys = &provisioning.Keys{DB: d, Sealer: sl}
 	deps := &provisioning.StepDeps{
 		Providers: fakeProviders{e.repo, e.pub}, Conns: conns, Runtime: e.rt, Keys: e.keys, Apps: ap, Areas: ar, Users: us,
-		PublicURL: "https://craftero.acme.com", MasterKey: e.key, Poll: time.Millisecond, DeployTimeout: 50 * time.Millisecond,
+		PublicURL: "https://averitor.acme.com", MasterKey: e.key, Poll: time.Millisecond, DeployTimeout: 50 * time.Millisecond,
 	}
 	e.deps = deps
 	e.engine = &provisioning.Engine{
@@ -477,7 +477,7 @@ func TestProvisioningCompletesAllStepsInOrder(t *testing.T) {
 		t.Fatalf("arquivos=%d membros=%v", len(e.repo.files), e.repo.members)
 	}
 	// chaves: leitura para o destino, escrita para o ambiente; a privada de leitura foi entregue ao destino
-	if !e.repo.keys["craftero-publicacao"].ReadOnly || e.repo.keys["craftero-ambiente"].ReadOnly {
+	if !e.repo.keys["averitor-publicacao"].ReadOnly || e.repo.keys["averitor-ambiente"].ReadOnly {
 		t.Fatalf("chaves: %+v", e.repo.keys)
 	}
 	if !strings.Contains(e.pub.keyPEM, "PRIVATE KEY") {
@@ -486,8 +486,8 @@ func TestProvisioningCompletesAllStepsInOrder(t *testing.T) {
 	if _, err := e.keys.Get(e.ctx, app.ID, provisioning.KeyWrite); err != nil {
 		t.Fatalf("chave de escrita não foi guardada: %v", err)
 	}
-	// dois webhooks: deploy (Coolify) e varredura (Craftero) com segredo derivado
-	scan := "https://craftero.acme.com/hooks/repo/gitea/" + app.ID
+	// dois webhooks: deploy (Coolify) e varredura (Averitor) com segredo derivado
+	scan := "https://averitor.acme.com/hooks/repo/gitea/" + app.ID
 	if h, ok := e.repo.hooks[scan]; !ok || h.Secret != provisioning.HookSecret(e.key, app.ID) {
 		t.Fatalf("webhook de varredura: %+v", e.repo.hooks)
 	}

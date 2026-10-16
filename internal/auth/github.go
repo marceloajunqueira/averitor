@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/craftero/craftero/internal/providers/repo/github"
+	"github.com/averitor/averitor/internal/providers/repo/github"
 )
 
 // GitHubOAuth é o login com o GitHub (OAuth 2.0, não OIDC) usando o mesmo GitHub App das integrações.

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 // O ambiente de qualquer agente não recebe as variáveis da publicação (internal/appenv) nem os valores que a pessoa

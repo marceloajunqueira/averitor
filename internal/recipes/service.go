@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
 )
 
 var (

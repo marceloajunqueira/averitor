@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/repo/gitea"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/repo/gitea"
 )
 
 func giteaAdapter(t *testing.T, url, token string) providers.RepoProvider {

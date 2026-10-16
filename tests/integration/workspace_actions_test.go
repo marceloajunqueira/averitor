@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
-// localRuntime roda os comandos de ExecOutput de verdade, numa pasta de teste que faz as vezes de /home/craftero, para
+// localRuntime roda os comandos de ExecOutput de verdade, numa pasta de teste que faz as vezes de /home/averitor, para
 // exercitar o git e o início da prévia sem um Docker.
 type localRuntime struct {
 	*fakeDocker
@@ -35,7 +35,7 @@ func (l *localRuntime) ExecOutput(ctx context.Context, appID, user string, cmd [
 		return "", nil
 	}
 	if strings.Contains(strings.Join(cmd, " "), "/proc/net/tcp") {
-		hint, _ := os.ReadFile(filepath.Join(l.home, "orcamento", ".craftero", "preview.json"))
+		hint, _ := os.ReadFile(filepath.Join(l.home, "orcamento", ".averitor", "preview.json"))
 		listing := l.listing
 		if len(l.onlyPorts) > 0 {
 			listing = ""
@@ -50,11 +50,11 @@ func (l *localRuntime) ExecOutput(ctx context.Context, appID, user string, cmd [
 				}
 			}
 		}
-		return listing + "---craftero---\n" + string(hint), nil
+		return listing + "---averitor---\n" + string(hint), nil
 	}
 	args := make([]string, len(cmd))
 	for i, a := range cmd {
-		args[i] = strings.ReplaceAll(a, "/home/craftero", l.home)
+		args[i] = strings.ReplaceAll(a, "/home/averitor", l.home)
 	}
 	c := exec.CommandContext(ctx, args[0], args[1:]...)
 	c.Env = append(os.Environ(), "HOME="+l.home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0",
@@ -151,7 +151,7 @@ func TestChangesListsFilesAgainstOriginMain(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.work, "velho.txt")); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(e.home, ".craftero", "agent-notice.txt"), "state_reset\n")
+	write(t, filepath.Join(e.home, ".averitor", "agent-notice.txt"), "state_reset\n")
 	got, err = e.svc.Changes(e.ctx, e.maria, e.app.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -179,11 +179,11 @@ func TestSavePushesFastForwardAndRemembersTheResult(t *testing.T) {
 	if err != nil || res.Result != workspaces.SavePushed || res.Commit == "" {
 		t.Fatalf("save = %+v %v", res, err)
 	}
-	if msg := sh(t, e.origin, "git", "log", "-1", "--format=%s", "main"); msg != "Alterações feitas no Craftero" {
+	if msg := sh(t, e.origin, "git", "log", "-1", "--format=%s", "main"); msg != "Alterações feitas no Averitor" {
 		t.Errorf("mensagem do commit = %q", msg)
 	}
-	if !strings.HasPrefix(e.read(t, ".craftero/last-save.txt"), "pushed\n") {
-		t.Errorf("last-save = %q", e.read(t, ".craftero/last-save.txt"))
+	if !strings.HasPrefix(e.read(t, ".averitor/last-save.txt"), "pushed\n") {
+		t.Errorf("last-save = %q", e.read(t, ".averitor/last-save.txt"))
 	}
 	var details string
 	if err := e.d.Read.QueryRow(`SELECT details FROM audit_log WHERE action='workspace.save' ORDER BY ts DESC LIMIT 1`).Scan(&details); err != nil || !strings.Contains(details, `"result":"pushed"`) || strings.Contains(details, "novo.py") {
@@ -212,14 +212,14 @@ func TestSaveNeverMergesWhenOriginAdvanced(t *testing.T) {
 	if got := sh(t, e.origin, "git", "rev-parse", "main"); got != remoteHead {
 		t.Error("o repositório não pode ser alterado no conflito")
 	}
-	if sh(t, e.work, "git", "log", "-1", "--format=%s") != "Alterações feitas no Craftero" {
+	if sh(t, e.work, "git", "log", "-1", "--format=%s") != "Alterações feitas no Averitor" {
 		t.Error("o trabalho precisa ficar no commit local")
 	}
 	if _, err := os.Stat(filepath.Join(e.work, "remoto.txt")); err == nil {
 		t.Error("não pode mesclar sozinho")
 	}
-	if !strings.HasPrefix(e.read(t, ".craftero/last-save.txt"), "conflict\n") {
-		t.Errorf("last-save = %q", e.read(t, ".craftero/last-save.txt"))
+	if !strings.HasPrefix(e.read(t, ".averitor/last-save.txt"), "conflict\n") {
+		t.Errorf("last-save = %q", e.read(t, ".averitor/last-save.txt"))
 	}
 	if ch, _ := e.svc.Changes(e.ctx, e.maria, e.app.ID); ch.Ahead != 1 {
 		t.Errorf("ahead = %d", ch.Ahead)
@@ -234,8 +234,8 @@ func TestSaveReportsUnreachableRepository(t *testing.T) {
 	if !errors.Is(err, workspaces.ErrRepoUnreachable) || res.Result != workspaces.SaveUnreachable {
 		t.Fatalf("save = %+v %v", res, err)
 	}
-	if !strings.HasPrefix(e.read(t, ".craftero/last-save.txt"), "unreachable\n") {
-		t.Errorf("last-save = %q", e.read(t, ".craftero/last-save.txt"))
+	if !strings.HasPrefix(e.read(t, ".averitor/last-save.txt"), "unreachable\n") {
+		t.Errorf("last-save = %q", e.read(t, ".averitor/last-save.txt"))
 	}
 }
 
@@ -298,7 +298,7 @@ func TestPreviewStartsOnceAndReportsRunningQuickly(t *testing.T) {
 	e.setPreview(t, "python3 -m http.server {{preview.port}} --bind 0.0.0.0", port)
 	e.svc.Runtime.(*localRuntime).onlyPorts = []int{port}
 	t.Cleanup(func() {
-		if pid := strings.TrimSpace(e.read(t, ".craftero/preview.pid")); pid != "" {
+		if pid := strings.TrimSpace(e.read(t, ".averitor/preview.pid")); pid != "" {
 			_ = exec.Command("kill", pid).Run()
 		}
 	})
@@ -309,8 +309,8 @@ func TestPreviewStartsOnceAndReportsRunningQuickly(t *testing.T) {
 	if err != nil || res.State != workspaces.PreviewStarting {
 		t.Fatalf("iniciar = %+v %v", res, err)
 	}
-	pid := strings.TrimSpace(e.read(t, ".craftero/preview.pid"))
-	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State == workspaces.PreviewFailed || pid != strings.TrimSpace(e.read(t, ".craftero/preview.pid")) {
+	pid := strings.TrimSpace(e.read(t, ".averitor/preview.pid"))
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State == workspaces.PreviewFailed || pid != strings.TrimSpace(e.read(t, ".averitor/preview.pid")) {
 		t.Fatalf("não pode iniciar uma segunda instância: %+v", res)
 	}
 	deadline := time.Now().Add(10 * time.Second) // SC-009
@@ -328,7 +328,7 @@ func TestPreviewStartsOnceAndReportsRunningQuickly(t *testing.T) {
 		t.Errorf("url = %q", res.URL)
 	}
 	// porta já aberta (por um clique anterior ou pela IA): não inicia de novo
-	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewRunning || strings.TrimSpace(e.read(t, ".craftero/preview.pid")) != pid {
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewRunning || strings.TrimSpace(e.read(t, ".averitor/preview.pid")) != pid {
 		t.Fatalf("porta aberta = %+v", res)
 	}
 }
@@ -348,12 +348,12 @@ func TestPreviewFailsAfterTheDeadline(t *testing.T) {
 func TestPublicationErrorFileFollowsTheLastPublication(t *testing.T) {
 	e := newActionsEnv(t)
 	e.svc.SyncPublicationError(e.ctx, e.app.ID, true, "building", "ModuleNotFoundError: x\n")
-	got := e.read(t, ".craftero/last-publication-error.txt")
+	got := e.read(t, ".averitor/last-publication-error.txt")
 	if !strings.Contains(got, "failed_stage=building") || !strings.Contains(got, "ModuleNotFoundError") {
 		t.Fatalf("arquivo = %q", got)
 	}
 	e.svc.SyncPublicationError(e.ctx, e.app.ID, false, "", "")
-	if _, err := os.Stat(filepath.Join(e.home, ".craftero", "last-publication-error.txt")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(e.home, ".averitor", "last-publication-error.txt")); !os.IsNotExist(err) {
 		t.Error("publicação que deu certo apaga o arquivo")
 	}
 }

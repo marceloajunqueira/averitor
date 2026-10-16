@@ -8,11 +8,11 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 type fakeValidator struct {

@@ -9,10 +9,10 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/users"
 )
 
 type fakeIDP struct {

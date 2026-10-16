@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Providers cria os adaptadores a partir das conexões (implementado por providers.Registry).
@@ -45,7 +45,7 @@ type StepDeps struct {
 	Apps      *apps.Repo
 	Areas     *areas.Repo
 	Users     *users.Store
-	PublicURL string // endereço do Craftero, usado no webhook de varredura
+	PublicURL string // endereço do Averitor, usado no webhook de varredura
 	MasterKey []byte
 	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
 	DefaultImage string
@@ -202,7 +202,7 @@ func (d *StepDeps) repository(ctx context.Context, env *Env) (map[string]any, er
 			return nil, err
 		}
 	}
-	rr, err := repo.EnsureRepo(ctx, providers.RepoSpec{Area: remote, Name: env.App.Name, Description: "App " + env.App.Name + " (Craftero)"})
+	rr, err := repo.EnsureRepo(ctx, providers.RepoSpec{Area: remote, Name: env.App.Name, Description: "App " + env.App.Name + " (Averitor)"})
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +267,8 @@ func (d *StepDeps) deployKeys(ctx context.Context, env *Env) (map[string]any, er
 	for _, k := range []struct {
 		kind, title string
 		readOnly    bool
-	}{{KeyRead, "craftero-publicacao", true}, {KeyWrite, "craftero-ambiente", false}} {
-		pair, err := d.Keys.Ensure(ctx, env.App.ID, k.kind, "craftero-"+env.App.Name+"-"+k.kind)
+	}{{KeyRead, "averitor-publicacao", true}, {KeyWrite, "averitor-ambiente", false}} {
+		pair, err := d.Keys.Ensure(ctx, env.App.ID, k.kind, "averitor-"+env.App.Name+"-"+k.kind)
 		if err != nil {
 			return nil, err
 		}
@@ -329,13 +329,13 @@ func (d *StepDeps) publication(ctx context.Context, env *Env) (map[string]any, e
 	rr := remoteRepo(env)
 	app, err := pub.EnsureApp(ctx, providers.PublishSpec{
 		Project: proj, Name: env.Area.Slug + "-" + env.App.Name, Repo: rr, Branch: rr.DefaultBranch,
-		ReadKeyPEM: key.PrivatePEM, ReadKeyTitle: "craftero-" + env.App.Name + "-" + shortID(env.App.ID), InstantDeploy: true,
+		ReadKeyPEM: key.PrivatePEM, ReadKeyTitle: "averitor-" + env.App.Name + "-" + shortID(env.App.ID), InstantDeploy: true,
 		AppID: env.App.ID,
 	})
 	if err != nil {
 		return nil, err
 	}
-	// guardado já: se as etapas seguintes falharem, excluir o app do Craftero também remove este do destino
+	// guardado já: se as etapas seguintes falharem, excluir o app do Averitor também remove este do destino
 	early, _ := json.Marshal(map[string]any{"project": proj.UUID, "appUuid": app.UUID, "appName": app.Name})
 	if err := d.Apps.SetRefs(ctx, env.App.ID, env.App.RepoRef, string(early), env.App.PublicURL); err != nil {
 		return nil, err

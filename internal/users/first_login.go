@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // UpsertLogin cria o usuário no primeiro login (perfil user, sem áreas) ou atualiza o último acesso.

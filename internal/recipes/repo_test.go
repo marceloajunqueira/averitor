@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 func seedConn(t *testing.T, d *db.DB, org string) string {

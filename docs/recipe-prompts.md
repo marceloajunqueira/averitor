@@ -1,6 +1,6 @@
 # Instruções da IA: blocos e stacks
 
-O AGENTS.md de cada ambiente é montado pelo Craftero a partir de blocos (`internal/prompts`), e não digitado inteiro na Receita.
+O AGENTS.md de cada ambiente é montado pelo Averitor a partir de blocos (`internal/prompts`), e não digitado inteiro na Receita.
 
 ## Ordem de montagem
 
@@ -13,7 +13,7 @@ O AGENTS.md de cada ambiente é montado pelo Craftero a partir de blocos (`inter
 7. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita". É só para o que for realmente extra; o que faz parte do fluxo normal tem lista própria.
 8. **Este app**: nome e pasta de trabalho.
 
-Nos agentes de conversa (OpenCode, OpenHands) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Craftero.
+Nos agentes de conversa (OpenCode, OpenHands) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Averitor.
 O uso dos botões da barra do topo é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um exemplo de instruções realmente extras está em [agents-exemplo.md](agents-exemplo.md).
 
 Marcadores trocados nos blocos da plataforma (nunca no texto livre da Receita):
@@ -57,7 +57,7 @@ Valores novos de uma opção são um arquivo `.md` em `blocks/option/<nome>/` e 
 
 ## Node.js no ambiente
 
-A stack `react` precisa de Node.js e npm, que a imagem base (`workspace-image/Dockerfile.base`) copia da imagem oficial `node`. O `package.json` do app é instalado como o `requirements.txt`: ao ligar o ambiente (`lib/common.sh`) e antes de cada prévia (`depsScript`), só quando o `package.json` ou o `package-lock.json` muda; o andamento aparece em `~/.craftero/deps.status`.
+A stack `react` precisa de Node.js e npm, que a imagem base (`workspace-image/Dockerfile.base`) copia da imagem oficial `node`. O `package.json` do app é instalado como o `requirements.txt`: ao ligar o ambiente (`lib/common.sh`) e antes de cada prévia (`depsScript`), só quando o `package.json` ou o `package-lock.json` muda; o andamento aparece em `~/.averitor/deps.status`.
 A prévia do app é servida sob um endereço com prefixo e o proxy o remove antes de chegar ao app, então o modelo do React usa `base: './'` e chamadas relativas (`fetch('api/health')`).
 
 ## Spec Kit nos ambientes
@@ -66,7 +66,7 @@ A imagem do editor traz o Spec Kit pronto em `/opt/speckit` (cópia de `workspac
 
 ## O que a pessoa pode configurar nos ambientes com editor
 
-O `settings.json` do editor é regerado a cada ligação, mas as chaves que a pessoa mudou nele são mantidas (as que diferem do que o Craftero gerou da última vez, em `~/.craftero/settings.generated.json`). O que o agente e a Receita definem, como a trava de IA no Zoo Code, sempre vale sobre o que a pessoa escreveu. Se o arquivo tiver comentários ou não for um JSON válido, as mudanças dele não são mantidas. MCP, comandos e skills da pessoa ficam em arquivos próprios (`mcp.json`, `.roo/`, `.github/skills`) e não são tocados.
+O `settings.json` do editor é regerado a cada ligação, mas as chaves que a pessoa mudou nele são mantidas (as que diferem do que o Averitor gerou da última vez, em `~/.averitor/settings.generated.json`). O que o agente e a Receita definem, como a trava de IA no Zoo Code, sempre vale sobre o que a pessoa escreveu. Se o arquivo tiver comentários ou não for um JSON válido, as mudanças dele não são mantidas. MCP, comandos e skills da pessoa ficam em arquivos próprios (`mcp.json`, `.roo/`, `.github/skills`) e não são tocados.
 
 ## Limitações
 

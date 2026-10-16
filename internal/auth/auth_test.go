@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/users"
 )
 
 func setup(t *testing.T) (*Sessions, *users.Store, string, *users.User) {

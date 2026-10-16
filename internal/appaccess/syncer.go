@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // Syncer leva a política de cada app ao provedor de acesso (Cloudflare Zero Trust) e guarda o resultado. Só chama o
@@ -112,7 +112,7 @@ func (y *Syncer) one(ctx context.Context, prov providers.AccessProvider, pname, 
 		}
 		return y.forget(ctx, appID)
 	}
-	spec := providers.AccessSpec{Name: "Craftero: " + d.App.Name, Host: host, Public: d.Policy.Mode == ModePublic, Emails: d.Emails}
+	spec := providers.AccessSpec{Name: "Averitor: " + d.App.Name, Host: host, Public: d.Policy.Mode == ModePublic, Emails: d.Emails}
 	hash := specHash(pname, spec)
 	var cur providers.RemoteAccess
 	if row != nil && row.Provider == pname {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 func TestRecordStoresEventAndRedactsSecrets(t *testing.T) {

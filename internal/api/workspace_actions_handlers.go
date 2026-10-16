@@ -3,10 +3,10 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // editorAction roda uma ação da barra do editor (a pessoa precisa estar com o bloqueio de edição do ambiente).

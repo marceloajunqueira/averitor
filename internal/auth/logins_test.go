@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/config"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 func newLogins(t *testing.T) (*ConnLogins, *connections.Service, string) {
@@ -22,7 +22,7 @@ func newLogins(t *testing.T) (*ConnLogins, *connections.Service, string) {
 	org := dbtest.SeedOrg(t, d)
 	sl, _ := secrets.New(bytes.Repeat([]byte{4}, 32))
 	svc := connections.New(d, sl, nil)
-	return &ConnLogins{Conns: svc, RedirectURL: "https://craftero.test/auth/callback"}, svc, org
+	return &ConnLogins{Conns: svc, RedirectURL: "https://averitor.test/auth/callback"}, svc, org
 }
 
 // issuer sobe um emissor OIDC mínimo (só a descoberta) e conta quantas vezes ela foi pedida.
@@ -136,11 +136,11 @@ func TestForAppsNeverOffersOrBuildsTheGitHubLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// o login do Craftero continua oferecendo os dois; o dos apps só o OIDC
+	// o login do Averitor continua oferecendo os dois; o dos apps só o OIDC
 	if opts, _ := l.Options(ctx, org); len(opts) != 2 {
-		t.Fatalf("login do Craftero = %+v", opts)
+		t.Fatalf("login do Averitor = %+v", opts)
 	}
-	apps := &ConnLogins{Conns: svc, RedirectURL: "https://craftero.test/apps-auth/callback", ForApps: true}
+	apps := &ConnLogins{Conns: svc, RedirectURL: "https://averitor.test/apps-auth/callback", ForApps: true}
 	opts, _ := apps.Options(ctx, org)
 	if len(opts) != 1 || opts[0].ID != ms.ID {
 		t.Fatalf("login dos apps = %+v", opts)

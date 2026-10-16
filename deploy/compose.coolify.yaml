@@ -1,57 +1,57 @@
-# Instalação do Craftero no mesmo servidor do Coolify onde os apps vão ficar. O Craftero entra na rede "coolify" e
+# Instalação do Averitor no mesmo servidor do Coolify onde os apps vão ficar. O Averitor entra na rede "coolify" e
 # conversa com o Coolify pelo endereço interno (por exemplo, http://coolify:8080 na integração de publicação), sem
 # passar pela internet. Em um servidor sem Coolify a rede externa "coolify" não existe: crie-a ou use outro arquivo.
 #
 # Esta versão não tem o gateway de acesso aos apps: use-a quando a proteção dos apps é feita por fora (por exemplo, Cloudflare
-# Access) ou quando os apps não precisam de login. Para o gateway do Craftero, use deploy/compose.coolify.gateway.yaml (no
-# Coolify, em "Docker Compose Location"): é este mesmo arquivo mais o serviço gateway e as variáveis CRAFTERO_GATEWAY_*.
+# Access) ou quando os apps não precisam de login. Para o gateway do Averitor, use deploy/compose.coolify.gateway.yaml (no
+# Coolify, em "Docker Compose Location"): é este mesmo arquivo mais o serviço gateway e as variáveis AVERITOR_GATEWAY_*.
 #
 # Tudo é configurado por variáveis de ambiente (${VAR:-padrão}), para o arquivo não precisar ser editado. Valor em branco (${VAR:-}) = obrigatória: o Coolify
 # não deixa salvar vazia. Variáveis opcionais não aparecem aqui (ver o final do bloco environment).
 #
-# O Craftero nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
+# O Averitor nunca recebe o socket do Docker diretamente: o docker-socket-proxy expõe só as
 # chamadas necessárias (contêineres, redes, imagens e exec).
 
 services:
-  craftero:
+  averitor:
     # Constrói a imagem a partir do repositório. O contexto é a pasta do projeto: no Coolify é a raiz do repositório; fora
     # dele rode a partir da raiz com "docker compose --project-directory . -f deploy/compose.coolify.yaml up -d". Para usar uma imagem já publicada,
-    # defina CRAFTERO_IMAGE e remova o bloco build.
+    # defina AVERITOR_IMAGE e remova o bloco build.
     build:
-      context: ${CRAFTERO_BUILD_CONTEXT:-.}
-      dockerfile: ${CRAFTERO_DOCKERFILE:-deploy/Dockerfile}
-    image: ${CRAFTERO_IMAGE:-craftero:latest}
+      context: ${AVERITOR_BUILD_CONTEXT:-.}
+      dockerfile: ${AVERITOR_DOCKERFILE:-deploy/Dockerfile}
+    image: ${AVERITOR_IMAGE:-averitor:latest}
     restart: unless-stopped
     depends_on: [docker-proxy]
     # No Coolify, aponte o domínio para a porta 8080. Fora dele, acrescente "ports: ['8080:8080']".
     expose:
       - "8080"
     volumes:
-      # Volume nomeado: o Craftero descobre sozinho onde ele fica no host (os ambientes de trabalho montam
+      # Volume nomeado: o Averitor descobre sozinho onde ele fica no host (os ambientes de trabalho montam
       # subpastas dele). O Coolify não aceita variáveis no destino do volume, por isso o caminho é fixo.
-      - craftero_data:/data
+      - averitor_data:/data
     environment:
       # Endereço público (com https://) e e-mail do primeiro admin.
-      CRAFTERO_PUBLIC_URL: ${CRAFTERO_PUBLIC_URL:-}
-      CRAFTERO_BOOTSTRAP_ADMIN_EMAIL: ${CRAFTERO_BOOTSTRAP_ADMIN_EMAIL:-}
+      AVERITOR_PUBLIC_URL: ${AVERITOR_PUBLIC_URL:-}
+      AVERITOR_BOOTSTRAP_ADMIN_EMAIL: ${AVERITOR_BOOTSTRAP_ADMIN_EMAIL:-}
       # 32 bytes em base64 ou hexadecimal; gere com: openssl rand -base64 32. Não perca: sem ela as credenciais gravadas não abrem.
-      CRAFTERO_SECRET_KEY: ${CRAFTERO_SECRET_KEY:-}
-      CRAFTERO_DATA_DIR: /data
-      CRAFTERO_DOCKER_HOST: ${CRAFTERO_DOCKER_HOST:-tcp://docker-proxy:2375}
+      AVERITOR_SECRET_KEY: ${AVERITOR_SECRET_KEY:-}
+      AVERITOR_DATA_DIR: /data
+      AVERITOR_DOCKER_HOST: ${AVERITOR_DOCKER_HOST:-tcp://docker-proxy:2375}
       # Imagem do ambiente de edição (publicada por .github/workflows/workspace-image.yml): o Docker baixa sozinho.
-      CRAFTERO_WORKSPACE_IMAGE: ${CRAFTERO_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/craftero-workspace:latest}
-      # Agentes de conversa: em branco, a imagem é derivada da padrão (craftero-workspace-opencode); CRAFTERO_ENABLE_AGENTS=opencode
+      AVERITOR_WORKSPACE_IMAGE: ${AVERITOR_WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/averitor-workspace:latest}
+      # Agentes de conversa: em branco, a imagem é derivada da padrão (averitor-workspace-opencode); AVERITOR_ENABLE_AGENTS=opencode
       # libera, nesta instalação, um agente ainda em validação.
-      CRAFTERO_WORKSPACE_IMAGE_OPENCODE: ${CRAFTERO_WORKSPACE_IMAGE_OPENCODE:-}
-      CRAFTERO_WORKSPACE_IMAGE_OPENHANDS: ${CRAFTERO_WORKSPACE_IMAGE_OPENHANDS:-}
-      CRAFTERO_ENABLE_AGENTS: ${CRAFTERO_ENABLE_AGENTS:-}
-      CRAFTERO_WORKSPACE_UID: ${CRAFTERO_WORKSPACE_UID:-1000}
+      AVERITOR_WORKSPACE_IMAGE_OPENCODE: ${AVERITOR_WORKSPACE_IMAGE_OPENCODE:-}
+      AVERITOR_WORKSPACE_IMAGE_OPENHANDS: ${AVERITOR_WORKSPACE_IMAGE_OPENHANDS:-}
+      AVERITOR_ENABLE_AGENTS: ${AVERITOR_ENABLE_AGENTS:-}
+      AVERITOR_WORKSPACE_UID: ${AVERITOR_WORKSPACE_UID:-1000}
       # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do
       # admin para cadastrar o login em Integrações (por exemplo, o GitHub). Deixa de valer quando um login fica ativo.
-      CRAFTERO_BOOTSTRAP_TOKEN: ${CRAFTERO_BOOTSTRAP_TOKEN:-}
-      # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente CRAFTERO_OIDC_ISSUER,
-      # CRAFTERO_OIDC_CLIENT_ID e CRAFTERO_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, CRAFTERO_DATA_HOST_PATH.
-    # O Craftero precisa de duas redes (a do projeto, com o docker-proxy, e a "coolify"). O Traefik escolhe o IP de uma delas
+      AVERITOR_BOOTSTRAP_TOKEN: ${AVERITOR_BOOTSTRAP_TOKEN:-}
+      # Opcionais, fora do compose por causa do Coolify: para um OIDC inicial acrescente AVERITOR_OIDC_ISSUER,
+      # AVERITOR_OIDC_CLIENT_ID e AVERITOR_OIDC_CLIENT_SECRET (os três); para dados em pasta do host, AVERITOR_DATA_HOST_PATH.
+    # O Averitor precisa de duas redes (a do projeto, com o docker-proxy, e a "coolify"). O Traefik escolhe o IP de uma delas
     # ao acaso e, se pegar a do projeto, que ele não alcança, o domínio dá timeout até reiniciar. A etiqueta fixa a "coolify".
     networks: [default, coolify]
     labels:
@@ -59,7 +59,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: ${CRAFTERO_MEMORY_LIMIT:-512M}
+          memory: ${AVERITOR_MEMORY_LIMIT:-512M}
 
   docker-proxy:
     image: ${DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:latest}
@@ -74,11 +74,11 @@ services:
       # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    # Fica só na rede deste projeto (com o Craftero): nenhum outro contêiner do servidor alcança o Docker.
+    # Fica só na rede deste projeto (com o Averitor): nenhum outro contêiner do servidor alcança o Docker.
     networks: [default]
 
 volumes:
-  craftero_data: {}
+  averitor_data: {}
 
 networks:
   coolify:

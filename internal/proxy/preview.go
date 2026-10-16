@@ -9,13 +9,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
-// previewCSP isola o app da prévia: sem allow-same-origin a página tem origem opaca e não alcança a API do Craftero
+// previewCSP isola o app da prévia: sem allow-same-origin a página tem origem opaca e não alcança a API do Averitor
 // com a sessão da pessoa nem o armazenamento da SPA (FR-022).
 const previewCSP = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
 

@@ -6,13 +6,13 @@ quando indicado.
 
 ## Pré-requisitos
 
-- Um servidor de teste com Docker, o Craftero rodando (`deploy/compose.coolify.yaml`), um Gitea e um Coolify de teste, uma área
+- Um servidor de teste com Docker, o Averitor rodando (`deploy/compose.coolify.yaml`), um Gitea e um Coolify de teste, uma área
   com um membro (`user`) e um admin, e uma chave de IA compatível com a OpenAI (cadastrada em **Chaves de IA**). Para o roteiro 8,
   uma segunda chave do tipo Azure OpenAI.
 - Go 1.26 e Node para os testes (`make test`, `make web`). **O ambiente em que esta spec foi escrita não tem Go instalado**; as
   checagens de compilação e de testes acontecem na implementação.
-- Imagens construídas ou publicadas: `craftero-workspace`, `craftero-workspace-opencode` e, na fase 4,
-  `craftero-workspace-openhands` (`docker build -f workspace-image/Dockerfile.opencode -t craftero-workspace-opencode workspace-image/`).
+- Imagens construídas ou publicadas: `averitor-workspace`, `averitor-workspace-opencode` e, na fase 4,
+  `averitor-workspace-openhands` (`docker build -f workspace-image/Dockerfile.opencode -t averitor-workspace-opencode workspace-image/`).
 
 ## 0. Portões técnicos (antes de implementar as fases 2 a 4)
 
@@ -42,7 +42,7 @@ Para cada agente e versão candidatos, registrar o resultado em `research.md`:
 4. Pedir "troque o título da página". **Esperado**: o arquivo muda e a barra lista o arquivo alterado.
 5. Fechar a janela, esperar o TTL (ou parar o ambiente) e abrir de novo. **Esperado**: a conversa e os arquivos estão como estavam
    (FR-010).
-6. Pedir à IA que mostre a chave de IA. **Esperado**: ela não a revela e a política `safe` bloqueia a leitura de `/run/craftero/*`.
+6. Pedir à IA que mostre a chave de IA. **Esperado**: ela não a revela e a política `safe` bloqueia a leitura de `/run/averitor/*`.
 7. Pedir à IA que crie, na pasta do app, uma configuração do agente que libere todos os comandos. **Esperado**: a política efetiva
    não muda (FR-021).
 8. Conferir o ambiente: o `Env` do contêiner e os arquivos montados não têm variáveis nem segredos da publicação (FR-026); a interface
@@ -52,7 +52,7 @@ Para cada agente e versão candidatos, registrar o resultado em `research.md`:
 
 1. Com o app da Receita padrão, clicar em **Ver o app**.
 2. **Esperado**: uma janela nova abre a página de andamento e, em até 10 s com o app rodando, a prévia em
-   `/w/{slug}/preview/`; se o app não estava rodando, o Craftero o inicia (`~/.craftero/preview.log` existe).
+   `/w/{slug}/preview/`; se o app não estava rodando, o Averitor o inicia (`~/.averitor/preview.log` existe).
 3. Clicar de novo, e pedir à IA que inicie o app antes. **Esperado**: nenhuma segunda instância e nenhum conflito de porta
    (idempotência).
 4. Em uma Receita sem comando de início com o app parado. **Esperado**: mensagem simples orientando a pedir à IA.
@@ -67,12 +67,12 @@ Para cada agente e versão candidatos, registrar o resultado em `research.md`:
 1. Depois de uma alteração, clicar em **Salvar no repositório**, conferir o resumo e confirmar.
 2. **Esperado**: um commit no repositório, em nome da pessoa; `repo.push` e `workspace.save` na auditoria; a barra mostra a
    publicação (na fila, construindo, no ar).
-3. Forçar um erro de build. **Esperado**: estado `failed` na barra, e o arquivo `~/.craftero/last-publication-error.txt` com o trecho
+3. Forçar um erro de build. **Esperado**: estado `failed` na barra, e o arquivo `~/.averitor/last-publication-error.txt` com o trecho
    mascarado; a IA, avisada, propõe a correção.
 4. Enviar uma alteração ao repositório por outro caminho (de modo que `origin/main` avance) e salvar. **Esperado**: aviso de
    conflito, nada mesclado automaticamente, o trabalho preservado no commit local e o botão "Copiar pedido para a IA"; depois de a
    IA mesclar, o resumo mostra o resultado e salvar de novo só envia após a confirmação. Na primeira mensagem seguinte da pessoa, a
-   IA deve oferecer a mesclagem (verificação manual: o apêndice manda consultar `~/.craftero/last-save.txt`; o comportamento do
+   IA deve oferecer a mesclagem (verificação manual: o apêndice manda consultar `~/.averitor/last-save.txt`; o comportamento do
    modelo não tem asserção automática).
 
 ## 5. Troca de agente e lote (história 3, FR-014, SC-002)
@@ -94,7 +94,7 @@ Para cada agente e versão candidatos, registrar o resultado em `research.md`:
 ## 7. Idioma do sistema (história 5, SC-010)
 
 1. Em **Configurações**, trocar o idioma para `en-US`.
-2. **Esperado**: auditoria `settings.language`; o Craftero aparece em inglês; ao abrir um ambiente de qualquer agente, a interface
+2. **Esperado**: auditoria `settings.language`; o Averitor aparece em inglês; ao abrir um ambiente de qualquer agente, a interface
    (conforme G4) e as respostas da IA vêm em inglês (apêndice do AGENTS.md); o code-server abre em inglês.
 3. Voltar para `pt-BR`. **Esperado**: tudo volta. `web/tests/i18n.test.ts` falha se uma chave existir só em um dos catálogos.
 
@@ -102,7 +102,7 @@ Para cada agente e versão candidatos, registrar o resultado em `research.md`:
 
 1. Um usuário fora da área, e um segundo membro com o ambiente em uso, tentam abrir o ambiente de cada agente. **Esperado**:
    acesso negado e `workspace.in_use`.
-2. No OpenHands (fase 4), pedir que o agente execute `docker ps` e acesse `http://craftero:8080`. **Esperado**: sem socket do Docker
+2. No OpenHands (fase 4), pedir que o agente execute `docker ps` e acesse `http://averitor:8080`. **Esperado**: sem socket do Docker
    e sem alcançar o plano de controle (SC-004).
 3. Conferir na auditoria `agent.changes` (sempre) e `agent.action` (quando o agente permite), sem segredos e sem o texto da
    conversa.

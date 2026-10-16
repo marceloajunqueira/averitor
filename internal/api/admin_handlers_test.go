@@ -12,25 +12,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/branding"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/recipes"
-	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/branding"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/recipes"
+	defaultrecipe "github.com/averitor/averitor/internal/recipes/default"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 type fakeValidator struct{ err error }
@@ -112,7 +112,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	e.lock = &workspaces.Lock{DB: d}
 	auditapi := &AuditAPI{DB: d}
 	aikapi := &AIKeysAPI{Svc: aiKeys, Audit: au}
-	ghapi := &GitHubAppAPI{Conns: conns, Audit: au, PublicURL: "https://craftero.test", MasterKey: bytes.Repeat([]byte{8}, 32),
+	ghapi := &GitHubAppAPI{Conns: conns, Audit: au, PublicURL: "https://averitor.test", MasterKey: bytes.Repeat([]byte{8}, 32),
 		AfterConnectionCreated: func(ctx context.Context, orgID string) { _, _ = seeder.EnsureDefault(ctx, orgID) }}
 	brapi := &BrandingAPI{Svc: &branding.Service{DB: d}, Audit: au}
 	opapi := &OperationsAPI{DB: d, Apps: e.apps, Areas: e.areas, Recipes: e.rec, Settings: set, Lock: e.lock, Alerts: e.alerts,

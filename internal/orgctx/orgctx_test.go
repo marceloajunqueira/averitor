@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 func TestEnsureDefaultCreatesOnceAndReuses(t *testing.T) {

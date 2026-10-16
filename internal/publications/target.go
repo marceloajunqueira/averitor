@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // ErrNoPublication indica que o app ainda não tem aplicação criada no destino de publicação.

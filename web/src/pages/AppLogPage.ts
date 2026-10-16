@@ -10,7 +10,7 @@ import { navigate, registerRoute } from '../router';
 
 const POLL_MS = 2000;
 
-/** Página de depuração de um app: as etapas da criação e o registro detalhado do que o Craftero fez e recebeu. */
+/** Página de depuração de um app: as etapas da criação e o registro detalhado do que o Averitor fez e recebeu. */
 @customElement('app-log-page')
 export class AppLogPage extends LitElement {
   static override styles = [

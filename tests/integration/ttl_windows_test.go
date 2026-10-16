@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func TestTTLStartsOnlyAfterLastWindowAndTerminalCounts(t *testing.T) {
@@ -149,7 +149,7 @@ func TestReconcileAlignsDatabaseWithContainers(t *testing.T) {
 		t.Fatal("o bloqueio deve ser liberado")
 	}
 
-	// contêiner vivo sem registro no banco: o banco passa a "ligado" e o Craftero é reconectado à rede
+	// contêiner vivo sem registro no banco: o banco passa a "ligado" e o Averitor é reconectado à rede
 	e.dock.running[e.app.ID] = true
 	if err := e.svc.Reconcile(e.ctx); err != nil {
 		t.Fatal(err)
@@ -158,6 +158,6 @@ func TestReconcileAlignsDatabaseWithContainers(t *testing.T) {
 		t.Fatalf("após reconciliar com contêiner: %+v", ws)
 	}
 	if len(e.dock.attached) == 0 {
-		t.Fatal("o Craftero deve se reconectar à rede do ambiente")
+		t.Fatal("o Averitor deve se reconectar à rede do ambiente")
 	}
 }

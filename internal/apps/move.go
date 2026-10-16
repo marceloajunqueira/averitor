@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // ErrFolderNotInArea indica uma pasta que não pertence à área de destino.

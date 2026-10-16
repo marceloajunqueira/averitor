@@ -42,7 +42,7 @@ func httpURL(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-// normalizeConfig confere e padroniza os campos da configuração que o Craftero entende, conforme o tipo e o provedor:
+// normalizeConfig confere e padroniza os campos da configuração que o Averitor entende, conforme o tipo e o provedor:
 // sufixo de domínio (publicação), domínios de e-mail e emissor (login) e dados do GitHub App (origem).
 func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessage, error) {
 	if len(raw) == 0 {

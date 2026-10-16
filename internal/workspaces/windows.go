@@ -6,9 +6,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // Tipos de janela e motivos de fechamento (data-model.md).

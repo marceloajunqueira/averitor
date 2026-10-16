@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/craftero/craftero/internal/connections"
+	"github.com/averitor/averitor/internal/connections"
 )
 
 // Config é o que um construtor de adaptador recebe de uma conexão.

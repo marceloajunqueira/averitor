@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/users"
 )
 
 func countActions(t *testing.T, list []audit.Event) map[string]int {

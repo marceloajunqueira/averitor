@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 func (h *hookEnv) setDeployment(d providers.Deployment, log string) {

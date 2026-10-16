@@ -220,9 +220,9 @@ test.describe('Operação', () => {
     await expect(page.getByRole('heading', { name: 'Ambientes', exact: true })).toBeVisible();
     await expect(page.getByText('1/20')).toBeVisible();
     await expect(page.getByText('orcamento')).toBeVisible();
-    // memória da máquina (em uso / total); a do processo do Craftero fica numa linha à parte
+    // memória da máquina (em uso / total); a do processo do Averitor fica numa linha à parte
     await expect(page.getByText('16 / 22 GB')).toBeVisible();
-    await expect(page.getByText('Craftero: 90 MB de memória · 0,5% de CPU')).toBeVisible();
+    await expect(page.getByText('Averitor: 90 MB de memória · 0,5% de CPU')).toBeVisible();
     // CPU em %: da máquina e de cada ambiente em relação ao limite dele
     await expect(page.getByText('12,5%')).toBeVisible();
     await expect(page.getByText('10%', { exact: true })).toBeVisible();
@@ -298,7 +298,7 @@ test.describe('Auditoria', () => {
               message: 'ajusta o relatório',
               pusher: 'carlos',
               origin: 'external',
-              outsideCraftero: true,
+              outsideAveritor: true,
             },
           },
           {
@@ -321,7 +321,7 @@ test.describe('Auditoria', () => {
     const push = page.locator('tbody tr', { hasText: 'Envio ao repositório' });
     await expect(push).toContainText('ramo main');
     await expect(push).toContainText('bbbb2222');
-    await expect(push).toContainText('fora do Craftero');
+    await expect(push).toContainText('fora do Averitor');
     await expect(push).toContainText('fora do ambiente de edição');
     const done = page.locator('tbody tr', { hasText: 'Publicação concluída' });
     await expect(done).toContainText('falhou');

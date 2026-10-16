@@ -7,7 +7,7 @@
 ## Summary
 
 O admin passa a escolher, na Receita, **OpenCode** e **OpenHands** ao lado de Zoo Code e GitHub Copilot. Os dois novos
-abrem só com a própria interface de conversa (sem code-server), dentro da mesma moldura do Craftero, cuja barra fina ganha
+abrem só com a própria interface de conversa (sem code-server), dentro da mesma moldura do Averitor, cuja barra fina ganha
 os botões "Ver o app" e "Salvar no repositório" e o aviso de publicação. A abordagem, detalhada em
 [research.md](research.md), tem seis partes:
 
@@ -15,15 +15,15 @@ os botões "Ver o app" e "Salvar no repositório" e o aviso de publicação. A a
   tipo de interface (`ide` ou `chat`), a imagem padrão, a verificação de pronto, as chaves de IA aceitas e o gerador de
   configuração. Adicionar um agente passa a ser uma entrada na tabela mais uma imagem (FR-019).
 - **Contrato de execução estável**: toda imagem, de qualquer agente, serve a interface em `:13337` e entrega os mesmos
-  arquivos de configuração em `/run/craftero/`. O proxy `/w/{slug}/` e o `Addr(appID)` não mudam de porta; a prontidão
+  arquivos de configuração em `/run/averitor/`. O proxy `/w/{slug}/` e o `Addr(appID)` não mudam de porta; a prontidão
   passa a ser uma rota do próprio proxy (`_ready`), que sonda o caminho certo de cada agente.
-- **Uma imagem por agente** (`craftero-workspace`, `-opencode`, `-openhands`), escolhida pelo agente quando a Receita não
+- **Uma imagem por agente** (`averitor-workspace`, `-opencode`, `-openhands`), escolhida pelo agente quando a Receita não
   define imagem (FR-012), com o preparo comum do repositório extraído para um script compartilhado.
-- **Barra do Craftero com ações no ambiente** (`workspaces.Actions`): "Salvar" faz `git add/commit/fetch/push` (sem mesclagem automática) pelo `exec`
-  do contêiner com a identidade de quem usa; "Ver o app" abre uma página do Craftero que inicia o app com o comando da
+- **Barra do Averitor com ações no ambiente** (`workspaces.Actions`): "Salvar" faz `git add/commit/fetch/push` (sem mesclagem automática) pelo `exec`
+  do contêiner com a identidade de quem usa; "Ver o app" abre uma página do Averitor que inicia o app com o comando da
   Receita e leva a uma rota `/w/{slug}/preview/` do mesmo proxy, isolada por `Content-Security-Policy: sandbox` sem
   `allow-same-origin` (FR-022, FR-023).
-- **Idioma do sistema** (`settings.Language`, `pt-BR` e `en-US`): troca o `CRAFTERO_LOCALE` fixo e o `pt-BR` fixo do Zoo
+- **Idioma do sistema** (`settings.Language`, `pt-BR` e `en-US`): troca o `AVERITOR_LOCALE` fixo e o `pt-BR` fixo do Zoo
   Code, entra no `GET /api/v1/me` e ganha o catálogo `en-US.json` (FR-017, FR-025).
 - **Auditoria e governança**: eventos `agent.changes`, `agent.action`, `app.recipe` (com agente de origem e destino) e
   `settings.language`; alertas `agent.start_failed` e `agent.incompatible`; bloqueio da abertura quando a chave de IA
@@ -41,9 +41,9 @@ imagens dos ambientes).
 `@material/web`). **Nenhuma dependência nova no plano de controle.** Nas imagens dos ambientes: o binário do OpenCode e,
 no OpenHands, o runtime Python do projeto (versões fixas, ver [research.md](research.md), R4 e R5).
 
-**Storage**: SQLite (WAL) em `/data/craftero.db`; migração `0014_agents_preview.sql` (coluna `preview_port` em
+**Storage**: SQLite (WAL) em `/data/averitor.db`; migração `0014_agents_preview.sql` (coluna `preview_port` em
 `recipe_versions` e ajuste do comando e da porta da Receita padrão). O idioma fica no JSON `general` de `org_settings` (sem
-migração). O estado de cada agente fica em pastas próprias do `/home/craftero` persistente de cada app (FR-010, FR-015).
+migração). O estado de cada agente fica em pastas próprias do `/home/averitor` persistente de cada app (FR-010, FR-015).
 
 **Testing**: `go test` (unidade: registro de agentes, geradores de configuração, política de aprovação, rotas do proxy;
 contrato do proxy com `httptest`), testes de integração em `tests/integration` (abrir, salvar, conflito, prévia,
@@ -84,9 +84,9 @@ conhecimento prévio e precisam ser confirmados nas versões escolhidas; ver [re
 | II. Simplicidade para não técnicos | Interface de conversa no lugar da IDE; botões simples na barra; avisos em linguagem simples; escolha de agente e idioma só do admin; textos por i18n. **Mas**: "Material Design em tema escuro e WCAG AA" não pode ser garantido na interface de terceiros dos agentes | Passa: emenda E1 aplicada (constituição v1.2.0) |
 | III. Provisionamento nativo e idempotente | Imagem escolhida pelo agente (não por script por Receita); iniciar o app é idempotente (sonda a porta antes); comando e porta vêm da Receita, não do código | Passa |
 | IV. Desacoplamento por contrato | O ambiente continua substituível só pela Receita; o registro de agentes e o contrato de execução tornam o agente uma entrada de tabela; apps publicados não são afetados | Passa |
-| V. Segurança e governança | Chave de IA em arquivo `0600` montado só para leitura, nunca em variável de ambiente; AGENTS.md somente leitura e reaplicado; auditoria de arquivos e comandos sem segredos; prévia atrás de sessão, área e bloqueio de edição; isolamento por `sandbox` contra o app usar a sessão do Craftero; política de aprovação da Receita traduzida e, na dúvida, bloqueada. O texto da conversa não é auditado | Passa, com o risco R-SEC tratado em [research.md](research.md), R7 e G3 |
-| VI. Trabalho nunca se perde | Estado de cada agente persistido no `/home/craftero` do app; trocar de agente não apaga o estado do anterior; conflito no envio nunca sobrescreve sem confirmação | Passa |
-| VII. Self-hosted e multi-tenant | Imagens publicadas pelo Craftero e substituíveis; idioma é configuração da organização; nenhum serviço hospedado pelo fornecedor (**verificar no G1 que a interface do OpenCode não busca recursos externos**) | Passa, com verificação |
+| V. Segurança e governança | Chave de IA em arquivo `0600` montado só para leitura, nunca em variável de ambiente; AGENTS.md somente leitura e reaplicado; auditoria de arquivos e comandos sem segredos; prévia atrás de sessão, área e bloqueio de edição; isolamento por `sandbox` contra o app usar a sessão do Averitor; política de aprovação da Receita traduzida e, na dúvida, bloqueada. O texto da conversa não é auditado | Passa, com o risco R-SEC tratado em [research.md](research.md), R7 e G3 |
+| VI. Trabalho nunca se perde | Estado de cada agente persistido no `/home/averitor` do app; trocar de agente não apaga o estado do anterior; conflito no envio nunca sobrescreve sem confirmação | Passa |
+| VII. Self-hosted e multi-tenant | Imagens publicadas pelo Averitor e substituíveis; idioma é configuração da organização; nenhum serviço hospedado pelo fornecedor (**verificar no G1 que a interface do OpenCode não busca recursos externos**) | Passa, com verificação |
 | Restrições técnicas ("Idioma padrão pt-BR") | O idioma passa a ser configurável, com `pt-BR` como padrão | Passa: emenda E2 aplicada (v1.2.0) |
 
 ### Emendas à constituição (aplicadas em 2026-10-09)
@@ -97,10 +97,10 @@ para ficar verificável. A versão 1.2.1 (PATCH, mesmo dia) acrescentou que o te
 no idioma do sistema segue o idioma do produto e entra no mesmo registro de exceções.
 
 - **E1 (Princípio II)**: acrescentar: "Exceção: interfaces de terceiros embutidas no ambiente (editor e agentes de código)
-  MUST ser exibidas em tema escuro e ter cada lacuna de acessibilidade que o Craftero não puder
+  MUST ser exibidas em tema escuro e ter cada lacuna de acessibilidade que o Averitor não puder
   corrigir registrada como exceção documentada (agente, versão e lacuna), revista a cada atualização; o texto da interface
   própria sem tradução no idioma do sistema segue o idioma do produto e entra no mesmo registro. Os
-  elementos controlados pelo Craftero continuam sujeitos integralmente à regra." (decisão do FR-027.)
+  elementos controlados pelo Averitor continuam sujeitos integralmente à regra." (decisão do FR-027.)
 - **E2 (Restrições técnicas)**: trocar "Idioma padrão pt-BR" por "Idioma padrão pt-BR; o admin pode escolher outro entre os
   idiomas entregues (pt-BR e en-US na spec 003)."
 
@@ -111,7 +111,7 @@ O desenho não acrescentou violações novas. Os itens que mudam de estado:
 | Princípio | Situação após o desenho |
 |---|---|
 | I. Leveza | Confirmado: salvar, prévia, prontidão e auditoria usam o proxy e o `exec` existentes, sem processo residente. A auditoria roda ao salvar e ao fechar a última janela, não em laço |
-| II. Simplicidade | As emendas E1 e E2 continuam necessárias; a barra do Craftero e a `PreviewPage` cumprem Material Design em tema escuro e WCAG AA integralmente |
+| II. Simplicidade | As emendas E1 e E2 continuam necessárias; a barra do Averitor e a `PreviewPage` cumprem Material Design em tema escuro e WCAG AA integralmente |
 | IV. Desacoplamento | O registro de agentes (`contracts/agent-registry.md`) e o contrato de execução estável (`contracts/workspace-runtime.md`) tornam a troca de agente uma configuração da Receita |
 | V. Segurança | O risco de a prévia agir como a pessoa fica mitigado por `sandbox` e por `GET` sem efeito colateral, mas **depende de G3**; a chave de IA continua legível pelo próprio agente (mesmo nível do Zoo Code), documentado em R6 |
 | VII. Self-hosted | Depende de G1: se a interface do OpenCode carregar recursos do fornecedor, o agente não passa |
@@ -119,7 +119,7 @@ O desenho não acrescentou violações novas. Os itens que mudam de estado:
 ### Riscos principais
 
 1. **G1 (caminho `/w/{slug}/`)** é o maior risco técnico: interfaces de conversa costumam usar caminhos absolutos (`/assets`, `/api`),
-   que colidiriam com as rotas do Craftero. Sem solução pequena e estável, o agente é adiado e a spec é reaberta para decidir
+   que colidiriam com as rotas do Averitor. Sem solução pequena e estável, o agente é adiado e a spec é reaberta para decidir
    um endereço próprio por ambiente.
 2. **G3 (prévia isolada)**: o `sandbox` quebra apps que dependem de cookies, `localStorage` ou verificação de origem; o Streamlit
    padrão precisa de validação.
@@ -226,6 +226,6 @@ Fase 5 = US3; a governança e a auditoria completa (US4) fecham a entrega.
 |---|---|---|
 | Três imagens de ambiente em vez de uma | FR-012: um agente não pode aumentar o tamanho nem o tempo de início dos ambientes dos outros; o OpenHands traz um runtime Python e uma interface web pesados | Uma imagem única com todos os agentes engordaria todos os ambientes e acoplaria as atualizações |
 | `lib/common.sh` e refatoração do `entrypoint.sh` atual | Evita copiar cerca de 100 linhas de preparo (repositório, chave, dependências) em três entrypoints | Duplicar o preparo em cada entrypoint divergiria com o tempo |
-| Rota `preview/` no proxy com `Content-Security-Policy: sandbox` | O app gerado pela IA roda no mesmo endereço do Craftero (decisão do spec); o `sandbox` sem `allow-same-origin` impede que ele use a sessão e a API do Craftero | Servir sem isolamento permitiria código gerado agir como a pessoa; um domínio separado foi descartado na clarificação |
+| Rota `preview/` no proxy com `Content-Security-Policy: sandbox` | O app gerado pela IA roda no mesmo endereço do Averitor (decisão do spec); o `sandbox` sem `allow-same-origin` impede que ele use a sessão e a API do Averitor | Servir sem isolamento permitiria código gerado agir como a pessoa; um domínio separado foi descartado na clarificação |
 | AGENTS.md com apêndice da plataforma | Faz a IA seguir o idioma do sistema e conhecer a prévia, o salvamento e o arquivo de erro da publicação sem alterar a Receita | Editar o texto de cada Receita seria uma duplicação por Receita (Princípio III) |
 | Coluna `preview_port` e uso do `start_command` já existente | A Receita precisa dizer como iniciar o app e em que porta ele responde (FR-023) | Descobrir a porta automaticamente é frágil e dificulta a sonda idempotente |

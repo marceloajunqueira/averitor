@@ -1,4 +1,4 @@
-// Package web embute o frontend construído (web/dist) no binário do Craftero.
+// Package web embute o frontend construído (web/dist) no binário do Averitor.
 package web
 
 import (

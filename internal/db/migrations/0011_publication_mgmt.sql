@@ -1,7 +1,7 @@
 -- Gestão da publicação pelo portal (spec 002): visibilidade e liberação por app, variáveis, concessões de acesso,
 -- publicações e pushes ao repositório.
 
--- Apps anteriores a esta migração recebem 'unmanaged' (continuam protegidos fora do Craftero); a criação de app grava 'protected'.
+-- Apps anteriores a esta migração recebem 'unmanaged' (continuam protegidos fora do Averitor); a criação de app grava 'protected'.
 ALTER TABLE apps ADD COLUMN publication_mgmt_enabled INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE apps ADD COLUMN visibility TEXT NOT NULL DEFAULT 'unmanaged' CHECK (visibility IN ('protected', 'public', 'unmanaged'));
 ALTER TABLE apps ADD COLUMN pinned_commit TEXT NOT NULL DEFAULT '';

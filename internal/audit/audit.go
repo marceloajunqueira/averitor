@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Entry é um evento auditável.

@@ -8,9 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/sshkeys"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/sshkeys"
 )
 
 // Tipos de chave de implantação de um app.

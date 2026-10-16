@@ -1,5 +1,5 @@
 // Package scan detecta segredos expostos nos repositórios dos apps. A detecção usa as regras do gitleaks e roda
-// em um subcomando de vida curta (`craftero scan`), com teto de memória, para não pesar no processo principal.
+// em um subcomando de vida curta (`averitor scan`), com teto de memória, para não pesar no processo principal.
 package scan
 
 import (
@@ -58,10 +58,10 @@ func relativize(dir, file string) string {
 	return file
 }
 
-// RunCLI é o subcomando `craftero scan <diretório>`: imprime os achados (sem segredos) em JSON.
+// RunCLI é o subcomando `averitor scan <diretório>`: imprime os achados (sem segredos) em JSON.
 func RunCLI(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) != 1 {
-		return fmt.Errorf("uso: craftero scan <diretório>")
+		return fmt.Errorf("uso: averitor scan <diretório>")
 	}
 	findings, err := ScanDir(ctx, args[0])
 	if err != nil {

@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/scan"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/scan"
 )
 
 // SecurityAPI expõe o resumo da varredura de segredos por app (admin).

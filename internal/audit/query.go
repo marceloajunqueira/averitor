@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Event é uma linha da trilha de auditoria para a tela do admin.

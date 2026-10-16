@@ -189,7 +189,7 @@ export class EditorFramePage extends LitElement {
     this.src =
       this.ui === 'chat'
         ? `${base}?lang=${currentLocale() === 'pt-BR' ? 'br' : 'en'}`
-        : `${base}?folder=/home/craftero/${encodeURIComponent(name)}&lang=${currentLocale() === 'pt-BR' ? 'pt-br' : 'en'}`;
+        : `${base}?folder=/home/averitor/${encodeURIComponent(name)}&lang=${currentLocale() === 'pt-BR' ? 'pt-br' : 'en'}`;
     this.phase = 'ready';
     await this.updateComplete;
     this.trackActivity();

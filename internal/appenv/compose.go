@@ -1,4 +1,4 @@
-// Package appenv gerencia as variáveis de ambiente e os segredos de cada app: valores selados no Craftero (fonte de
+// Package appenv gerencia as variáveis de ambiente e os segredos de cada app: valores selados no Averitor (fonte de
 // verdade), variáveis declaradas no compose.yaml do repositório e aplicação no destino de publicação (spec 002).
 package appenv
 

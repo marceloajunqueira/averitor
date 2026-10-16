@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
+	"github.com/averitor/averitor/internal/api/apierr"
 )
 
 // Códigos estáveis dos erros de provedor.
@@ -60,7 +60,7 @@ func CodeOf(err error) string {
 	return ""
 }
 
-// AreaRef identifica uma área do Craftero.
+// AreaRef identifica uma área do Averitor.
 type AreaRef struct{ ID, Name, Slug string }
 
 // RemoteArea é o espelho da área no provedor (organização e equipe).
@@ -137,7 +137,7 @@ type PublishSpec struct {
 	Branch       string
 	ReadKeyPEM   string // chave privada somente leitura, entregue ao destino
 	ReadKeyTitle string
-	// AppID é o id do app no Craftero; marca o app criado no destino para reconhecer sobras de apps já excluídos.
+	// AppID é o id do app no Averitor; marca o app criado no destino para reconhecer sobras de apps já excluídos.
 	AppID         string
 	ComposeFile   string
 	ExposedPort   string
@@ -225,7 +225,7 @@ type Deployment struct {
 	FinishedAt  time.Time
 }
 
-// IdentityReporter é implementado por adaptadores que sabem o login da conta técnica usada pelo Craftero no provedor.
+// IdentityReporter é implementado por adaptadores que sabem o login da conta técnica usada pelo Averitor no provedor.
 // Em pushes feitos pelo ambiente de edição (chave de implantação), é essa a conta que o provedor enxerga.
 type IdentityReporter interface {
 	Identity(ctx context.Context) (string, error)

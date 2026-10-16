@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func TestStartIsRefusedAboveDiskLimitButRunningEnvironmentIsKept(t *testing.T) {

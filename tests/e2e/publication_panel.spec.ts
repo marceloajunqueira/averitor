@@ -290,7 +290,7 @@ test("sem o gateway em uso, o painel de acesso só informa e as configurações 
   );
   await page.goto("/apps/app1/publication");
   await page.getByRole("tab", { name: "Acesso" }).click();
-  await expect(page.getByText(/controlado fora do Craftero/)).toBeVisible();
+  await expect(page.getByText(/controlado fora do Averitor/)).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(
     page.getByText(/login dos apps não está configurado/),

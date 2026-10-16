@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/audit"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
 )
 
 // AIKeysAPI expõe o cadastro de chaves de IA (admin; o admin de área só lista as chaves ligadas às áreas dele). O segredo é só de escrita.

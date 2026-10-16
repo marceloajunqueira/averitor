@@ -1,8 +1,8 @@
-/** Prefixo sob o qual o servidor entrega o Craftero (vazio na raiz); vem da meta craftero-base. */
+/** Prefixo sob o qual o servidor entrega o Averitor (vazio na raiz); vem da meta averitor-base. */
 export const BASE: string =
-  document.querySelector<HTMLMetaElement>('meta[name="craftero-base"]')?.content ?? '';
+  document.querySelector<HTMLMetaElement>('meta[name="averitor-base"]')?.content ?? '';
 
-/** Põe o prefixo em caminhos absolutos do próprio Craftero (/api/..., /w/...). */
+/** Põe o prefixo em caminhos absolutos do próprio Averitor (/api/..., /w/...). */
 export const withBase = (path: string): string =>
   path.startsWith('/') && !path.startsWith('//') ? BASE + path : path;
 

@@ -1,5 +1,5 @@
 // Package cloudflare implementa AccessProvider sobre o Cloudflare Zero Trust (Access): uma aplicação autoalojada por host de
-// app, com uma política "Craftero" que libera os e-mails calculados pelo Craftero ou, no modo público, todo mundo.
+// app, com uma política "Averitor" que libera os e-mails calculados pelo Averitor ou, no modo público, todo mundo.
 // O túnel, o domínio e o provedor de identidade continuam sendo configurados no Cloudflare.
 package cloudflare
 
@@ -11,13 +11,13 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 const (
 	name        = "cloudflare"
 	defaultBase = "https://api.cloudflare.com/client/v4"
-	policyName  = "Craftero"
+	policyName  = "Averitor"
 	maxPages    = 20
 )
 
@@ -159,7 +159,7 @@ func policyBody(spec providers.AccessSpec) map[string]any {
 	return body
 }
 
-// Ensure cria ou atualiza a aplicação do host e a política única "Craftero" dela.
+// Ensure cria ou atualiza a aplicação do host e a política única "Averitor" dela.
 func (a *Adapter) Ensure(ctx context.Context, spec providers.AccessSpec, cur providers.RemoteAccess) (providers.RemoteAccess, error) {
 	appID, err := a.findApp(ctx, spec.Host, cur.AppID)
 	if err != nil {

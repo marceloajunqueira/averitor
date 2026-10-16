@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // AuditAPI expõe a consulta da trilha de auditoria (admin).

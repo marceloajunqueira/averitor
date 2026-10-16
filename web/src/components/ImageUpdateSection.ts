@@ -29,7 +29,7 @@ export class ImageUpdateSection extends LitElement {
 
   private apply(st: ImageUpdateStatus): void {
     this.st = st;
-    window.dispatchEvent(new CustomEvent('craftero:images', { detail: st }));
+    window.dispatchEvent(new CustomEvent('averitor:images', { detail: st }));
     window.clearTimeout(this.timer);
     if (st.checking) this.timer = window.setTimeout(() => void this.load(), POLL_MS);
   }

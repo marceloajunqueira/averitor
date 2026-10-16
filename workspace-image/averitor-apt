@@ -1,5 +1,5 @@
 #!/bin/bash
-# craftero-apt: instala pacotes Debian e os registra no apt.txt da pasta do app (um pacote por linha, vai para o repositório).
+# averitor-apt: instala pacotes Debian e os registra no apt.txt da pasta do app (um pacote por linha, vai para o repositório).
 #
 # Dois modos, escolhidos sozinhos:
 #  - com root (sudo liberado no ambiente): apt-get de verdade, com os scripts de instalação dos pacotes. O sistema do
@@ -10,22 +10,22 @@
 #    verificada pelo apt) e extraídos em ~/.local/apt/root, que persiste; lib/apt-env.sh faz valerem (PATH e
 #    LD_LIBRARY_PATH). Não roda scripts de instalação dos pacotes nem serviços.
 #
-#   craftero-apt install pacote [pacote...]   registra no apt.txt e instala agora
-#   craftero-apt sync [--force]               instala o que o apt.txt pede e ainda não foi instalado
-#   craftero-apt search termo                 procura pacotes pelo nome ou pela descrição
-#   craftero-apt list                         mostra o apt.txt
-#   craftero-apt reset                        esquece o que foi instalado (o apt.txt fica; o próximo sync reinstala)
+#   averitor-apt install pacote [pacote...]   registra no apt.txt e instala agora
+#   averitor-apt sync [--force]               instala o que o apt.txt pede e ainda não foi instalado
+#   averitor-apt search termo                 procura pacotes pelo nome ou pela descrição
+#   averitor-apt list                         mostra o apt.txt
+#   averitor-apt reset                        esquece o que foi instalado (o apt.txt fica; o próximo sync reinstala)
 set -euo pipefail
 
-HOME_DIR="${HOME:-/home/craftero}"
+HOME_DIR="${HOME:-/home/averitor}"
 BASE="$HOME_DIR/.local/apt"
 ROOT="$BASE/root"
 STATE="$BASE/state"
 ARCHIVES="$BASE/archives"
-META="$HOME_DIR/.craftero"
-if [ -n "${CRAFTERO_APP:-}" ] && [ -d "$HOME_DIR/$CRAFTERO_APP" ]; then LIST="$HOME_DIR/$CRAFTERO_APP/apt.txt"; else LIST="$PWD/apt.txt"; fi
+META="$HOME_DIR/.averitor"
+if [ -n "${AVERITOR_APP:-}" ] && [ -d "$HOME_DIR/$AVERITOR_APP" ]; then LIST="$HOME_DIR/$AVERITOR_APP/apt.txt"; else LIST="$PWD/apt.txt"; fi
 
-die() { echo "craftero-apt: $*" >&2; exit 1; }
+die() { echo "averitor-apt: $*" >&2; exit 1; }
 
 valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]; }
 
@@ -33,8 +33,8 @@ valid_name() { [[ "$1" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]; }
 have_root() { command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; }
 
 APP_DIR="$(dirname "$LIST")"
-ROOT_ARCHIVES="$HOME_DIR/.cache/craftero-apt/archives"
-ROOT_MARK=/tmp/craftero-apt.sum # vale só enquanto este ambiente existe: o sistema é refeito a cada ligação
+ROOT_ARCHIVES="$HOME_DIR/.cache/averitor-apt/archives"
+ROOT_MARK=/tmp/averitor-apt.sum # vale só enquanto este ambiente existe: o sistema é refeito a cada ligação
 
 root_apt() {
   sudo -n env DEBIAN_FRONTEND=noninteractive ${ACCEPT_EULA:+ACCEPT_EULA="$ACCEPT_EULA"} \
@@ -57,7 +57,7 @@ root_install() {
   fi
   root_refresh
   if [ "$#" -gt 0 ]; then root_apt install -y --no-install-recommends "$@"; fi
-  sudo -n chown -R "$(id -u):$(id -g)" "$HOME_DIR/.cache/craftero-apt" 2>/dev/null || true
+  sudo -n chown -R "$(id -u):$(id -g)" "$HOME_DIR/.cache/averitor-apt" 2>/dev/null || true
 }
 
 # nomes de pacotes do apt.txt: um ou mais por linha, "#" começa comentário
@@ -163,19 +163,19 @@ case "${1:-}" in
     ;;
   install)
     shift
-    [ "$#" -gt 0 ] || die "uso: craftero-apt install pacote [pacote...]"
+    [ "$#" -gt 0 ] || die "uso: averitor-apt install pacote [pacote...]"
     for n in "$@"; do valid_name "$n" || die "nome de pacote inválido: $n"; done
     touch "$LIST"
     for n in "$@"; do
       grep -qxE "[[:space:]]*$n[[:space:]]*" "$LIST" || echo "$n" >> "$LIST"
     done
     do_sync --force
-    if have_root; then echo "instalado."; else echo "instalado. Para valer no terminal atual: . /usr/local/lib/craftero/apt-env.sh"; fi
+    if have_root; then echo "instalado."; else echo "instalado. Para valer no terminal atual: . /usr/local/lib/averitor/apt-env.sh"; fi
     ;;
   sync) do_sync "${2:-}" ;;
   search)
     shift
-    [ "$#" -gt 0 ] || die "uso: craftero-apt search termo"
+    [ "$#" -gt 0 ] || die "uso: averitor-apt search termo"
     if have_root; then
       root_refresh
       apt-cache search "$@"
@@ -189,7 +189,7 @@ case "${1:-}" in
   reset)
     rm -rf "$ROOT" "$META/apt.sha256" "$META/apt.status"
     rm -f "$ROOT_MARK"
-    echo "esquecido; o próximo 'craftero-apt sync' reinstala o que está no apt.txt"
+    echo "esquecido; o próximo 'averitor-apt sync' reinstala o que está no apt.txt"
     ;;
-  *) die "uso: craftero-apt install|sync|search|list|reset" ;;
+  *) die "uso: averitor-apt install|sync|search|list|reset" ;;
 esac

@@ -7,21 +7,21 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
 
 ## D1. Onde impor o login dos apps: gateway próprio na frente do Traefik
 
-- **Decisão**: um proxy reverso por host (`craftero gateway`), mesmo binário e processo separado do plano de controle,
+- **Decisão**: um proxy reverso por host (`averitor gateway`), mesmo binário e processo separado do plano de controle,
   entre o ingresso (túnel ou balanceador) e o Traefik do Coolify. Para cada requisição: resolve o host, confere a
   visibilidade (`protected`, `public`, `unmanaged`), exige o cookie do host e repassa ao Traefik (o Coolify segue
   cuidando de rota e certificado) com o `Host` original.
 - **Justificativa**: a proteção não pode depender de rótulos do `compose.yaml` do repositório (a IA e o usuário os editam);
   não depende de recursos da API do Coolify; funciona com o Coolify em outro servidor; e, por ser um processo à parte que
-  valida sessões localmente, os apps seguem acessíveis a quem já tem sessão quando o Craftero está parado (FR-032).
+  valida sessões localmente, os apps seguem acessíveis a quem já tem sessão quando o Averitor está parado (FR-032).
 - **Alternativas**:
   1. `forwardAuth` do Traefik por rótulos do app: contornável (rótulos no repositório) e dependente de o Coolify aceitar
      rótulos próprios em apps `dockercompose` (V5).
   2. Middleware global no Traefik por arquivo dinâmico: exige acesso ao disco do servidor do Coolify e escopo por app não
      é possível sem rótulos.
-  3. Embutir o proxy no processo do Craftero: mais simples, mas viola FR-032 (apps caem com o Craftero) e carrega todo o
+  3. Embutir o proxy no processo do Averitor: mais simples, mas viola FR-032 (apps caem com o Averitor) e carrega todo o
      tráfego dos apps para o plano de controle.
-  4. Cloudflare Access (como hoje, via túnel): continua possível para apps `unmanaged`; fora do Craftero e cobrado por
+  4. Cloudflare Access (como hoje, via túnel): continua possível para apps `unmanaged`; fora do Averitor e cobrado por
      usuário, então não atende "gerenciar tudo pelo portal".
 - **Implicação**: emenda E2 da constituição (ver `plan.md`).
 
@@ -30,23 +30,23 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
 - **Decisão**: handshake em três saltos, sem sessão compartilhada entre console e apps:
   1. Sem cookie válido no host `H`, o gateway responde 302 para `{console}/apps-auth/start?host=H&rd=<caminho>` com `state`
      assinado.
-  2. O Craftero valida que `H` é rota conhecida e `protected`, inicia o login no **provedor de login dos apps** (D3) e, no
+  2. O Averitor valida que `H` é rota conhecida e `protected`, inicia o login no **provedor de login dos apps** (D3) e, no
      retorno, confere domínio de e-mail, `email_verified` e autorização (D4). Se autorizado, redireciona a
-     `https://H/_craftero/callback?ticket=…&rd=…`; se não, abre a tela de acesso negado.
-  3. O gateway valida o ticket (assinatura, host, validade de 60 s, uso único em memória), emite o cookie `__Host-craftero_app`
+     `https://H/_averitor/callback?ticket=…&rd=…`; se não, abre a tela de acesso negado.
+  3. O gateway valida o ticket (assinatura, host, validade de 60 s, uso único em memória), emite o cookie `__Host-averitor_app`
      (host-only, `HttpOnly`, `Secure`, `SameSite=Lax`, sem `Domain`) com e-mail, nome, `iat`, `exp` e host assinados por
      HMAC e redireciona a `rd`.
 - **Justificativa**: cookie por host (sem atributo `Domain`) impede que um app (código escrito por leigos com IA) leia a sessão
   de outro app ou do console, mesmo que compartilhem o domínio-pai; o host do console não pode ser usado por nenhum app
   (o nome reservado é recusado na criação); não há estado no gateway além do cache de uso único do ticket.
 - **Alternativas**: cookie no domínio pai (rejeitado: um app malicioso leria a sessão dos demais); sessão em banco
-  consultada a cada requisição (rejeitado: o gateway não pode depender do Craftero para servir, FR-032); JWT longo sem
+  consultada a cada requisição (rejeitado: o gateway não pode depender do Averitor para servir, FR-032); JWT longo sem
   revalidação de acesso (rejeitado: não revoga, FR-028).
 - **Duração**: padrão do cookie 8 h, configurável (`appSessionHours`). O cookie prova identidade; a **autorização** é sempre
   reavaliada pelo snapshot a cada requisição (D5).
-- **Identidade para o app**: o gateway remove `X-Craftero-User-*` e `X-Forwarded-User` vindos do cliente e injeta
-  `X-Craftero-User-Email` e `X-Craftero-User-Name` verificados (FR-031). Apps `public` não recebem esses cabeçalhos.
-- **Saída**: `/_craftero/logout` limpa o cookie do host.
+- **Identidade para o app**: o gateway remove `X-Averitor-User-*` e `X-Forwarded-User` vindos do cliente e injeta
+  `X-Averitor-User-Email` e `X-Averitor-User-Name` verificados (FR-031). Apps `public` não recebem esses cabeçalhos.
+- **Saída**: `/_averitor/logout` limpa o cookie do host.
 
 ## D3. Provedor de login dos apps: conexão de identidade escolhida em configuração
 
@@ -54,34 +54,34 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
   `settings.appLoginConnectionId`. Reaproveita `ConnLogins` e os domínios de e-mail autorizados da própria conexão
   (`allowedEmailDomains`), mas com **outro endereço de retorno** (`{PublicURL}/apps-auth/callback`), registrado pelo admin no
   provedor. O login com GitHub (`provider=github`) não é aceito aqui, por não garantir e-mail verificado do domínio.
-- **Justificativa**: o login dos apps é independente do login do Craftero (hoje Gitea, que delega ao Google) e o código de
+- **Justificativa**: o login dos apps é independente do login do Averitor (hoje Gitea, que delega ao Google) e o código de
   descoberta, cache e teste de conexão já existe. A pergunta de "um provedor ou vários" foi respondida: um por organização.
 - **Alternativas**: tela própria de cadastro do provedor dos apps (duplica `ConnLogins`); provedor por app (rejeitado na
-  clarificação); reutilizar o mesmo cliente OIDC do Craftero (rejeitado: o endereço de retorno e, muitas vezes, o provedor
+  clarificação); reutilizar o mesmo cliente OIDC do Averitor (rejeitado: o endereço de retorno e, muitas vezes, o provedor
   são outros).
 - **Falha**: sem provedor configurado, apps novos nascem `protected` mas o gateway nega com a mensagem "login dos apps não
   configurado" e gera o alerta `app_login_unavailable`; apps `unmanaged` não mudam.
 
 ## D4. Autorização por e-mail verificado
 
-- **Decisão**: permitido se o e-mail verificado (a) pertence a um usuário `admin` do Craftero, (b) pertence a um usuário
+- **Decisão**: permitido se o e-mail verificado (a) pertence a um usuário `admin` do Averitor, (b) pertence a um usuário
   membro da área do app, ou (c) consta em `app_access_grants` do app. Comparação em minúsculas. Quem só usa apps não cria
-  conta no Craftero (FR-027).
-- **Justificativa**: o e-mail é o elo entre os dois logins (FR-025b). A conta do Craftero (Gitea/Google) e a dos apps
+  conta no Averitor (FR-027).
+- **Justificativa**: o e-mail é o elo entre os dois logins (FR-025b). A conta do Averitor (Gitea/Google) e a dos apps
   (Google/Microsoft) compartilham o e-mail corporativo.
 - **Risco aceito**: e-mail diferente entre os provedores não é reconhecido como membro; o admin concede por e-mail.
 
 ## D5. Snapshot de acesso e revogação
 
-- **Decisão**: o Craftero mantém `appaccess.Snapshot` (host → app, visibilidade, e-mails autorizados) e o serve em
+- **Decisão**: o Averitor mantém `appaccess.Snapshot` (host → app, visibilidade, e-mails autorizados) e o serve em
   `GET /internal/gateway/snapshot` com `ETag` e espera longa de até 30 s. O gateway revalida a cada mudança (e a cada 60 s
   no máximo), aplica a autorização **a cada requisição** com o cookie e grava o último snapshot em `/data/gateway/snapshot.json`.
 - **Justificativa**: revogação em até 5 min (FR-028) com folga (mudanças chegam em segundos), sem consulta por requisição
-  e sem depender do Craftero para servir (FR-032).
-- **Compromisso**: com o Craftero parado, revogações não chegam ao gateway até o retorno. Documentado em
+  e sem depender do Averitor para servir (FR-032).
+- **Compromisso**: com o Averitor parado, revogações não chegam ao gateway até o retorno. Documentado em
   `deploy/README.md` e na quickstart. O prazo de revogação configurável (`revocationMinutes`, padrão 5) é o teto do
   intervalo de revalidação.
-- **Alternativas**: replicar o banco para o gateway (excessivo); revalidar o cookie em cada requisição no Craftero
+- **Alternativas**: replicar o banco para o gateway (excessivo); revalidar o cookie em cada requisição no Averitor
   (viola FR-032).
 
 ## D6. Rota e visibilidade por app
@@ -91,15 +91,15 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
   Para `unmanaged`, o gateway não é usado: o admin troca a rota do túnel para o gateway e depois escolhe o modo.
 - **Verificação de proteção**: o gateway envia `POST /internal/gateway/heartbeat` com os hosts atendidos nos últimos minutos; o
   portal mostra "Protegido e recebendo tráfego" ou "Sem tráfego pelo gateway: confira o DNS ou o túnel". Isso cobre a pergunta
-  de FR-031 (outro caminho de acesso) com um aviso, já que o Craftero não alcança a rede do cliente.
+  de FR-031 (outro caminho de acesso) com um aviso, já que o Averitor não alcança a rede do cliente.
 - **Topologia exigida (documentada)**: o ingresso aponta os hosts dos apps ao gateway; o Traefik do Coolify só é alcançável
-  pelo gateway (rede interna ou regra de firewall). O gateway também adiciona `X-Craftero-Gateway` com segredo, útil para
+  pelo gateway (rede interna ou regra de firewall). O gateway também adiciona `X-Averitor-Gateway` com segredo, útil para
   o admin exigir o cabeçalho no firewall ou no Traefik se quiser.
 
-## D7. Autenticação gateway ↔ Craftero
+## D7. Autenticação gateway ↔ Averitor
 
-- **Decisão**: dois segredos de instalação: `CRAFTERO_GATEWAY_TOKEN` (bearer do gateway nas rotas `/internal/gateway/*`) e
-  `CRAFTERO_GATEWAY_KEY` (HMAC de ticket e cookie, derivado em HKDF em dois usos). As rotas internas ficam fora do
+- **Decisão**: dois segredos de instalação: `AVERITOR_GATEWAY_TOKEN` (bearer do gateway nas rotas `/internal/gateway/*`) e
+  `AVERITOR_GATEWAY_KEY` (HMAC de ticket e cookie, derivado em HKDF em dois usos). As rotas internas ficam fora do
   roteamento público do ingresso (documentado) e exigem o bearer.
 - **Justificativa**: simples, sem PKI e sem banco. Rotação: trocar o segredo e reiniciar os dois processos (as sessões dos apps
   caem e as pessoas refazem o login).
@@ -116,8 +116,8 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
   `applied_hash`.
 - **Máscara**: segredo nunca volta pela API (`set: true|false`); valores não secretos aparecem ao admin e a quem tem a
   liberação (nunca a quem não tem a liberação). Auditoria registra nome e ação.
-- **Alternativas**: variáveis só no Coolify (rejeitado: spec exige o Craftero como fonte de verdade); declarar variáveis em
-  arquivo próprio do repositório (`.craftero.yaml`; mais um formato para a IA aprender, e a 001 já aponta o `compose.yaml`).
+- **Alternativas**: variáveis só no Coolify (rejeitado: spec exige o Averitor como fonte de verdade); declarar variáveis em
+  arquivo próprio do repositório (`.averitor.yaml`; mais um formato para a IA aprender, e a 001 já aponta o `compose.yaml`).
 
 ## D9. Publicações, progresso e logs
 
@@ -137,9 +137,9 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
 ## D10. Reiniciar e voltar versão
 
 - **Reiniciar**: endpoint de reinício do destino (V2). **Voltar versão**: o destino não oferece rollback de aplicativos
-  `dockercompose` (V4), então o Craftero **fixa o commit** da publicação escolhida no app do Coolify (`git_commit_sha`) e
+  `dockercompose` (V4), então o Averitor **fixa o commit** da publicação escolhida no app do Coolify (`git_commit_sha`) e
   publica. Enquanto fixado (`apps.pinned_commit`), o portal mostra "Versão fixada" e novos envios **não** são publicados
-  (o Craftero ignora o disparo; o Coolify também respeita o commit fixo). "Voltar a seguir o código mais recente" remove a
+  (o Averitor ignora o disparo; o Coolify também respeita o commit fixo). "Voltar a seguir o código mais recente" remove a
   fixação e publica o último commit.
 - **Justificativa**: entrega o resultado pedido (versão antiga no ar sem nova construção de imagem arquivada) sem registro de
   imagens; os dados do volume não mudam. Em apps com migração de banco, voltar código pode ser incompatível: o aviso aparece
@@ -154,10 +154,10 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
   commit (nome e e-mail, só informativo) e se o ramo é o publicado. Entregas duplicadas são descartadas pelo identificador
   de entrega (`X-GitHub-Delivery`, `X-Gitea-Delivery`). Envios a outros ramos ficam registrados sem disparar publicação
   (FR-021).
-- **Nome exibido**: se o e-mail da conta bate com um usuário do Craftero, mostra o nome dele; senão, o login do repositório
-  marcado como "fora do Craftero" (clarificação).
+- **Nome exibido**: se o e-mail da conta bate com um usuário do Averitor, mostra o nome dele; senão, o login do repositório
+  marcado como "fora do Averitor" (clarificação).
 - **Origem editor × externa**: os envios do ambiente de edição usam a chave de implantação de escrita do workspace (001, D10),
-  então o provedor os atribui à identidade técnica do Craftero. Quando o `pusher` é essa identidade (descoberta no `Test` da
+  então o provedor os atribui à identidade técnica do Averitor. Quando o `pusher` é essa identidade (descoberta no `Test` da
   conexão do repositório, V7), a origem é `editor` e a autoria é do **detentor do bloqueio no instante do envio**
   (`workspace_locks`), conferido com o e-mail do commit; qualquer outro `pusher` é `external`. Isso refina a regra "quem fez
   o envio conforme o provedor" para o caso do editor, em que o provedor só enxerga o robô.
@@ -175,8 +175,8 @@ Esta pesquisa parte do código existente (`internal/providers/publisher/coolify`
 
 ## D13. Deriva (diferente do configurado)
 
-- **Decisão**: ao abrir a seção (ou por pedido), compara variáveis do Craftero com as do Coolify (nomes e hash dos valores) e
-  o commit fixado. Diferença mostra "diferente do configurado" e o botão "Reaplicar" (o Craftero é a fonte de verdade).
+- **Decisão**: ao abrir a seção (ou por pedido), compara variáveis do Averitor com as do Coolify (nomes e hash dos valores) e
+  o commit fixado. Diferença mostra "diferente do configurado" e o botão "Reaplicar" (o Averitor é a fonte de verdade).
   Sem verificação periódica, para manter a leveza.
 
 ## D14. Apps existentes
@@ -213,14 +213,14 @@ ambiente production, a partir de um repositório privado (chave de implantação
 | V3 | **Confirmada.** `GET /applications/{uuid}/logs?lines=` devolve `{logs}`. Enquanto o contêiner novo sobe, responde `400`; a tela mostra o erro e uma nova consulta funciona. | Mensagem de "log indisponível" |
 | V4 | **Confirmada para commit fixo.** `PATCH` com `git_commit_sha` é aceito e `HEAD` volta ao ramo; uma publicação com um SHA inexistente falha na etapa `fetching`. Não há rollback pela API de apps `dockercompose`. | Fixar o commit (D10), como escolhido |
 | V5 | **Não testada.** Irrelevante: o gateway não depende de rótulos. | — |
-| V6 | **Parcial.** Os marcadores vistos no log (`Importing`, `Pulling & building`, `Starting new application`) produzem `fetching`, `building`, `starting` e `live`; a falha de clone vira `failedStage = fetching`. Achado importante: o Coolify marca como `hidden` quase todo o log útil (saída do build, erros e traços), e só ~4% do texto fica visível. O adapter agora inclui as linhas ocultas (só o campo `output`, nunca o `command`) e os segredos são mascarados pelo Craftero. | Etapas grossas se um marcador mudar |
+| V6 | **Parcial.** Os marcadores vistos no log (`Importing`, `Pulling & building`, `Starting new application`) produzem `fetching`, `building`, `starting` e `live`; a falha de clone vira `failedStage = fetching`. Achado importante: o Coolify marca como `hidden` quase todo o log útil (saída do build, erros e traços), e só ~4% do texto fica visível. O adapter agora inclui as linhas ocultas (só o campo `output`, nunca o `command`) e os segredos são mascarados pelo Averitor. | Etapas grossas se um marcador mudar |
 | V7 | **Não testada**: exige um push real com chave de implantação nos provedores. Vale a alternativa: bot configurado em `botLogin` (conta técnica) e detentor do bloqueio. | Detentor do bloqueio e e-mail do commit |
 | V8 | **Confirmada.** Com `domainScheme=http`, o Traefik atende `GET /` na porta 80 pelo IP com o cabeçalho `Host` do app, sem redirecionar para HTTPS (`200`). O gateway pode chamar o Traefik por HTTP. | HTTPS com SNI, se o destino exigir |
 
 ## Fora do escopo (confirmado)
 
 Domínios próprios, convidados externos, caminhos públicos para webhooks de terceiros, vários provedores de login dos apps,
-publicação interna do Craftero (substituição do Coolify), migração de apps do Coolify, SSO SAML. O contrato `Publisher` fica
+publicação interna do Averitor (substituição do Coolify), migração de apps do Coolify, SSO SAML. O contrato `Publisher` fica
 pronto para a publicação interna futura (D15 e `contracts/provider-adapters.md`).
 
 ## Revisão de segurança (T103, 2026-10-08)
@@ -230,10 +230,10 @@ pronto para a publicação interna futura (D15 e `contracts/provider-adapters.md
 | Redirecionamento aberto em `rd` | `gateway.SafeRD` aceita só caminho relativo (sem `//`, `\\` ou controle); o destino do ticket vem de `PublicURL` do app no banco, nunca da requisição. Testes em `tests/contract/gateway_test.go`. |
 | CSRF no handshake | `state` e `nonce` aleatórios no cookie assinado do console (10 min, `HttpOnly`, `SameSite=Lax`, `Path=/apps-auth`); o `callback` confere `state` em tempo constante. A API usa cookie de sessão `SameSite=Lax` e todas as mudanças são `POST/PUT/PATCH/DELETE`. |
 | Ticket e cookie | JWS HS256 de 60 s com `jti` de uso único, `aud` = host; cookie `__Host-`, `HttpOnly`, `Secure`, sem `Domain`, só prova identidade (a autorização é reavaliada no snapshot). O cookie do gateway não segue ao app. |
-| Cabeçalhos de identidade | `X-Craftero-*`, `X-Forwarded-User/Email` e `X-Auth-Request-*` do cliente são descartados; nome e e-mail injetados passam por `headerSafe`. |
+| Cabeçalhos de identidade | `X-Averitor-*`, `X-Forwarded-User/Email` e `X-Auth-Request-*` do cliente são descartados; nome e e-mail injetados passam por `headerSafe`. |
 | XSS | Logs e variáveis são exibidos por interpolação do Lit (escapada); a página de acesso negado do gateway usa `html.EscapeString`; o log guardado tem os segredos mascarados. |
 | SSRF em `gatewayUpstream` | Só `http(s)` com host, definido pelo admin na conexão; o gateway escolhe o destino pelo host do snapshot, nunca pelo cabeçalho `Host` livre. Quem é admin pode apontar para um serviço interno: é confiança de admin, documentada em `deploy/README.md`. |
-| Rotas internas | Bearer comparado em tempo constante; desligadas sem `CRAFTERO_GATEWAY_TOKEN`; fora do ingresso (README); `Cache-Control: no-store`. |
+| Rotas internas | Bearer comparado em tempo constante; desligadas sem `AVERITOR_GATEWAY_TOKEN`; fora do ingresso (README); `Cache-Control: no-store`. |
 | Validação | E-mail (formato, 254 caracteres, domínio do login dos apps), nome de variável (`NamePattern`), tamanho de valor, `confirm` para público e para voltar versão. SQL só com parâmetros. |
 | Tamanho de corpos | `/api/`, `/auth/`, `/hooks/` e `/internal/` passam por `MaxBytesReader`; o heartbeat limita a 1 MB; o snapshot lido pelo gateway, a 32 MB. |
 | Segredos | Valores cifrados em repouso, nunca devolvidos nem gravados na auditoria; testado em `internal/api` e `tests/integration`. |

@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // Stats é o consumo instantâneo de um ambiente (docker.Client.Stats).
@@ -26,7 +26,7 @@ type Collector struct {
 	Settings *settings.Service
 	Stats    func(ctx context.Context, appID string) (*Stats, error)
 	Now      func() time.Time
-	// ReadServer devolve a memória (RSS) e a CPU acumulada (ns) do processo do Craftero; padrão: /proc.
+	// ReadServer devolve a memória (RSS) e a CPU acumulada (ns) do processo do Averitor; padrão: /proc.
 	ReadServer func() (rss uint64, cpuNanos uint64, err error)
 
 	mu        sync.Mutex

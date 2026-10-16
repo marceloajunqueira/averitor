@@ -36,7 +36,7 @@ func TestSlowAndStuckChecksAreReportedWithoutBlockingOthers(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		s := out.String()
-		if strings.Contains(s, "ainda travada") && strings.Contains(s, "checagem de saúde lenta") && strings.Contains(s, "saúde do Craftero") {
+		if strings.Contains(s, "ainda travada") && strings.Contains(s, "checagem de saúde lenta") && strings.Contains(s, "saúde do Averitor") {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

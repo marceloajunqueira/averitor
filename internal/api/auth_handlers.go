@@ -10,17 +10,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/i18n"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/i18n"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/users"
 )
 
 const (
-	stateCookie    = "craftero_oidc_state"
-	nonceCookie    = "craftero_oidc_nonce"
-	providerCookie = "craftero_oidc_provider"
+	stateCookie    = "averitor_oidc_state"
+	nonceCookie    = "averitor_oidc_nonce"
+	providerCookie = "averitor_oidc_provider"
 )
 
 type handlers struct {
@@ -326,7 +326,7 @@ func (h *handlers) setupStatus(w http.ResponseWriter, r *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"available": open})
 }
 
-// setup é o primeiro acesso: com o primeiro acesso aberto (setupOpen), o token da instalação (CRAFTERO_BOOTSTRAP_TOKEN)
+// setup é o primeiro acesso: com o primeiro acesso aberto (setupOpen), o token da instalação (AVERITOR_BOOTSTRAP_TOKEN)
 // abre uma sessão do admin da instalação, para cadastrar ou consertar o login em Integrações.
 func (h *handlers) setup(w http.ResponseWriter, r *http.Request) {
 	orgID, err := orgctx.Must(r.Context())

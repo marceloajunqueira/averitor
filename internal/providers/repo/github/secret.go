@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // AppSecret é a credencial de uma conexão GitHub App. Em organizações basta a chave privada (texto PEM puro).

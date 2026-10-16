@@ -13,7 +13,7 @@ type Running struct {
 	Running     bool
 }
 
-// Reconcile lista os contêineres de ambientes existentes (pelos rótulos) para o Craftero corrigir o estado após reiniciar.
+// Reconcile lista os contêineres de ambientes existentes (pelos rótulos) para o Averitor corrigir o estado após reiniciar.
 func (c *Client) Reconcile(ctx context.Context) ([]Running, error) {
 	list, err := c.cli.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: make(client.Filters).Add("label", LabelApp)})
 	if err != nil {
@@ -26,7 +26,7 @@ func (c *Client) Reconcile(ctx context.Context) ([]Running, error) {
 	return out, nil
 }
 
-// Attach reconecta o Craftero à rede do ambiente (depois de reiniciar o Craftero, que ganha um novo contêiner).
+// Attach reconecta o Averitor à rede do ambiente (depois de reiniciar o Averitor, que ganha um novo contêiner).
 func (c *Client) Attach(_ context.Context, appID string) error {
 	if err := checkID(appID); err != nil {
 		return err

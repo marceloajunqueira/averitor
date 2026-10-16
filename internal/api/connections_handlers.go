@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // ConnectionsAPI expõe conexões e configurações da organização (admin).

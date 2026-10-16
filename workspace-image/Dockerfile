@@ -1,17 +1,17 @@
-# Imagem do ambiente de edição do Craftero: code-server + Zoo Code + pacote pt-BR.
+# Imagem do ambiente de edição do Averitor: code-server + Zoo Code + pacote pt-BR.
 # Parte da base comum (Dockerfile.base: Python, Streamlit, git, usuário e lib/common.sh). As dependências Python de cada app
 # (requirements.txt) que a base não tem são instaladas pelo entrypoint ao ligar o ambiente, em ~/.local, que persiste entre
 # as ligações (contracts/workspace-runtime.md).
-# Build: docker build -t craftero-workspace workspace-image/
-#        (a base local é craftero-workspace-base:dev; outra se troca com --build-arg BASE_IMAGE=...)
+# Build: docker build -t averitor-workspace workspace-image/
+#        (a base local é averitor-workspace-base:dev; outra se troca com --build-arg BASE_IMAGE=...)
 
-ARG BASE_IMAGE=craftero-workspace-base:dev
+ARG BASE_IMAGE=averitor-workspace-base:dev
 FROM ${BASE_IMAGE}
 
 # vazio = a versão mais recente do code-server; para reproduzir um build, informe --build-arg CODE_SERVER_VERSION=x.y.z
 ARG CODE_SERVER_VERSION=
-LABEL craftero.image="1" \
-      org.opencontainers.image.source="https://github.com/marceloajunqueira/craftero"
+LABEL averitor.image="1" \
+      org.opencontainers.image.source="https://github.com/marceloajunqueira/averitor"
 
 USER root
 
@@ -60,12 +60,12 @@ RUN set -eu; \
     if [ -f "$WB" ] && ! grep -q 'auto-open-zoo-code' "$WB"; then cat /tmp/workbench-inject.html >> "$WB"; fi; \
     rm -f /tmp/workbench-inject.html
 
-COPY entrypoint.sh /usr/local/bin/craftero-entrypoint
-RUN chmod 0755 /usr/local/bin/craftero-entrypoint
+COPY entrypoint.sh /usr/local/bin/averitor-entrypoint
+RUN chmod 0755 /usr/local/bin/averitor-entrypoint
 
 # Spec Kit pronto (modelos e comandos do chat de cada agente, sem a constitution do projeto): o entrypoint copia para a pasta do app
 COPY speckit/ /opt/speckit/
 RUN chmod -R a+rX /opt/speckit && chmod 0755 /opt/speckit/common/.specify/scripts/bash/*.sh
 
-USER craftero
-ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]
+USER averitor
+ENTRYPOINT ["/usr/local/bin/averitor-entrypoint"]

@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/imageupdate"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/imageupdate"
 )
 
 // ImageUpdateAPI expõe a verificação de versão nova das imagens dos ambientes (admin).

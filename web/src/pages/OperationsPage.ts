@@ -302,7 +302,7 @@ export class OperationsPage extends LitElement {
               : nothing
           }
           <div class="note">
-            ${t('operations.stat.craftero', { mem: mb(o.server.memBytes), cpu: pct(o.server.cpuMillis / (cores * 10)) })}
+            ${t('operations.stat.averitor', { mem: mb(o.server.memBytes), cpu: pct(o.server.cpuMillis / (cores * 10)) })}
           </div>
         </section>
         <section class="panel" aria-label=${t('operations.workspaces')}>

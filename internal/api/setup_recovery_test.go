@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Um login recém-cadastrado que nunca funcionou não pode trancar a instalação: o token segue valendo até alguém entrar.
@@ -21,7 +21,7 @@ func TestSetupStaysOpenUntilALoginProviderWorksOnce(t *testing.T) {
 	org := dbtest.SeedOrg(t, d)
 	set := settings.New(d)
 	h := Router(Deps{
-		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
+		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
 		Logins:     noLogins{opts: []auth.LoginOption{{ID: "gh", Name: "GitHub"}}},
 		SetupToken: token, Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: users.New(d), Settings: set,
 	})

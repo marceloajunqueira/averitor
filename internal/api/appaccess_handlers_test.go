@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/auth"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/auth"
 )
 
 const appHost = "orcamento.apps.acme.com"
@@ -43,7 +43,7 @@ func (e *pubAPIEnv) handshake(id auth.Identity, rd string) (callback *httptest.R
 	}
 	var cookie *http.Cookie
 	for _, c := range start.Result().Cookies() {
-		if c.Name == "craftero_apps_auth" {
+		if c.Name == "averitor_apps_auth" {
 			cookie = c
 		}
 	}
@@ -56,7 +56,7 @@ func (e *pubAPIEnv) handshake(id auth.Identity, rd string) (callback *httptest.R
 func (e *pubAPIEnv) ticketFrom(t *testing.T, rr *httptest.ResponseRecorder) (email, rd string) {
 	t.Helper()
 	loc, err := url.Parse(rr.Header().Get("Location"))
-	if rr.Code != http.StatusFound || err != nil || loc.Host != appHost || loc.Path != "/_craftero/callback" {
+	if rr.Code != http.StatusFound || err != nil || loc.Host != appHost || loc.Path != "/_averitor/callback" {
 		t.Fatalf("esperava volta ao host com ticket: %d %s", rr.Code, rr.Header().Get("Location"))
 	}
 	tk, err := e.keys.VerifyTicket(loc.Query().Get("ticket"), appHost, time.Now())

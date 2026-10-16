@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // contentsServer imita a API de conteúdos (igual no GitHub e no Gitea) para um único repositório.

@@ -6,12 +6,12 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // ErrNotConfirmed indica exclusão sem a confirmação explícita do admin.

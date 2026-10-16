@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 type auditPush struct {
@@ -43,22 +43,22 @@ func TestPushAuditNamesKnownUsersAndOutsiders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// conta do repositório com o e-mail de uma pessoa do Craftero: aparece o nome dela
+	// conta do repositório com o e-mail de uma pessoa do Averitor: aparece o nome dela
 	if rr := h.push("gitea", "", "push", "", map[string]string{"pusher": "maria-gh", "email": "Maria@Acme.com", "msg": "feat: tela\n\ncorpo longo"}); rr.Code != http.StatusAccepted {
 		t.Fatalf("push = %d", rr.Code)
 	}
-	// conta sem correspondência: login do repositório, marcado como "fora do Craftero"
+	// conta sem correspondência: login do repositório, marcado como "fora do Averitor"
 	if rr := h.push("gitea", "", "push", "", map[string]string{"pusher": "visitante", "email": "v@outra.com"}); rr.Code != http.StatusAccepted {
 		t.Fatalf("push = %d", rr.Code)
 	}
 	waitUntil(t, func() bool { return len(h.auditPushes(t)) == 2 })
 	got := h.auditPushes(t)
 	known, outsider := got[0], got[1]
-	if known.Actor != maria.ID || known.Details["pusherUser"] != "Maria" || known.Details["origin"] != "external" || known.Details["outsideCraftero"] != false ||
+	if known.Actor != maria.ID || known.Details["pusherUser"] != "Maria" || known.Details["origin"] != "external" || known.Details["outsideAveritor"] != false ||
 		known.Details["message"] != "feat: tela" || known.Details["branch"] != "main" || known.Details["published"] != true || known.Details["authorEmail"] != "autor@acme.com" {
 		t.Fatalf("conta conhecida: %+v", known)
 	}
-	if outsider.Actor != "" || outsider.Details["pusherUser"] != "visitante" || outsider.Details["outsideCraftero"] != true {
+	if outsider.Actor != "" || outsider.Details["pusherUser"] != "visitante" || outsider.Details["outsideAveritor"] != true {
 		t.Fatalf("conta de fora: %+v", outsider)
 	}
 	waitUntil(t, func() bool { return h.appStatus() == "success" })
@@ -67,7 +67,7 @@ func TestPushAuditNamesKnownUsersAndOutsiders(t *testing.T) {
 func TestPushFromEditorIsAttributedToLockHolder(t *testing.T) {
 	h := newHookEnv(t)
 	h.successAt("d1", "x")
-	h.bot = "craftero-bot"
+	h.bot = "averitor-bot"
 	maria, _ := h.userRepo.GetByEmail(h.ctx, h.org, "maria@acme.com")
 	ws, err := h.appsR.WorkspaceByApp(h.ctx, h.app.ID)
 	if err != nil {
@@ -77,12 +77,12 @@ func TestPushFromEditorIsAttributedToLockHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// o provedor só enxerga a conta técnica; a autoria é de quem detém o editor
-	if rr := h.push("github", "", "push", "", map[string]string{"pusher": "craftero-bot"}); rr.Code != http.StatusAccepted {
+	if rr := h.push("github", "", "push", "", map[string]string{"pusher": "averitor-bot"}); rr.Code != http.StatusAccepted {
 		t.Fatalf("push = %d", rr.Code)
 	}
 	waitUntil(t, func() bool { return len(h.auditPushes(t)) == 1 })
 	p := h.auditPushes(t)[0]
-	if p.Actor != maria.ID || p.Details["origin"] != "editor" || p.Details["pusherUser"] != "Maria" || p.Details["pusher"] != "craftero-bot" {
+	if p.Actor != maria.ID || p.Details["origin"] != "editor" || p.Details["pusherUser"] != "Maria" || p.Details["pusher"] != "averitor-bot" {
 		t.Fatalf("envio do editor: %+v", p)
 	}
 	waitUntil(t, func() bool { return h.appStatus() == "success" })

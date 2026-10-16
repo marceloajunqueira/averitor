@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // Gatilhos da varredura.
@@ -30,7 +30,7 @@ const (
 	StatusNever    = "never"
 )
 
-// Runner analisa um diretório e devolve os achados (ScanDir em processo, ou o subprocesso `craftero scan`).
+// Runner analisa um diretório e devolve os achados (ScanDir em processo, ou o subprocesso `averitor scan`).
 type Runner func(ctx context.Context, dir string) ([]Finding, error)
 
 // Service guarda os resultados e cuida da fila de varreduras: um repositório por vez.

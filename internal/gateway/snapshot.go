@@ -31,7 +31,7 @@ type Route struct {
 	Emails     []string `json:"emails,omitempty"`
 }
 
-// Snapshot é o retrato do acesso a todos os apps, calculado pelo Craftero e consumido pelo gateway.
+// Snapshot é o retrato do acesso a todos os apps, calculado pelo Averitor e consumido pelo gateway.
 type Snapshot struct {
 	Version           int64            `json:"version"`
 	GeneratedAt       string           `json:"generatedAt"`
@@ -71,7 +71,7 @@ func newView(s *Snapshot, etag string) *view {
 	return v
 }
 
-// Store guarda o último snapshot em memória e em arquivo (para o gateway voltar a servir com o Craftero fora do ar).
+// Store guarda o último snapshot em memória e em arquivo (para o gateway voltar a servir com o Averitor fora do ar).
 type Store struct {
 	mu   sync.RWMutex
 	cur  *view
@@ -123,7 +123,7 @@ func (s *Store) view() *view {
 	return s.cur
 }
 
-// Ready diz se já há snapshot (do Craftero ou do arquivo).
+// Ready diz se já há snapshot (do Averitor ou do arquivo).
 func (s *Store) Ready() bool { return s.view() != nil }
 
 // ETag do snapshot atual ("" sem snapshot).
@@ -170,7 +170,7 @@ func (s *Store) Allowed(host, email string) bool {
 	return ok
 }
 
-// Client busca o snapshot no Craftero.
+// Client busca o snapshot no Averitor.
 type Client struct {
 	ControlURL string
 	Token      string
@@ -216,7 +216,7 @@ func (c *Client) Fetch(ctx context.Context, etag string, wait time.Duration) (*S
 	return nil, fmt.Errorf("snapshot: resposta %d", resp.StatusCode)
 }
 
-// Heartbeat avisa o Craftero que o gateway está de pé e quais hosts atendeu.
+// Heartbeat avisa o Averitor que o gateway está de pé e quais hosts atendeu.
 func (c *Client) Heartbeat(ctx context.Context, version int64, hosts map[string]time.Time) error {
 	type hostSeen struct {
 		Host     string `json:"host"`

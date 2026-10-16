@@ -1,16 +1,16 @@
 # Imagem do ambiente de edição com o OpenCode (agente de conversa, sem code-server).
 # Parte da base comum (Dockerfile.base: Python, Streamlit, git, usuário e lib/common.sh); a interface do agente serve em
 # :13337 (contracts/workspace-runtime.md).
-# Build: docker build -f workspace-image/Dockerfile.opencode -t craftero-workspace-opencode workspace-image/
-#        (a base local é craftero-workspace-base:dev; outra se troca com --build-arg BASE_IMAGE=...)
+# Build: docker build -f workspace-image/Dockerfile.opencode -t averitor-workspace-opencode workspace-image/
+#        (a base local é averitor-workspace-base:dev; outra se troca com --build-arg BASE_IMAGE=...)
 
-ARG BASE_IMAGE=craftero-workspace-base:dev
+ARG BASE_IMAGE=averitor-workspace-base:dev
 FROM ${BASE_IMAGE}
 
 # versão fixa, verificada no portão G1/G4 (specs/003-openhands-opencode-support/research.md)
 ARG OPENCODE_VERSION=1.18.35
-LABEL craftero.image="1" \
-      org.opencontainers.image.source="https://github.com/marceloajunqueira/craftero"
+LABEL averitor.image="1" \
+      org.opencontainers.image.source="https://github.com/marceloajunqueira/averitor"
 
 USER root
 
@@ -23,10 +23,10 @@ RUN set -eu; \
     rm -f /tmp/opencode.tgz; \
     /usr/local/bin/opencode --version
 
-COPY entrypoint-opencode.sh /usr/local/bin/craftero-entrypoint
-COPY opencode/craftero-audit.js /usr/local/share/craftero/opencode-audit.js
-RUN chmod 0755 /usr/local/bin/craftero-entrypoint \
- && chmod 0644 /usr/local/share/craftero/opencode-audit.js
+COPY entrypoint-opencode.sh /usr/local/bin/averitor-entrypoint
+COPY opencode/averitor-audit.js /usr/local/share/averitor/opencode-audit.js
+RUN chmod 0755 /usr/local/bin/averitor-entrypoint \
+ && chmod 0644 /usr/local/share/averitor/opencode-audit.js
 
-USER craftero
-ENTRYPOINT ["/usr/local/bin/craftero-entrypoint"]
+USER averitor
+ENTRYPOINT ["/usr/local/bin/averitor-entrypoint"]

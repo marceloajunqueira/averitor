@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // fakeCoolifyMgmt imita só as rotas da gestão da publicação (variáveis, reinício, logs, publicações e commit fixo).

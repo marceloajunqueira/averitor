@@ -15,28 +15,28 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/scheduler"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/scheduler"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // npmCacheDir é onde o cache do npm da área fica montado dentro do ambiente.
-const npmCacheDir = "/var/cache/craftero/npm"
+const npmCacheDir = "/var/cache/averitor/npm"
 
 // Erros de abertura (todos viram códigos estáveis da API).
 var (
@@ -91,7 +91,7 @@ type Runtime interface {
 	Start(ctx context.Context, spec docker.StartSpec) (*docker.Started, error)
 	Stop(ctx context.Context, appID string) error
 	ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error)
-	// PrepareWorkdir deixa a pasta do app (/home/craftero/{name}) com o dono do ambiente antes de ligá-lo.
+	// PrepareWorkdir deixa a pasta do app (/home/averitor/{name}) com o dono do ambiente antes de ligá-lo.
 	PrepareWorkdir(ctx context.Context, appID, name string) error
 	Attach(ctx context.Context, appID string) error
 	Reconcile(ctx context.Context) ([]docker.Running, error)
@@ -604,10 +604,10 @@ func (s *Service) SyncGit(ctx context.Context, orgID string, app *apps.App, u *u
 	if same {
 		return
 	}
-	script := `rm -f "$HOME/.craftero/git-token"`
+	script := `rm -f "$HOME/.averitor/git-token"`
 	var stdin []byte
 	if ok {
-		script = `mkdir -p "$HOME/.craftero" && umask 077 && cat > "$HOME/.craftero/git-token.tmp" && mv -f "$HOME/.craftero/git-token.tmp" "$HOME/.craftero/git-token"`
+		script = `mkdir -p "$HOME/.averitor" && umask 077 && cat > "$HOME/.averitor/git-token.tmp" && mv -f "$HOME/.averitor/git-token.tmp" "$HOME/.averitor/git-token"`
 		stdin = []byte(token)
 	}
 	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script}, stdin); err != nil {
@@ -694,14 +694,14 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	env := []string{"CRAFTERO_APP=" + app.Name, "CRAFTERO_REPO_URL=" + repoURL(app), "CRAFTERO_REPO_BRANCH=" + branchOf(app), "CRAFTERO_LOCALE=" + lang, "CRAFTERO_AGENT=" + cfg.Agent}
+	env := []string{"AVERITOR_APP=" + app.Name, "AVERITOR_REPO_URL=" + repoURL(app), "AVERITOR_REPO_BRANCH=" + branchOf(app), "AVERITOR_LOCALE=" + lang, "AVERITOR_AGENT=" + cfg.Agent}
 	if httpsURL != "" {
-		env = append(env, "CRAFTERO_GIT_HTTPS_URL="+httpsURL)
+		env = append(env, "AVERITOR_GIT_HTTPS_URL="+httpsURL)
 	}
 	s.forgetGit(app.ID)
 	s.forgetReady(app.ID)
 	if ver.EditorConfig != "" {
-		env = append(env, "CRAFTERO_EDITOR_CONFIG="+ver.EditorConfig)
+		env = append(env, "AVERITOR_EDITOR_CONFIG="+ver.EditorConfig)
 	}
 	if err := s.Runtime.PrepareWorkdir(ctx, app.ID, app.Name); err != nil {
 		return fail(fmt.Errorf("preparar a pasta do app: %w", err))
@@ -751,7 +751,7 @@ func (s *Service) writeIdentity(ctx context.Context, appID string, u *users.User
 		name = clean(u.Email)
 	}
 	content := "name=" + name + "\nemail=" + clean(u.Email) + "\n"
-	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `mkdir -p "$HOME/.craftero" && cat > "$HOME/.craftero/identity"`}, []byte(content))
+	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `mkdir -p "$HOME/.averitor" && cat > "$HOME/.averitor/identity"`}, []byte(content))
 	return err
 }
 
@@ -901,7 +901,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return firstErr
 }
 
-// Reconcile alinha o banco com os contêineres existentes (após reiniciar o Craftero ou o servidor).
+// Reconcile alinha o banco com os contêineres existentes (após reiniciar o Averitor ou o servidor).
 func (s *Service) Reconcile(ctx context.Context) error {
 	running, err := s.Runtime.Reconcile(ctx)
 	if err != nil {

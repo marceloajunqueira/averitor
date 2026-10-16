@@ -11,9 +11,9 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 // renewBefore é a antecedência com que o token é renovado antes de vencer.

@@ -1,4 +1,4 @@
-# Modelo de Dados: Plataforma de Governança de Workspaces (Craftero)
+# Modelo de Dados: Plataforma de Governança de Workspaces (Averitor)
 
 Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto. Datas em UTC. Segredos ficam em colunas
 `*_enc` (AES-256-GCM); a API nunca as devolve. Nomes abaixo são lógicos; o esquema físico é definido nas migrações.
@@ -16,7 +16,7 @@ Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto
 
 ### Usuário (`users`)
 - `id`, `org_id`, `email` (único por organização), `name`, `role` (`admin` | `user`), `created_at`, `last_login_at`
-- Criado no primeiro login com `role=user` e sem áreas; o primeiro admin vem de `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`.
+- Criado no primeiro login com `role=user` e sem áreas; o primeiro admin vem de `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`.
 - Regra: o último admin não pode ser rebaixado (FR-015c).
 
 ### Área (`areas`) e Participação (`area_members`)
@@ -38,7 +38,7 @@ Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto
 - `recipe_versions`: `id`, `recipe_id`, `version` (inteiro crescente), `repo_connection_id`, `publisher_connection_id`,
   `agents_md`, `initial_files` (lista de caminhos e conteúdos: estrutura inicial), `editor_config` (idioma, tema,
   extensões, itens ocultos), `approval_policy` (`safe` padrão | `full`, mais listas permitidas/negadas),
-  `resources` (memória, CPU, disco), `image` (imagem do editor; padrão `craftero-workspace`), `start_command`, `preview_port`,
+  `resources` (memória, CPU, disco), `image` (imagem do editor; padrão `averitor-workspace`), `start_command`, `preview_port`,
   `stack`, `prompt_profile`, `prompt_workflow` (blocos de instruções, ver [`docs/recipe-prompts.md`](../../docs/recipe-prompts.md);
   vazios, a versão usa só o `agents_md`), `created_at`
 - `recipe_areas`: `recipe_id`, `area_id` (disponibilização por área)
@@ -53,7 +53,7 @@ Todas as tabelas de negócio têm `org_id` (FR-032). IDs são UUID/ULID em texto
 - Estado exibido: `Criando`, `Pronto`, `Em pausa`, `Com problema` (derivado do provisionamento e do workspace).
 
 ### Workspace (`workspaces`)
-- `id`, `org_id`, `app_id` (1:1), `container_id?` e `network_name?` (`craftero-net-{appId}`; existem só com o ambiente ligado), `data_path` (`/data/workspaces/{appId}`), `state` (`preparing` | `stopped` | `starting` |
+- `id`, `org_id`, `app_id` (1:1), `container_id?` e `network_name?` (`averitor-net-{appId}`; existem só com o ambiente ligado), `data_path` (`/data/workspaces/{appId}`), `state` (`preparing` | `stopped` | `starting` |
   `running` | `stopping` | `error`), `image_version`, `ttl_started_at?` (início da contagem quando não há janela ativa),
   `last_activity_at`
 - Regra: nasce `stopped` (Em pausa) ao fim do provisionamento (FR-001).

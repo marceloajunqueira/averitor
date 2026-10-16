@@ -98,12 +98,12 @@ func TestSecurityHeadersBodyLimitAndPanicRecovery(t *testing.T) {
 		t.Fatalf("pânico = %d %s", pr.Code, pr.Body)
 	}
 
-	// editor e terminal não recebem a política do Craftero
+	// editor e terminal não recebem a política do Averitor
 	ed := harden(false, slog.Default(), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	er := httptest.NewRecorder()
 	ed.ServeHTTP(er, httptest.NewRequest("GET", "/w/orcamento/", nil))
 	if er.Header().Get("Content-Security-Policy") != "" || er.Header().Get("X-Frame-Options") != "" {
-		t.Fatalf("o editor não pode receber CSP/XFO do Craftero: %v", er.Header())
+		t.Fatalf("o editor não pode receber CSP/XFO do Averitor: %v", er.Header())
 	}
 }
 

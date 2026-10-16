@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // opencodeBin acha o binário do OpenCode (OPENCODE_BIN ou o PATH); sem ele o teste é pulado.
@@ -45,7 +45,7 @@ func TestProjectConfigCannotWidenTheRecipePolicy(t *testing.T) {
 		}
 	}
 	home, project := t.TempDir(), t.TempDir()
-	keyFile := filepath.Join(home, "ai-key") // no ambiente real o arquivo está em /run/craftero/ai-key
+	keyFile := filepath.Join(home, "ai-key") // no ambiente real o arquivo está em /run/averitor/ai-key
 	if err := os.WriteFile(keyFile, []byte("sk-teste"), 0o600); err != nil {
 		t.Fatal(err)
 	}

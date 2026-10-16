@@ -7,8 +7,8 @@ import { expect, test } from '@playwright/test';
 // navegador o envia; por isso a recusa por Origin é parte do isolamento.
 const PREVIEW_CSP = 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads';
 
-test('dentro da prévia, o app não lê a API do Craftero nem o armazenamento da SPA', async ({ page, context }) => {
-  await context.addCookies([{ name: 'craftero_session', value: 'segredo-da-sessao', url: 'http://localhost:4173' }]);
+test('dentro da prévia, o app não lê a API do Averitor nem o armazenamento da SPA', async ({ page, context }) => {
+  await context.addCookies([{ name: 'averitor_session', value: 'segredo-da-sessao', url: 'http://localhost:4173' }]);
   await page.route('**/api/v1/me', (r) => {
     return r.fulfill({ json: { user: { email: 'maria@acme.com' } }, headers: { 'access-control-allow-origin': '*' } });
   });
@@ -30,21 +30,21 @@ test('dentro da prévia, o app não lê a API do Craftero nem o armazenamento da
       </script></body></html>`,
     }),
   );
-  // a SPA do Craftero guarda coisas no armazenamento da própria origem
+  // a SPA do Averitor guarda coisas no armazenamento da própria origem
   await page.goto('/');
   await page.evaluate(() => localStorage.setItem('segredo-da-spa', '1'));
 
   await page.goto('/w/orcamento/preview/');
   await page.waitForFunction(() => (window as unknown as { __done?: boolean }).__done === true);
   const out = JSON.parse((await page.locator('#out').textContent()) ?? '{}');
-  expect(out.fetch, 'fetch com credenciais para a API do Craftero').toBe('blocked');
+  expect(out.fetch, 'fetch com credenciais para a API do Averitor').toBe('blocked');
   expect(out.storage, 'armazenamento da SPA').toBe('blocked');
   expect(out.cookie).toBe('blocked');
   expect(out.origin).toBe('null');
 });
 
 test('um POST à API feito pela prévia sai com Origin: null', async ({ page, context }) => {
-  await context.addCookies([{ name: 'craftero_session', value: 'segredo-da-sessao', url: 'http://localhost:4173' }]);
+  await context.addCookies([{ name: 'averitor_session', value: 'segredo-da-sessao', url: 'http://localhost:4173' }]);
   let origin: string | undefined;
   await page.route('**/api/v1/apps', (r) => {
     origin = r.request().headers()['origin'];

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// UnavailableError indica que o Craftero não alcança o Docker (daemon parado ou endereço errado), e não que a
+// UnavailableError indica que o Averitor não alcança o Docker (daemon parado ou endereço errado), e não que a
 // imagem não existe.
 type UnavailableError struct{ Err error }
 
@@ -48,7 +48,7 @@ func parseDU(out string) (int64, error) {
 // O disco é limitado por medição e não por quota do sistema de arquivos (contracts/workspace-runtime.md).
 func (c *Client) DiskUsage(ctx context.Context, appID string) (int64, error) {
 	// o exec não morre com o contexto: o timeout encerra o du dentro do ambiente, senão ele se acumularia a cada medição
-	cmd := []string{"timeout", "-k", "5", "120", "nice", "-n", "19", "ionice", "-c", "3", "du", "-sb", "/home/craftero"}
+	cmd := []string{"timeout", "-k", "5", "120", "nice", "-n", "19", "ionice", "-c", "3", "du", "-sb", "/home/averitor"}
 	out, err := c.ExecOutput(ctx, appID, "", cmd, nil)
 	if err != nil && out == "" {
 		return 0, err

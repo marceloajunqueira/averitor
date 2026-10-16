@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // RetentionJob apaga a auditoria além da retenção configurada (padrão 12 meses) em cada organização.

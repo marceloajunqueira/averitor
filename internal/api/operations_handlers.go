@@ -4,16 +4,16 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/metrics"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/metrics"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // OperationsAPI expõe o painel de operação e os alertas (admin).
@@ -31,7 +31,7 @@ type OperationsAPI struct {
 	HostMemory func() (total, available uint64, err error)
 	// HostCPU devolve o uso de CPU da máquina (0 a 100) e o número de núcleos; padrão: /proc/stat.
 	HostCPU func() (percent float64, cores int, err error)
-	// DataDir é onde está o /data do Craftero; o disco do servidor é o do sistema de arquivos dele.
+	// DataDir é onde está o /data do Averitor; o disco do servidor é o do sistema de arquivos dele.
 	DataDir string
 	// HostDisk devolve o tamanho total e o espaço em uso do disco; padrão: o de DataDir.
 	HostDisk func() (total, used uint64, err error)
@@ -71,7 +71,7 @@ type operationsResponse struct {
 	Workspaces []workspaceOps `json:"workspaces"`
 }
 
-// serverOps: memBytes e cpuMillis são do processo do Craftero; hostTotalBytes e hostUsedBytes, do servidor inteiro.
+// serverOps: memBytes e cpuMillis são do processo do Averitor; hostTotalBytes e hostUsedBytes, do servidor inteiro.
 // sharedHostCPU guarda a leitura anterior de /proc/stat entre as chamadas do painel.
 var sharedHostCPU = &metrics.HostCPU{}
 

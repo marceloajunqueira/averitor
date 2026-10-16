@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func (e *wsEnv) useAgent(t *testing.T, agent string) {
@@ -48,14 +48,14 @@ func TestOpenCodeStartsWithItsOwnImageAndGeneratedFiles(t *testing.T) {
 		t.Errorf("imagem = %q", spec.Image)
 	}
 	env := strings.Join(spec.Env, "\n")
-	if !strings.Contains(env, "CRAFTERO_AGENT=opencode") || strings.Contains(env, "sk-super-secreta") {
+	if !strings.Contains(env, "AVERITOR_AGENT=opencode") || strings.Contains(env, "sk-super-secreta") {
 		t.Errorf("env = %q", env)
 	}
 	targets := map[string]string{}
 	for _, m := range spec.Mounts {
 		targets[m.ContainerPath] = filepath.Base(m.HostPath)
 	}
-	for _, want := range []string{workspaces.OpenCodeConfig, workspaces.AIKeyPath, workspaces.DeployKeyPath, "/home/craftero/orcamento/AGENTS.md"} {
+	for _, want := range []string{workspaces.OpenCodeConfig, workspaces.AIKeyPath, workspaces.DeployKeyPath, "/home/averitor/orcamento/AGENTS.md"} {
 		if targets[want] == "" {
 			t.Errorf("falta a montagem %s (%v)", want, targets)
 		}

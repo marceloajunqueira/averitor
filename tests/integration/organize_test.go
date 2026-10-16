@@ -6,10 +6,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 type fakeRemover struct {

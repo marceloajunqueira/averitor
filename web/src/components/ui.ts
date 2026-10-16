@@ -47,7 +47,7 @@ export const pageStyles = css`
   }
   .card {
     background: var(--md-sys-color-surface-container-high);
-    border-radius: var(--craftero-radius);
+    border-radius: var(--averitor-radius);
     padding: 20px;
     margin-bottom: 16px;
     display: grid;

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 var (

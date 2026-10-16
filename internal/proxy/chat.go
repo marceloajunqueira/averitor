@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // A interface dos agentes de conversa (OpenCode) assume a raiz do domínio: o HTML aponta para /assets/..., o CSS para

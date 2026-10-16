@@ -1,4 +1,4 @@
-// Package memory verifica o orçamento de memória do Craftero (princípio I da constituição: menos de 512 MB).
+// Package memory verifica o orçamento de memória do Averitor (princípio I da constituição: menos de 512 MB).
 package memory
 
 import (
@@ -21,15 +21,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/users"
 )
 
 const budget = 512 << 20
@@ -95,12 +95,12 @@ func fakeIssuer(t *testing.T) *httptest.Server {
 func seed(t *testing.T, dataDir string, key []byte) {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(dataDir, "craftero.db"))
+	d, err := db.Open(ctx, filepath.Join(dataDir, "averitor.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	org, err := orgctx.EnsureDefault(ctx, d, "Craftero")
+	org, err := orgctx.EnsureDefault(ctx, d, "Averitor")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +146,8 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 		t.Skip("teste de orçamento de memória é lento")
 	}
 	root := repoRoot(t)
-	bin := filepath.Join(t.TempDir(), "craftero")
-	build := exec.Command("go", "build", "-o", bin, "./cmd/craftero")
+	bin := filepath.Join(t.TempDir(), "averitor")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/averitor")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Skipf("não foi possível compilar o servidor: %v\n%s", err, out)
@@ -162,10 +162,10 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 	addr := freePort(t)
 	cmd := exec.Command(bin)
 	cmd.Env = append(os.Environ(),
-		"CRAFTERO_LISTEN_ADDR="+addr, "CRAFTERO_PUBLIC_URL=http://"+addr, "CRAFTERO_DATA_DIR="+dataDir,
-		"CRAFTERO_SECRET_KEY="+base64.StdEncoding.EncodeToString(key), "CRAFTERO_BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
-		"CRAFTERO_OIDC_ISSUER="+issuer.URL, "CRAFTERO_OIDC_CLIENT_ID=x", "CRAFTERO_OIDC_CLIENT_SECRET=y",
-		"CRAFTERO_DOCKER_HOST=unix://"+fakeDocker(t), "GOMEMLIMIT=",
+		"AVERITOR_LISTEN_ADDR="+addr, "AVERITOR_PUBLIC_URL=http://"+addr, "AVERITOR_DATA_DIR="+dataDir,
+		"AVERITOR_SECRET_KEY="+base64.StdEncoding.EncodeToString(key), "AVERITOR_BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
+		"AVERITOR_OIDC_ISSUER="+issuer.URL, "AVERITOR_OIDC_CLIENT_ID=x", "AVERITOR_OIDC_CLIENT_SECRET=y",
+		"AVERITOR_DOCKER_HOST=unix://"+fakeDocker(t), "GOMEMLIMIT=",
 	)
 	var logs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &logs, &logs
@@ -190,12 +190,12 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 
 	// sessão do admin criada direto no banco (o servidor já semeou o admin da instalação)
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(dataDir, "craftero.db"))
+	d, err := db.Open(ctx, filepath.Join(dataDir, "averitor.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.Close()
-	org, _ := orgctx.EnsureDefault(ctx, d, "Craftero")
+	org, _ := orgctx.EnsureDefault(ctx, d, "Averitor")
 	admin, err := users.New(d).GetByEmail(ctx, org.OrgID, "admin@acme.com")
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(scanOut.String()), "[") {
 		t.Fatalf("a varredura não devolveu JSON: %q", scanOut.String())
 	}
-	if p := os.Getenv("CRAFTERO_MEM_REPORT"); p != "" {
+	if p := os.Getenv("AVERITOR_MEM_REPORT"); p != "" {
 		f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err == nil {
 			fmt.Fprintf(f, "%s servidor=%dMB varredura=%dMB total=%dMB\n", time.Now().Format("2006-01-02"), peakServer>>20, peakScan>>20, total>>20)
@@ -284,7 +284,7 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 	}
 }
 
-// fakeDocker sobe uma API Docker mínima em um socket unix: o Craftero exige o Docker para subir, mas este teste
+// fakeDocker sobe uma API Docker mínima em um socket unix: o Averitor exige o Docker para subir, mas este teste
 // só mede memória (nenhum ambiente é criado).
 func fakeDocker(t *testing.T) string {
 	t.Helper()

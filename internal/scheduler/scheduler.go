@@ -1,4 +1,4 @@
-// Package scheduler roda as tarefas periódicas do Craftero em um único tick de processo
+// Package scheduler roda as tarefas periódicas do Averitor em um único tick de processo
 // (TTL, carência, métricas, retenção), sem serviços externos.
 package scheduler
 

@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // Tipos de backup, gravados no nome do arquivo.

@@ -4,23 +4,23 @@
 # OpenCode, o início dele em :13337 e o desligamento limpo.
 set -euo pipefail
 
-# As variáveis CRAFTERO_TEST_* só existem para testar este script fora da imagem.
+# As variáveis AVERITOR_TEST_* só existem para testar este script fora da imagem.
 # shellcheck source=lib/common.sh
-. "${CRAFTERO_TEST_LIB:-/usr/local/lib/craftero}/common.sh"
+. "${AVERITOR_TEST_LIB:-/usr/local/lib/averitor}/common.sh"
 
-RUN_DIR="${CRAFTERO_TEST_RUN_DIR:-/run/craftero}"
-SHARE_DIR="${CRAFTERO_TEST_SHARE_DIR:-/usr/local/share/craftero}"
-PORT="${CRAFTERO_TEST_PORT:-13337}"
+RUN_DIR="${AVERITOR_TEST_RUN_DIR:-/run/averitor}"
+SHARE_DIR="${AVERITOR_TEST_SHARE_DIR:-/usr/local/share/averitor}"
+PORT="${AVERITOR_TEST_PORT:-13337}"
 CONFIG_DIR="$HOME_DIR/.config/opencode"
 DATA_DIR="$HOME_DIR/.local/share/opencode"
-NOTICE_FILE="$HOME_DIR/.craftero/agent-notice.txt"
-START_TIMEOUT="${CRAFTERO_AGENT_START_TIMEOUT:-60}"
+NOTICE_FILE="$HOME_DIR/.averitor/agent-notice.txt"
+START_TIMEOUT="${AVERITOR_AGENT_START_TIMEOUT:-60}"
 
-craftero_prepare_repo
+averitor_prepare_repo
 mkdir -p "$CONFIG_DIR/plugin" "$DATA_DIR"
 
-# Plugin que registra os comandos da IA em ~/.craftero/agent-actions.jsonl (auditoria).
-install -m 0644 "$SHARE_DIR/opencode-audit.js" "$CONFIG_DIR/plugin/craftero-audit.js"
+# Plugin que registra os comandos da IA em ~/.averitor/agent-actions.jsonl (auditoria).
+install -m 0644 "$SHARE_DIR/opencode-audit.js" "$CONFIG_DIR/plugin/averitor-audit.js"
 
 # A política vem da Receita. O opencode.json da pasta do app vence o arquivo de OPENCODE_CONFIG, mas o conteúdo inline
 # vence o do projeto: a IA não amplia a própria política (research.md, R6). O conteúdo não tem segredo: a chave é {file:}.
@@ -31,12 +31,12 @@ export OPENCODE_CONFIG_CONTENT
 export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_SHARE=1 OPENCODE_DISABLE_MODELS_FETCH=1 OPENCODE_DISABLE_LSP_DOWNLOAD=1
 export BROWSER=/bin/true
 
-craftero_install_all &
+averitor_install_all &
 
 AGENT_PID=""
 
 start_agent() {
-  craftero_step agent
+  averitor_step agent
   (cd "$WORKDIR" && exec opencode web --hostname 0.0.0.0 --port "$PORT") &
   AGENT_PID=$!
 }
@@ -65,8 +65,8 @@ reset_state() {
 
 stop_all() {
   local pid
-  # o app da prévia é iniciado por exec, fora deste processo: o PID fica em ~/.craftero/preview.pid
-  if pid=$(cat "$HOME_DIR/.craftero/preview.pid" 2>/dev/null) && [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
+  # o app da prévia é iniciado por exec, fora deste processo: o PID fica em ~/.averitor/preview.pid
+  if pid=$(cat "$HOME_DIR/.averitor/preview.pid" 2>/dev/null) && [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; fi
   if [ -n "$AGENT_PID" ]; then
     kill "$AGENT_PID" 2>/dev/null || true
     wait "$AGENT_PID" 2>/dev/null || true

@@ -6,20 +6,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
-// Isolamento do agente de conversa (FR-009, SC-004), com a imagem de verdade. Roda com CRAFTERO_TEST_DOCKER=1 e
-// CRAFTERO_TEST_OPENCODE_IMAGE=<imagem craftero-workspace-opencode>: da imagem em execução, o agente não vê o socket do
-// Docker, não alcança o Craftero e não alcança a rede de outro app.
+// Isolamento do agente de conversa (FR-009, SC-004), com a imagem de verdade. Roda com AVERITOR_TEST_DOCKER=1 e
+// AVERITOR_TEST_OPENCODE_IMAGE=<imagem averitor-workspace-opencode>: da imagem em execução, o agente não vê o socket do
+// Docker, não alcança o Averitor e não alcança a rede de outro app.
 func TestOpenCodeImageIsIsolated(t *testing.T) {
-	img := os.Getenv("CRAFTERO_TEST_OPENCODE_IMAGE")
+	img := os.Getenv("AVERITOR_TEST_OPENCODE_IMAGE")
 	if img == "" {
-		t.Skip("defina CRAFTERO_TEST_OPENCODE_IMAGE para rodar o teste de isolamento do OpenCode")
+		t.Skip("defina AVERITOR_TEST_OPENCODE_IMAGE para rodar o teste de isolamento do OpenCode")
 	}
 	c, helper := dockerClient(t)
 	ctx := context.Background()
@@ -41,7 +41,7 @@ func TestOpenCodeImageIsIsolated(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := c.Start(ctx, docker.StartSpec{AppID: id, OrgID: "org", Image: img, Mounts: mounts,
-		Env: []string{"CRAFTERO_APP=orcamento", "CRAFTERO_REPO_URL=/nao-existe.git", "CRAFTERO_AGENT=opencode"}}); err != nil {
+		Env: []string{"AVERITOR_APP=orcamento", "AVERITOR_REPO_URL=/nao-existe.git", "AVERITOR_AGENT=opencode"}}); err != nil {
 		t.Fatalf("start do agente: %v", err)
 	}
 	t.Cleanup(func() { _ = c.Stop(ctx, id); _ = c.RemoveDataDir(ctx, id) })
@@ -62,10 +62,10 @@ func TestOpenCodeImageIsIsolated(t *testing.T) {
 	if _, err := run("curl -sS -m 3 http://" + docker.ContainerName(other) + ":13337/ >/dev/null"); err == nil {
 		t.Error("o agente não pode alcançar a rede de outro app")
 	}
-	if _, err := run("curl -sS -m 3 http://craftero:8080/ >/dev/null"); err == nil {
+	if _, err := run("curl -sS -m 3 http://averitor:8080/ >/dev/null"); err == nil {
 		t.Error("o agente não pode alcançar o plano de controle")
 	}
-	// a interface do agente responde a quem está na rede do app (o proxy do Craftero)
+	// a interface do agente responde a quem está na rede do app (o proxy do Averitor)
 	if out, err := run("curl -fsS -m 5 http://127.0.0.1:13337/global/health"); err != nil || !strings.Contains(out, "healthy") {
 		t.Errorf("health = %q %v", out, err)
 	}

@@ -1,4 +1,4 @@
-module github.com/craftero/craftero
+module github.com/averitor/averitor
 
 go 1.26.0
 

@@ -2,18 +2,18 @@ package integration
 
 import (
 	"errors"
-	"github.com/craftero/craftero/internal/config"
+	"github.com/averitor/averitor/internal/config"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func TestLockAcquireInUseAndSameUserReopen(t *testing.T) {
@@ -204,14 +204,14 @@ func TestStartMountsAndEnvironment(t *testing.T) {
 			t.Fatalf("segredo em variável de ambiente: %q", kv)
 		}
 	}
-	if envs["CRAFTERO_APP"] != "orcamento" || envs["CRAFTERO_REPO_URL"] != "ssh://git@gitea/financeiro/orcamento.git" || envs["CRAFTERO_LOCALE"] != "pt-BR" || envs["CRAFTERO_EDITOR_CONFIG"] == "" {
+	if envs["AVERITOR_APP"] != "orcamento" || envs["AVERITOR_REPO_URL"] != "ssh://git@gitea/financeiro/orcamento.git" || envs["AVERITOR_LOCALE"] != "pt-BR" || envs["AVERITOR_EDITOR_CONFIG"] == "" {
 		t.Fatalf("env = %v", envs)
 	}
 	targets := map[string]string{}
 	for _, m := range spec.Mounts {
 		targets[m.ContainerPath] = m.HostPath
 	}
-	for _, want := range []string{"/home/craftero/orcamento/AGENTS.md", "/run/craftero/zoo-settings.json", "/run/craftero/deploy-key"} {
+	for _, want := range []string{"/home/averitor/orcamento/AGENTS.md", "/run/averitor/zoo-settings.json", "/run/averitor/deploy-key"} {
 		if targets[want] == "" {
 			t.Errorf("montagem %s ausente: %v", want, targets)
 		}
@@ -281,8 +281,8 @@ func TestRecipeAgentDecidesWhetherZooIsConfiguredAndAcceptsACustomTemplate(t *te
 	e := newWSEnv(t)
 	agentEnv := func() string {
 		for _, kv := range e.dock.started[e.app.ID].Env {
-			if strings.HasPrefix(kv, "CRAFTERO_AGENT=") {
-				return strings.TrimPrefix(kv, "CRAFTERO_AGENT=")
+			if strings.HasPrefix(kv, "AVERITOR_AGENT=") {
+				return strings.TrimPrefix(kv, "AVERITOR_AGENT=")
 			}
 		}
 		return ""
@@ -315,11 +315,11 @@ func TestRecipeAgentDecidesWhetherZooIsConfiguredAndAcceptsACustomTemplate(t *te
 
 func TestEnvironmentUsesTheInstallationDefaultImageWhenTheRecipeHasNone(t *testing.T) {
 	e := newWSEnv(t)
-	e.svc.DefaultImage = "ghcr.io/acme/craftero-workspace:latest"
+	e.svc.DefaultImage = "ghcr.io/acme/averitor-workspace:latest"
 	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.dock.started[e.app.ID].Image; got != "ghcr.io/acme/craftero-workspace:latest" {
+	if got := e.dock.started[e.app.ID].Image; got != "ghcr.io/acme/averitor-workspace:latest" {
 		t.Fatalf("imagem = %q", got)
 	}
 }

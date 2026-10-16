@@ -14,11 +14,11 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // fakeTTY ecoa o que recebe (em maiúsculas) e guarda os redimensionamentos.

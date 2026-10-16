@@ -5,10 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/craftero/craftero/internal/config"
+	"github.com/averitor/averitor/internal/config"
 	"strings"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 var (
@@ -318,7 +318,7 @@ func (r *Repo) Delete(ctx context.Context, orgID, id string) error {
 	return nil
 }
 
-// FallbackImage é a imagem usada quando nem a Receita nem a instalação (CRAFTERO_WORKSPACE_IMAGE) definem uma.
+// FallbackImage é a imagem usada quando nem a Receita nem a instalação (AVERITOR_WORKSPACE_IMAGE) definem uma.
 const FallbackImage = config.DefaultWorkspaceImage
 
 // ImageOr devolve a imagem da versão; sem imagem própria, agentDefault (a imagem padrão do agente, calculada por quem chama

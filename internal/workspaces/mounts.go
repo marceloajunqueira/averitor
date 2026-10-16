@@ -5,11 +5,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/runtime/docker"
 )
 
-// RunDirs diz onde ficam, para o Craftero e para o Docker do host, os arquivos temporários entregues ao ambiente.
+// RunDirs diz onde ficam, para o Averitor e para o Docker do host, os arquivos temporários entregues ao ambiente.
 type RunDirs interface {
 	LocalRunDir(appID string) string
 	HostRunDir(appID string) string
@@ -17,18 +17,18 @@ type RunDirs interface {
 
 // Caminhos dentro do contêiner.
 const (
-	ZooSettingsPath = "/run/craftero/zoo-settings.json"
-	DeployKeyPath   = "/run/craftero/deploy-key"
+	ZooSettingsPath = "/run/averitor/zoo-settings.json"
+	DeployKeyPath   = "/run/averitor/deploy-key"
 )
 
-// writeFile grava o arquivo com permissão 0644 dentro de uma pasta 0700 do Craftero: o processo do editor
+// writeFile grava o arquivo com permissão 0644 dentro de uma pasta 0700 do Averitor: o processo do editor
 // (uid 1000) precisa lê-lo, e ninguém mais no host alcança a pasta. A pasta é apagada quando o ambiente para.
 func writeFile(path string, data []byte) error {
 	return writeFileMode(path, data, 0o644)
 }
 
 // writeFileMode grava com o modo pedido. Um arquivo mais restrito que 0644 só serve ao ambiente se o dono for o uid 1000:
-// sem permissão para trocar o dono (o Craftero não roda como root), cai em 0644, protegido pela pasta 0700.
+// sem permissão para trocar o dono (o Averitor não roda como root), cai em 0644, protegido pela pasta 0700.
 func writeFileMode(path string, data []byte, mode os.FileMode) error {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return err
@@ -42,10 +42,10 @@ func writeFileMode(path string, data []byte, mode os.FileMode) error {
 }
 
 // PrepareMounts grava os arquivos entregues ao ambiente e devolve as montagens somente leitura:
-//   - AGENTS.md da Receita em /home/craftero/{app}/AGENTS.md (reaplicado a cada start, nunca commitado);
-//   - configuração do Zoo Code (com a chave de IA) em /run/craftero/zoo-settings.json;
-//   - arquivos do agente de conversa (opencode.json, ai-key) em /run/craftero/;
-//   - chave de implantação de escrita em /run/craftero/deploy-key.
+//   - AGENTS.md da Receita em /home/averitor/{app}/AGENTS.md (reaplicado a cada start, nunca commitado);
+//   - configuração do Zoo Code (com a chave de IA) em /run/averitor/zoo-settings.json;
+//   - arquivos do agente de conversa (opencode.json, ai-key) em /run/averitor/;
+//   - chave de implantação de escrita em /run/averitor/deploy-key.
 //
 // agentsMD é o texto final do AGENTS.md (a Receita, mais o apêndice da plataforma nos agentes de conversa).
 func PrepareMounts(rd RunDirs, app *apps.App, agentsMD string, zoo []byte, agentFiles []AgentFile, deployKeyPEM string) ([]docker.Mount, error) {
@@ -62,7 +62,7 @@ func PrepareMounts(rd RunDirs, app *apps.App, agentsMD string, zoo []byte, agent
 		return nil
 	}
 	if agentsMD != "" {
-		if err := add("AGENTS.md", []byte(agentsMD), "/home/craftero/"+app.Name+"/AGENTS.md", 0o644); err != nil {
+		if err := add("AGENTS.md", []byte(agentsMD), "/home/averitor/"+app.Name+"/AGENTS.md", 0o644); err != nil {
 			return nil, err
 		}
 	}
@@ -72,7 +72,7 @@ func PrepareMounts(rd RunDirs, app *apps.App, agentsMD string, zoo []byte, agent
 		}
 	}
 	for _, f := range agentFiles {
-		if err := add(f.Name, f.Data, "/run/craftero/"+f.Name, f.Mode); err != nil {
+		if err := add(f.Name, f.Data, "/run/averitor/"+f.Name, f.Mode); err != nil {
 			return nil, err
 		}
 	}

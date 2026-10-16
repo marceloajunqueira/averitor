@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/publisher/coolify"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/publisher/coolify"
 )
 
 // Valida V1 a V6 contra um Coolify de verdade. Só roda com COOLIFY_LIVE_URL, COOLIFY_LIVE_TOKEN e COOLIFY_LIVE_APP (uuid de
@@ -32,9 +32,9 @@ func TestCoolifyLiveManagement(t *testing.T) {
 	t.Logf("capacidades: %+v", pub.Capabilities())
 
 	// V1: variáveis por lote, com valores na leitura
-	names := []string{"CRAFTERO_T1", "CRAFTERO_T2", "CRAFTERO_T3"}
+	names := []string{"AVERITOR_T1", "AVERITOR_T2", "AVERITOR_T3"}
 	t.Cleanup(func() { _ = pub.SyncEnv(ctx, app, nil, names) })
-	if err := pub.SyncEnv(ctx, app, []providers.EnvVar{{Name: "CRAFTERO_T1", Value: "um"}, {Name: "CRAFTERO_T2", Value: "segredo-xyz", IsSecret: true}}, nil); err != nil {
+	if err := pub.SyncEnv(ctx, app, []providers.EnvVar{{Name: "AVERITOR_T1", Value: "um"}, {Name: "AVERITOR_T2", Value: "segredo-xyz", IsSecret: true}}, nil); err != nil {
 		t.Errorf("V1 criar em lote: %v", err)
 	}
 	got, err := pub.ListEnv(ctx, app)
@@ -45,11 +45,11 @@ func TestCoolifyLiveManagement(t *testing.T) {
 	for _, e := range got {
 		byName[e.Name] = e
 	}
-	t.Logf("V1 lidas: T1=%+v T2=%+v (total no app: %d)", byName["CRAFTERO_T1"], byName["CRAFTERO_T2"], len(got))
-	if byName["CRAFTERO_T1"].Value != "um" || byName["CRAFTERO_T2"].Value != "segredo-xyz" {
+	t.Logf("V1 lidas: T1=%+v T2=%+v (total no app: %d)", byName["AVERITOR_T1"], byName["AVERITOR_T2"], len(got))
+	if byName["AVERITOR_T1"].Value != "um" || byName["AVERITOR_T2"].Value != "segredo-xyz" {
 		t.Errorf("V1: os valores não voltaram na leitura")
 	}
-	if err := pub.SyncEnv(ctx, app, []providers.EnvVar{{Name: "CRAFTERO_T1", Value: "dois"}, {Name: "CRAFTERO_T3", Value: "novo"}}, []string{"CRAFTERO_T2"}); err != nil {
+	if err := pub.SyncEnv(ctx, app, []providers.EnvVar{{Name: "AVERITOR_T1", Value: "dois"}, {Name: "AVERITOR_T3", Value: "novo"}}, []string{"AVERITOR_T2"}); err != nil {
 		t.Errorf("V1 atualizar e remover: %v", err)
 	}
 	got, _ = pub.ListEnv(ctx, app)
@@ -57,10 +57,10 @@ func TestCoolifyLiveManagement(t *testing.T) {
 	for _, e := range got {
 		byName[e.Name] = e
 	}
-	if byName["CRAFTERO_T1"].Value != "dois" || byName["CRAFTERO_T3"].Value != "novo" {
+	if byName["AVERITOR_T1"].Value != "dois" || byName["AVERITOR_T3"].Value != "novo" {
 		t.Errorf("V1: atualização não refletida: %+v", byName)
 	}
-	if _, still := byName["CRAFTERO_T2"]; still {
+	if _, still := byName["AVERITOR_T2"]; still {
 		t.Errorf("V1: a variável removida continua no app")
 	}
 

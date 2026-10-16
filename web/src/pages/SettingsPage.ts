@@ -85,7 +85,7 @@ export class SettingsPage extends LitElement {
     });
   }
 
-  /** Campos que só valem com o gateway do Craftero: login dos apps, retorno do login e duração das sessões. */
+  /** Campos que só valem com o gateway do Averitor: login dos apps, retorno do login e duração das sessões. */
   private renderGateway(s: Settings) {
     return html`
       ${selectField(

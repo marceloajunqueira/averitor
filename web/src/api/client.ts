@@ -60,7 +60,7 @@ export async function api<T>(method: string, path: string, body?: Body): Promise
       data as { error?: { code?: string; params?: Record<string, string | number> } } | undefined
     )?.error;
     const err = new ApiError(res.status, e?.code ?? 'internal', e?.params);
-    if (res.status === 401) window.dispatchEvent(new CustomEvent('craftero:unauthorized'));
+    if (res.status === 401) window.dispatchEvent(new CustomEvent('averitor:unauthorized'));
     throw err;
   }
   return data as T;

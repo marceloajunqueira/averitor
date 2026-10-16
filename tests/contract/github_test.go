@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/repo/github"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/repo/github"
 )
 
 func githubAdapter(t *testing.T, url, token string) providers.RepoProvider {
@@ -38,7 +38,7 @@ func provisionGitHub(ctx context.Context, p providers.RepoProvider) (providers.R
 	if err := p.EnsureDeployKey(ctx, repo, providers.DeployKey{Title: "escrita", Key: "ssh-ed25519 AAAAw w", ReadOnly: false}); err != nil {
 		return repo, err
 	}
-	return repo, p.EnsureWebhook(ctx, repo, providers.Webhook{URL: "https://craftero.test/hooks/repo/github/1", Secret: "s"})
+	return repo, p.EnsureWebhook(ctx, repo, providers.Webhook{URL: "https://averitor.test/hooks/repo/github/1", Secret: "s"})
 }
 
 func TestGitHubDoesNotMirrorAreasAndCreatesFromScratchThenRepeats(t *testing.T) {

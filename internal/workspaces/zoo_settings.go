@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/i18n"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/i18n"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // approvalLists é o campo approval_lists da versão da Receita.
@@ -45,7 +45,7 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 			return nil, fmt.Errorf("listas de aprovação inválidas: %w", err)
 		}
 	}
-	const profile = "craftero"
+	const profile = "averitor"
 	global := map[string]any{
 		"language":                   "pt-BR",
 		"autoCondenseContext":        true,
@@ -149,7 +149,7 @@ func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
 }
 
 // ZooSettings monta o arquivo de importação do Zoo Code: o modelo personalizado da Receita (custom, se houver) ou o
-// padrão da política de aprovação (no idioma lang do Craftero), com a chave de IA do app.
+// padrão da política de aprovação (no idioma lang do Averitor), com a chave de IA do app.
 func ZooSettings(ai aikeys.AI, apiKey, lang, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
 	if ai.BaseURL == "" || apiKey == "" {
 		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
@@ -169,7 +169,7 @@ func ZooSettings(ai aikeys.AI, apiKey, lang, policy, listsJSON string, custom js
 	return RenderZoo(tpl, ai, apiKey)
 }
 
-// ZooLanguage converte o idioma do Craftero para o código de idioma do Zoo Code.
+// ZooLanguage converte o idioma do Averitor para o código de idioma do Zoo Code.
 func ZooLanguage(lang string) string {
 	if lang == i18n.ENUS {
 		return "en"

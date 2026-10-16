@@ -70,7 +70,7 @@ func (f *fakeGitea) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	seg := strings.Split(strings.Trim(p, "/"), "/")
 	switch {
 	case p == "/user" || p == "/projects-nope":
-		writeJSON(w, 200, map[string]string{"login": "craftero"})
+		writeJSON(w, 200, map[string]string{"login": "averitor"})
 	case r.Method == "POST" && p == "/orgs":
 		f.creates["org"]++
 		f.orgs[body["username"].(string)] = true

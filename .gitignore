@@ -19,4 +19,4 @@ web/dist/*
 .env.local
 
 # binário gerado na raiz
-/craftero
+/averitor

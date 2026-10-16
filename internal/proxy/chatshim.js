@@ -60,7 +60,7 @@
     /* sem armazenamento: vale o tema do sistema */
   }
 
-  // Idioma da interface: o SPA do Craftero passa ?lang=br|en no quadro (códigos do OpenCode).
+  // Idioma da interface: o SPA do Averitor passa ?lang=br|en no quadro (códigos do OpenCode).
   try {
     var lang = new URLSearchParams(location.search).get('lang');
     if (lang === 'br' || lang === 'en') localStorage.setItem('opencode.global.dat:language', JSON.stringify({ locale: lang }));
@@ -125,8 +125,8 @@
   new MutationObserver(function () {
     var tab = document.getElementById('session-side-panel-review-tab');
     var list = tab && tab.closest('[role="tablist"]');
-    if (!list || list.dataset.crafteroFiles) return;
-    list.dataset.crafteroFiles = '1';
+    if (!list || list.dataset.averitorFiles) return;
+    list.dataset.averitorFiles = '1';
     if (list.querySelectorAll('[data-slot="tabs-trigger-wrapper"]').length > 1) return;
     var add = list.querySelectorAll('button[data-component="icon-button-v2"]');
     if (add.length > 1) add[add.length - 1].click();

@@ -1,4 +1,4 @@
-// Comando craftero: servidor da plataforma e utilitários (craftero scan).
+// Comando averitor: servidor da plataforma e utilitários (averitor scan).
 package main
 
 import (
@@ -19,47 +19,47 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/api"
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/backups"
-	"github.com/craftero/craftero/internal/branding"
-	"github.com/craftero/craftero/internal/config"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/diag"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/gittokens"
-	"github.com/craftero/craftero/internal/imageupdate"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/logging"
-	"github.com/craftero/craftero/internal/metrics"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/access/cloudflare"
-	"github.com/craftero/craftero/internal/providers/publisher/coolify"
-	"github.com/craftero/craftero/internal/providers/repo/gitea"
-	"github.com/craftero/craftero/internal/providers/repo/github"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/proxy"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/pushes"
-	"github.com/craftero/craftero/internal/recipes"
-	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
-	"github.com/craftero/craftero/internal/runtime/docker"
-	"github.com/craftero/craftero/internal/scan"
-	"github.com/craftero/craftero/internal/scheduler"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
-	"github.com/craftero/craftero/web"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/api"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/backups"
+	"github.com/averitor/averitor/internal/branding"
+	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/diag"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/gittokens"
+	"github.com/averitor/averitor/internal/imageupdate"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/logging"
+	"github.com/averitor/averitor/internal/metrics"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/access/cloudflare"
+	"github.com/averitor/averitor/internal/providers/publisher/coolify"
+	"github.com/averitor/averitor/internal/providers/repo/gitea"
+	"github.com/averitor/averitor/internal/providers/repo/github"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/proxy"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/pushes"
+	"github.com/averitor/averitor/internal/recipes"
+	defaultrecipe "github.com/averitor/averitor/internal/recipes/default"
+	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/scan"
+	"github.com/averitor/averitor/internal/scheduler"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
+	"github.com/averitor/averitor/web"
 )
 
 const sessionTTL = 7 * 24 * time.Hour
@@ -68,12 +68,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// o log sai por uma fila: se o Docker parar de ler a saída do contêiner, o Craftero não trava junto
+	// o log sai por uma fila: se o Docker parar de ler a saída do contêiner, o Averitor não trava junto
 	out := logging.NewAsync(os.Stdout, 4096)
 	log := slog.New(slog.NewJSONHandler(out, nil))
 	err := run(ctx, os.Args[1:], log)
 	if err != nil {
-		log.Error("craftero encerrou com erro", "err", err)
+		log.Error("averitor encerrou com erro", "err", err)
 	}
 	out.Close(3 * time.Second)
 	if err != nil {
@@ -111,13 +111,13 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return fmt.Errorf("criar diretório de dados: %w", err)
 	}
-	d, err := db.Open(ctx, filepath.Join(cfg.DataDir, "craftero.db"))
+	d, err := db.Open(ctx, filepath.Join(cfg.DataDir, "averitor.db"))
 	if err != nil {
 		return fmt.Errorf("abrir banco: %w", err)
 	}
 	defer d.Close()
 
-	org, err := orgctx.EnsureDefault(ctx, d, "Craftero")
+	org, err := orgctx.EnsureDefault(ctx, d, "Averitor")
 	if err != nil {
 		return err
 	}
@@ -164,7 +164,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
 	for _, id := range cfg.EnabledAgents {
 		if _, ok := recipes.Agent(id); !ok {
-			log.Warn("CRAFTERO_ENABLE_AGENTS cita um agente desconhecido", "agent", id)
+			log.Warn("AVERITOR_ENABLE_AGENTS cita um agente desconhecido", "agent", id)
 			continue
 		}
 		recipes.SetAgentReleased(id, true)
@@ -186,12 +186,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	defer dockerClient.Close()
 	// o Docker é requisito: sem ele nenhum ambiente nasce, então é melhor não subir do que subir quebrado
 	if err := dockerClient.Ping(ctx); err != nil {
-		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste CRAFTERO_DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
+		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste AVERITOR_DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
 	}
 	if cfg.DataHostPathAuto {
 		hostPath, err := dockerClient.DetectHostPath(ctx)
 		if err != nil {
-			return fmt.Errorf("descobrir onde /data está no host (defina CRAFTERO_DATA_HOST_PATH): %w", err)
+			return fmt.Errorf("descobrir onde /data está no host (defina AVERITOR_DATA_HOST_PATH): %w", err)
 		}
 		log.Info("diretório de dados no host", "path", hostPath)
 	}
@@ -215,7 +215,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
-	// sem CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
+	// sem AVERITOR_GATEWAY_TOKEN e AVERITOR_GATEWAY_KEY o gateway não é usado e o acesso aos apps é controlado por fora
 	// provedor de acesso externo (Cloudflare Zero Trust): a primeira conexão do tipo access que está ligada
 	accessConn := func(ctx context.Context, orgID string) *connections.Connection {
 		list, err := connSvc.List(ctx, orgID, connections.KindAccess)
@@ -233,7 +233,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 		return nil
 	}
-	// sem gateway e sem provedor de acesso, o acesso aos apps é controlado por fora e o Craftero não mexe nele
+	// sem gateway e sem provedor de acesso, o acesso aos apps é controlado por fora e o Averitor não mexe nele
 	externalAccess := func(ctx context.Context, orgID string) bool {
 		return !cfg.GatewayEnabled() && accessConn(ctx, orgID) == nil
 	}
@@ -502,7 +502,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("craftero ouvindo", "addr", cfg.ListenAddr)
+		log.Info("averitor ouvindo", "addr", cfg.ListenAddr)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -516,7 +516,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
-	log.Info("craftero encerrado")
+	log.Info("averitor encerrado")
 	return nil
 }
 
@@ -562,7 +562,7 @@ func localProbe(listenAddr string) func(ctx context.Context) error {
 	}
 }
 
-// botLogin devolve o login da identidade técnica do Craftero no repositório de um app: o que o adaptador informa
+// botLogin devolve o login da identidade técnica do Averitor no repositório de um app: o que o adaptador informa
 // (Identity) ou, na falta dele, o campo botLogin da conexão. O resultado fica em cache por conexão.
 func botLogin(repos *providers.Registry, rec *recipes.Repo, conns *connections.Service) func(ctx context.Context, orgID string, app *apps.App) string {
 	type entry struct {

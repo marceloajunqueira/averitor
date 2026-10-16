@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { admin, adminRoutes, mockApi, state, user, userRoutes } from './support';
 
-// WCAG 2.1 AA em todas as telas do Craftero (o editor e os apps publicados ficam de fora: FR-024c).
+// WCAG 2.1 AA em todas as telas do Averitor (o editor e os apps publicados ficam de fora: FR-024c).
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
 async function check(page: import('@playwright/test').Page, path: string) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Origens de uma publicação.

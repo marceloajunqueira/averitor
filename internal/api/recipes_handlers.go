@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // BrandSource entrega a identidade visual da empresa (implementado por branding.Service).

@@ -122,7 +122,7 @@ No modo de e-mails específicos, esta tabela guarda a lista do app.
 | `branch` | TEXT NOT NULL | |
 | `published_branch` | INTEGER NOT NULL | 1 se `branch` é o ramo publicado |
 | `pusher_login` | TEXT NOT NULL | Conta que fez o envio, conforme o provedor |
-| `pusher_user_id` | TEXT → `users` | Usuário do Craftero com o mesmo e-mail (nulo = "fora do Craftero") |
+| `pusher_user_id` | TEXT → `users` | Usuário do Averitor com o mesmo e-mail (nulo = "fora do Averitor") |
 | `origin` | TEXT CHECK IN (`editor`,`external`) | D11 |
 | `author_name`, `author_email` | TEXT | Autor do último commit (informativo) |
 | `commit_count` | INTEGER NOT NULL | |
@@ -137,7 +137,7 @@ campos resumidos.
 
 | Ação | Alvo | Detalhes (sem segredos) |
 |---|---|---|
-| `repo.push` | app | `branch`, `pusher`, `pusherUser` (nome ou "fora do Craftero"), `origin`, `commits`, `sha`, `message`, `authorEmail`, `published` |
+| `repo.push` | app | `branch`, `pusher`, `pusherUser` (nome ou "fora do Averitor"), `origin`, `commits`, `sha`, `message`, `authorEmail`, `published` |
 | `publication.start` | app | `source`, `publicationId`, `commit` |
 | `publication.finished` | app | `publicationId`, `result`, `failedStage`, `durationMs` |
 | `publication.restart` | app | `source` |
@@ -159,7 +159,7 @@ em `details.pusherUser`. O filtro de ação existente (`GET /audit?action=`) fun
 | Tipo | Gravidade | Disparo |
 |---|---|---|
 | `env_missing` | média | Variável nova declarada (ou obrigatória) sem valor |
-| `drift` | baixa | Diferença entre Craftero e destino detectada ao abrir a seção |
+| `drift` | baixa | Diferença entre Averitor e destino detectada ao abrir a seção |
 | `app_login_unavailable` | alta | App `protected` sem provedor de login dos apps configurado ou com erro de descoberta |
 | `publication_failed` | alta | (existente) agora com `stage` em `Params` |
 

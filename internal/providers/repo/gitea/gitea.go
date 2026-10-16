@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 const name = "gitea"

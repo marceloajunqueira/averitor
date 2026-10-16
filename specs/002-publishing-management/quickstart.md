@@ -5,13 +5,13 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
 
 ## Pré-requisitos
 
-- Craftero da 001 funcionando, com uma conexão de repositório (GitHub ou Gitea) e um destino de publicação (Coolify).
+- Averitor da 001 funcionando, com uma conexão de repositório (GitHub ou Gitea) e um destino de publicação (Coolify).
 - Um provedor de login dos apps: no Google Cloud ou no Entra ID, crie um cliente OIDC e registre o endereço de retorno
-  `{CRAFTERO_PUBLIC_URL}/apps-auth/callback`. No Craftero, cadastre-o como conexão de identidade (`oidc`) com os domínios de e-mail
+  `{AVERITOR_PUBLIC_URL}/apps-auth/callback`. No Averitor, cadastre-o como conexão de identidade (`oidc`) com os domínios de e-mail
   autorizados e escolha-o em **Configurações → Login dos apps**.
 - Topologia de rede (ver `deploy/README.md`):
-  1. O serviço `gateway` do `deploy/compose.coolify.yaml` está de pé, com `CRAFTERO_GATEWAY_TOKEN` e `CRAFTERO_GATEWAY_KEY` iguais nos
-     dois serviços e `CRAFTERO_GATEWAY_CONTROL_URL` apontando para o Craftero.
+  1. O serviço `gateway` do `deploy/compose.coolify.yaml` está de pé, com `AVERITOR_GATEWAY_TOKEN` e `AVERITOR_GATEWAY_KEY` iguais nos
+     dois serviços e `AVERITOR_GATEWAY_CONTROL_URL` apontando para o Averitor.
   2. O túnel (ou balanceador) encaminha `*.{sufixo-dos-apps}` ao gateway, não ao Traefik do Coolify.
   3. O Traefik do Coolify só é alcançável a partir do gateway.
   4. Na conexão do Coolify, `gatewayUpstream` aponta para o Traefik (por exemplo, `http://coolify-proxy:80`).
@@ -38,7 +38,7 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
 
 1. Faça um envio pelo editor e outro direto no repositório com outra conta.
 2. Em **Auditoria**, filtre por `repo.push` e pelo app: dois eventos, com ramo, SHA curto, mensagem e autor; o direto marcado
-   "fora do ambiente de edição" e, se a conta não corresponde a ninguém do Craftero, "fora do Craftero".
+   "fora do ambiente de edição" e, se a conta não corresponde a ninguém do Averitor, "fora do Averitor".
 3. Envie a um ramo que não é o publicado: registrado, sem publicação. Reenvie a mesma entrega do webhook: não duplica.
 4. Cada evento aponta para a publicação resultante e para o registro da build.
 
@@ -47,9 +47,9 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
 1. Sem sessão, abra `https://{app}.{sufixo}`: redireciona ao login do provedor dos apps e, após entrar com a conta membro, volta à
    página pedida.
 2. Com a conta fora da área: tela de acesso negado, sem conteúdo do app.
-3. Como admin, **Acesso → Conceder** para o e-mail da conta de fora: ela entra; sem criar conta no Craftero.
+3. Como admin, **Acesso → Conceder** para o e-mail da conta de fora: ela entra; sem criar conta no Averitor.
 4. **Retirar**: em até `revocationMinutes` a próxima requisição dela recebe acesso negado, mesmo com cookie válido.
-5. Envie `X-Craftero-User-Email: outra@acme.com` na requisição: o app recebe o e-mail verificado, não o enviado.
+5. Envie `X-Averitor-User-Email: outra@acme.com` na requisição: o app recebe o e-mail verificado, não o enviado.
 6. Tente acessar o app pelo endereço do Traefik fora do gateway: deve falhar (regra de rede do pré-requisito).
 7. Em **Acesso**, o indicador mostra "Protegido e recebendo tráfego".
 
@@ -76,16 +76,16 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
    publica o último commit.
 3. **Reiniciar** e **Republicar** funcionam e consta o histórico.
 
-## Cenário 8 — Craftero parado (FR-032, desacoplamento)
+## Cenário 8 — Averitor parado (FR-032, desacoplamento)
 
-1. Com um cookie de app válido no navegador, execute `scripts/decoupling-check.sh <contêiner-craftero> <url-do-app>`
-   (o script para o Craftero, mantém o gateway e confere os apps).
+1. Com um cookie de app válido no navegador, execute `scripts/decoupling-check.sh <contêiner-averitor> <url-do-app>`
+   (o script para o Averitor, mantém o gateway e confere os apps).
 2. Esperado: o app protegido continua respondendo a quem já tem sessão; o app público continua no ar; um login novo mostra a
-   mensagem de indisponibilidade; ao religar o Craftero, tudo normaliza e o heartbeat reaparece.
+   mensagem de indisponibilidade; ao religar o Averitor, tudo normaliza e o heartbeat reaparece.
 
 ## Cenário 9 — Apps existentes (casos de borda)
 
-1. Após a migração, um app anterior aparece como "Protegido fora do Craftero" (visibilidade `unmanaged`), sem interrupção.
+1. Após a migração, um app anterior aparece como "Protegido fora do Averitor" (visibilidade `unmanaged`), sem interrupção.
 2. Troque a rota do túnel desse app para o gateway e escolha **Protegido** em Acesso.
 
 ## Verificações automáticas esperadas
@@ -97,6 +97,6 @@ Roteiro para provar, de ponta a ponta, que a feature funciona. Detalhes dos cont
 | Revogação em até 5 min, ticket de uso único, redirecionamento seguro | `tests/integration/appaccess_test.go` |
 | `repo.push` na auditoria, duplicata e ramo não publicado | `tests/integration/pushes_audit_test.go` |
 | Máscara de segredos em log, tela e auditoria (SC-006) | `tests/integration/publication_env_test.go` |
-| Apps respondem com o Craftero parado | `tests/integration/decoupling_test.go` ajustado e `scripts/decoupling-check.sh` |
+| Apps respondem com o Averitor parado | `tests/integration/decoupling_test.go` ajustado e `scripts/decoupling-check.sh` |
 | WCAG 2.1 AA das telas novas e textos só por i18n | `tests/e2e/publication_panel.spec.ts`, `app_access.spec.ts`, `i18n_lint.spec.ts` |
-| Memória: Craftero < 512 MB; gateway < 64 MB com 500 hosts | `tests/memory/rss_test.go` e teste novo do gateway |
+| Memória: Averitor < 512 MB; gateway < 64 MB com 500 hosts | `tests/memory/rss_test.go` e teste novo do gateway |

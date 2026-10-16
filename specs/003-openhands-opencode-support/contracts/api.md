@@ -2,7 +2,7 @@
 
 Segue as convenções existentes: JSON, erros `{ "error": { "code", "params" } }` com códigos estáveis (o texto é da SPA, por
 i18n), autenticação pela sessão, `Guards` do `router.go` (`Auth`, `Admin`), registro de auditoria por ação. Rotas de pessoa
-ficam em `/api/v1/my/apps/{id}/…`; o `Craftero` usa o `{id}` do app, como o `open` atual.
+ficam em `/api/v1/my/apps/{id}/…`; o `Averitor` usa o `{id}` do app, como o `open` atual.
 
 ## Rotas do proxy do ambiente (`/w/{slug}/…`)
 
@@ -21,7 +21,7 @@ Todas exigem sessão, pertencimento à área e, exceto `_ready`, o bloqueio de e
 - Resposta: `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads` (sem
   `allow-same-origin`), `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,
   `Access-Control-Allow-Origin: *` (sem credenciais) e remoção de `Set-Cookie` de domínio ou caminho acima do prefixo.
-- Requisição ao app: sem o cookie de sessão do Craftero; `Origin: null` reescrito para o `Host` público.
+- Requisição ao app: sem o cookie de sessão do Averitor; `Origin: null` reescrito para o `Host` público.
 - Atividade: cada requisição chama `noteActivity` (R14). Erros do app (`502`/`503`) devolvem uma página simples que leva à
   `PreviewPage`, sem detalhes técnicos.
 

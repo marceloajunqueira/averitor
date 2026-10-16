@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/publications"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/publications"
 )
 
 // composeFiles são os nomes procurados na raiz do repositório, na ordem.
@@ -313,7 +313,7 @@ func (s *Service) Apply(ctx context.Context, orgID, actorID, appID string) (*pub
 	return pub, nil
 }
 
-// DriftItem é uma diferença entre o Craftero e o destino.
+// DriftItem é uma diferença entre o Averitor e o destino.
 type DriftItem struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"` // missing (falta no destino), changed (valor diferente) ou extra (só existe no destino)

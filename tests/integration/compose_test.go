@@ -31,7 +31,7 @@ func envWithoutGateway(svc map[string]any) map[string]any {
 	out := map[string]any{}
 	env, _ := svc["environment"].(map[string]any)
 	for k, v := range env {
-		if !strings.HasPrefix(k, "CRAFTERO_GATEWAY_") {
+		if !strings.HasPrefix(k, "AVERITOR_GATEWAY_") {
 			out[k] = v
 		}
 	}
@@ -47,23 +47,23 @@ func TestComposeVariantsDifferOnlyByTheGateway(t *testing.T) {
 	if _, ok := base.Services["gateway"]; ok {
 		t.Fatal("o compose padrão não pode ter o serviço gateway")
 	}
-	if _, ok := base.Volumes["craftero_gateway"]; ok {
+	if _, ok := base.Volumes["averitor_gateway"]; ok {
 		t.Fatal("o compose padrão não pode ter o volume do gateway")
 	}
 	for name, svc := range base.Services {
 		env, _ := svc["environment"].(map[string]any)
 		if len(envWithoutGateway(svc)) != len(env) {
-			t.Fatalf("%s: o compose padrão não pode exigir CRAFTERO_GATEWAY_*", name)
+			t.Fatalf("%s: o compose padrão não pode exigir AVERITOR_GATEWAY_*", name)
 		}
 	}
 
 	if _, ok := gw.Services["gateway"]; !ok {
 		t.Fatal("a versão com gateway precisa do serviço gateway")
 	}
-	craftero, _ := gw.Services["craftero"]["environment"].(map[string]any)
-	for _, k := range []string{"CRAFTERO_GATEWAY_TOKEN", "CRAFTERO_GATEWAY_KEY"} {
-		if _, ok := craftero[k]; !ok {
-			t.Fatalf("craftero sem %s na versão com gateway", k)
+	averitor, _ := gw.Services["averitor"]["environment"].(map[string]any)
+	for _, k := range []string{"AVERITOR_GATEWAY_TOKEN", "AVERITOR_GATEWAY_KEY"} {
+		if _, ok := averitor[k]; !ok {
+			t.Fatalf("averitor sem %s na versão com gateway", k)
 		}
 	}
 	for name, svc := range base.Services {

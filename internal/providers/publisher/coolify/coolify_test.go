@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 func newTestAdapter(t *testing.T, srv *httptest.Server) *Adapter {
@@ -121,18 +121,18 @@ func TestLatestDeploymentExplainsAFailureWithTheLogTail(t *testing.T) {
 	}
 }
 
-func TestEnsureAppRemovesTheLeftoverOfADeletedCrafteroAppAndKeepsItsOwn(t *testing.T) {
+func TestEnsureAppRemovesTheLeftoverOfADeletedAveritorAppAndKeepsItsOwn(t *testing.T) {
 	var deleted []string
 	var created atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications":
-			_, _ = w.Write([]byte(`[{"uuid":"velho","name":"fin-orcamento","description":"Criado pelo Craftero (craftero-app:APP-ANTIGO)"}]`))
+			_, _ = w.Write([]byte(`[{"uuid":"velho","name":"fin-orcamento","description":"Criado pelo Averitor (averitor-app:APP-ANTIGO)"}]`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/servers":
 			_, _ = w.Write([]byte(`[{"uuid":"srv1","name":"localhost"}]`))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/security/keys":
-			_, _ = w.Write([]byte(`[{"uuid":"key1","name":"craftero-orcamento-novo12345"}]`))
+			_, _ = w.Write([]byte(`[{"uuid":"key1","name":"averitor-orcamento-novo12345"}]`))
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/applications/"):
 			deleted = append(deleted, strings.TrimPrefix(r.URL.Path, "/api/v1/applications/"))
 			_, _ = w.Write([]byte(`{}`))
@@ -140,7 +140,7 @@ func TestEnsureAppRemovesTheLeftoverOfADeletedCrafteroAppAndKeepsItsOwn(t *testi
 			created.Add(1)
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if d, _ := in["description"].(string); !strings.Contains(d, "craftero-app:APP-NOVO") {
+			if d, _ := in["description"].(string); !strings.Contains(d, "averitor-app:APP-NOVO") {
 				t.Errorf("descrição sem a marca do app: %q", d)
 			}
 			w.WriteHeader(http.StatusCreated)
@@ -151,7 +151,7 @@ func TestEnsureAppRemovesTheLeftoverOfADeletedCrafteroAppAndKeepsItsOwn(t *testi
 	}))
 	defer srv.Close()
 	a := newTestAdapter(t, srv)
-	app, err := a.EnsureApp(context.Background(), providers.PublishSpec{Name: "fin-orcamento", AppID: "APP-NOVO", ReadKeyTitle: "craftero-orcamento-novo12345"})
+	app, err := a.EnsureApp(context.Background(), providers.PublishSpec{Name: "fin-orcamento", AppID: "APP-NOVO", ReadKeyTitle: "averitor-orcamento-novo12345"})
 	if err != nil || app.UUID != "novo" || len(deleted) != 1 || deleted[0] != "velho"+"?delete_configurations=true&delete_volumes=true&docker_cleanup=true" && deleted[0] != "velho" {
 		t.Fatalf("app = %+v, err = %v, removidos = %v", app, err, deleted)
 	}
@@ -164,7 +164,7 @@ func TestEnsureAppReusesItsOwnAppOnRetry(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications" {
-			_, _ = w.Write([]byte(`[{"uuid":"meu","name":"fin-orcamento","description":"Criado pelo Craftero (craftero-app:APP-NOVO)"}]`))
+			_, _ = w.Write([]byte(`[{"uuid":"meu","name":"fin-orcamento","description":"Criado pelo Averitor (averitor-app:APP-NOVO)"}]`))
 			return
 		}
 		t.Errorf("não devia chamar %s %s", r.Method, r.URL.Path)

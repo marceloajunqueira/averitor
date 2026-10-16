@@ -18,7 +18,7 @@ export class BrandingSection extends LitElement {
     pageStyles,
     css`
       .preview {
-        border-radius: var(--craftero-radius);
+        border-radius: var(--averitor-radius);
         padding: 16px;
         background: var(--md-sys-color-surface-container-high);
         display: flex;
@@ -76,7 +76,7 @@ export class BrandingSection extends LitElement {
 
   private publish(b: Brand): void {
     this.brand = b;
-    window.dispatchEvent(new CustomEvent('craftero:brand', { detail: b }));
+    window.dispatchEvent(new CustomEvent('averitor:brand', { detail: b }));
   }
 
   private async save(): Promise<void> {

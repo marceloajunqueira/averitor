@@ -16,7 +16,7 @@ type Pair struct {
 	Public     string
 }
 
-// Generate cria um par novo; comment identifica a chave (por exemplo, craftero-app-nome).
+// Generate cria um par novo; comment identifica a chave (por exemplo, averitor-app-nome).
 func Generate(comment string) (Pair, error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

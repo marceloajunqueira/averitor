@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 func TestApplyRecipeUpdatesOnlyWhenCompatible(t *testing.T) {

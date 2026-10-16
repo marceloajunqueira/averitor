@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/users"
 )
 
 type fakeAccess struct {

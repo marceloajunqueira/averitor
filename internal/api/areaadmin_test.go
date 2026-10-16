@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/users"
 )
 
 func TestAreaAdminManagesOnlyTheirAreas(t *testing.T) {

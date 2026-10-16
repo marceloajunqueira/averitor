@@ -1,4 +1,4 @@
-// Package api monta o roteador HTTP do Craftero: healthz, login, API REST /api/v1 e o SPA embutido.
+// Package api monta o roteador HTTP do Averitor: healthz, login, API REST /api/v1 e o SPA embutido.
 package api
 
 import (
@@ -12,20 +12,20 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // Deps reúne o que os handlers precisam; cada fatia de funcionalidade acrescenta suas rotas via Mount.
 type Deps struct {
 	Log           *slog.Logger
 	PublicURL     string
-	BasePath      string // prefixo sob o qual o navegador acessa o Craftero (vazio na raiz)
+	BasePath      string // prefixo sob o qual o navegador acessa o Averitor (vazio na raiz)
 	BootstrapMail string
 	Org           orgctx.Resolver
 	Logins        auth.Logins // provedores de login e domínios de e-mail autorizados em cada um
@@ -61,7 +61,7 @@ type Guards struct {
 	AppManager func(http.Handler) http.Handler
 }
 
-// Router é o http.Handler completo do Craftero.
+// Router é o http.Handler completo do Averitor.
 func Router(d Deps) http.Handler {
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -140,7 +140,7 @@ func spa(webFS fs.FS, base string) http.Handler {
 	})
 }
 
-// serveIndexWithBase entrega o index.html com o prefixo público nos endereços absolutos e na meta craftero-base (a CSP não permite script embutido).
+// serveIndexWithBase entrega o index.html com o prefixo público nos endereços absolutos e na meta averitor-base (a CSP não permite script embutido).
 func serveIndexWithBase(w http.ResponseWriter, webFS fs.FS, base string) {
 	raw, err := fs.ReadFile(webFS, "index.html")
 	if err != nil {
@@ -148,7 +148,7 @@ func serveIndexWithBase(w http.ResponseWriter, webFS fs.FS, base string) {
 		return
 	}
 	page := strings.NewReplacer(`src="/`, `src="`+base+`/`, `href="/`, `href="`+base+`/`).Replace(string(raw))
-	page = strings.Replace(page, "<head>", `<head><meta name="craftero-base" content="`+html.EscapeString(base)+`">`, 1)
+	page = strings.Replace(page, "<head>", `<head><meta name="averitor-base" content="`+html.EscapeString(base)+`">`, 1)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(page))
 }

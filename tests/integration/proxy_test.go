@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/proxy"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/proxy"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 type proxyEnv struct {
@@ -34,7 +34,7 @@ func newProxyEnv(t *testing.T) *proxyEnv {
 		e.seen = r.Clone(context.Background())
 		switch r.URL.Path {
 		case "/redir":
-			http.Redirect(w, r, "/login?folder=/home/craftero/orcamento", http.StatusFound)
+			http.Redirect(w, r, "/login?folder=/home/averitor/orcamento", http.StatusFound)
 		case "/ws":
 			hj, ok := w.(http.Hijacker)
 			if !ok {
@@ -87,7 +87,7 @@ func TestProxyServesOnlyTheLockHolderAndStripsPrefix(t *testing.T) {
 		t.Fatalf("holder = %d %q", rr.Code, rr.Body)
 	}
 	if strings.Contains(e.seen.Header.Get("Cookie"), "segredo-da-sessao") || !strings.Contains(e.seen.Header.Get("Cookie"), "outro=1") {
-		t.Fatalf("o cookie de sessão do Craftero não pode chegar ao editor: %q", e.seen.Header.Get("Cookie"))
+		t.Fatalf("o cookie de sessão do Averitor não pode chegar ao editor: %q", e.seen.Header.Get("Cookie"))
 	}
 	if e.seen.Header.Get("X-Forwarded-Prefix") != "/w/orcamento" {
 		t.Fatalf("prefixo = %q", e.seen.Header.Get("X-Forwarded-Prefix"))
@@ -96,11 +96,11 @@ func TestProxyServesOnlyTheLockHolderAndStripsPrefix(t *testing.T) {
 	if rr := e.do(e.maria, "GET", "/w/orcamento", ""); rr.Code != http.StatusMovedPermanently || rr.Header().Get("Location") != "/w/orcamento/" {
 		t.Fatalf("barra final = %d %s", rr.Code, rr.Header().Get("Location"))
 	}
-	if rr := e.do(e.maria, "GET", "/w/orcamento/redir", ""); rr.Header().Get("Location") != "/w/orcamento/login?folder=/home/craftero/orcamento" {
+	if rr := e.do(e.maria, "GET", "/w/orcamento/redir", ""); rr.Header().Get("Location") != "/w/orcamento/login?folder=/home/averitor/orcamento" {
 		t.Fatalf("Location reescrito = %q", rr.Header().Get("Location"))
 	}
 	if rr := e.do(e.maria, "GET", "/w/orcamento/", ""); rr.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
-		t.Fatal("o editor só pode ser incorporado pelo próprio Craftero")
+		t.Fatal("o editor só pode ser incorporado pelo próprio Averitor")
 	}
 
 	// outra pessoa da área: em uso por Maria
@@ -192,7 +192,7 @@ func TestProxyPassesWebSocketUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	_, _ = conn.Write([]byte("GET /w/orcamento/ws HTTP/1.1\r\nHost: craftero.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"))
+	_, _ = conn.Write([]byte("GET /w/orcamento/ws HTTP/1.1\r\nHost: averitor.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"))
 	br := bufio.NewReader(conn)
 	status, _ := br.ReadString('\n')
 	if !strings.Contains(status, "101") {

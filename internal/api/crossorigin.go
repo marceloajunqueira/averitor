@@ -7,7 +7,7 @@ import (
 )
 
 // crossOriginWrite diz se o pedido muda estado (ou abre um WebSocket) a partir de outra origem. A prévia do app roda em
-// uma janela com origem opaca (CSP sandbox) no mesmo site do Craftero: o navegador envia o cookie de sessão dela, mas
+// uma janela com origem opaca (CSP sandbox) no mesmo site do Averitor: o navegador envia o cookie de sessão dela, mas
 // sempre com "Origin: null". Recusar essa origem nas rotas autenticadas impede que o app aja como a pessoa (FR-022).
 // Sem cabeçalho Origin (clientes que não são navegadores) o pedido segue; leituras (GET) não mudam estado.
 func crossOriginWrite(r *http.Request) bool {
@@ -26,7 +26,7 @@ func crossOriginWrite(r *http.Request) bool {
 }
 
 // guardedPath são as rotas que usam o cookie de sessão. A prévia (/w/{slug}/preview/) recebe os pedidos do próprio app
-// com Origin: null e fica de fora; webhooks e o retorno do login não vêm do navegador do Craftero.
+// com Origin: null e fica de fora; webhooks e o retorno do login não vêm do navegador do Averitor.
 func guardedPath(p string) bool {
 	switch {
 	case strings.HasPrefix(p, "/api/"), strings.HasPrefix(p, "/t/"):

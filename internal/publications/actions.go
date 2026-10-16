@@ -3,7 +3,7 @@ package publications
 import (
 	"context"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 // Deploy publica de novo o último código do ramo publicado. Recusa se há publicação em andamento, se há versão fixada

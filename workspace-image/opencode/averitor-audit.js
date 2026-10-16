@@ -1,11 +1,11 @@
-// Registra os comandos que a IA executa em ~/.craftero/agent-actions.jsonl, uma linha por comando. O Craftero lê e
+// Registra os comandos que a IA executa em ~/.averitor/agent-actions.jsonl, uma linha por comando. O Averitor lê e
 // esvazia o arquivo ao salvar e ao fechar a última janela, mascara segredos e grava a auditoria (agent.action).
 import { appendFileSync, mkdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-export const CrafteroAudit = async () => {
-  const dir = join(homedir(), ".craftero")
+export const AveritorAudit = async () => {
+  const dir = join(homedir(), ".averitor")
   const file = join(dir, "agent-actions.jsonl")
   return {
     "tool.execute.before": async (input, output) => {

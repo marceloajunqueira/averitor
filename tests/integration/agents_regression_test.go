@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // Os agentes com code-server (Zoo Code e GitHub Copilot) abrem como antes dos agentes de conversa (FR-003): mesma imagem,
@@ -40,7 +40,7 @@ func TestIDEAgentsStartExactlyAsBefore(t *testing.T) {
 			t.Errorf("%s: imagem %q (sem imagem própria vale a padrão)", tc.cfg, spec.Image)
 		}
 		env := strings.Join(spec.Env, "\n")
-		for _, want := range []string{"CRAFTERO_APP=orcamento", "CRAFTERO_AGENT=" + tc.agent, "CRAFTERO_LOCALE=pt-BR"} {
+		for _, want := range []string{"AVERITOR_APP=orcamento", "AVERITOR_AGENT=" + tc.agent, "AVERITOR_LOCALE=pt-BR"} {
 			if !strings.Contains(env, want) {
 				t.Errorf("%s: falta %s em %q", tc.cfg, want, env)
 			}
@@ -50,7 +50,7 @@ func TestIDEAgentsStartExactlyAsBefore(t *testing.T) {
 			targets = append(targets, m.ContainerPath)
 		}
 		mounted := strings.Join(targets, " ")
-		if !strings.Contains(mounted, "/home/craftero/orcamento/AGENTS.md") || !strings.Contains(mounted, workspaces.DeployKeyPath) {
+		if !strings.Contains(mounted, "/home/averitor/orcamento/AGENTS.md") || !strings.Contains(mounted, workspaces.DeployKeyPath) {
 			t.Errorf("%s: AGENTS.md e chave de implantação continuam montados: %v", tc.cfg, targets)
 		}
 		if got := strings.Contains(mounted, workspaces.ZooSettingsPath); got != tc.wantZoo {
@@ -95,7 +95,7 @@ func TestWorkspaceLocaleFollowsOrganizationLanguage(t *testing.T) {
 	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
 		t.Fatal(err)
 	}
-	if env := strings.Join(e.dock.started[e.app.ID].Env, "\n"); !strings.Contains(env, "CRAFTERO_LOCALE=en-US") {
+	if env := strings.Join(e.dock.started[e.app.ID].Env, "\n"); !strings.Contains(env, "AVERITOR_LOCALE=en-US") {
 		t.Fatalf("env = %q", env)
 	}
 }

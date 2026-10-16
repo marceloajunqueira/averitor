@@ -8,23 +8,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/runtime/docker"
 )
 
-// Testes que precisam de um Docker de verdade. Rodam com CRAFTERO_TEST_DOCKER=1 em uma máquina em que
-// o diretório temporário é visto igual pelo Craftero e pelo Docker (por exemplo, o host de desenvolvimento).
-// CRAFTERO_TEST_IMAGE troca a imagem (padrão alpine:3.21, que basta para estes testes).
+// Testes que precisam de um Docker de verdade. Rodam com AVERITOR_TEST_DOCKER=1 em uma máquina em que
+// o diretório temporário é visto igual pelo Averitor e pelo Docker (por exemplo, o host de desenvolvimento).
+// AVERITOR_TEST_IMAGE troca a imagem (padrão alpine:3.21, que basta para estes testes).
 func dockerClient(t *testing.T) (*docker.Client, string) {
 	t.Helper()
-	if os.Getenv("CRAFTERO_TEST_DOCKER") != "1" {
-		t.Skip("defina CRAFTERO_TEST_DOCKER=1 para rodar os testes com Docker")
+	if os.Getenv("AVERITOR_TEST_DOCKER") != "1" {
+		t.Skip("defina AVERITOR_TEST_DOCKER=1 para rodar os testes com Docker")
 	}
-	img := os.Getenv("CRAFTERO_TEST_IMAGE")
+	img := os.Getenv("AVERITOR_TEST_IMAGE")
 	if img == "" {
 		img = "alpine:3.21"
 	}
 	dir := t.TempDir()
-	c, err := docker.New(docker.Config{Host: os.Getenv("CRAFTERO_TEST_DOCKER_HOST"), DataDir: dir, HostPath: dir, HelperImage: img, UID: 1000})
+	c, err := docker.New(docker.Config{Host: os.Getenv("AVERITOR_TEST_DOCKER_HOST"), DataDir: dir, HostPath: dir, HelperImage: img, UID: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestPersistenceAcrossStopAndRestart(t *testing.T) {
 	}
 
 	startSleeper(t, c, id, img)
-	if _, err := c.ExecOutput(ctx, id, "1000", []string{"sh", "-c", "echo conversa > /home/craftero/memoria.txt"}, nil); err != nil {
+	if _, err := c.ExecOutput(ctx, id, "1000", []string{"sh", "-c", "echo conversa > /home/averitor/memoria.txt"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	first := runningID(t, c, id)
@@ -77,7 +77,7 @@ func TestPersistenceAcrossStopAndRestart(t *testing.T) {
 		t.Fatal("o contêiner deve ser removido ao parar")
 	}
 	startSleeper(t, c, id, img)
-	out, err := c.ExecOutput(ctx, id, "1000", []string{"cat", "/home/craftero/memoria.txt"}, nil)
+	out, err := c.ExecOutput(ctx, id, "1000", []string{"cat", "/home/averitor/memoria.txt"}, nil)
 	if err != nil || strings.TrimSpace(out) != "conversa" {
 		t.Fatalf("o estado deve persistir: %q %v", out, err)
 	}

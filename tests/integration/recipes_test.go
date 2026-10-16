@@ -6,16 +6,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/connections"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/recipes"
-	defaultrecipe "github.com/craftero/craftero/internal/recipes/default"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/recipes"
+	defaultrecipe "github.com/averitor/averitor/internal/recipes/default"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 type recipeEnv struct {

@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/i18n"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/i18n"
 )
 
 const keyGeneral = "general"
@@ -39,7 +39,7 @@ type Settings struct {
 	BackupRetentionDays int `json:"backupRetentionDays"`
 	BackupHour          int `json:"backupHour"`
 
-	// Language é o idioma do Craftero e dos ambientes (spec 003); ausente nos JSONs antigos vale pt-BR.
+	// Language é o idioma do Averitor e dos ambientes (spec 003); ausente nos JSONs antigos vale pt-BR.
 	Language string `json:"language"`
 }
 

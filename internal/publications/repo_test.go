@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 func setup(t *testing.T) (*Repo, dbtest.SeededApp, *db.DB) {

@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/secrets"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/secrets"
 )
 
 const (

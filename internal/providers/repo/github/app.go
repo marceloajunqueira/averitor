@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 const tokenMargin = time.Minute // renova o token de instalação um pouco antes de vencer

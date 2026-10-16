@@ -3,8 +3,8 @@ package defaultrecipe
 import (
 	"testing"
 
-	"github.com/craftero/craftero/internal/prompts"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/prompts"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 func TestDefaultRecipeComesWithPreviewCommandAndPort(t *testing.T) {

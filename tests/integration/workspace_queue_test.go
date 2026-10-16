@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/runtime/docker"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func (e *wsEnv) extraApp(t *testing.T, name string) *apps.App {
@@ -161,7 +161,7 @@ func TestStopsGoThroughTheirOwnQueueAndTheSweepDoesNotRepeatThem(t *testing.T) {
 
 func TestAnEnvironmentThatExitsRightAfterStartingShowsWhyToWhoOpenedIt(t *testing.T) {
 	e := newWSEnv(t)
-	e.dock.startErr = &docker.StartError{ExitCode: 1, Log: "install: cannot open '/run/craftero/deploy-key': Permission denied token=abc123segredo"}
+	e.dock.startErr = &docker.StartError{ExitCode: 1, Log: "install: cannot open '/run/averitor/deploy-key': Permission denied token=abc123segredo"}
 	e.svc.Queue = &jobs.Queue{DefaultLimit: 1}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

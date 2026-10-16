@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/db"
 )
 
 func TestAlertsEndpointsAndUnreadCounter(t *testing.T) {
@@ -90,7 +90,7 @@ func TestOperationsShowsStateOwnerTTLAndUsage(t *testing.T) {
 	if out.Running != 1 || out.Max != 20 || len(out.Workspaces) != 1 || out.Server.MemBytes != 90<<20 {
 		t.Fatalf("operações = %s", rr.Body)
 	}
-	// a memória do servidor é a da máquina (total e em uso), e não só a do processo do Craftero
+	// a memória do servidor é a da máquina (total e em uso), e não só a do processo do Averitor
 	if out.Server.HostTotalBytes != 22<<30 || out.Server.HostUsedBytes != 16<<30 {
 		t.Fatalf("memória do servidor = %+v", out.Server)
 	}

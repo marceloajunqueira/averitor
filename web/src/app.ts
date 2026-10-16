@@ -36,10 +36,10 @@ import './pages/SettingsPage';
 const BRAND_REFRESH_MS = 30000; // a mudança de marca chega ao user em menos de 1 minuto (SC-012)
 const ALERTS_REFRESH_MS = 30000;
 const IMAGES_REFRESH_MS = 300000;
-const IMAGE_SEEN_KEY = 'craftero:image-update-seen';
+const IMAGE_SEEN_KEY = 'averitor:image-update-seen';
 
-@customElement('craftero-app')
-export class CrafteroApp extends LitElement {
+@customElement('averitor-app')
+export class AveritorApp extends LitElement {
   @state() private me: Me | null = null;
   @state() private loading = true;
   @state() private error = '';
@@ -76,7 +76,7 @@ export class CrafteroApp extends LitElement {
     }
     .card {
       background: var(--md-sys-color-surface-container-high);
-      border-radius: var(--craftero-radius);
+      border-radius: var(--averitor-radius);
       padding: 32px;
       max-width: 420px;
       display: grid;
@@ -130,22 +130,22 @@ export class CrafteroApp extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener('popstate', this.onNavigate);
-    window.addEventListener('craftero:unauthorized', this.onUnauthorized);
-    window.addEventListener('craftero:alerts', this.onAlerts);
-    window.addEventListener('craftero:security', this.onSecurity);
-    window.addEventListener('craftero:brand', this.onBrand);
-    window.addEventListener('craftero:images', this.onImages);
+    window.addEventListener('averitor:unauthorized', this.onUnauthorized);
+    window.addEventListener('averitor:alerts', this.onAlerts);
+    window.addEventListener('averitor:security', this.onSecurity);
+    window.addEventListener('averitor:brand', this.onBrand);
+    window.addEventListener('averitor:images', this.onImages);
     this.onNavigate();
     void this.loadMe();
   }
 
   override disconnectedCallback(): void {
     window.removeEventListener('popstate', this.onNavigate);
-    window.removeEventListener('craftero:unauthorized', this.onUnauthorized);
-    window.removeEventListener('craftero:alerts', this.onAlerts);
-    window.removeEventListener('craftero:security', this.onSecurity);
-    window.removeEventListener('craftero:brand', this.onBrand);
-    window.removeEventListener('craftero:images', this.onImages);
+    window.removeEventListener('averitor:unauthorized', this.onUnauthorized);
+    window.removeEventListener('averitor:alerts', this.onAlerts);
+    window.removeEventListener('averitor:security', this.onSecurity);
+    window.removeEventListener('averitor:brand', this.onBrand);
+    window.removeEventListener('averitor:images', this.onImages);
     window.clearInterval(this.imagesTimer);
     window.clearInterval(this.alertsTimer);
     window.clearInterval(this.brandTimer);
@@ -273,7 +273,7 @@ export class CrafteroApp extends LitElement {
   }
 
   override render() {
-    // a tela de acesso negado dos apps abre sem sessão do Craftero
+    // a tela de acesso negado dos apps abre sem sessão do Averitor
     if (this.match?.route.tag === 'app-denied-page')
       return html`<app-denied-page></app-denied-page>`;
     if (this.loading) {
@@ -411,6 +411,6 @@ export class CrafteroApp extends LitElement {
 
 declare global {
   interface HTMLElementTagNameMap {
-    'craftero-app': CrafteroApp;
+    'averitor-app': AveritorApp;
   }
 }

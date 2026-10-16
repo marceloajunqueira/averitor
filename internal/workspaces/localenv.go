@@ -6,17 +6,17 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // As variáveis do ambiente local ficam em texto claro no .env da pasta do app (fora do git); a prévia as carrega ao iniciar.
 const (
 	maxLocalVars       = 200
 	maxLocalValueBytes = 8 << 10
-	composeMarker      = "---craftero-compose---"
+	composeMarker      = "---averitor-compose---"
 )
 
 var (

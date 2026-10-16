@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // readyUpstream responde só nos caminhos informados e guarda os caminhos sondados.

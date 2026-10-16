@@ -11,10 +11,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/users"
 )
 
 type fakeIDP struct {
@@ -42,7 +42,7 @@ func newRouter(t *testing.T, idp auth.IdentityProvider) (http.Handler, *users.St
 		"assets/app-1.js": {Data: []byte("console.log(1)")},
 	}
 	return Router(Deps{
-		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com",
+		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com",
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: idp},
 		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour),
 		Users:    us, Web: web,
@@ -182,7 +182,7 @@ func TestBasePathPrefixesIndexAndRedirects(t *testing.T) {
 	})
 	for _, target := range []string{"/", "/admin/apps"} {
 		body := do(h, "GET", target).Body.String()
-		if !strings.Contains(body, `src="/proxy/8081/assets/a.js"`) || !strings.Contains(body, `<meta name="craftero-base" content="/proxy/8081">`) {
+		if !strings.Contains(body, `src="/proxy/8081/assets/a.js"`) || !strings.Contains(body, `<meta name="averitor-base" content="/proxy/8081">`) {
 			t.Fatalf("%s sem prefixo: %s", target, body)
 		}
 	}
@@ -215,7 +215,7 @@ func TestLoginWithSeveralProvidersAsksForChoiceAndAppliesPerProviderDomains(t *t
 	d := dbtest.Open(t)
 	org := dbtest.SeedOrg(t, d)
 	h := Router(Deps{
-		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
+		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org},
 		Logins:   twoLogins{idp: &fakeIDP{id: auth.Identity{Email: "eve@evil.com", Name: "Eve"}}},
 		Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: users.New(d),
 	})
@@ -259,7 +259,7 @@ func setupRouter(t *testing.T, token string, logins auth.Logins) (http.Handler, 
 	org := dbtest.SeedOrg(t, d)
 	us := users.New(d)
 	return Router(Deps{
-		PublicURL: "https://craftero.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org}, Logins: logins,
+		PublicURL: "https://averitor.test", BootstrapMail: "admin@acme.com", Org: orgctx.Single{OrgID: org}, Logins: logins,
 		SetupToken: token, Sessions: auth.NewSessions(d, bytes.Repeat([]byte{7}, 32), time.Hour), Users: us,
 	}), us, org
 }

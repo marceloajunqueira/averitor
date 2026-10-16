@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 const (
@@ -98,7 +98,7 @@ func parseBoot(out string) (step, deps string) {
 
 // bootInfo lê o andamento que o entrypoint do ambiente grava; sem resposta do ambiente, volta vazio.
 func (s *Service) bootInfo(ctx context.Context, appID string) (step, deps string) {
-	const script = `cat "$HOME/.craftero/boot.step" 2>/dev/null; echo "---"; cat "$HOME/.craftero/deps.status" 2>/dev/null; true`
+	const script = `cat "$HOME/.averitor/boot.step" 2>/dev/null; echo "---"; cat "$HOME/.averitor/deps.status" 2>/dev/null; true`
 	out, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", script}, nil)
 	if err != nil {
 		return "", ""

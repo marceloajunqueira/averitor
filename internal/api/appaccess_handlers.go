@@ -11,17 +11,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // AppAccessAPI expõe o acesso aos apps publicados: as rotas de admin (visibilidade e concessões), o login dos apps
-// (/apps-auth/*, sem sessão do Craftero) e as rotas internas do gateway (bearer).
+// (/apps-auth/*, sem sessão do Averitor) e as rotas internas do gateway (bearer).
 type AppAccessAPI struct {
 	Svc      *appaccess.Service
 	Apps     *apps.Repo
@@ -56,7 +56,7 @@ func (a *AppAccessAPI) consoleCookie() string {
 	if a.consoleName != "" {
 		return a.consoleName
 	}
-	return "craftero_apps_auth"
+	return "averitor_apps_auth"
 }
 
 // MountManage registra as rotas de acesso, junto das da gestão da publicação (PublicationAPI.Extra): quem pode gerir a
@@ -106,7 +106,7 @@ func accessErr(w http.ResponseWriter, err error) {
 
 // ---- gestão (admin ou membro liberado) ----
 
-// status diz se o gateway está em uso (CRAFTERO_GATEWAY_TOKEN e CRAFTERO_GATEWAY_KEY definidos); a tela de Configurações
+// status diz se o gateway está em uso (AVERITOR_GATEWAY_TOKEN e AVERITOR_GATEWAY_KEY definidos); a tela de Configurações
 // só mostra os campos do login dos apps quando está.
 func (a *AppAccessAPI) status(w http.ResponseWriter, _ *http.Request) {
 	apierr.WriteJSON(w, http.StatusOK, map[string]bool{"enabled": a.Enabled()})
@@ -309,7 +309,7 @@ func (a *AppAccessAPI) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
-	dest := url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/_craftero/callback", RawQuery: url.Values{"ticket": {ticket}, "rd": {gateway.SafeRD(cc.RD)}}.Encode()}
+	dest := url.URL{Scheme: base.Scheme, Host: base.Host, Path: "/_averitor/callback", RawQuery: url.Values{"ticket": {ticket}, "rd": {gateway.SafeRD(cc.RD)}}.Encode()}
 	http.Redirect(w, r, dest.String(), http.StatusFound)
 }
 

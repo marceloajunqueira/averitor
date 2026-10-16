@@ -10,23 +10,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/appaccess"
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/auth"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/gateway"
-	"github.com/craftero/craftero/internal/orgctx"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/publications"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/secrets"
-	"github.com/craftero/craftero/internal/settings"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/secrets"
+	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/users"
 )
 
 // fakePub e fakeRepoProv implementam só o que a gestão da publicação usa; o resto vem da interface embutida (nula).
@@ -198,7 +198,7 @@ func newPubAPIEnv(t *testing.T) *pubAPIEnv {
 		External:        func(context.Context, string) bool { return e.external },
 		Upstream:        func(context.Context, string, *apps.App) string { return "http://coolify-proxy:80" }, PollEvery: time.Millisecond}
 	e.access = &AppAccessAPI{Svc: e.accessSvc, Apps: e.apps, Settings: set, Logins: auth.StaticLogins{IDP: e.idp, Domains: func(context.Context, string) ([]string, error) { return e.domains, nil }}, Keys: e.keys, Token: gatewayToken,
-		Heartbeats: e.heartbeats, PublicURL: "https://craftero.test", Secure: true, Audit: au}
+		Heartbeats: e.heartbeats, PublicURL: "https://averitor.test", Secure: true, Audit: au}
 	papi.External = func(context.Context, string) bool { return e.external }
 	papi.Extra = append(papi.Extra, e.access.MountManage)
 	papi.Heartbeats = e.heartbeats

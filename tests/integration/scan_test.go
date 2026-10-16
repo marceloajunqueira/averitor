@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/scan"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/scan"
 )
 
 const secretFile = `import os

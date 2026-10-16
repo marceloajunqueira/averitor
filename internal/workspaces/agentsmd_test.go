@@ -18,7 +18,7 @@ func TestComposeAgentsMDPutsPlatformAppendixLastInBothLanguages(t *testing.T) {
 		if idx < 0 || idx < strings.Index(out, "Use Streamlit.") {
 			t.Errorf("%s: apêndice ausente ou antes do texto da Receita", lang)
 		}
-		for _, must := range []string{"~/.craftero/last-save.txt", "~/.craftero/last-publication-error.txt", "~/.craftero/agent-notice.txt", "/run/craftero/", "origin/main"} {
+		for _, must := range []string{"~/.averitor/last-save.txt", "~/.averitor/last-publication-error.txt", "~/.averitor/agent-notice.txt", "/run/averitor/", "origin/main"} {
 			if !strings.Contains(out, must) {
 				t.Errorf("%s: falta %s", lang, must)
 			}

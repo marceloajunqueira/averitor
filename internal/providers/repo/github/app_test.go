@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 func newKey(t *testing.T) (*rsa.PrivateKey, string) {

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/settings"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // Service coordena as publicações de um app: abre a tentativa, acompanha o destino até o resultado e responde às consultas
@@ -135,7 +135,7 @@ func (s *Service) Track(ctx context.Context, t *Target, pubID string, restartOnl
 		return err
 	}
 	started := s.now()
-	since := started.Add(-30 * time.Second) // folga entre o relógio do destino e o do Craftero
+	since := started.Add(-30 * time.Second) // folga entre o relógio do destino e o do Averitor
 	deadline := started.Add(s.timeout())
 	for {
 		cur, err := s.Repo.Get(ctx, t.App.ID, pubID)

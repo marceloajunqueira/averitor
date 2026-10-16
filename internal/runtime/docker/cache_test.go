@@ -8,9 +8,9 @@ import (
 )
 
 func TestEnsureCacheDirIsPerKeyAndRejectsBadNames(t *testing.T) {
-	c := &Client{cfg: Config{DataDir: t.TempDir(), HostPath: "/srv/craftero"}}
+	c := &Client{cfg: Config{DataDir: t.TempDir(), HostPath: "/srv/averitor"}}
 	host, err := c.EnsureCacheDir("npm", "area12345")
-	if err != nil || host != "/srv/craftero/cache/npm/area12345" {
+	if err != nil || host != "/srv/averitor/cache/npm/area12345" {
 		t.Fatalf("caminho no host: %q %v", host, err)
 	}
 	st, err := os.Stat(filepath.Join(c.cfg.DataDir, "cache", "npm", "area12345"))

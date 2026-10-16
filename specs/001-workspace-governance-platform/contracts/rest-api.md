@@ -1,4 +1,4 @@
-# Contrato: API REST do Craftero
+# Contrato: API REST do Averitor
 
 Base: `/api/v1`. JSON. Autenticação por cookie de sessão (OIDC). Erros seguem o formato
 `{ "error": { "code": "app.name_taken", "params": { ... } } }`; o cliente traduz `code` pelo catálogo i18n (nunca há texto

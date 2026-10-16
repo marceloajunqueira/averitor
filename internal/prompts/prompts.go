@@ -1,6 +1,6 @@
 // Package prompts monta o AGENTS.md dos ambientes a partir de blocos com tipo (núcleo, perfil, fluxo, opções, identidade
 // visual e stack) e guarda as stacks, que trazem junto os arquivos iniciais, o comando da prévia e as instruções. Não
-// depende de outros pacotes do Craftero, para que as Receitas possam usá-lo.
+// depende de outros pacotes do Averitor, para que as Receitas possam usá-lo.
 package prompts
 
 import (

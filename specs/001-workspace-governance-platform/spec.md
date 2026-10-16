@@ -1,4 +1,4 @@
-# Feature Specification: Plataforma de Governança de Workspaces (Craftero)
+# Feature Specification: Plataforma de Governança de Workspaces (Averitor)
 
 **Feature Branch**: `001-workspace-governance-platform`
 
@@ -12,7 +12,7 @@
 
 ### Session 2026-09-29
 
-- Q: De onde vêm as áreas e seus membros? → A: As áreas são cadastradas no Craftero, que cria e mantém a organização e a equipe correspondentes no provedor de repositório configurado (Gitea, GitHub ou outros). (Revisado: no GitHub não há espelhamento; ver resposta sobre contas no GitHub.)
+- Q: De onde vêm as áreas e seus membros? → A: As áreas são cadastradas no Averitor, que cria e mantém a organização e a equipe correspondentes no provedor de repositório configurado (Gitea, GitHub ou outros). (Revisado: no GitHub não há espelhamento; ver resposta sobre contas no GitHub.)
 - Q: Quando o app deve ir para o ar: automaticamente ou por botão? → A: Não há botão "Publicar". A publicação é disparada automaticamente quando o código é enviado ao repositório (gatilho de envio configurado pela plataforma). Quem decide quando enviar é o assistente de IA, seguindo as instruções da Receita (AGENTS.md).
 - Q: Qual o porte máximo que a v1 deve suportar? → A: Até 200 usuários, 500 apps e 20 ambientes ligados ao mesmo tempo, em uma empresa.
 - Q: Quem pode excluir um app? → A: Somente o admin. O user não tem autonomia: toda criação e manutenção de apps (criar, mover, pausar/retomar manualmente, excluir, liberar bloqueio) é feita pelo admin; o user apenas vê a lista dos seus ambientes e os abre para trabalhar com a IA.
@@ -22,14 +22,14 @@
 - Q: A plataforma deve limitar o uso da chave de IA? → A: Não na v1. A chave configurada apenas é repassada ao ambiente, sem controle de consumo; o consumo é acompanhado no provedor do modelo.
 - Q: A migração dos apps do sistema anterior faz parte da v1? → A: Não. A migração será feita manualmente pelo responsável, fora da plataforma; a v1 não tem função de importação ou adoção de apps existentes.
 - Q: Como o admin é avisado de problemas? → A: Somente por um painel de alertas dentro da plataforma, com contador de alertas não lidos na tela do admin; e-mail e canais externos ficam fora da v1.
-- Q: Quem pode acessar o endereço de um app publicado? → A: (Revisado) Os apps publicados são desacoplados da plataforma: o Craftero apenas cria e prepara o app no destino de publicação, que passa a gerenciá-lo. A proteção de login dos apps publicados (intranet, nunca pública) é feita pela infraestrutura de publicação (hoje, o túnel do Cloudflare), fora do Craftero. O acesso ao ambiente de edição continua sendo controlado pelo Craftero pelos membros da área.
+- Q: Quem pode acessar o endereço de um app publicado? → A: (Revisado) Os apps publicados são desacoplados da plataforma: o Averitor apenas cria e prepara o app no destino de publicação, que passa a gerenciá-lo. A proteção de login dos apps publicados (intranet, nunca pública) é feita pela infraestrutura de publicação (hoje, o túnel do Cloudflare), fora do Averitor. O acesso ao ambiente de edição continua sendo controlado pelo Averitor pelos membros da área.
 - Q: O que acontece ao excluir uma área que ainda tem apps? → A: A plataforma bloqueia a exclusão até que todos os apps da área sejam movidos ou excluídos pelo admin.
 - Q: Os arquivos do ambiente são mantidos quando ele é pausado ou desligado? → A: Sim, de forma imperativa. Todos os dados do ambiente ficam em armazenamento persistente próprio do app, até o admin excluí-lo. Ao reabrir, o user vê exatamente a mesma tela que deixou (arquivos, abas abertas, conversa com a IA, configurações e extensões), sem que o ambiente seja recriado do zero.
 - Q: A plataforma faz backup dos volumes dos ambientes? → A: Não na v1. O backup fica por conta da infraestrutura da empresa; a plataforma guarda todos os dados dos ambientes em um local único e documentado para facilitar a inclusão no backup.
 - Q: O que acontece ao tentar abrir um ambiente quando o máximo de ambientes ligados já foi atingido? → A: A plataforma recusa a abertura com a mensagem "Sem capacidade no momento, tente em alguns minutos" e gera um alerta no painel do admin; não há fila nem pausa automática de outros ambientes.
 - Q: O que a Receita pode limitar em cada ambiente? → A: Apenas recursos do ambiente (memória, CPU e espaço em disco). O TTL é sempre global, configurado pelo admin, e não varia por Receita.
 - Q: As instruções da Receita para a IA (AGENTS.md) podem ser alteradas dentro do ambiente? → A: Não. Ficam protegidas contra alteração pelo usuário e pela IA e são reaplicadas a cada abertura do ambiente, a partir da versão atual da Receita do app.
-- Q: Quem só vê um app publicado precisa de cadastro no Craftero? → A: (Revisado) Não se aplica: o acesso aos apps publicados não passa pelo Craftero. Cadastros automáticos só ocorrem no primeiro login na plataforma, o que mantém aberta a possibilidade de login local no futuro.
+- Q: Quem só vê um app publicado precisa de cadastro no Averitor? → A: (Revisado) Não se aplica: o acesso aos apps publicados não passa pelo Averitor. Cadastros automáticos só ocorrem no primeiro login na plataforma, o que mantém aberta a possibilidade de login local no futuro.
 - Q: Por quanto tempo o registro de auditoria é guardado? → A: O padrão é 12 meses, configurável pelo admin em uma tela de configurações; registros mais antigos são apagados automaticamente.
 - Q: Várias pessoas da mesma área compartilham um único ambiente ou cada uma tem o seu? → A: Existe um único ambiente de edição por app, compartilhado pela área, com bloqueio de uso: somente uma pessoa pode abri-lo por vez. O bloqueio é liberado quando a pessoa fecha a janela do editor.
 - Q: Como funciona o TTL e o terminal? → A: O sistema identifica janelas abertas do ambiente. O TTL (horas, global) só começa a contar depois que a última janela (editor ou terminal) é fechada; ao fim dele sem nova abertura o ambiente é desligado. Abrir de novo cancela a contagem. O terminal do container está disponível pelo navegador, conta como janela para o TTL e não entra no bloqueio.
@@ -44,7 +44,7 @@
 - Q: Em qual provedor de repositório cada área é espelhada quando há mais de um? → A: A área é espelhada em um provedor somente quando o primeiro app dela é criado nesse provedor; a partir daí, seus membros são mantidos sincronizados ali. (Revisado: vale apenas para o Gitea.)
 - Q: O que acontece ao excluir uma Receita usada por apps existentes? → A: A exclusão é bloqueada enquanto houver apps usando a Receita; o admin precisa antes excluir esses apps ou atualizá-los para outra Receita.
 - Q: O que acontece quando o admin precisa entrar no editor de um app em uso por um user? → A: O admin pode assumir o editor na hora; o user é desconectado com o aviso "O administrador assumiu este ambiente" e todo o trabalho fica preservado.
-- Q: Qual nível de acessibilidade as telas do Craftero devem atender? → A: WCAG 2.1 nível AA nas telas do Craftero (não se aplica ao editor nem aos apps publicados).
+- Q: Qual nível de acessibilidade as telas do Averitor devem atender? → A: WCAG 2.1 nível AA nas telas do Averitor (não se aplica ao editor nem aos apps publicados).
 - Q: Quais integrações precisam funcionar de fato na v1? → A: Gitea e GitHub como origens de repositório e Coolify como destino de publicação. Publicação via SSH e outras integrações ficam para depois, com a plataforma preparada para recebê-las.
 - Q: Colaboradores precisam de conta própria no GitHub quando o repositório fica lá? → A: Não. No GitHub, a plataforma usa uma credencial da organização para ler e enviar o código; a autoria de cada alteração continua sendo de quem a fez; as áreas não são espelhadas em equipes do GitHub. O espelhamento de áreas vale apenas para o Gitea.
 - Q: O auto-approve total da IA (como no sistema anterior) deve ser mantido? → A: Configurável por Receita. O padrão aprova automaticamente ler, editar e testar, e exige aprovação para comandos destrutivos ou de rede fora da lista permitida; o admin pode liberar aprovação automática total por Receita.
@@ -118,7 +118,7 @@ Usuários entram com o login corporativo existente (hoje Gitea, que delega ao Go
 **Acceptance Scenarios**:
 
 1. **Given** um usuário que pertence à área "Financeiro", **When** entra na plataforma, **Then** vê apenas os apps da área "Financeiro".
-2. **Given** um usuário removido de uma área pelo admin no Craftero, **When** ele tenta acessar novamente, **Then** o acesso ao ambiente e ao repositório é revogado.
+2. **Given** um usuário removido de uma área pelo admin no Averitor, **When** ele tenta acessar novamente, **Then** o acesso ao ambiente e ao repositório é revogado.
 3. **Given** que o provedor de login e o de repositório são o mesmo serviço, **When** o usuário entra, **Then** não há segundo passo de vínculo de conta para poder salvar alterações.
 4. **Given** um novo provedor de login compatível com o padrão OIDC, **When** o administrador o configura, **Then** os usuários podem entrar por ele sem alterar o restante da plataforma.
 5. **Given** uma pessoa que entra pela primeira vez e não pertence a nenhuma área, **When** o login é concluído, **Then** ela é criada como user sem áreas, vê uma tela vazia com "Nenhuma área de trabalho" e não acessa nenhum app até o admin adicioná-la a uma área.
@@ -162,7 +162,7 @@ A plataforma identifica quando há uma janela do ambiente aberta (editor ou term
 
 ### User Story 7 - Interface simples, em português, com a marca da empresa (Priority: P2)
 
-Existem dois perfis: **admin** e **user**. O admin vê a tela completa da plataforma, com o nome e o logotipo do Craftero (logotipo ainda a definir) e a referência ao nome e logotipo da empresa usuária. O user vê uma tela simples que apenas lista os seus ambientes, com o logotipo da empresa. O admin dispõe de uma tela de customização de marca (nome, logotipo, cores e textos da empresa). Toda a experiência usa linguagem simples e é traduzida nativamente (pt-BR primeiro; outros idiomas adicionáveis). O visual segue Material Design com tema escuro.
+Existem dois perfis: **admin** e **user**. O admin vê a tela completa da plataforma, com o nome e o logotipo do Averitor (logotipo ainda a definir) e a referência ao nome e logotipo da empresa usuária. O user vê uma tela simples que apenas lista os seus ambientes, com o logotipo da empresa. O admin dispõe de uma tela de customização de marca (nome, logotipo, cores e textos da empresa). Toda a experiência usa linguagem simples e é traduzida nativamente (pt-BR primeiro; outros idiomas adicionáveis). O visual segue Material Design com tema escuro.
 
 **Why this priority**: Diferencial de produto e requisito de adoção por leigos, mas pode ser aplicado sobre o fluxo já funcional.
 
@@ -173,7 +173,7 @@ Existem dois perfis: **admin** e **user**. O admin vê a tela completa da plataf
 1. **Given** o idioma da organização definido como pt-BR, **When** o usuário usa qualquer tela, **Then** todos os textos, mensagens de erro e e-mails estão em pt-BR.
 2. **Given** um admin que altera nome, logotipo e cores na tela de customização de marca, **When** um user recarrega a plataforma, **Then** vê a nova identidade da empresa.
 3. **Given** um usuário com perfil user, **When** acessa a plataforma, **Then** vê uma tela simples que lista apenas os seus ambientes, com o logotipo da empresa, e pode somente abrir os seus apps (um ambiente em pausa é retomado automaticamente ao abrir).
-4. **Given** um usuário com perfil admin, **When** acessa a plataforma, **Then** vê a tela completa com o nome e logotipo do Craftero e o nome e logotipo da empresa usuária.
+4. **Given** um usuário com perfil admin, **When** acessa a plataforma, **Then** vê a tela completa com o nome e logotipo do Averitor e o nome e logotipo da empresa usuária.
 5. **Given** qualquer perfil, **When** usa qualquer tela, **Then** o visual segue Material Design em tema escuro.
 
 ---
@@ -223,7 +223,7 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - A chave de IA da organização é inválida ou esgotou o limite: o usuário vê mensagem simples e um alerta aparece no painel de alertas do admin.
 - Falha de rede do usuário durante o uso do ambiente: o trabalho não salvo é preservado e a sessão pode ser retomada.
 - Um app é publicado com falha: o app anterior continua no ar (se existir) e o usuário é avisado.
-- A plataforma Craftero fica fora do ar (atualização ou reinício): os apps publicados continuam funcionando normalmente, pois são gerenciados pelo destino de publicação e não dependem do Craftero; só os ambientes de edição ficam indisponíveis.
+- A plataforma Averitor fica fora do ar (atualização ou reinício): os apps publicados continuam funcionando normalmente, pois são gerenciados pelo destino de publicação e não dependem do Averitor; só os ambientes de edição ficam indisponíveis.
 
 ## Requirements *(mandatory)*
 
@@ -259,7 +259,7 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - **FR-014b**: O admin DEVE poder configurar os domínios de e-mail autorizados a entrar na plataforma; logins de outros domínios DEVEM ser recusados antes de qualquer criação de usuário (comportamento já existente no sistema anterior, que restringe o login ao domínio da empresa).
 - **FR-015**: O acesso a apps DEVE ser concedido por área/organização e por grupos de pessoas, e não pelo criador do workspace; o criador é apenas registrado como informação histórica.
 - **FR-015a**: A plataforma DEVE ter exatamente dois perfis nesta versão: **admin** e **user**; perfis adicionais estão fora do escopo da v1. Toda criação e manutenção de apps, áreas, Receitas e conexões é exclusiva do admin; o user apenas vê e abre os seus ambientes (e o terminal, quando liberado pelo admin).
-- **FR-015b**: As áreas e seus membros DEVEM ser cadastrados e mantidos no Craftero; a plataforma DEVE criar a organização e a equipe correspondentes no Gitea somente quando o primeiro app da área for criado nele, e a partir daí DEVE mantê-las sincronizadas, incluindo adicionar e remover membros. No GitHub, as áreas NÃO DEVEM ser espelhadas: a plataforma DEVE acessar os repositórios com uma credencial da organização, sem exigir conta pessoal dos colaboradores, e o controle de acesso fica no Craftero.
+- **FR-015b**: As áreas e seus membros DEVEM ser cadastrados e mantidos no Averitor; a plataforma DEVE criar a organização e a equipe correspondentes no Gitea somente quando o primeiro app da área for criado nele, e a partir daí DEVE mantê-las sincronizadas, incluindo adicionar e remover membros. No GitHub, as áreas NÃO DEVEM ser espelhadas: a plataforma DEVE acessar os repositórios com uma credencial da organização, sem exigir conta pessoal dos colaboradores, e o controle de acesso fica no Averitor.
 - **FR-015c**: O primeiro admin DEVE ser indicado na instalação pelo e-mail do login corporativo; admins DEVEM poder promover ou rebaixar outros usuários na plataforma, e a plataforma DEVE impedir o rebaixamento do último admin.
 - **FR-016**: Alterações salvas no repositório DEVEM ser atribuídas à pessoa que realmente as fez, mesmo quando várias pessoas usam o mesmo workspace em momentos diferentes.
 - **FR-017**: O mesmo login DEVE garantir acesso ao repositório do app sem passos adicionais de vínculo para o usuário final.
@@ -273,9 +273,9 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - **FR-022**: Usuários com perfil user DEVEM ver uma tela simples que lista apenas os seus ambientes (com estado) e permite somente abri-los, exibindo o logotipo da empresa; criar, mover, excluir e pausar/retomar manualmente NÃO DEVEM estar disponíveis ao user; o terminal só aparece nos apps em que o admin o liberou (FR-026g).
 - **FR-023**: A plataforma DEVE ter internacionalização nativa; pt-BR DEVE estar completo no lançamento e outros idiomas DEVEM poder ser adicionados sem alterar código.
 - **FR-024**: A plataforma DEVE oferecer ao admin uma tela de customização de marca para configurar nome, logotipo, cores e textos da empresa por organização.
-- **FR-024a**: A tela do admin DEVE exibir o nome e o logotipo do Craftero (logotipo ainda a definir) e a referência ao nome e logotipo da empresa usuária; a tela do user DEVE exibir apenas o logotipo da empresa.
+- **FR-024a**: A tela do admin DEVE exibir o nome e o logotipo do Averitor (logotipo ainda a definir) e a referência ao nome e logotipo da empresa usuária; a tela do user DEVE exibir apenas o logotipo da empresa.
 - **FR-024b**: Todas as telas DEVEM seguir Material Design e usar tema escuro.
-- **FR-024c**: As telas do Craftero DEVEM atender ao nível AA da WCAG 2.1 (contraste adequado no tema escuro, navegação completa por teclado e textos alternativos para leitores de tela); o requisito não se aplica ao editor nem aos apps publicados.
+- **FR-024c**: As telas do Averitor DEVEM atender ao nível AA da WCAG 2.1 (contraste adequado no tema escuro, navegação completa por teclado e textos alternativos para leitores de tela); o requisito não se aplica ao editor nem aos apps publicados.
 - **FR-025**: Mensagens ao usuário DEVEM usar linguagem não técnica e indicar o próximo passo possível.
 
 **Ciclo de vida e recursos**
@@ -308,13 +308,13 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - **FR-033**: A plataforma DEVE funcionar por trás de túnel/proxy reverso que só exponha tráfego web (TCP), sem exigir portas UDP nem conexões diretas.
 - **FR-034**: A plataforma DEVE expor cada workspace sob endereço próprio. O endereço do app publicado DEVE ser gerado automaticamente como nome do app + sufixo de domínio configurável pelo admin (por organização), sem valor fixo em Receitas ou scripts, e configurado pela plataforma no destino de publicação; nomes de app DEVEM ser únicos na organização.
 - **FR-034a**: Os ambientes de edição DEVEM ser acessíveis apenas a pessoas autenticadas pelo provedor de identidade da empresa e autorizadas pela área (FR-015); a plataforma NÃO DEVE oferecer nenhuma opção de acesso público a ambientes.
-- **FR-034b**: Os apps publicados DEVEM ser desacoplados da plataforma: o Craftero apenas cria e prepara o app no destino de publicação, que passa a gerenciá-lo. O Craftero NÃO DEVE ficar no caminho de acesso aos apps publicados, e a proteção de login desses apps é responsabilidade da infraestrutura de publicação.
-- **FR-034c**: O destino de publicação DEVE poder estar em um servidor diferente do servidor do Craftero, e os apps publicados DEVEM continuar funcionando quando o Craftero estiver fora do ar.
+- **FR-034b**: Os apps publicados DEVEM ser desacoplados da plataforma: o Averitor apenas cria e prepara o app no destino de publicação, que passa a gerenciá-lo. O Averitor NÃO DEVE ficar no caminho de acesso aos apps publicados, e a proteção de login desses apps é responsabilidade da infraestrutura de publicação.
+- **FR-034c**: O destino de publicação DEVE poder estar em um servidor diferente do servidor do Averitor, e os apps publicados DEVEM continuar funcionando quando o Averitor estiver fora do ar.
 
 ### Key Entities *(include if feature involves data)*
 
 - **Organização**: Empresa ou cliente que usa a plataforma; agrupa áreas, usuários, marca, idioma e chaves de IA.
-- **Área**: Divisão interna da organização (ex.: Financeiro), cadastrada no Craftero e espelhada como organização e equipe no Gitea quando tem ao menos um app nele (no GitHub não há espelhamento); define quem acessa quais apps e quais Receitas estão disponíveis.
+- **Área**: Divisão interna da organização (ex.: Financeiro), cadastrada no Averitor e espelhada como organização e equipe no Gitea quando tem ao menos um app nele (no GitHub não há espelhamento); define quem acessa quais apps e quais Receitas estão disponíveis.
 - **Pasta**: Agrupamento opcional de apps dentro de uma área.
 - **Usuário**: Pessoa autenticada por login único, criada automaticamente no primeiro login; pode não pertencer a nenhuma área, pertence a zero ou mais áreas e tem um perfil (admin ou user).
 - **Marca**: Identidade visual da organização (nome, logotipo, cores, textos), configurada pelo admin.
@@ -342,7 +342,7 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - **SC-010**: Segredos expostos em repositórios de apps são sinalizados ao admin em até 24 horas da alteração.
 - **SC-011**: Em 100% das tentativas, um ambiente de um app não consegue alcançar o editor ou o terminal de outro app pela rede interna do servidor.
 - **SC-012**: Um admin altera nome, logotipo e cores da empresa na tela de customização e vê a mudança refletida na tela do user em menos de 1 minuto, sem intervenção técnica.
-- **SC-013**: Com o Craftero fora do ar, 100% dos apps publicados continuam acessíveis normalmente, e 100% das tentativas de abrir um ambiente de edição sem login ou fora da área são negadas.
+- **SC-013**: Com o Averitor fora do ar, 100% dos apps publicados continuam acessíveis normalmente, e 100% das tentativas de abrir um ambiente de edição sem login ou fora da área são negadas.
 - **SC-014**: Em 100% das retomadas após pausa, desligamento por TTL ou reinicialização do servidor, o ambiente reabre com o mesmo estado que foi deixado (arquivos, abas, conversa com a IA), sem reinstalação.
 
 ## Assumptions
@@ -356,10 +356,10 @@ Um verificador automatizado analisa periodicamente os repositórios dos apps cri
 - A organização usa um túnel Cloudflare com domínio curinga; a plataforma não gerencia DNS nem o túnel.
 - Suporte a dispositivos móveis está fora do escopo da v1 (uso em navegador de desktop).
 - A v1 inclui apenas a detecção básica de segredos expostos (User Story 9); análise de dependências vulneráveis e revisão por agente de IA ficam para versões posteriores.
-- O nome da aplicação é Craftero; o logotipo do Craftero ainda será definido e a tela do admin usa um espaço reservado até lá.
+- O nome da aplicação é Averitor; o logotipo do Averitor ainda será definido e a tela do admin usa um espaço reservado até lá.
 - Com apenas os perfis admin e user, o admin cria e mantém Receitas, áreas, conexões, apps e marca; o user não tem autonomia de criação ou manutenção e só abre os apps das áreas a que pertence.
 - A definição do fluxo de cobrança/licenciamento do produto está fora do escopo desta especificação.
-- A plataforma é uma intranet: nenhum ambiente é público, e o acesso a ele é definido pelos membros da área. Os apps publicados também nunca são públicos, mas a proteção de login deles é feita pela infraestrutura de publicação da empresa (hoje, túnel do Cloudflare), fora do Craftero, e pode estar em outro servidor.
+- A plataforma é uma intranet: nenhum ambiente é público, e o acesso a ele é definido pelos membros da área. Os apps publicados também nunca são públicos, mas a proteção de login deles é feita pela infraestrutura de publicação da empresa (hoje, túnel do Cloudflare), fora do Averitor, e pode estar em outro servidor.
 - Cada workspace roda em ambiente isolado no servidor da própria empresa; a capacidade total do servidor é informada pelo admin.
 - Valores padrão configuráveis pelo admin: TTL de 4 horas, limite de inatividade da janela de 60 minutos, carência do bloqueio de 5 minutos, máximo de 20 ambientes ligados, retenção de auditoria de 12 meses e histórico de métricas de 7 dias.
 - O porte da v1 é de até 200 usuários cadastrados, 500 apps e 20 ambientes ligados simultaneamente; o porte poderá ser fator de dimensionamento e de precificação em uma versão comercial.

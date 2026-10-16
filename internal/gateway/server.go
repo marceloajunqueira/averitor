@@ -21,7 +21,7 @@ import (
 type Server struct {
 	Store *Store
 	Keys  *Keys
-	// ConsoleURL é o endereço público do Craftero (destino do redirecionamento de login).
+	// ConsoleURL é o endereço público do Averitor (destino do redirecionamento de login).
 	ConsoleURL string
 	// Secure liga o prefixo __Host- e o atributo Secure do cookie (padrão em produção; só testes sem TLS desligam).
 	Secure bool
@@ -109,7 +109,7 @@ func hostOf(r *http.Request) string {
 // ServeHTTP implementa http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := hostOf(r)
-	if strings.HasPrefix(r.URL.Path, "/_craftero/") {
+	if strings.HasPrefix(r.URL.Path, "/_averitor/") {
 		s.reserved(w, r, host)
 		return
 	}
@@ -150,7 +150,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func stripIdentity(h http.Header) {
 	for name := range h {
 		c := http.CanonicalHeaderKey(name)
-		if strings.HasPrefix(c, "X-Craftero-") || strings.HasPrefix(c, "X-Forwarded-User") || strings.HasPrefix(c, "X-Forwarded-Email") ||
+		if strings.HasPrefix(c, "X-Averitor-") || strings.HasPrefix(c, "X-Forwarded-User") || strings.HasPrefix(c, "X-Forwarded-Email") ||
 			strings.HasPrefix(c, "X-Forwarded-Preferred-Username") || strings.HasPrefix(c, "X-Auth-Request-") {
 			delete(h, name)
 		}
@@ -191,11 +191,11 @@ func (s *Server) proxyFor(upstream string) (*httputil.ReverseProxy, error) {
 			pr.Out.Header.Set("X-Forwarded-Proto", proto)
 			pr.Out.Header.Set("X-Forwarded-Host", pr.In.Host)
 			if v, ok := pr.In.Context().Value(identityKey{}).(*Session); ok && v != nil {
-				pr.Out.Header.Set("X-Craftero-User-Email", headerSafe(v.Email))
+				pr.Out.Header.Set("X-Averitor-User-Email", headerSafe(v.Email))
 				if v.Name != "" {
-					pr.Out.Header.Set("X-Craftero-User-Name", headerSafe(v.Name))
+					pr.Out.Header.Set("X-Averitor-User-Name", headerSafe(v.Name))
 				}
-				pr.Out.Header.Set("X-Craftero-Gateway", "1")
+				pr.Out.Header.Set("X-Averitor-Gateway", "1")
 			}
 		},
 		Transport: s.Transport,
@@ -252,7 +252,7 @@ func wantsJSON(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "application/json") || r.Header.Get("X-Requested-With") != ""
 }
 
-// loginURL monta o endereço de login do Craftero para o host e o caminho pedidos.
+// loginURL monta o endereço de login do Averitor para o host e o caminho pedidos.
 func (s *Server) loginURL(host, rd string) (string, error) {
 	st, err := s.Keys.SignState(host, rd, s.now())
 	if err != nil {
@@ -286,7 +286,7 @@ func (s *Server) denied(w http.ResponseWriter, host string) {
 	fmt.Fprintf(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acesso negado</title>
 <body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem"><h1>Acesso negado</h1>
 <p>Você entrou, mas não tem acesso a <strong>%s</strong>. Peça acesso ao responsável pelo app.</p>
-<p><a href="/_craftero/logout">Entrar com outra conta</a></p></body></html>`, html.EscapeString(host))
+<p><a href="/_averitor/logout">Entrar com outra conta</a></p></body></html>`, html.EscapeString(host))
 }
 
 // ---- rotas reservadas ----
@@ -294,13 +294,13 @@ func (s *Server) denied(w http.ResponseWriter, host string) {
 func (s *Server) reserved(w http.ResponseWriter, r *http.Request, host string) {
 	w.Header().Set("Cache-Control", "no-store")
 	switch r.URL.Path {
-	case "/_craftero/health":
+	case "/_averitor/health":
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "version": s.Store.Version()})
-	case "/_craftero/logout":
+	case "/_averitor/logout":
 		http.SetCookie(w, s.cookie(host, "", -1))
 		w.WriteHeader(http.StatusNoContent)
-	case "/_craftero/callback":
+	case "/_averitor/callback":
 		s.callback(w, r, host)
 	default:
 		http.Error(w, "", http.StatusNotFound)

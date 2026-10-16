@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Sample é um ponto do histórico.

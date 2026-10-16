@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/craftero/craftero/internal/i18n"
-	"github.com/craftero/craftero/internal/prompts"
+	"github.com/averitor/averitor/internal/i18n"
+	"github.com/averitor/averitor/internal/prompts"
 )
 
 // ParsePromptOptions lê o JSON das opções de instrução (nome -> valor); vazio dá um mapa vazio.

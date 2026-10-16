@@ -1,10 +1,10 @@
 #!/bin/sh
 # Instalado como /usr/local/bin/git. Nos comandos que gravam autoria, usa a identidade da pessoa que
-# detém o bloqueio do editor (gravada pelo Craftero em /home/craftero/.craftero/identity), para que o
+# detém o bloqueio do editor (gravada pelo Averitor em /home/averitor/.averitor/identity), para que o
 # histórico registre a pessoa real. Sem o arquivo, cai na identidade do último detentor (o próprio
 # arquivo permanece entre sessões) ou na configuração do git.
 REAL_GIT=/usr/bin/git
-IDENTITY_FILE="${HOME:-/home/craftero}/.craftero/identity"
+IDENTITY_FILE="${HOME:-/home/averitor}/.averitor/identity"
 
 for arg in "$@"; do
   case "$arg" in

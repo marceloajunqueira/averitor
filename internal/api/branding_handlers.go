@@ -5,9 +5,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/branding"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/branding"
 )
 
 // BrandingAPI expõe a marca da empresa: leitura para qualquer pessoa logada e edição só pelo admin.

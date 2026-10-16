@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/gateway"
+	"github.com/averitor/averitor/internal/gateway"
 )
 
 var gwKey = bytes.Repeat([]byte{9}, 32)
@@ -45,7 +45,7 @@ func newGW(t *testing.T, dataDir string) *gwEnv {
 		t.Fatal(err)
 	}
 	e.store = gateway.NewStore(dataDir)
-	e.srv = &gateway.Server{Store: e.store, Keys: e.keys, ConsoleURL: "https://craftero.acme.com", Secure: false, Now: func() time.Time {
+	e.srv = &gateway.Server{Store: e.store, Keys: e.keys, ConsoleURL: "https://averitor.acme.com", Secure: false, Now: func() time.Time {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		return e.now
@@ -86,10 +86,10 @@ func (e *gwEnv) ticket(host, email string, at time.Time) string {
 	return tk
 }
 
-// login faz o /_craftero/callback com um ticket válido e devolve o cookie emitido.
+// login faz o /_averitor/callback com um ticket válido e devolve o cookie emitido.
 func (e *gwEnv) login(host, email string) *http.Cookie {
 	e.t.Helper()
-	rr := e.do(host, "/_craftero/callback?ticket="+url.QueryEscape(e.ticket(host, email, e.srvNow()))+"&rd=%2Fpainel%3Fa%3D1", nil)
+	rr := e.do(host, "/_averitor/callback?ticket="+url.QueryEscape(e.ticket(host, email, e.srvNow()))+"&rd=%2Fpainel%3Fa%3D1", nil)
 	if rr.Code != http.StatusFound || rr.Header().Get("Location") != "/painel?a=1" {
 		e.t.Fatalf("callback = %d %s loc=%q", rr.Code, rr.Body, rr.Header().Get("Location"))
 	}
@@ -123,14 +123,14 @@ func TestGatewayDropsIdentityHeadersAndInjectsOnlyVerifiedOnes(t *testing.T) {
 	e := newGW(t, "")
 	e.snapshot("ana@acme.com")
 	forge := func(r *http.Request) {
-		r.Header.Set("X-Craftero-User-Email", "chefe@acme.com")
-		r.Header.Set("X-Craftero-User-Name", "Chefe")
+		r.Header.Set("X-Averitor-User-Email", "chefe@acme.com")
+		r.Header.Set("X-Averitor-User-Name", "Chefe")
 		r.Header.Set("X-Forwarded-User", "chefe")
-		r.Header.Set("X-Craftero-Gateway", "0")
+		r.Header.Set("X-Averitor-Gateway", "0")
 	}
 	// app público: nenhum cabeçalho de identidade, nem os falsos
 	got := decodeEcho(t, e.do(hostPub, "/oi", forge))
-	for _, h := range []string{"X-Craftero-User-Email", "X-Craftero-User-Name", "X-Forwarded-User", "X-Craftero-Gateway"} {
+	for _, h := range []string{"X-Averitor-User-Email", "X-Averitor-User-Name", "X-Forwarded-User", "X-Averitor-Gateway"} {
 		if v := got.Headers[h]; len(v) > 0 {
 			t.Fatalf("app público recebeu %s=%v", h, v)
 		}
@@ -148,13 +148,13 @@ func TestGatewayDropsIdentityHeadersAndInjectsOnlyVerifiedOnes(t *testing.T) {
 	if strings.Join(got.Headers["Cookie"], ";") != "tema=escuro" {
 		t.Fatalf("os demais cookies seguem ao app: %v", got.Headers["Cookie"])
 	}
-	if got.Headers["X-Craftero-User-Email"][0] != "ana@acme.com" || got.Headers["X-Craftero-User-Name"][0] != "Ana" || got.Headers["X-Craftero-Gateway"][0] != "1" {
+	if got.Headers["X-Averitor-User-Email"][0] != "ana@acme.com" || got.Headers["X-Averitor-User-Name"][0] != "Ana" || got.Headers["X-Averitor-Gateway"][0] != "1" {
 		t.Fatalf("identidade injetada = %+v", got.Headers)
 	}
 	if got.Headers["Cookie"] != nil && strings.Contains(strings.Join(got.Headers["Cookie"], ";"), gateway.CookieName(false)) {
 		t.Fatalf("o cookie do gateway não vai ao app: %v", got.Headers["Cookie"])
 	}
-	if len(got.Headers["X-Craftero-User-Email"]) != 1 || len(got.Headers["X-Forwarded-User"]) != 0 {
+	if len(got.Headers["X-Averitor-User-Email"]) != 1 || len(got.Headers["X-Forwarded-User"]) != 0 {
 		t.Fatalf("o valor falso deve sumir: %+v", got.Headers)
 	}
 	if !strings.Contains(strings.Join(got.Headers["X-Forwarded-For"], ","), "203.0.113.9") || got.Headers["X-Forwarded-Host"][0] != hostProt {
@@ -167,7 +167,7 @@ func TestGatewayAsksLoginWithRedirectOrJSON(t *testing.T) {
 	e.snapshot("ana@acme.com")
 	rr := e.do(hostProt, "/relatorio?mes=10", nil)
 	loc, _ := url.Parse(rr.Header().Get("Location"))
-	if rr.Code != http.StatusFound || loc.Host != "craftero.acme.com" || loc.Path != "/apps-auth/start" || loc.Query().Get("host") != hostProt || loc.Query().Get("rd") != "/relatorio?mes=10" {
+	if rr.Code != http.StatusFound || loc.Host != "averitor.acme.com" || loc.Path != "/apps-auth/start" || loc.Query().Get("host") != hostProt || loc.Query().Get("rd") != "/relatorio?mes=10" {
 		t.Fatalf("redirect = %d %s", rr.Code, rr.Header().Get("Location"))
 	}
 	st, err := e.keys.VerifyState(loc.Query().Get("st"), e.srvNow())
@@ -193,7 +193,7 @@ func TestGatewayRejectsBadTickets(t *testing.T) {
 	e := newGW(t, "")
 	e.snapshot("ana@acme.com")
 	cb := func(host, ticket string) int {
-		return e.do(host, "/_craftero/callback?ticket="+url.QueryEscape(ticket)+"&rd=/", nil).Code
+		return e.do(host, "/_averitor/callback?ticket="+url.QueryEscape(ticket)+"&rd=/", nil).Code
 	}
 	good := e.ticket(hostProt, "ana@acme.com", e.srvNow())
 	if got := cb(hostProt, good); got != http.StatusFound {
@@ -224,7 +224,7 @@ func TestGatewayRejectsBadTickets(t *testing.T) {
 		t.Fatalf("outra chave = %d", got)
 	}
 	// ticket válido de quem não está na lista: acesso negado, sem cookie
-	rr := e.do(hostProt, "/_craftero/callback?ticket="+url.QueryEscape(e.ticket(hostProt, "intruso@acme.com", e.srvNow())), nil)
+	rr := e.do(hostProt, "/_averitor/callback?ticket="+url.QueryEscape(e.ticket(hostProt, "intruso@acme.com", e.srvNow())), nil)
 	if rr.Code != http.StatusForbidden || len(rr.Result().Cookies()) != 0 {
 		t.Fatalf("fora da lista = %d cookies=%v", rr.Code, rr.Result().Cookies())
 	}
@@ -236,7 +236,7 @@ func TestGatewayRefusesOpenRedirects(t *testing.T) {
 	for rd, want := range map[string]string{
 		"https://evil.example/x": "/", "//evil.example/x": "/", "/\\evil.example": "/", "javascript:alert(1)": "/", "": "/", "/ok?x=1": "/ok?x=1",
 	} {
-		rr := e.do(hostProt, "/_craftero/callback?ticket="+url.QueryEscape(e.ticket(hostProt, "ana@acme.com", e.srvNow()))+"&rd="+url.QueryEscape(rd), nil)
+		rr := e.do(hostProt, "/_averitor/callback?ticket="+url.QueryEscape(e.ticket(hostProt, "ana@acme.com", e.srvNow()))+"&rd="+url.QueryEscape(rd), nil)
 		if rr.Code != http.StatusFound || rr.Header().Get("Location") != want {
 			t.Fatalf("rd=%q -> %d %q (esperado %q)", rd, rr.Code, rr.Header().Get("Location"), want)
 		}
@@ -329,11 +329,11 @@ func TestGatewayKeepsServingWithTheControlPlaneDownAndRestoresTheSnapshotFile(t 
 	down = true
 	mu.Unlock()
 	if _, err := client.Fetch(context.Background(), e.store.ETag(), 0); err == nil {
-		t.Fatal("com o Craftero fora do ar, a busca falha")
+		t.Fatal("com o Averitor fora do ar, a busca falha")
 	}
-	// quem já tem cookie continua acessando; sem cookie, o login não é possível (o redirecionamento aponta ao Craftero parado)
+	// quem já tem cookie continua acessando; sem cookie, o login não é possível (o redirecionamento aponta ao Averitor parado)
 	if rr := e.do(hostProt, "/", func(r *http.Request) { r.AddCookie(c) }); rr.Code != 200 {
-		t.Fatalf("com cookie e Craftero parado = %d", rr.Code)
+		t.Fatalf("com cookie e Averitor parado = %d", rr.Code)
 	}
 	// reinício do gateway: o snapshot volta do arquivo
 	if !gateway.NewStore(dir).Ready() {
@@ -349,15 +349,15 @@ func TestGatewayKeepsServingWithTheControlPlaneDownAndRestoresTheSnapshotFile(t 
 func TestGatewayLogoutAndHealth(t *testing.T) {
 	e := newGW(t, "")
 	e.snapshot("ana@acme.com")
-	rr := e.do(hostProt, "/_craftero/logout", nil)
+	rr := e.do(hostProt, "/_averitor/logout", nil)
 	cs := rr.Result().Cookies()
 	if rr.Code != http.StatusNoContent || len(cs) != 1 || cs[0].MaxAge >= 0 {
 		t.Fatalf("logout = %d %v", rr.Code, cs)
 	}
-	if rr := e.do(hostProt, "/_craftero/health", nil); rr.Code != 200 || !strings.Contains(rr.Body.String(), `"version":1`) {
+	if rr := e.do(hostProt, "/_averitor/health", nil); rr.Code != 200 || !strings.Contains(rr.Body.String(), `"version":1`) {
 		t.Fatalf("health = %d %s", rr.Code, rr.Body)
 	}
-	if rr := e.do(hostProt, "/_craftero/outra", nil); rr.Code != http.StatusNotFound {
+	if rr := e.do(hostProt, "/_averitor/outra", nil); rr.Code != http.StatusNotFound {
 		t.Fatalf("rota reservada desconhecida = %d", rr.Code)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/craftero/craftero/internal/providers"
+	"github.com/averitor/averitor/internal/providers"
 )
 
 const name = "github"
@@ -374,7 +374,7 @@ func (a *Adapter) ReadFile(ctx context.Context, rr providers.RemoteRepo, ref, pa
 	return raw, nil
 }
 
-// Identity devolve o login da conta do token; no modo GitHub App a identidade é o robô do App, que o Craftero não
+// Identity devolve o login da conta do token; no modo GitHub App a identidade é o robô do App, que o Averitor não
 // consulta (devolve vazio e vale o campo botLogin da conexão).
 func (a *Adapter) Identity(ctx context.Context) (string, error) {
 	if a.app != nil {

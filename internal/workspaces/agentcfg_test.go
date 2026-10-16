@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 func openCodeInput(policy string) RenderInput {
@@ -49,7 +49,7 @@ func TestOpenCodeUsesTheAzureV1Address(t *testing.T) {
 	in := openCodeInput(recipes.ApprovalSafe)
 	in.AI.BaseURL = "https://recurso.services.ai.azure.com"
 	cfg := string(renderFiles(t, in)["opencode.json"].Data)
-	for _, want := range []string{`"baseURL": "https://recurso.services.ai.azure.com/openai/v1"`, `"api-key": "{file:/run/craftero/ai-key}"`} {
+	for _, want := range []string{`"baseURL": "https://recurso.services.ai.azure.com/openai/v1"`, `"api-key": "{file:/run/averitor/ai-key}"`} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("faltou %s em:\n%s", want, cfg)
 		}
@@ -67,10 +67,10 @@ func TestOpenCodeConfigSafeAndFull(t *testing.T) {
 		if err := json.Unmarshal(cfgFile.Data, &cfg); err != nil {
 			t.Fatalf("%s: JSON inválido: %v", policy, err)
 		}
-		if cfg["autoupdate"] != false || cfg["share"] != "disabled" || cfg["theme"] == "" || cfg["model"] != "craftero/gpt-4o" {
+		if cfg["autoupdate"] != false || cfg["share"] != "disabled" || cfg["theme"] == "" || cfg["model"] != "averitor/gpt-4o" {
 			t.Errorf("%s: cfg = %v", policy, cfg)
 		}
-		opts := cfg["provider"].(map[string]any)["craftero"].(map[string]any)["options"].(map[string]any)
+		opts := cfg["provider"].(map[string]any)["averitor"].(map[string]any)["options"].(map[string]any)
 		if opts["baseURL"] != "https://llm.acme.com/v1" || opts["apiKey"] != "{file:"+AIKeyPath+"}" {
 			t.Errorf("%s: options = %v", policy, opts)
 		}
@@ -103,7 +103,7 @@ func TestOpenCodePermissionsFollowThePolicy(t *testing.T) {
 		t.Errorf("full = %v", full)
 	}
 	for name, rules := range map[string]map[string]string{"safe": safe, "full": full} {
-		if rules["make deploy"] != "deny" || rules["git push --force"] != "deny" || rules["*/run/craftero/*"] != "deny" {
+		if rules["make deploy"] != "deny" || rules["git push --force"] != "deny" || rules["*/run/averitor/*"] != "deny" {
 			t.Errorf("%s: a lista deny não virou negação: %v", name, rules)
 		}
 		for pattern, action := range rules {

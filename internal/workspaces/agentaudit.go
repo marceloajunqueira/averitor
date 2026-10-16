@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 const (
-	actionsFile      = craftHome + "/.craftero/agent-actions.jsonl"
-	actionsFlushFile = craftHome + "/.craftero/agent-actions.flush"
+	actionsFile      = craftHome + "/.averitor/agent-actions.jsonl"
+	actionsFlushFile = craftHome + "/.averitor/agent-actions.flush"
 	maxActionsFlush  = 200
 	maxCommandLen    = 500
 	maxChangesPaths  = 50
@@ -52,7 +52,7 @@ func (s *Service) recordAgentActivity(ctx context.Context, orgID, actorID string
 	}
 }
 
-// flushAgentActions lê e esvazia ~/.craftero/agent-actions.jsonl (o plugin do agente grava um comando por linha) e grava um
+// flushAgentActions lê e esvazia ~/.averitor/agent-actions.jsonl (o plugin do agente grava um comando por linha) e grava um
 // agent.action por comando, depois de tirar o valor da chave de IA e os padrões comuns de segredo.
 func (s *Service) flushAgentActions(ctx context.Context, orgID, actorID string, app *apps.App, agent string) {
 	// o arquivo é renomeado antes de ser lido: comandos que chegam durante a leitura vão para o arquivo novo

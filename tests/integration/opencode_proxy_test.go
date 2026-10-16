@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // Portão G1 com o Go de verdade: o proxy reescreve a interface do OpenCode (binário real, OPENCODE_BIN) para viver sob

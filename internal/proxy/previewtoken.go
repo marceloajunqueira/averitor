@@ -24,7 +24,7 @@ func (p *Proxy) previewKey() []byte {
 	p.keyOnce.Do(func() {
 		if len(p.Secret) > 0 {
 			m := hmac.New(sha256.New, p.Secret)
-			m.Write([]byte("craftero/preview-path-token/v1"))
+			m.Write([]byte("averitor/preview-path-token/v1"))
 			p.key = m.Sum(nil)
 			return
 		}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/craftero/craftero/internal/audit"
+	"github.com/averitor/averitor/internal/audit"
 )
 
 // Service aplica as regras de áreas e registra a auditoria.

@@ -97,7 +97,7 @@ export class IntegrationsPage extends LitElement {
         color: inherit;
         cursor: pointer;
         border: 1px solid var(--md-sys-color-outline-variant);
-        border-radius: var(--craftero-radius);
+        border-radius: var(--averitor-radius);
         background: var(--md-sys-color-surface-container);
         transition:
           background 120ms ease,

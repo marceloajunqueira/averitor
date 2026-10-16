@@ -1,4 +1,4 @@
-# Quickstart de Validação: Craftero
+# Quickstart de Validação: Averitor
 
 Guia de validação ponta a ponta, que prova os fluxos da spec. Não contém código de implementação. Contratos:
 [contracts/](contracts/). Modelo de dados: [data-model.md](data-model.md).
@@ -9,13 +9,13 @@ Guia de validação ponta a ponta, que prova os fluxos da spec. Não contém có
 - Gitea (organização de teste) e Coolify acessíveis em endereços configuráveis; um app OAuth/OIDC no Gitea.
 - Um endpoint compatível com a API OpenAI e uma chave (pode ser um servidor falso para os testes automáticos).
 - Um domínio curinga para os apps, protegido pela infraestrutura de publicação (hoje, o túnel do Cloudflare).
-- Variáveis de instalação: `CRAFTERO_SECRET_KEY`, `CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, `CRAFTERO_PUBLIC_URL`, endereço do OIDC.
+- Variáveis de instalação: `AVERITOR_SECRET_KEY`, `AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, `AVERITOR_PUBLIC_URL`, endereço do OIDC.
 
 ## Subir
 
-1. Construir a imagem do Craftero e a imagem `craftero-workspace`.
-2. Subir o Craftero com o diretório `/data` e o socket restrito (ver `deploy/compose.coolify.yaml`).
-3. Entrar como o e-mail do primeiro admin. Esperado: tela completa do admin com o nome e o logotipo do Craftero.
+1. Construir a imagem do Averitor e a imagem `averitor-workspace`.
+2. Subir o Averitor com o diretório `/data` e o socket restrito (ver `deploy/compose.coolify.yaml`).
+3. Entrar como o e-mail do primeiro admin. Esperado: tela completa do admin com o nome e o logotipo do Averitor.
 
 ## Cenários de validação
 
@@ -55,22 +55,22 @@ Cada cenário lista o que provar (referência à spec).
     minutos (webhook) e sempre em até 24 h (SC-010).
 14. **Governança de dados**: excluir área com apps (bloqueado), excluir Receita em uso (bloqueado), excluir app (só admin,
     com confirmação e escolha de manter repositório/publicação) (FR-028, FR-028a, FR-009a).
-15. **Publicação desacoplada**: parar o Craftero. Esperado: os apps publicados continuam funcionando; só os ambientes de
+15. **Publicação desacoplada**: parar o Averitor. Esperado: os apps publicados continuam funcionando; só os ambientes de
     edição ficam indisponíveis (FR-034b, FR-034c, SC-013).
 16. **Idioma, marca e acessibilidade**: alterar a marca e ver a tela do user refletir em menos de 1 minuto; rodar Playwright +
     axe-core nas telas (WCAG 2.1 AA) e a verificação de textos fora do catálogo (SC-008, SC-012, FR-024c).
-17. **Orçamento de memória**: semear 200 usuários e 500 apps e medir o RSS do processo do Craftero sem ambientes ligados.
+17. **Orçamento de memória**: semear 200 usuários e 500 apps e medir o RSS do processo do Averitor sem ambientes ligados.
     Esperado: menos de 512 MB, incluindo a coleta de métricas (SC-005, FR-030b).
 18. **Isolamento e disco**: a partir do contêiner de um app (ou de um contêiner qualquer na rede do servidor), tentar alcançar o
     editor e o terminal de outro app. Esperado: falha de conexão; encher o disco de um app acima do limite da Receita
     gera o alerta `disk_limit` e bloqueia novo start (SC-011, FR-019, FR-007).
-19. **Só TCP**: colocar o Craftero atrás de um proxy reverso que só encaminha TCP (sem UDP). Esperado: login, editor (com
+19. **Só TCP**: colocar o Averitor atrás de um proxy reverso que só encaminha TCP (sem UDP). Esperado: login, editor (com
     WebSocket) e terminal funcionam (FR-033).
 
 ## Automação e cobertura (estado da implementação)
 
 Comandos: `go test -race ./cmd/... ./internal/... ./tests/...` (Go) e, em `web/`, `npm run build && npx vitest run &&
-node scripts/i18n-lint.mjs`. Testes com Docker real exigem `CRAFTERO_TEST_DOCKER=1`; os de Playwright rodam em
+node scripts/i18n-lint.mjs`. Testes com Docker real exigem `AVERITOR_TEST_DOCKER=1`; os de Playwright rodam em
 `tests/e2e` (`npm ci && npx playwright test`).
 
 | # | Cenário | Verificação automatizada | Só manual / ambiente real |
@@ -89,7 +89,7 @@ node scripts/i18n-lint.mjs`. Testes com Docker real exigem `CRAFTERO_TEST_DOCKER
 | 12 | Capacidade | `lock_test.go` (`TestCapacityFullRaisesAlert`) | — |
 | 13 | Segredo exposto | `scan_test.go`, `tests/memory` (varredura completa) | commit real com segredo falso |
 | 14 | Governança de dados | `organize_test.go`, `recipes_test.go` (bloqueios e exclusão) | — |
-| 15 | Publicação desacoplada | `decoupling_test.go` (desenho) | `scripts/decoupling-check.sh <contêiner> <url>...` com o Craftero parado |
+| 15 | Publicação desacoplada | `decoupling_test.go` (desenho) | `scripts/decoupling-check.sh <contêiner> <url>...` com o Averitor parado |
 | 16 | Idioma, marca e acessibilidade | `web/tests`, `scripts/i18n-lint.mjs`, `tests/e2e/{branding,accessibility,i18n_lint}` | rodar o Playwright + axe |
 | 17 | Orçamento de memória | `tests/memory/rss_test.go` (servidor + varredura < 512 MB) | 200 usuários/500 apps em produção |
 | 18 | Isolamento e disco | `disk_limit_test.go`, `disk_limit_start_test.go`, `dockerenv_test.go` (rede por app, Docker) | teste a partir de um contêiner real |

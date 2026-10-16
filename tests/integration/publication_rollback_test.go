@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/appenv"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/publications"
+	"github.com/averitor/averitor/internal/appenv"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/publications"
 )
 
 // settle faz o destino devolver só a publicação ref no estado dado e espera o acompanhamento terminar.

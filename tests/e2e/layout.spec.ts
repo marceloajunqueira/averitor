@@ -23,7 +23,7 @@ test.describe("menu lateral e barra superior", () => {
     );
   });
 
-  test("sem barra no topo: sino, nome da pessoa e Sair ficam embaixo do menu, com o Craftero pequeno", async ({
+  test("sem barra no topo: sino, nome da pessoa e Sair ficam embaixo do menu, com o Averitor pequeno", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -39,7 +39,7 @@ test.describe("menu lateral e barra superior", () => {
     await expect(aside.getByText("Ana Admin")).toBeVisible();
     await expect(aside.getByRole("button", { name: "Sair" })).toBeVisible();
     const mini = aside.locator(".mini");
-    await expect(mini).toHaveText("Craftero");
+    await expect(mini).toHaveText("Averitor");
     const outBox = await aside
       .getByRole("button", { name: "Sair" })
       .boundingBox();
@@ -60,8 +60,8 @@ test.describe("menu lateral e barra superior", () => {
     const aside = page.locator("admin-shell aside");
     expect((await aside.boundingBox())!.width).toBeLessThanOrEqual(240);
     await expect(aside.locator(".brand img")).toBeVisible();
-    await expect(aside.locator(".brand")).not.toContainText("Craftero");
-    await expect(aside.locator(".mini")).toHaveText("Craftero");
+    await expect(aside.locator(".brand")).not.toContainText("Averitor");
+    await expect(aside.locator(".mini")).toHaveText("Averitor");
   });
 
   test("em tela estreita o menu abre pelo botão e fecha ao escolher uma página", async ({

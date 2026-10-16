@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 func (e *actionsEnv) auditDetails(t *testing.T, action string) []string {
@@ -32,7 +32,7 @@ func (e *actionsEnv) auditDetails(t *testing.T, action string) []string {
 func TestSaveAuditsChangedFilesAndCommandsWithoutSecrets(t *testing.T) {
 	e := newActionsEnvFor(t, recipes.AgentOpenCode)
 	write(t, filepath.Join(e.work, "novo.py"), "SENHA_NO_ARQUIVO = 'conteudo-nao-pode-aparecer'\n")
-	write(t, filepath.Join(e.home, ".craftero", "agent-actions.jsonl"),
+	write(t, filepath.Join(e.home, ".averitor", "agent-actions.jsonl"),
 		`{"ts":"2026-01-10T09:00:00Z","tool":"bash","command":"pip install streamlit"}`+"\n"+
 			`{"ts":"2026-01-10T09:01:00Z","tool":"bash","command":"curl -H 'Authorization: Bearer abc123def456' https://api.exemplo.com"}`+"\n"+
 			`{"ts":"2026-01-10T09:02:00Z","tool":"bash","command":"echo sk-super-secreta && export API_TOKEN=xyz-12345"}`+"\n"+
@@ -69,7 +69,7 @@ func TestSaveAuditsChangedFilesAndCommandsWithoutSecrets(t *testing.T) {
 	if n := len(e.auditDetails(t, audit.ActionAgentAction)); n != 3 {
 		t.Errorf("os comandos não podem ser registrados duas vezes: %d", n)
 	}
-	if _, err := os.Stat(filepath.Join(e.home, ".craftero", "agent-actions.jsonl")); err == nil {
+	if _, err := os.Stat(filepath.Join(e.home, ".averitor", "agent-actions.jsonl")); err == nil {
 		t.Error("o arquivo de comandos deve ser esvaziado")
 	}
 }
@@ -78,7 +78,7 @@ func TestClosingTheLastWindowAuditsTheAgentActivity(t *testing.T) {
 	e := newActionsEnvFor(t, recipes.AgentOpenCode)
 	e.win.OnLastClosed = e.svc.OnLastWindowClosed
 	write(t, filepath.Join(e.work, "novo.py"), "x = 1\n")
-	write(t, filepath.Join(e.home, ".craftero", "agent-actions.jsonl"), `{"ts":"2026-01-10T09:00:00Z","tool":"bash","command":"ls"}`+"\n")
+	write(t, filepath.Join(e.home, ".averitor", "agent-actions.jsonl"), `{"ts":"2026-01-10T09:00:00Z","tool":"bash","command":"ls"}`+"\n")
 	if err := e.win.CloseAll(e.ctx, e.ws.ID, "", workspaces.ReasonUser); err != nil {
 		t.Fatal(err)
 	}

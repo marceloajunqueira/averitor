@@ -1,7 +1,7 @@
 name: Imagem do ambiente de edição
 
 # Publica as imagens dos ambientes de edição (code-server + Zoo Code e, a seguir, os agentes de conversa) no GitHub
-# Container Registry, para o Craftero baixá-las sozinho em vez de exigir um "docker build" no servidor. Roda quando a pasta
+# Container Registry, para o Averitor baixá-las sozinho em vez de exigir um "docker build" no servidor. Roda quando a pasta
 # workspace-image muda ou manualmente.
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Nome da imagem em minúsculas (o ghcr.io exige)
-        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/craftero-workspace-base" >> "$GITHUB_ENV"
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/averitor-workspace-base" >> "$GITHUB_ENV"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -42,8 +42,8 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
-          cache-from: type=gha,scope=craftero-workspace-base
-          cache-to: type=gha,mode=max,scope=craftero-workspace-base
+          cache-from: type=gha,scope=averitor-workspace-base
+          cache-to: type=gha,mode=max,scope=averitor-workspace-base
 
   publish:
     needs: base
@@ -53,9 +53,9 @@ jobs:
       matrix:
         include:
           # cada agente de conversa acrescenta a sua entrada (nome da imagem e Dockerfile)
-          - image: craftero-workspace
+          - image: averitor-workspace
             dockerfile: Dockerfile
-          - image: craftero-workspace-opencode
+          - image: averitor-workspace-opencode
             dockerfile: Dockerfile.opencode
     steps:
       - uses: actions/checkout@v4
@@ -64,7 +64,7 @@ jobs:
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.image }}" >> "$GITHUB_ENV"
 
       - name: Base desta execução (a mesma que o job base acabou de publicar)
-        run: echo "BASE_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/craftero-workspace-base:${{ github.sha }}" >> "$GITHUB_ENV"
+        run: echo "BASE_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/averitor-workspace-base:${{ github.sha }}" >> "$GITHUB_ENV"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3

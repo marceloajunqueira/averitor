@@ -21,7 +21,7 @@ CREATE TABLE recipe_versions (
   approval_policy         TEXT NOT NULL DEFAULT 'safe' CHECK (approval_policy IN ('safe', 'full')),
   approval_lists          TEXT NOT NULL DEFAULT '{}',
   resources               TEXT NOT NULL DEFAULT '{}',
-  image                   TEXT NOT NULL DEFAULT 'craftero-workspace',
+  image                   TEXT NOT NULL DEFAULT 'averitor-workspace',
   start_command           TEXT NOT NULL DEFAULT '',
   created_at              TEXT NOT NULL,
   UNIQUE (recipe_id, version)

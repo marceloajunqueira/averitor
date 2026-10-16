@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 var pngHeader = append([]byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}, bytes.Repeat([]byte{0}, 64)...)
@@ -16,7 +16,7 @@ func TestDefaultsAndSave(t *testing.T) {
 	s := &Service{DB: d}
 	ctx, org := context.Background(), dbtest.SeedOrg(t, d)
 	v, err := s.Get(ctx, org)
-	if err != nil || v.Name != "Craftero" || v.LogoURL != "" || v.PrimaryColor != "" {
+	if err != nil || v.Name != "Averitor" || v.LogoURL != "" || v.PrimaryColor != "" {
 		t.Fatalf("padrão = %+v %v", v, err)
 	}
 	v, err = s.Save(ctx, org, Brand{Name: "  Acme  ", PrimaryColor: "#7FD6C9", Welcome: "Bem-vinda!", Footer: "Dúvidas: TI"})
@@ -37,7 +37,7 @@ func TestDefaultsAndSave(t *testing.T) {
 		}
 	}
 	// a tela envia só a cor: o nome volta ao padrão em vez de a gravação ser recusada
-	if v, err := s.Save(ctx, org, Brand{PrimaryColor: "#ffb4ab"}); err != nil || v.PrimaryColor != "#ffb4ab" || v.Name != "Craftero" {
+	if v, err := s.Save(ctx, org, Brand{PrimaryColor: "#ffb4ab"}); err != nil || v.PrimaryColor != "#ffb4ab" || v.Name != "Averitor" {
 		t.Fatalf("só a cor: %+v %v", v, err)
 	}
 	if _, err := s.Save(ctx, "outra-org", Brand{Name: "X"}); err == nil {

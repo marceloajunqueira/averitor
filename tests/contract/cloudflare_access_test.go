@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/access/cloudflare"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/access/cloudflare"
 )
 
 const cfAccount = "0123456789abcdef0123456789abcdef"
@@ -147,7 +147,7 @@ func TestCloudflareEnsureCreatesTheAppAndAllowPolicyAndIsIdempotent(t *testing.T
 	if err := p.Test(ctx); err != nil {
 		t.Fatalf("Test: %v", err)
 	}
-	spec := providers.AccessSpec{Name: "Craftero: orcamento", Host: "orcamento.apps.acme.com", Emails: []string{"admin@acme.com", "maria@acme.com"}}
+	spec := providers.AccessSpec{Name: "Averitor: orcamento", Host: "orcamento.apps.acme.com", Emails: []string{"admin@acme.com", "maria@acme.com"}}
 	cur, err := p.Ensure(ctx, spec, providers.RemoteAccess{})
 	if err != nil || cur.AppID == "" || cur.PolicyID == "" {
 		t.Fatalf("criar: %+v %v", cur, err)
@@ -203,7 +203,7 @@ func TestCloudflareAdoptsAnAppCreatedByHandAndRecreatesOneDeletedThere(t *testin
 	p := cfAdapter(t, srv.URL, "tok")
 	ctx := context.Background()
 	f.apps["manual-1"] = map[string]any{"id": "manual-1", "name": "feito à mão", "domain": "Orcamento.apps.acme.com"}
-	spec := providers.AccessSpec{Name: "Craftero: orcamento", Host: "orcamento.apps.acme.com", Emails: []string{"admin@acme.com"}}
+	spec := providers.AccessSpec{Name: "Averitor: orcamento", Host: "orcamento.apps.acme.com", Emails: []string{"admin@acme.com"}}
 	cur, err := p.Ensure(ctx, spec, providers.RemoteAccess{})
 	if err != nil || cur.AppID != "manual-1" || len(f.apps) != 1 {
 		t.Fatalf("adotar: %+v %v apps=%d", cur, err, len(f.apps))

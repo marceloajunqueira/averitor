@@ -3,9 +3,9 @@ package integration
 import (
 	"testing"
 
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/scan"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/scan"
 )
 
 func TestAuditEventsCarryTheCurrentOrLoggedTargetName(t *testing.T) {

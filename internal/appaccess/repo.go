@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 // Erros de validação das concessões e da visibilidade.
@@ -21,7 +21,7 @@ var (
 	ErrBadVisibility      = errors.New("visibilidade inválida")
 	ErrLoginNotConfigured = errors.New("o login dos apps não está configurado")
 	ErrGrantNotFound      = errors.New("concessão não encontrada")
-	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Craftero")
+	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Averitor")
 	ErrBadMode            = errors.New("modo de acesso inválido")
 	ErrPublicAdminOnly    = errors.New("só o administrador pode tornar o app público")
 	ErrAreaInvalid        = errors.New("área inexistente")

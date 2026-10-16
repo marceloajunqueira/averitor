@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/craftero/craftero/internal/alerts"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/alerts"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // ErrDiskLimit é devolvido quando o ambiente está acima do limite de disco da Receita.

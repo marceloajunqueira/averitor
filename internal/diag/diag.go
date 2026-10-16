@@ -1,4 +1,4 @@
-// Package diag registra a saúde do próprio processo: se o Craftero trava, o registro mostra se foi o banco, o Docker
+// Package diag registra a saúde do próprio processo: se o Averitor trava, o registro mostra se foi o banco, o Docker
 // ou nada dentro dele (linhas continuam saindo, então o problema está fora do processo).
 package diag
 
@@ -64,7 +64,7 @@ func Watch(ctx context.Context, log *slog.Logger, o Options) {
 			}
 			if time.Since(lastSummary) >= o.Summary {
 				lastSummary = time.Now()
-				log.Info("saúde do Craftero", summary(o)...)
+				log.Info("saúde do Averitor", summary(o)...)
 			}
 		}
 	}

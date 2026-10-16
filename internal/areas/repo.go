@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/craftero/craftero/internal/db"
+	"github.com/averitor/averitor/internal/db"
 )
 
 var (

@@ -1,6 +1,6 @@
-// Package gateway é o plano de dados do acesso aos apps publicados: um processo separado do Craftero (`craftero gateway`),
+// Package gateway é o plano de dados do acesso aos apps publicados: um processo separado do Averitor (`averitor gateway`),
 // sem banco, que decide pelo snapshot de acesso e encaminha as requisições ao destino de publicação. Este arquivo reúne o
-// que o Craftero e o gateway compartilham: subchaves, ticket de login, cookie e estado assinados.
+// que o Averitor e o gateway compartilham: subchaves, ticket de login, cookie e estado assinados.
 package gateway
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 )
 
-// MinKeyBytes é o tamanho mínimo do segredo compartilhado (CRAFTERO_GATEWAY_KEY).
+// MinKeyBytes é o tamanho mínimo do segredo compartilhado (AVERITOR_GATEWAY_KEY).
 const MinKeyBytes = 32
 
 // TicketTTL é a validade do ticket entregue ao navegador no retorno do login; StateTTL, a do pedido de login.
@@ -42,8 +42,8 @@ func NewKeys(master []byte) (*Keys, error) {
 		return nil, fmt.Errorf("a chave do gateway deve ter ao menos %d bytes", MinKeyBytes)
 	}
 	k := &Keys{}
-	for dst, info := range map[*[]byte]string{&k.ticket: "craftero/gateway/ticket", &k.cookie: "craftero/gateway/cookie",
-		&k.state: "craftero/gateway/state", &k.console: "craftero/gateway/console"} {
+	for dst, info := range map[*[]byte]string{&k.ticket: "averitor/gateway/ticket", &k.cookie: "averitor/gateway/cookie",
+		&k.state: "averitor/gateway/state", &k.console: "averitor/gateway/console"} {
 		v, err := derive(master, info)
 		if err != nil {
 			return nil, err
@@ -88,7 +88,7 @@ func open(key []byte, token string, v any) error {
 	return json.Unmarshal(payload, v)
 }
 
-// ---- ticket (Craftero -> gateway, via navegador) ----
+// ---- ticket (Averitor -> gateway, via navegador) ----
 
 // Ticket é o conteúdo do ticket de login.
 type Ticket struct {
@@ -140,9 +140,9 @@ func (k *Keys) VerifyTicket(token, host string, now time.Time) (*Ticket, error) 
 // CookieName é o nome do cookie do app; com cookies seguros usa o prefixo __Host- (somente deste host, sem Domain).
 func CookieName(secure bool) string {
 	if secure {
-		return "__Host-craftero_app"
+		return "__Host-averitor_app"
 	}
-	return "craftero_app"
+	return "averitor_app"
 }
 
 // Session é a identidade provada pelo cookie; a autorização é reavaliada no snapshot a cada requisição.
@@ -166,7 +166,7 @@ func (k *Keys) VerifyCookie(value, host string, now time.Time) (*Session, bool) 
 	return &s, true
 }
 
-// ---- estado do pedido de login (gateway -> Craftero, via navegador) ----
+// ---- estado do pedido de login (gateway -> Averitor, via navegador) ----
 
 // LoginState diz de que host e caminho a pessoa veio.
 type LoginState struct {
@@ -190,7 +190,7 @@ func (k *Keys) VerifyState(token string, now time.Time) (*LoginState, error) {
 	return &s, nil
 }
 
-// ConsoleCookie é o que o Craftero guarda no navegador entre /apps-auth/start e /apps-auth/callback.
+// ConsoleCookie é o que o Averitor guarda no navegador entre /apps-auth/start e /apps-auth/callback.
 type ConsoleCookie struct {
 	State string    `json:"s"`
 	Nonce string    `json:"n"`

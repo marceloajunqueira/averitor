@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/db/dbtest"
 )
 
 type fakeRuntime struct {

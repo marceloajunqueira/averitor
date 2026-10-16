@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/backups"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/backups"
 )
 
 // BackupsAPI expõe os backups da pasta de dados dos apps (admin).

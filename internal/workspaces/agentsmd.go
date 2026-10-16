@@ -3,7 +3,7 @@ package workspaces
 import (
 	"strings"
 
-	"github.com/craftero/craftero/internal/i18n"
+	"github.com/averitor/averitor/internal/i18n"
 )
 
 // ComposeAgentsMD monta o AGENTS.md do ambiente: o texto da Receita e, no fim, o apêndice da plataforma no idioma do sistema.

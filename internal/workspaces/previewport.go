@@ -10,15 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // A porta da prévia é do app, não da Receita: quem escolhe é o código que o agente escreveu. A ordem de escolha é o
-// arquivo .craftero/preview.json do app, as portas do Dockerfile (EXPOSE) e do compose, a porta da Receita e, por fim,
+// arquivo .averitor/preview.json do app, as portas do Dockerfile (EXPOSE) e do compose, a porta da Receita e, por fim,
 // a porta em escuta no ambiente.
 const (
-	previewHintFile = ".craftero/preview.json"
+	previewHintFile = ".averitor/preview.json"
 	portCacheTTL    = 5 * time.Second
 	minAppPort      = 1024
 )
@@ -151,7 +151,7 @@ func isLoopbackHex(a string) bool {
 
 func appPort(p int) bool { return p >= minAppPort && p <= 65535 && p != recipes.EditorPort }
 
-// readHint lê a porta que o próprio app declara em .craftero/preview.json; 0 se não há ou é inválida.
+// readHint lê a porta que o próprio app declara em .averitor/preview.json; 0 se não há ou é inválida.
 func readHint(raw string) int {
 	var h struct {
 		Port int `json:"port"`
@@ -165,16 +165,16 @@ func readHint(raw string) int {
 // scanEnv devolve as portas em escuta no ambiente, a dica do app e as portas declaradas no Dockerfile e no compose
 // (nessa ordem); known é falso se o ambiente não respondeu.
 func (s *Service) scanEnv(ctx context.Context, app *apps.App) (ls []listener, hint int, declared []int, known bool) {
-	const script = `cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; echo "---craftero---"; cat "$1/` + previewHintFile + `" 2>/dev/null; ` +
-		`echo "---craftero-docker---"; cat "$1/Dockerfile" 2>/dev/null; echo "---craftero-compose---"; ` +
+	const script = `cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; echo "---averitor---"; cat "$1/` + previewHintFile + `" 2>/dev/null; ` +
+		`echo "---averitor-docker---"; cat "$1/Dockerfile" 2>/dev/null; echo "---averitor-compose---"; ` +
 		`for f in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do cat "$1/$f" 2>/dev/null; done; true`
 	out, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name}, nil)
-	if err != nil || !strings.Contains(out, "---craftero---") {
+	if err != nil || !strings.Contains(out, "---averitor---") {
 		return nil, 0, nil, false
 	}
-	proc, rest, _ := strings.Cut(out, "---craftero---")
-	raw, rest, _ := strings.Cut(rest, "---craftero-docker---")
-	docker, compose, _ := strings.Cut(rest, "---craftero-compose---")
+	proc, rest, _ := strings.Cut(out, "---averitor---")
+	raw, rest, _ := strings.Cut(rest, "---averitor-docker---")
+	docker, compose, _ := strings.Cut(rest, "---averitor-compose---")
 	declared = append(dockerfilePorts(docker), composePorts(compose)...)
 	return parseListeners(proc), readHint(raw), declared, true
 }
@@ -361,9 +361,9 @@ asyncio.run(main())
 
 // startForward põe de pé, dentro do ambiente, o encaminhador do app que escuta só em localhost; sem efeito se já roda.
 func (s *Service) startForward(ctx context.Context, app *apps.App, local int) error {
-	const script = `mkdir -p "$HOME/.craftero"; pidf="$HOME/.craftero/forward-$2.pid"; ` +
+	const script = `mkdir -p "$HOME/.averitor"; pidf="$HOME/.averitor/forward-$2.pid"; ` +
 		`pid=$(cat "$pidf" 2>/dev/null); if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then exit 0; fi; ` +
-		`setsid python3 -c "$3" "$1" "$2" >"$HOME/.craftero/forward.log" 2>&1 </dev/null & echo $! > "$pidf"`
+		`setsid python3 -c "$3" "$1" "$2" >"$HOME/.averitor/forward.log" 2>&1 </dev/null & echo $! > "$pidf"`
 	_, err := s.Runtime.ExecOutput(ctx, app.ID, "", []string{"sh", "-c", script, "sh", strconv.Itoa(local), strconv.Itoa(forwardPort(local)), forwarder}, nil)
 	return err
 }

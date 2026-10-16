@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/craftero/craftero/internal/aikeys"
+	"github.com/averitor/averitor/internal/aikeys"
 )
 
 func TestZooSettingsTurnOnAzureOnlyForAzureAddresses(t *testing.T) {
@@ -79,7 +79,7 @@ func TestZooSettingsCarriesPricesAndPromptCacheFromTheKey(t *testing.T) {
 	if err := json.Unmarshal(out, &doc); err != nil {
 		t.Fatal(err)
 	}
-	info := doc.ProviderProfiles.APIConfigs["craftero"].Info
+	info := doc.ProviderProfiles.APIConfigs["averitor"].Info
 	if info["inputPrice"] != float64(3) || info["outputPrice"] != float64(15) || info["cacheReadsPrice"] != 0.3 ||
 		info["cacheWritesPrice"] != 3.75 || info["supportsPromptCache"] != true {
 		t.Fatalf("custo e prompt cache: %v", info)

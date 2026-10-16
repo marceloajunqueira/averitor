@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/users"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // holderSlack tolera a demora do aviso de push depois de a pessoa liberar o editor.
@@ -23,7 +23,7 @@ type Service struct {
 	Locks *workspaces.Lock
 	Apps  *apps.Repo
 	Audit *audit.Recorder
-	// Bot devolve o login da identidade técnica do Craftero no provedor do repositório (conta que usa a chave de implantação
+	// Bot devolve o login da identidade técnica do Averitor no provedor do repositório (conta que usa a chave de implantação
 	// do ambiente de edição); vazio = desconhecido, e todo envio é tratado como externo.
 	Bot func(ctx context.Context, orgID string, app *apps.App) string
 	Now func() time.Time
@@ -46,8 +46,8 @@ type Result struct {
 	Duplicate bool
 	// Publish diz se este envio deve disparar publicação: ramo publicado, sem exclusão de ramo.
 	Publish    bool
-	PusherName string // nome exibido: usuário do Craftero, ou o login do repositório
-	External   bool   // a conta não corresponde a nenhum usuário do Craftero
+	PusherName string // nome exibido: usuário do Averitor, ou o login do repositório
+	External   bool   // a conta não corresponde a nenhum usuário do Averitor
 }
 
 func (s *Service) now() time.Time {
@@ -110,7 +110,7 @@ func (s *Service) Handle(ctx context.Context, in Input) (*Result, error) {
 		details := map[string]any{
 			"pushId": rec.ID, "branch": p.Branch, "pusher": p.Pusher, "pusherUser": res.PusherName, "origin": origin, "commits": p.Commits,
 			"sha": shortSHA(p.HeadSHA), "message": p.HeadMessage, "authorName": p.AuthorName, "authorEmail": p.AuthorEmail,
-			"published": rec.PublishedBranch, "outsideCraftero": user == nil,
+			"published": rec.PublishedBranch, "outsideAveritor": user == nil,
 		}
 		if p.Deleted {
 			details["deleted"] = true
@@ -127,7 +127,7 @@ func shortSHA(s string) string {
 	return s
 }
 
-// Name devolve o nome de quem fez um push (usuário do Craftero ou login do repositório), para o histórico de publicações.
+// Name devolve o nome de quem fez um push (usuário do Averitor ou login do repositório), para o histórico de publicações.
 func (s *Service) Name(ctx context.Context, appID, pushID string) string {
 	rec, err := s.Repo.Get(ctx, appID, pushID)
 	if err != nil {

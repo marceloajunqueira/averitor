@@ -1,4 +1,4 @@
-# Implementation Plan: Plataforma de Governança de Workspaces (Craftero)
+# Implementation Plan: Plataforma de Governança de Workspaces (Averitor)
 
 **Branch**: `001-workspace-governance-platform` | **Date**: 2026-09-29 | **Spec**: [spec.md](spec.md)
 
@@ -6,7 +6,7 @@
 
 ## Summary
 
-O Craftero é uma plataforma leve, self-hosted e preparada para multi-tenant, na qual o admin cria apps a partir de
+O Averitor é uma plataforma leve, self-hosted e preparada para multi-tenant, na qual o admin cria apps a partir de
 Receitas e colaboradores leigos (user) os abrem em um ambiente de edição com IA. A criação do repositório, do ambiente e da
 publicação são etapas nativas e idempotentes de um motor de provisionamento (não scripts por template). A abordagem técnica,
 detalhada em [research.md](research.md), é um binário Go único com SQLite e frontend Material Design 3 escuro embutido, que:
@@ -15,7 +15,7 @@ detalhada em [research.md](research.md), é um binário Go único com SQLite e f
 - executa um contêiner por workspace, criado a partir de uma imagem pré-construída (code-server + Zoo Code), com rede e diretório
   persistente próprios por app, que nasce desligado e volta exatamente como estava;
 - faz proxy por caminho do editor e do terminal, com bloqueio de uso, carência, limite de inatividade da janela e TTL;
-- mantém a publicação desacoplada: o Craftero só cria e prepara o app no Coolify, que o gerencia depois.
+- mantém a publicação desacoplada: o Averitor só cria e prepara o app no Coolify, que o gerencia depois.
 
 ## Technical Context
 
@@ -25,7 +25,7 @@ detalhada em [research.md](research.md), é um binário Go único com SQLite e f
 `modernc.org/sqlite`, roteador `net/http` (stdlib), biblioteca de regras do gitleaks (varredura); frontend: Lit,
 `@material/web`, xterm.js, Vite (só em build)
 
-**Storage**: SQLite (WAL) em `/data/craftero.db`; diretórios por app em `/data/workspaces/{appId}` para os dados dos ambientes
+**Storage**: SQLite (WAL) em `/data/averitor.db`; diretórios por app em `/data/workspaces/{appId}` para os dados dos ambientes
 (tudo sob `/data`, em um único local para backup)
 
 **Testing**: `go test` (unidade e contrato dos adaptadores com `httptest`), testes de integração do motor de provisionamento,
@@ -85,7 +85,7 @@ specs/001-workspace-governance-platform/
 
 ```text
 cmd/
-└── craftero/
+└── averitor/
     └── main.go                    # composição, configuração por variáveis, servidor HTTP
 
 internal/
@@ -135,7 +135,7 @@ workspace-image/                   # imagem pré-construída do workspace
 └── git-identity-wrapper.sh
 
 deploy/
-├── Dockerfile                     # imagem mínima do Craftero
+├── Dockerfile                     # imagem mínima do Averitor
 └── compose.coolify.yaml           # inclui docker-socket-proxy e diretório /data
 
 tests/
@@ -155,10 +155,10 @@ separada nem segundo serviço, para preservar a leveza (Princípio I).
 |---|---|---|
 | Acesso ao socket do Docker (equivale a root no host) | Criar, iniciar, parar contêineres/redes e abrir `exec` para o terminal | Kubernetes ou um agente externo aumentam memória e operação; mitigado com `docker-socket-proxy` restrito, contêineres sem privilégio e sem `sudo` |
 | Toolchain de frontend (Node/Vite) | Componentes Material Design oficiais, acessíveis e traduzíveis | HTML puro com CSS manual não entrega Material Design nem WCAG AA com custo razoável; a toolchain só existe em build, não em execução |
-| Segundo caminho de webhook (Craftero recebe `push`) | Varredura de segredos por evento e resultado da publicação | Só varredura diária deixaria o prazo de 24 h no limite e sem status de publicação imediato |
+| Segundo caminho de webhook (Averitor recebe `push`) | Varredura de segredos por evento e resultado da publicação | Só varredura diária deixaria o prazo de 24 h no limite e sem status de publicação imediato |
 | Imagem própria do workspace | Evitar reinstalação a cada start (Princípio VI) | Instalar no start repete os problemas do sistema anterior (lento, fora do volume) |
 | Dependência `github.com/moby/moby/client` (cliente Docker; sucessor do módulo `docker/docker`) | Criar redes/contêineres, `exec` e estatísticas; é a integração central do runtime | Chamar o socket à mão duplicaria o protocolo. Estimativa: até 15 MB de heap; medir na T127 |
 | Dependência `modernc.org/sqlite` | Banco embutido sem CGO e sem serviço residente | Postgres residente custaria centenas de MB. Estimativa: cache de 16 MB configurado; medir na T127 |
 | Dependências `coreos/go-oidc` e `golang.org/x/oauth2` | Login OIDC seguro sem escrever protocolo criptográfico próprio | Implementação manual seria insegura. Estimativa: menos de 5 MB |
 | Dependência `gorilla/websocket` | Proxy de WebSocket do editor e do terminal | `net/http` sozinho não entrega WebSocket. Estimativa: menos de 2 MB |
-| Biblioteca de regras `gitleaks/v8` | Detecção de segredos (US9) | Escrever regras próprias seria frágil. Roda em subcomando de vida curta (`craftero scan`) com teto de memória, fora do processo principal, e o impacto é medido na T127 com a varredura ativa |
+| Biblioteca de regras `gitleaks/v8` | Detecção de segredos (US9) | Escrever regras próprias seria frágil. Roda em subcomando de vida curta (`averitor scan`) com teto de memória, fora do processo principal, e o impacto é medido na T127 com a varredura ativa |

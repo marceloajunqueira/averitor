@@ -7,15 +7,15 @@ import (
 	"os"
 	"sort"
 
-	"github.com/craftero/craftero/internal/aikeys"
-	"github.com/craftero/craftero/internal/recipes"
+	"github.com/averitor/averitor/internal/aikeys"
+	"github.com/averitor/averitor/internal/recipes"
 )
 
 // Caminhos dos arquivos dos agentes de conversa dentro do contêiner.
 const (
-	AIKeyPath         = "/run/craftero/ai-key"
-	OpenCodeConfigDir = "/run/craftero"
-	OpenCodeConfig    = "/run/craftero/opencode.json"
+	AIKeyPath         = "/run/averitor/ai-key"
+	OpenCodeConfigDir = "/run/averitor"
+	OpenCodeConfig    = "/run/averitor/opencode.json"
 )
 
 // RenderInput é tudo de que o gerador de configuração de um agente precisa; o mesmo conteúdo gera os mesmos bytes.
@@ -29,7 +29,7 @@ type RenderInput struct {
 	ProjectDir string
 }
 
-// AgentFile é um arquivo que o Craftero entrega ao ambiente em /run/craftero/.
+// AgentFile é um arquivo que o Averitor entrega ao ambiente em /run/averitor/.
 type AgentFile struct {
 	Name string
 	Data []byte
@@ -109,7 +109,7 @@ func commandRules(policy string, lists approvalLists) ordered {
 	if policy == recipes.ApprovalFull {
 		deny = append([]string{}, lists.Deny...)
 	}
-	deny = append(deny, "*/run/craftero/*", "*/run/craftero")
+	deny = append(deny, "*/run/averitor/*", "*/run/averitor")
 	for _, c := range sortedUnique(deny) {
 		add(c, "deny")
 	}
@@ -150,7 +150,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		}
 		modelCfg = append(modelCfg, kv{"limit", ordered{{"context", in.AI.ContextWindow}, {"output", out}}})
 	}
-	const provider = "craftero"
+	const provider = "averitor"
 	// Na OpenAI o pacote compatível envia max_tokens, que os modelos novos recusam; o pacote da OpenAI usa a API certa para eles.
 	npm := "@ai-sdk/openai-compatible"
 	if aikeys.IsOpenAI(in.AI.BaseURL) {
@@ -162,7 +162,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		options = ordered{{"baseURL", aikeys.AzureV1URL(in.AI.BaseURL)}, {"apiKey", "{file:" + AIKeyPath + "}"},
 			{"headers", ordered{{"api-key", "{file:" + AIKeyPath + "}"}}}}
 	}
-	// A regra de leitura nega /run/craftero/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
+	// A regra de leitura nega /run/averitor/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
 	cfg := ordered{
 		{"autoupdate", false},
 		{"share", "disabled"},
@@ -170,14 +170,14 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		{"model", provider + "/" + model},
 		{"provider", ordered{{provider, ordered{
 			{"npm", npm},
-			{"name", "Craftero"},
+			{"name", "Averitor"},
 			{"options", options},
 			{"models", ordered{{model, modelCfg}}},
 		}}}},
 		{"permission", ordered{
 			{"edit", "allow"},
 			{"bash", commandRules(in.Policy, lists)},
-			{"read", ordered{{"*", "allow"}, {"/run/craftero/*", "deny"}}},
+			{"read", ordered{{"*", "allow"}, {"/run/averitor/*", "deny"}}},
 			{"webfetch", "allow"}, // só lê páginas; enviar dados continua passando pelo bash, que segue a política
 			{"external_directory", "deny"},
 		}},

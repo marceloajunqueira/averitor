@@ -1,4 +1,4 @@
-# Pesquisa (Fase 0): Plataforma de Governança de Workspaces (Craftero)
+# Pesquisa (Fase 0): Plataforma de Governança de Workspaces (Averitor)
 
 Não restou nenhum ponto pendente de esclarecimento na spec. Esta pesquisa fixa as decisões técnicas, que a spec deliberadamente
 não tomou. Fonte de evidências: a spec, a constituição e a leitura do repositório do sistema anterior (templates
@@ -37,41 +37,41 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 - **Decisão**: Docker Engine API via socket (cliente Go oficial); um contêiner por workspace **ligado**, criado ao iniciar e
   removido ao parar (todo o estado fica no diretório do app), com **rede Docker própria por ambiente ligado**
-  (`craftero-net-{appId}`), criada ao iniciar e removida ao parar, à qual só o contêiner do app e o Craftero se conectam.
+  (`averitor-net-{appId}`), criada ao iniciar e removida ao parar, à qual só o contêiner do app e o Averitor se conectam.
   No máximo 20 redes existem ao mesmo tempo, o que evita esgotar os pools de endereços padrão do Docker (a instalação
   documenta `default-address-pools`). Os dados ficam em um **diretório por app em `/data/workspaces/{appId}`** (bind mount
-  em `/home/craftero`), dentro do mesmo `/data` do SQLite. Ambientes nascem sem contêiner ("Em pausa") e são iniciados na
+  em `/home/averitor`), dentro do mesmo `/data` do SQLite. Ambientes nascem sem contêiner ("Em pausa") e são iniciados na
   primeira abertura.
 - **Isolamento**: sem rede compartilhada, nenhum outro contêiner (outros workspaces ou apps do Coolify) alcança o
-  code-server (`--auth none`) de um app; o Craftero é o único caminho e exige sessão e área (FR-019, Princípio V).
+  code-server (`--auth none`) de um app; o Averitor é o único caminho e exige sessão e área (FR-019, Princípio V).
 - **Dados em local único** (Princípio VI): banco, arquivos dos ambientes e chaves ficam sob `/data`; um único backup cobre tudo.
 - **Limite de disco** (FR-007): na v1, medição de uso pelo agendador (ambientes ligados a cada 5 minutos e ao parar), com
-  alerta `disk_limit` e recusa de novo start acima do limite, sem privilégio no Craftero (Princípio V). A quota de projeto
-  do sistema de arquivos (XFS/ext4) fica como opção documentada, aplicada fora do Craftero.
-- **Propriedade do diretório**: o Craftero não roda como root; o diretório de cada app (uid/gid 1000) é criado e removido por
-  um contêiner auxiliar de vida curta com apenas `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER` (necessárias para trocar o dono e remover arquivos de outro uid), e os bind mounts usam `CRAFTERO_DATA_HOST_PATH`.
+  alerta `disk_limit` e recusa de novo start acima do limite, sem privilégio no Averitor (Princípio V). A quota de projeto
+  do sistema de arquivos (XFS/ext4) fica como opção documentada, aplicada fora do Averitor.
+- **Propriedade do diretório**: o Averitor não roda como root; o diretório de cada app (uid/gid 1000) é criado e removido por
+  um contêiner auxiliar de vida curta com apenas `CAP_CHOWN`, `CAP_DAC_OVERRIDE` e `CAP_FOWNER` (necessárias para trocar o dono e remover arquivos de outro uid), e os bind mounts usam `AVERITOR_DATA_HOST_PATH`.
 - **Justificativa**: é o que o sistema anterior usa e o Coolify já roda no mesmo Docker; ambientes isolados (FR-019).
-- **Risco**: o socket do Docker equivale a root no host. Mitigação: o Craftero deve usar um `docker-socket-proxy`
+- **Risco**: o socket do Docker equivale a root no host. Mitigação: o Averitor deve usar um `docker-socket-proxy`
   restrito às chamadas de contêiner/rede/exec necessárias (documentado no quickstart); contêineres de workspace sem
   `--privileged`, sem `sudo`, usuário não root, limites de memória/CPU/disco vindos da Receita.
 - **Alternativas**: Kubernetes (pesado demais para 20 ambientes); Podman rootless (bom, mas o Coolify do cliente usa Docker).
 
 ## D5. Imagem do workspace (o ambiente não sobe "do zero" a cada vez)
 
-- **Decisão**: imagem pré-construída `craftero-workspace` com code-server, extensão Zoo Code, pacote de idioma pt-BR,
+- **Decisão**: imagem pré-construída `averitor-workspace` com code-server, extensão Zoo Code, pacote de idioma pt-BR,
   `git`, `ripgrep`, `jq`, locale pt_BR, e os ajustes de `workbench.html`/`ripgrep` já aplicados no build. O entrypoint apenas
   renderiza arquivos de configuração e inicia o code-server; nada é baixado ou instalado no start.
 - **Justificativa**: elimina os pontos de dor do sistema anterior (`apt-get`, `curl | sh`, instalação de extensões e hacks fora
   do volume a cada start). Atende FR-026d, SC-006 e SC-014.
 - **Pasta de extensões**: as extensões baseline ficam na imagem (somente leitura, em `/opt/extensions`) e entram na lista do usuário (`extensions.json`) pelo caminho absoluto, porque o code-server não tem opção para um segundo diretório de extensões;
   as extensões instaladas pelo usuário e os dados do editor ficam no diretório do app (`--extensions-dir` e
-  `--user-data-dir` em `/home/craftero/.local/share/code-server`). Como o contêiner é removido ao parar, nada que o usuário
+  `--user-data-dir` em `/home/averitor/.local/share/code-server`). Como o contêiner é removido ao parar, nada que o usuário
   instale pode depender da camada do contêiner (FR-026d, Princípio VI).
 - **Atualizações**: nova versão da imagem é adotada no próximo start; o diretório do app não é tocado.
 
 ## D6. Proxy do editor e do terminal
 
-- **Decisão**: proxy reverso no próprio Craftero, por caminho (`/w/{slug}/…`), com remoção de prefixo, suporte a
+- **Decisão**: proxy reverso no próprio Averitor, por caminho (`/w/{slug}/…`), com remoção de prefixo, suporte a
   WebSocket, e autenticação por cookie de sessão. O terminal usa `docker exec` com TTY exposto por WebSocket e `xterm.js`,
   independente do editor.
 - **Justificativa**: só tráfego TCP/HTTP(S) (FR-033), funciona atrás do túnel do Cloudflare; o sistema anterior já usa acesso
@@ -127,7 +127,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 - **Decisão**: cada repositório recebe, na criação, um par de chaves de implantação de **escrita** exclusivo do ambiente,
   guardado no diretório do app; o Coolify usa uma chave separada **somente leitura**. A identidade do commit (nome e e-mail
-  de quem detém o bloqueio) é gravada em `/home/craftero/.craftero/identity` ao adquirir o bloqueio, e um wrapper de `git`
+  de quem detém o bloqueio) é gravada em `/home/averitor/.averitor/identity` ao adquirir o bloqueio, e um wrapper de `git`
   a aplica em `commit`, `merge`, `rebase` etc.
 - **Justificativa**: nenhum token amplo da organização entra no contêiner (a IA tem terminal); a autoria continua sendo da
   pessoa real (FR-016), como no `git-identity-wrapper.sh` do sistema anterior, mas sem consultar um servidor externo.
@@ -137,7 +137,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 ## D11. Configuração da IA e proteção do AGENTS.md
 
 - **Decisão**: a configuração do modelo (endereço, nome, chave e características) fica só na organização, criptografada. Ao
-  iniciar o ambiente, o Craftero renderiza o arquivo de importação do Zoo Code a partir dela e da política de aprovação da
+  iniciar o ambiente, o Averitor renderiza o arquivo de importação do Zoo Code a partir dela e da política de aprovação da
   Receita e o monta no contêiner em um caminho somente leitura com permissão 0600. O AGENTS.md renderizado da Receita é
   montado **somente leitura** por cima do caminho do repositório (bind mount `:ro`), reaplicado a cada start.
 - **Justificativa**: uma montagem `:ro` é mais forte que `chmod 444` (o sistema anterior precisava de `chown root`); sem `sudo`
@@ -147,16 +147,16 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 - **Risco aceito**: a chave de IA fica em um arquivo 0600 dentro do contêiner; quem tem terminal, ou a própria IA, consegue
   lê-la. A spec aceita isso na v1 (FR-011: chave repassada ao ambiente, sem controle de consumo). Mitigações: a chave nunca
   aparece na interface nem em logs, o terminal é restrito ao admin ou a apps liberados (FR-026g) e a Receita com aprovação
-  automática total exibe um aviso de risco. Um proxy de chave do Craftero, que manteria a chave fora do contêiner, fica como
+  automática total exibe um aviso de risco. Um proxy de chave do Averitor, que manteria a chave fora do contêiner, fica como
   melhoria futura.
 
 ## D12. Identidade, sessões e segredos
 
 - **Decisão**: OIDC com `coreos/go-oidc` + `golang.org/x/oauth2`; sessão em cookie assinado, com estado em SQLite;
   domínios de e-mail autorizados configuráveis (FR-014b); primeiro admin por variável de instalação
-  (`CRAFTERO_BOOTSTRAP_ADMIN_EMAIL`, FR-015c). O OIDC inicial vem das variáveis de instalação (sem ele ninguém entra
+  (`AVERITOR_BOOTSTRAP_ADMIN_EMAIL`, FR-015c). O OIDC inicial vem das variáveis de instalação (sem ele ninguém entra
   para configurar); Conexões `identity` cadastradas depois são adicionais. Segredos em repouso com AES-256-GCM e chave mestra fornecida por variável
-  de ambiente (`CRAFTERO_SECRET_KEY`); a API nunca devolve segredos.
+  de ambiente (`AVERITOR_SECRET_KEY`); a API nunca devolve segredos.
 - **Alternativas**: biblioteca de auth completa (mais dependências); segredos em texto (proibido, Princípio V).
 
 ## D13. Métricas e painel de operação
@@ -168,7 +168,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 ## D14. Detecção de segredos (User Story 9)
 
 - **Decisão**: biblioteca de regras do gitleaks executada em uma fila de um repositório por vez, disparada por um
-  segundo webhook de `push` do repositório para o Craftero, mais uma varredura diária completa de segurança (garante o
+  segundo webhook de `push` do repositório para o Averitor, mais uma varredura diária completa de segurança (garante o
   prazo de 24 h, SC-010). O trabalho roda com teto de memória e em processo separado quando ativo, para não elevar o pico
   do processo principal.
 - **Alternativas**: executar o binário gitleaks em subprocesso (mais simples de isolar; escolha de implementação livre
@@ -207,7 +207,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
 
 ## D20. Sonda da chave de IA
 
-- **Decisão**: como a chave vai direto do ambiente ao modelo, o Craftero valida a chave ao salvar (`Test`) e a sonda a cada
+- **Decisão**: como a chave vai direto do ambiente ao modelo, o Averitor valida a chave ao salvar (`Test`) e a sonda a cada
   hora com uma chamada barata ao endpoint; falha gera o alerta `ai_key_invalid` no painel do admin (FR-030a).
 
 ## D21. Análise competitiva (referência, sem pesquisa web; confirmar antes de uso comercial)
@@ -237,7 +237,7 @@ não tomou. Fonte de evidências: a spec, a constituição e a leitura do reposi
   4. **CapRover**: Docker Swarm, nginx, Let's Encrypt, API e CLI; usa `captain-definition`, sem suporte nativo a compose.
   5. **Portainer** (stacks a partir de Git, com webhook): não inclui proxy/SSL; exige Traefik ou Caddy ao lado.
   6. **Easypanel**: painel proprietário com API; licença não totalmente aberta.
-  7. **Caseiro (Traefik/Caddy + compose + webhook)**: menor consumo e total controle, mas o Craftero teria de manter a lógica.
+  7. **Caseiro (Traefik/Caddy + compose + webhook)**: menor consumo e total controle, mas o Averitor teria de manter a lógica.
   8. **Kubernetes + Argo CD + cert-manager**: robusto, porém pesado e contrário ao objetivo de simplicidade.
   9. **SaaS (Render, Railway, Fly.io, Vercel)**: conflitam com o requisito de intranet e self-hosted.
 - **Observação**: com o túnel do Cloudflare à frente (spec), o SSL público pode ser terminado no Cloudflare; ainda assim o destino

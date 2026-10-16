@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/craftero/craftero/internal/db"
-	"github.com/craftero/craftero/internal/prompts"
+	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/prompts"
 )
 
 const (
@@ -37,7 +37,7 @@ var (
 // Brand é a marca da empresa exibida nas telas.
 type Brand struct {
 	Name         string `json:"name"`
-	PrimaryColor string `json:"primaryColor"` // #RRGGBB; vazio = cor padrão do Craftero
+	PrimaryColor string `json:"primaryColor"` // #RRGGBB; vazio = cor padrão do Averitor
 	Welcome      string `json:"welcome"`      // texto de boas-vindas da tela do user
 	Footer       string `json:"footer"`       // texto de apoio (por exemplo, quem chamar em caso de dúvida)
 }
@@ -66,9 +66,9 @@ func (s *Service) store(ctx context.Context, orgID, key string, v []byte) error 
 	return err
 }
 
-// Get devolve a marca da organização (padrão: nome do Craftero, sem logotipo).
+// Get devolve a marca da organização (padrão: nome do Averitor, sem logotipo).
 func (s *Service) Get(ctx context.Context, orgID string) (*View, error) {
-	v := &View{Brand: Brand{Name: "Craftero"}}
+	v := &View{Brand: Brand{Name: "Averitor"}}
 	raw, err := s.load(ctx, orgID, keyBrand)
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func (s *Service) Save(ctx context.Context, orgID string, b Brand) (*View, error
 	b.Name, b.Welcome, b.Footer = clean(b.Name, maxName), clean(b.Welcome, maxText), clean(b.Footer, maxText)
 	b.PrimaryColor = strings.TrimSpace(b.PrimaryColor)
 	if b.Name == "" {
-		b.Name = "Craftero" // a tela só edita a cor e o logotipo: sem nome, vale o padrão
+		b.Name = "Averitor" // a tela só edita a cor e o logotipo: sem nome, vale o padrão
 	}
 	switch {
 	case utf8.RuneCountInString(b.Name) > maxName:

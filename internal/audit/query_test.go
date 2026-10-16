@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/craftero/craftero/internal/db/dbtest"
-	"github.com/craftero/craftero/internal/users"
+	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/users"
 )
 
 func TestQueryFiltersAndPrune(t *testing.T) {

@@ -5,14 +5,14 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/craftero/craftero/internal/api/apierr"
-	"github.com/craftero/craftero/internal/apps"
-	"github.com/craftero/craftero/internal/areas"
-	"github.com/craftero/craftero/internal/audit"
-	"github.com/craftero/craftero/internal/jobs"
-	"github.com/craftero/craftero/internal/provisioning"
-	"github.com/craftero/craftero/internal/recipes"
-	"github.com/craftero/craftero/internal/workspaces"
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/apps"
+	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/provisioning"
+	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // AppsAPI expõe a criação e a consulta de apps e do provisionamento (admin).

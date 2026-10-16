@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Plataforma de Governança de Workspaces (Craftero)
+# Specification Quality Checklist: Plataforma de Governança de Workspaces (Averitor)
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-09-29

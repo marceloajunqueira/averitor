@@ -33,7 +33,7 @@ func fakeGitHub(t *testing.T) *httptest.Server {
 		}
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": 4242, "slug": "craftero-acme", "name": "Craftero acme", "client_id": "Iv1.abc", "client_secret": "csecret-xyz",
+			"id": 4242, "slug": "averitor-acme", "name": "Averitor acme", "client_id": "Iv1.abc", "client_secret": "csecret-xyz",
 			"pem": "-----BEGIN RSA PRIVATE KEY-----\nSEGREDO\n-----END RSA PRIVATE KEY-----", "webhook_secret": "w",
 		})
 	}))
@@ -61,10 +61,10 @@ func TestGitHubAppManifestFlowCreatesRepoAndDisabledLogin(t *testing.T) {
 	if csp := rr.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action "+gh.URL) || strings.Contains(csp, "'unsafe-inline'") {
 		t.Fatalf("CSP = %q", csp)
 	}
-	if !regexp.MustCompile(`&#34;name&#34;:&#34;Craftero-[a-z0-9]{9}&#34;`).MatchString(body) {
+	if !regexp.MustCompile(`&#34;name&#34;:&#34;Averitor-[a-z0-9]{9}&#34;`).MatchString(body) {
 		t.Errorf("nome do App sem o sufixo aleatório: %s", body)
 	}
-	for _, want := range []string{"&#34;administration&#34;:&#34;write&#34;", "&#34;emails&#34;:&#34;read&#34;", "https://craftero.test/api/v1/github-app/callback", "https://craftero.test/auth/callback"} {
+	for _, want := range []string{"&#34;administration&#34;:&#34;write&#34;", "&#34;emails&#34;:&#34;read&#34;", "https://averitor.test/api/v1/github-app/callback", "https://averitor.test/auth/callback"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("manifesto sem %s", want)
 		}
@@ -83,7 +83,7 @@ func TestGitHubAppManifestFlowCreatesRepoAndDisabledLogin(t *testing.T) {
 	}
 
 	cb := e.call("GET", "/api/v1/github-app/callback?code=codigo-ok&state="+url.QueryEscape(state), e.admin, nil)
-	if cb.Code != http.StatusFound || cb.Header().Get("Location") != gh.URL+"/apps/craftero-acme/installations/new" {
+	if cb.Code != http.StatusFound || cb.Header().Get("Location") != gh.URL+"/apps/averitor-acme/installations/new" {
 		t.Fatalf("callback = %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 	list := e.call("GET", "/api/v1/connections", e.admin, nil).Body.String()
@@ -132,7 +132,7 @@ func TestGitHubAppPersonalAccountFlowAuthorizesTheOwnerAfterInstall(t *testing.T
 	if rr.Code != 200 || !strings.Contains(body, gh.URL+"/settings/apps/new?state=") {
 		t.Fatalf("register = %d %s", rr.Code, body)
 	}
-	for _, want := range []string{"&#34;request_oauth_on_install&#34;:true", "https://craftero.test/api/v1/github-app/authorized"} {
+	for _, want := range []string{"&#34;request_oauth_on_install&#34;:true", "https://averitor.test/api/v1/github-app/authorized"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("manifesto sem %s", want)
 		}
@@ -147,7 +147,7 @@ func TestGitHubAppPersonalAccountFlowAuthorizesTheOwnerAfterInstall(t *testing.T
 		t.Fatalf("sem integração pendente: %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 	cb := e.call("GET", "/api/v1/github-app/callback?code=codigo-ok&state="+url.QueryEscape(state), e.admin, nil)
-	if cb.Code != http.StatusFound || cb.Header().Get("Location") != gh.URL+"/apps/craftero-acme/installations/new" {
+	if cb.Code != http.StatusFound || cb.Header().Get("Location") != gh.URL+"/apps/averitor-acme/installations/new" {
 		t.Fatalf("callback = %d %s", cb.Code, cb.Header().Get("Location"))
 	}
 

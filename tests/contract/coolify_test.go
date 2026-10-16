@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/craftero/craftero/internal/providers"
-	"github.com/craftero/craftero/internal/providers/publisher/coolify"
+	"github.com/averitor/averitor/internal/providers"
+	"github.com/averitor/averitor/internal/providers/publisher/coolify"
 )
 
 type fakeCoolify struct {
@@ -129,7 +129,7 @@ func publish(ctx context.Context, p providers.Publisher) (providers.RemoteApp, e
 	app, err := p.EnsureApp(ctx, providers.PublishSpec{
 		Project: proj, Name: "financeiro-orcamento", Branch: "main", InstantDeploy: true,
 		Repo:       providers.RemoteRepo{SSHURL: "ssh://git@gitea.test/financeiro/orcamento.git"},
-		ReadKeyPEM: "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n", ReadKeyTitle: "craftero-orcamento",
+		ReadKeyPEM: "-----BEGIN OPENSSH PRIVATE KEY-----\nx\n-----END OPENSSH PRIVATE KEY-----\n", ReadKeyTitle: "averitor-orcamento",
 	})
 	if err != nil {
 		return app, err

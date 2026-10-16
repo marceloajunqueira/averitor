@@ -1,6 +1,6 @@
 # Como adicionar um provedor
 
-O Craftero fala com o mundo externo por **adaptadores** atrás de duas interfaces em `internal/providers/types.go`:
+O Averitor fala com o mundo externo por **adaptadores** atrás de duas interfaces em `internal/providers/types.go`:
 `RepoProvider` (origem do repositório: Gitea e GitHub na v1) e `Publisher` (destino da publicação: Coolify na v1).
 Adicionar um provedor novo não altera as Receitas existentes: a Receita só aponta para uma **conexão**.
 
@@ -21,7 +21,7 @@ Adicionar um provedor novo não altera as Receitas existentes: a Receita só apo
 
 1. Crie o pacote (por exemplo, `internal/providers/repo/gitlab/gitlab.go`) com um construtor
    `func New(cfg providers.Config) (providers.RepoProvider, error)`.
-2. Registre em `cmd/craftero/main.go`: `registry.RegisterRepo("gitlab", gitlab.New)` (ou `RegisterPublisher`).
+2. Registre em `cmd/averitor/main.go`: `registry.RegisterRepo("gitlab", gitlab.New)` (ou `RegisterPublisher`).
 3. Permita o valor em `internal/db/migrations` (acrescente uma migração que amplie o `CHECK` de `connections.provider`)
    e em `internal/connections/service.go` (mapa `providersByKind`, com os provedores válidos por tipo).
 4. Acrescente o item ao catálogo em `web/src/pages/integrations-catalog.ts` (categoria, logotipo em
@@ -39,7 +39,7 @@ Adicionar um provedor novo não altera as Receitas existentes: a Receita só apo
 
 - Ordem das etapas do provisionamento e o que cada uma exige dos adaptadores:
   `specs/001-workspace-governance-platform/contracts/provider-adapters.md`.
-- O GitHub não espelha áreas e não envia cabeçalho `Authorization` nos webhooks; por isso, com GitHub, o Craftero só
+- O GitHub não espelha áreas e não envia cabeçalho `Authorization` nos webhooks; por isso, com GitHub, o Averitor só
   registra o webhook de varredura e a publicação automática depende do gatilho do próprio destino (no Coolify, o
   webhook manual de Git).
 
@@ -49,7 +49,7 @@ Além do provisionamento, o portal gerencia a publicação de cada app. Isso amp
 `specs/002-publishing-management/contracts/provider-adapters.md`.
 
 - `RepoProvider.ReadFile(ctx, repo, ref, path)` lê um arquivo do repositório (limite de 1 MB; `CodeNotFound` se não existe). O
-  Craftero lê o `compose.yaml` do ramo publicado para descobrir as variáveis de ambiente declaradas.
+  Averitor lê o `compose.yaml` do ramo publicado para descobrir as variáveis de ambiente declaradas.
 - `RepoProvider` pode implementar `IdentityReporter` (`Identity(ctx) (login, err)`): o login da conta técnica usada nos pushes
   do ambiente de edição, para separar esses envios dos feitos de fora. No modo GitHub App ele devolve vazio e vale o campo
   `botLogin` da conexão.
@@ -76,7 +76,7 @@ depende do token de uma pessoa. O App precisa das permissões de repositório *A
 
 Em **Integrações → GitHub → Registrar um App no GitHub**, o admin só informa a organização. O servidor abre uma página
 (`/api/v1/github-app/register`) que envia o manifesto ao GitHub; depois que o admin confirma lá, o GitHub volta para
-`/api/v1/github-app/callback`, onde o Craftero troca o código pelas credenciais do App e cria sozinho:
+`/api/v1/github-app/callback`, onde o Averitor troca o código pelas credenciais do App e cria sozinho:
 
 - a integração de origem do GitHub (modo `app`, com a chave privada gravada criptografada);
 - o provedor de login com GitHub (OAuth do mesmo App), **desligado** até o admin definir os domínios de e-mail, porque
