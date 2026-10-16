@@ -124,7 +124,7 @@ func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.AppLoginConnectionID != "" {
 		c, err := a.Conns.Get(r.Context(), orgOf(r), in.AppLoginConnectionID)
-		if err != nil || c.Kind != connections.KindIdentity || c.Provider != "oidc" {
+		if err != nil || c.Kind != connections.KindIdentity {
 			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsAppLoginInvalid, map[string]any{"field": "appLoginConnectionId"}))
 			return
 		}

@@ -122,7 +122,7 @@ func TestTestIdentityChecksDiscovery(t *testing.T) {
 	}
 }
 
-func TestForAppsNeverOffersOrBuildsTheGitHubLogin(t *testing.T) {
+func TestForAppsOffersAndBuildsTheGitHubLoginWithTheAppsCallback(t *testing.T) {
 	l, svc, org := newLogins(t)
 	ctx := context.Background()
 	gh, err := svc.Create(ctx, org, connections.Input{Kind: connections.KindIdentity, Provider: "github", Name: "GitHub",
@@ -136,17 +136,20 @@ func TestForAppsNeverOffersOrBuildsTheGitHubLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// o login do Averitor continua oferecendo os dois; o dos apps só o OIDC
+	// o login do Averitor e o dos apps oferecem os dois; o dos apps volta em /apps-auth/callback
 	if opts, _ := l.Options(ctx, org); len(opts) != 2 {
 		t.Fatalf("login do Averitor = %+v", opts)
 	}
 	apps := &ConnLogins{Conns: svc, RedirectURL: "https://averitor.test/apps-auth/callback", ForApps: true}
-	opts, _ := apps.Options(ctx, org)
-	if len(opts) != 1 || opts[0].ID != ms.ID {
+	if opts, _ := apps.Options(ctx, org); len(opts) != 2 {
 		t.Fatalf("login dos apps = %+v", opts)
 	}
-	if _, _, err := apps.Provider(ctx, org, gh.ID); !errors.Is(err, ErrNoLogin) {
-		t.Fatalf("GitHub como login dos apps = %v", err)
+	ghIDP, domains, err := apps.Provider(ctx, org, gh.ID)
+	if err != nil || len(domains) != 1 || domains[0] != "acme.com" {
+		t.Fatalf("GitHub como login dos apps = %v %v", domains, err)
+	}
+	if u := ghIDP.AuthCodeURL("s", "n"); !strings.Contains(u, "redirect_uri=https%3A%2F%2Faveritor.test%2Fapps-auth%2Fcallback") {
+		t.Fatalf("o GitHub dos apps precisa voltar ao callback dos apps: %s", u)
 	}
 	idp, _, err := apps.Provider(ctx, org, ms.ID)
 	if err != nil {

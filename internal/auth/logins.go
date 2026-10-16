@@ -108,8 +108,7 @@ const discoveryTimeout = 15 * time.Second
 type ConnLogins struct {
 	Conns       ConnectionSource
 	RedirectURL string // endereço de retorno do Averitor (/auth/callback)
-	// ForApps marca a instância do login dos apps publicados: só aceita provedores OIDC (nunca o GitHub, cujas contas
-	// públicas não identificam a pessoa na organização).
+	// ForApps marca a instância do login dos apps publicados (retorno em /apps-auth/callback, sem guardar o token do Git).
 	ForApps bool
 
 	mu    sync.Mutex
@@ -129,7 +128,7 @@ func (l *ConnLogins) Options(ctx context.Context, orgID string) ([]LoginOption, 
 	out := make([]LoginOption, 0, len(list))
 	for _, c := range list {
 		cfg, _ := parseIdentity(c)
-		if !cfg.enabled() || (l.ForApps && c.Provider == "github") {
+		if !cfg.enabled() {
 			continue
 		}
 		out = append(out, LoginOption{ID: c.ID, Name: c.Name, Preset: cfg.Preset})
@@ -149,7 +148,7 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 	if err != nil {
 		return nil, nil, err
 	}
-	if !cfg.enabled() || (l.ForApps && c.Provider == "github") {
+	if !cfg.enabled() {
 		return nil, nil, ErrNoLogin
 	}
 	secret, err := l.Conns.Credentials(ctx, orgID, id)

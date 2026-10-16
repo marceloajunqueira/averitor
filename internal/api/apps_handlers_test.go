@@ -267,7 +267,7 @@ func TestPatchPublicationMgmtIsAdminOnlyAndAudited(t *testing.T) {
 	}
 }
 
-func TestSettingsAppLoginMustBeAnOIDCIdentityConnection(t *testing.T) {
+func TestSettingsAppLoginMustBeAnIdentityConnection(t *testing.T) {
 	e := newAdminEnv(t, fakeValidator{})
 	oidcConn := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "identity", "provider": "oidc", "name": "Google",
 		"config": map[string]any{"issuer": "https://accounts.google.com", "clientId": "id"}, "credentials": "segredo"}))
@@ -275,11 +275,14 @@ func TestSettingsAppLoginMustBeAnOIDCIdentityConnection(t *testing.T) {
 		"config": map[string]any{"clientId": "id", "allowedEmailDomains": []string{"acme.com"}}, "credentials": "segredo"}))
 	repoConn := decodeJSON[idJSON](t, e.call("POST", "/api/v1/connections", e.admin, map[string]any{"kind": "repo", "provider": "gitea", "name": "Gitea"}))
 
-	for name, id := range map[string]string{"github": ghConn.ID, "repo": repoConn.ID, "inexistente": "nao-existe"} {
+	for name, id := range map[string]string{"repo": repoConn.ID, "inexistente": "nao-existe"} {
 		rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": id})
 		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "settings.app_login_invalid") {
 			t.Fatalf("%s = %d %s", name, rr.Code, rr.Body)
 		}
+	}
+	if rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": ghConn.ID}); rr.Code != http.StatusOK {
+		t.Fatalf("GitHub = %d %s", rr.Code, rr.Body)
 	}
 	if rr := e.call("PUT", "/api/v1/settings", e.admin, map[string]any{"appLoginConnectionId": oidcConn.ID}); rr.Code != http.StatusOK {
 		t.Fatalf("OIDC = %d %s", rr.Code, rr.Body)
