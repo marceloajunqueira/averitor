@@ -35,10 +35,25 @@ averitor_migrate_legacy_home() {
   touch "$marker" || true
 }
 
+# O índice do histórico do Zoo Code fica no state.vscdb (SQLite) do editor, com o caminho da pasta de cada conversa.
+# Precisa ser corrigido antes de o code-server abrir (ele regrava o arquivo); roda a cada start, só mexe se houver o caminho antigo.
+averitor_fix_legacy_editor_state() {
+  local db="$HOME_DIR/.local/share/code-server/User/globalStorage/state.vscdb"
+  [ -f "$db" ] || return 0
+  python3 - "$db" "$HOME_DIR" <<'PY' || true
+import sqlite3, sys
+db, home = sys.argv[1], sys.argv[2]
+c = sqlite3.connect(db, timeout=10)
+c.execute("UPDATE ItemTable SET value = replace(CAST(value AS TEXT), '/home/craftero', ?) WHERE CAST(value AS TEXT) LIKE '%/home/craftero%'", (home,))
+c.commit()
+PY
+}
+
 # 1. diretórios necessários (idempotente)
 averitor_prepare_dirs() {
   mkdir -p "$HOME_DIR/.averitor" "$HOME_DIR/.ssh" "$WORKDIR"
   averitor_migrate_legacy_home
+  averitor_fix_legacy_editor_state
   chmod 700 "$HOME_DIR/.ssh"
   # terminais interativos não leem BASH_ENV: carregam o mesmo arquivo pelo .bashrc
   grep -qs 'averitor/apt-env.sh' "$HOME_DIR/.bashrc" 2>/dev/null \
