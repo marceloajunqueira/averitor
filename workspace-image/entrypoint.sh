@@ -40,6 +40,7 @@ BASE_SETTINGS=$(cat <<'JSON'
   "editor.fontSize": 14,
   "files.readonlyFromPermissions": true,
   "files.readonlyInclude": { "**/AGENTS.md": true },
+  "files.exclude": { "**/.roo": true },
   "git.openRepositoryInParentFolders": "always",
   "workbench.startupEditor": "none",
   "workbench.colorTheme": "Default Dark Modern",
