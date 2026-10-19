@@ -9,6 +9,10 @@ set -euo pipefail
 # agente de código escolhido na Receita: zoo-code (padrão) ou github-copilot (o chat próprio do code-server)
 AGENT="${AVERITOR_AGENT:-zoo-code}"
 DATA_DIR="$HOME_DIR/.local/share/code-server"
+# Histórico de chats, configurações e caches do Zoo Code. Fica FORA do globalStorage do code-server de propósito: o code-server
+# apaga a pasta globalStorage/<extensão> quando a última versão dela na pasta do usuário é removida (por exemplo, uma
+# atualização da extensão desfeita por este entrypoint ou por uma imagem nova), e isso levava junto todos os chats.
+ZOO_STORAGE="$HOME_DIR/.local/share/zoo-code-storage"
 
 # 1 a 3. pastas, credencial do git e repositório (lib/common.sh), mais as pastas do code-server
 mkdir -p "$DATA_DIR/User" "$DATA_DIR/extensions"
@@ -33,6 +37,24 @@ averitor_install_speckit() {
 }
 averitor_install_speckit
 
+# 3c. traz para ZOO_STORAGE o que o Zoo Code já tinha gravado no globalStorage (move, sem copiar: mesmo disco, instantâneo, e
+# só o que ainda não existe no destino, então nunca sobrescreve chats). Antes do code-server abrir, para a extensão já achar tudo.
+averitor_move_zoo_storage() {
+  local old="$DATA_DIR/User/globalStorage/zoocodeorganization.zoo-code" sub e
+  mkdir -p "$ZOO_STORAGE"
+  [ -d "$old" ] || return 0
+  for sub in tasks settings; do
+    [ -d "$old/$sub" ] || continue
+    mkdir -p "$ZOO_STORAGE/$sub"
+    for e in "$old/$sub"/* "$old/$sub"/.[!.]*; do
+      [ -e "$e" ] || continue
+      [ -e "$ZOO_STORAGE/$sub/$(basename "$e")" ] || mv -n "$e" "$ZOO_STORAGE/$sub/" \
+        || echo "aviso: não foi possível mover $e para $ZOO_STORAGE/$sub" >&2
+    done
+  done
+}
+if [ "$AGENT" = "zoo-code" ]; then averitor_move_zoo_storage; fi
+
 # 4. configuração do code-server: padrões + o que a Receita definiu (AVERITOR_EDITOR_CONFIG)
 BASE_SETTINGS=$(cat <<'JSON'
 {
@@ -53,15 +75,13 @@ JSON
 if [ "$AGENT" = "github-copilot" ]; then
   AGENT_SETTINGS='{ "chat.commandCenter.enabled": true, "chat.disableAIFeatures": false, "github.copilot.enable": { "*": true }, "workbench.secondarySideBar.defaultVisibility": "visible" }'
 else
-  AGENT_SETTINGS=$(cat <<'JSON'
-{
+  AGENT_SETTINGS=$(jq -n -c --arg storage "$ZOO_STORAGE" '{
   "zoo-code.autoImportSettingsPath": "/run/averitor/zoo-settings.json",
+  "zoo-code.customStoragePath": $storage,
   "workbench.secondarySideBar.defaultVisibility": "hidden",
   "chat.commandCenter.enabled": false,
   "chat.disableAIFeatures": true
-}
-JSON
-)
+}')
 fi
 EDITOR_SETTINGS='{}'
 if [ -n "${AVERITOR_EDITOR_CONFIG:-}" ]; then
@@ -98,8 +118,11 @@ if [ -f /opt/extensions/extensions.json ]; then
   BASE_EXT=$(jq -c 'map(del(.relativeLocation))' /opt/extensions/extensions.json 2>/dev/null || echo '[]')
   USER_EXT='[]'
   if [ -f "$EXT_DIR/extensions.json" ]; then USER_EXT=$(cat "$EXT_DIR/extensions.json"); fi
+  # Entre a versão da imagem e a instalada pelo usuário (atualização), vale a mais nova; em empate, a da imagem. Antes valia sempre
+  # a da imagem, o que desfazia toda atualização da extensão a cada religada.
   if MERGED=$(jq -c -n --argjson base "$BASE_EXT" --argjson user "$USER_EXT" --argjson drop "$DROP_EXT" \
-      '($base + $user) | unique_by(.identifier.id | ascii_downcase) | map(select((.identifier.id | ascii_downcase) as $id | ($drop | index($id)) == null))' 2>/dev/null); then
+      '($user + $base) | group_by(.identifier.id | ascii_downcase) | map(max_by(.version // "0" | split(".") | map(tonumber? // 0)))
+       | map(select((.identifier.id | ascii_downcase) as $id | ($drop | index($id)) == null))' 2>/dev/null); then
     printf '%s' "$MERGED" > "$EXT_DIR/extensions.json"
   else
     echo "aviso: não foi possível registrar as extensões da imagem" >&2
