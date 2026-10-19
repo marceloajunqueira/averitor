@@ -28,6 +28,11 @@ Para validar, use uma máquina com mais memória (`make test`, `make lint`).
 
 ## Decisões e histórico relevante
 
+- 2026-10-19 — **Limite de TPM no Azure Foundry (DeepSeek) estourava em Zoo Code/OpenCode.** O AGENTS.md é reenviado a
+  cada chamada: `internal/prompts/blocks/core.md` e `workflow/publicar-direto.md` foram compactados (~14%) e o núcleo
+  ganhou a regra de manter o MEMORY.md abaixo de ~6 KB. O Spec Kit só é instalado para `github-copilot`
+  (`workspace-image/entrypoint.sh`; bloco do Zoo comentado). Go de teste: `~/sdk/go` (use `GOMAXPROCS=2 go test -p 1`).
+
 - 2026-10-19 — **Bug: ambiente não abria mais depois de o contêiner morrer.** Causa: `opencode web` recebeu SIGKILL
   (provável OOM, limite de 1024 MB da Receita), o entrypoint saiu com 137, mas o banco seguiu com o ambiente como
   `running`. Todo `Open` caía em `writeIdentity` ("o ambiente encerrou logo ao iniciar") e nunca religava; só o
