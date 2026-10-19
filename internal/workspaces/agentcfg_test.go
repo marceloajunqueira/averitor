@@ -102,6 +102,11 @@ func TestOpenCodePermissionsFollowThePolicy(t *testing.T) {
 	if full["*"] != "allow" || full["git status"] != "" {
 		t.Errorf("full = %v", full)
 	}
+	for _, c := range []string{"pytest", "npx playwright", "npx vitest", "chromium --headless", "npm test"} {
+		if safe[c] != "allow" || safe[c+" *"] != "allow" {
+			t.Errorf("safe: %q deveria rodar sem pedir aprovação (testes com cenários reais)", c)
+		}
+	}
 	for name, rules := range map[string]map[string]string{"safe": safe, "full": full} {
 		if rules["git push"] != "deny" || rules["git push *"] != "deny" {
 			t.Errorf("%s: a IA não pode enviar ao repositório: %v", name, rules)

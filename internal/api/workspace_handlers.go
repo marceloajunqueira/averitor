@@ -22,6 +22,7 @@ func (a *WorkspacesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/my/apps/{id}/changes", g.Auth(http.HandlerFunc(a.changes)))
 	mux.Handle("POST /api/v1/my/apps/{id}/save", g.Auth(http.HandlerFunc(a.save)))
 	mux.Handle("POST /api/v1/my/apps/{id}/preview", g.Auth(http.HandlerFunc(a.preview(true))))
+	mux.Handle("POST /api/v1/my/apps/{id}/preview/restart", g.Auth(http.HandlerFunc(a.restartPreview)))
 	mux.Handle("GET /api/v1/my/apps/{id}/preview", g.Auth(http.HandlerFunc(a.preview(false))))
 	mux.Handle("GET /api/v1/my/apps/{id}/publication", g.Auth(http.HandlerFunc(a.publication)))
 	mux.Handle("GET /api/v1/my/apps/{id}/local-env", g.Auth(http.HandlerFunc(a.localEnv)))

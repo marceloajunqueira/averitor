@@ -45,6 +45,12 @@ func (a *WorkspacesAPI) preview(start bool) http.HandlerFunc {
 	})
 }
 
+func (a *WorkspacesAPI) restartPreview(w http.ResponseWriter, r *http.Request) {
+	editorAction(func(r *http.Request, u *users.User, id string) (any, error) {
+		return a.Svc.RestartPreview(r.Context(), u, id)
+	})(w, r)
+}
+
 func (a *WorkspacesAPI) localEnv(w http.ResponseWriter, r *http.Request) {
 	editorAction(func(r *http.Request, u *users.User, id string) (any, error) {
 		return a.Svc.LocalEnv(r.Context(), u, id)

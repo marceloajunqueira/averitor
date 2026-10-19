@@ -74,6 +74,21 @@ func TestAppendixMentionsTheFilesTheAgentMustCheck(t *testing.T) {
 	}
 }
 
+// A regra de testes com cenários reais vai em todo AGENTS.md (chave agents.tests), com o Chromium da imagem.
+func TestTestRulesRequireRealScenarioTests(t *testing.T) {
+	for _, lang := range Languages() {
+		a := T(lang, "agents.tests", nil)
+		for _, want := range []string{"Chromium", "Playwright", "/usr/bin/chromedriver", "tests/", "README.md", "MEMORY.md", "playwright install"} {
+			if !strings.Contains(a, want) {
+				t.Errorf("%s: a regra de testes precisa citar %s", lang, want)
+			}
+		}
+	}
+	if !strings.HasPrefix(T(PTBR, "agents.tests", nil), "## Testes com cenários reais (sempre)") || !strings.HasPrefix(T(ENUS, "agents.tests", nil), "## Tests with real scenarios (always)") {
+		t.Error("o título da regra de testes mudou")
+	}
+}
+
 func TestValid(t *testing.T) {
 	if !Valid("pt-BR") || !Valid("en-US") || Valid("es") || Valid("") {
 		t.Fatal("idiomas válidos errados")

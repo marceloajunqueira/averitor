@@ -221,7 +221,9 @@ func TestStartMountsAndEnvironment(t *testing.T) {
 		t.Fatalf("a pasta temporária deve ser 0700: %v", fi)
 	}
 	agents, _ := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
-	if string(agents) != "# regras\nsiga o AGENTS" {
+	// o texto da Receita vem primeiro; a regra de testes com cenários reais vai em todo AGENTS.md (Zoo Code não tem o apêndice)
+	if !strings.HasPrefix(string(agents), "# regras\nsiga o AGENTS\n\n## Testes com cenários reais (sempre)") || !strings.Contains(string(agents), "Chromium") ||
+		strings.Contains(string(agents), "Instruções adicionais da plataforma") {
 		t.Fatalf("AGENTS.md = %q", agents)
 	}
 	zoo, _ := os.ReadFile(filepath.Join(dir, "zoo-settings.json"))

@@ -106,13 +106,49 @@ describe('barra do agente de conversa', () => {
     });
     const el = await mountBar();
     await click(el, 'Publicar alterações');
-    await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados: 2'));
+    await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados (2)'));
     expect(text(el)).toContain('app.py');
     expect(text(el)).toContain('novo');
     await click(el, 'Publicar');
     await vi.waitFor(() => expect(text(el)).toContain('Trabalho salvo no repositório'));
     expect(calls).toContain(`POST ${base}/save`);
     await vi.waitFor(() => expect(text(el)).toContain('Publicação: publicando'));
+  });
+
+  it('resume os commits e deixa a lista de arquivos fechada', async () => {
+    const subjects = [
+      'Cria o relatório',
+      'Adiciona o filtro',
+      'Corrige o total',
+      'Ajusta o layout',
+      'Troca o ícone',
+      'Remove o log',
+      'Atualiza o texto',
+    ];
+    mockFetch({
+      [`GET ${base}/changes`]: {
+        body: { ...changes, ahead: 7, commits: subjects, loose: true },
+      },
+    });
+    const el = await mountBar();
+    await click(el, 'Publicar alterações');
+    await vi.waitFor(() => expect(text(el)).toContain('Commits incluídos: 8'));
+    expect(text(el)).toContain('Alterações ainda sem commit');
+    expect(text(el)).toContain('Cria o relatório');
+    expect(text(el)).toContain('Troca o ícone');
+    expect(text(el)).not.toContain('Remove o log');
+    expect(text(el)).toContain('… e mais 2');
+    const details = el.shadowRoot?.querySelector('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('summary')?.textContent).toContain('Arquivos alterados (2)');
+  });
+
+  it('sem commits da IA mostra só o commit das alterações soltas', async () => {
+    mockFetch({ [`GET ${base}/changes`]: { body: { ...changes, commits: [], loose: true } } });
+    const el = await mountBar();
+    await click(el, 'Publicar alterações');
+    await vi.waitFor(() => expect(text(el)).toContain('Commits incluídos: 1'));
+    expect(text(el)).not.toContain('… e mais');
   });
 
   it('sem mudanças não pede confirmação', async () => {

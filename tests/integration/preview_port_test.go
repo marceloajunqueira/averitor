@@ -40,6 +40,23 @@ func previewEnv(t *testing.T, recipePort int, listing string, open ...int) *acti
 		}
 		return false
 	}
+	// as portas são simuladas: uma porta aberta vale como app HTTP (os testes trocam Probe conforme o cenário)
+	e.svc.Speaks = func(ctx context.Context, addr string) bool {
+		if e.svc.Probe != nil {
+			return e.svc.Probe(ctx, addr)
+		}
+		// sem sonda simulada (testes com um servidor de verdade): a sonda HTTP é a real
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/", nil)
+		if err != nil {
+			return false
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return true
+	}
 	return e
 }
 
@@ -170,5 +187,68 @@ func TestForwarderReallyRelaysALocalhostOnlyApp(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if string(b) != "oi /caminho" {
 		t.Fatalf("o encaminhador devolveu %q", b)
+	}
+}
+
+// servingEnv liga o ambiente com o app da Receita de pé numa porta (simulada) e anota os comandos de início da prévia.
+func servingEnv(t *testing.T) (*actionsEnv, int) {
+	t.Helper()
+	port := freePort(t)
+	e := previewEnv(t, port, procHeader+procLine(13337, false)+procLine(port, false), port)
+	e.svc.Runtime.(*localRuntime).recordStarts = true
+	return e, port
+}
+
+// startFlags devolve a porta a liberar e o sinal de reinício do último comando de início da prévia.
+func startFlags(t *testing.T, rt *localRuntime) (port, restart string) {
+	t.Helper()
+	if len(rt.previewStarts) == 0 {
+		t.Fatal("o app da prévia não foi iniciado")
+	}
+	cmd := rt.previewStarts[len(rt.previewStarts)-1]
+	return cmd[len(cmd)-3], cmd[len(cmd)-1]
+}
+
+func TestRestartPreviewRestartsAnAppThatIsAlreadyRunning(t *testing.T) {
+	e, port := servingEnv(t)
+	rt := e.svc.Runtime.(*localRuntime)
+	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, true); res.State != workspaces.PreviewRunning || len(rt.previewStarts) != 0 {
+		t.Fatalf("Pré-visualizar não reinicia o app que já está de pé = %+v %v", res, rt.previewStarts)
+	}
+	res, err := e.svc.RestartPreview(e.ctx, e.maria, e.app.ID)
+	if err != nil || res.State != workspaces.PreviewStarting {
+		t.Fatalf("reiniciar = %+v %v", res, err)
+	}
+	if p, restart := startFlags(t, rt); p != fmt.Sprint(port) || restart != "1" || len(rt.previewStarts) != 1 {
+		t.Fatalf("porta liberada %q, reinício %q, inícios %d", p, restart, len(rt.previewStarts))
+	}
+}
+
+func TestRestartPreviewWithoutStartCommandDoesNothing(t *testing.T) {
+	e, _ := servingEnv(t)
+	e.setPreview(t, "", 0)
+	rt := e.svc.Runtime.(*localRuntime)
+	res, err := e.svc.RestartPreview(e.ctx, e.maria, e.app.ID)
+	if err != nil || res.State == workspaces.PreviewStarting || len(rt.previewStarts) != 0 {
+		t.Fatalf("sem comando de início = %+v %v", res, err)
+	}
+}
+
+func TestSavingLocalEnvRestartsARunningPreview(t *testing.T) {
+	e, _ := servingEnv(t)
+	rt := e.svc.Runtime.(*localRuntime)
+	res, err := e.svc.SaveLocalEnv(e.ctx, e.maria, e.app.ID, []workspaces.LocalVar{{Name: "API_URL", Value: "https://x"}})
+	if err != nil || !res.Restarted || len(rt.previewStarts) != 1 {
+		t.Fatalf("salvar com o app rodando = %+v %v inícios %d", res, err, len(rt.previewStarts))
+	}
+}
+
+func TestSavingLocalEnvDoesNotStartAStoppedPreview(t *testing.T) {
+	e := previewEnv(t, 8501, procHeader+procLine(13337, false))
+	rt := e.svc.Runtime.(*localRuntime)
+	rt.recordStarts = true
+	res, err := e.svc.SaveLocalEnv(e.ctx, e.maria, e.app.ID, []workspaces.LocalVar{{Name: "API_URL", Value: "https://x"}})
+	if err != nil || res.Restarted || len(rt.previewStarts) != 0 {
+		t.Fatalf("salvar com o app parado = %+v %v inícios %d", res, err, len(rt.previewStarts))
 	}
 }

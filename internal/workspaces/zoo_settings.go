@@ -23,6 +23,8 @@ var safeAllowed = []string{
 	"git status", "git diff", "git log", "git add", "git commit", "git branch", "ls", "cat", "pwd", "echo", "head", "tail", "wc", "find", "grep", "rg",
 	"mkdir", "cp", "mv", "touch", "python", "python3", "pip install", "pip list", "pip freeze", "streamlit", "pkill -f streamlit",
 	"node", "npm install", "npm run", "npm test",
+	// testes com cenários reais: o Chromium do ambiente e as ferramentas de teste
+	"pytest", "npx playwright", "npx vitest", "chromium --headless", "chromedriver",
 	// leitura da internet (documentação e APIs); as formas que enviam dados estão em safeDenied
 	"curl -s", "curl -sL", "curl -sS", "curl -sSL",
 }

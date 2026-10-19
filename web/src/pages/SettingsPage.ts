@@ -159,6 +159,23 @@ export class SettingsPage extends LitElement {
       </section>
       <section>
         <div class="form">
+          <h2>${t('settings.resources')}</h2>
+          <span class="muted">${t('settings.resources_hint')}</span>
+          <div class="row">
+            ${this.num(t('settings.default_memory'), 'defaultMemoryMB', 'MB')}
+            ${this.num(t('settings.default_cpus'), 'defaultCpus', 'CPUs')}
+            ${this.num(t('settings.default_disk'), 'defaultDiskMB', 'MB')}
+          </div>
+          <div class="toolbar">
+            <md-filled-button @click=${() => void this.save()}
+              >${t('common.save')}</md-filled-button
+            >
+            ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="form">
           <h2>${t('settings.backups')}</h2>
           <div class="row">
             ${this.num(t('settings.backup_retention'), 'backupRetentionDays', t('settings.days'))}

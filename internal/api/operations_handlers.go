@@ -167,7 +167,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 			row.MemBytes, row.CPUMillis = 0, 0
 		}
 		if ver, err := a.Recipes.GetVersion(ctx, app.RecipeVersionID); err == nil {
-			if res, err := recipes.ParseResources(ver.Resources); err == nil {
+			if res, err := recipes.ParseResourcesWith(ver.Resources, recipes.Resources{MemoryMB: st.DefaultMemoryMB, CPUs: st.DefaultCPUs, DiskMB: st.DefaultDiskMB}); err == nil {
 				row.DiskLimitBytes = int64(res.DiskMB) << 20
 				row.MemLimitBytes = int64(res.MemoryMB) << 20
 				row.CPULimitMillis = int64(res.CPUs * 1000)

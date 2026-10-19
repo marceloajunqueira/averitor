@@ -11,6 +11,7 @@ import (
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/recipes"
+	"github.com/averitor/averitor/internal/settings"
 )
 
 // ErrDiskLimit é devolvido quando o ambiente está acima do limite de disco da Receita.
@@ -25,6 +26,8 @@ type DiskDeps struct {
 	Apps    *apps.Repo
 	Recipes *recipes.Repo
 	Alerts  *alerts.Service
+	// Settings (opcional) traz o disco padrão para as Receitas que não definem o limite.
+	Settings *settings.Service
 	// Measure devolve os bytes usados pelo ambiente (docker.Client.DiskUsage).
 	Measure func(ctx context.Context, appID string) (int64, error)
 }
@@ -34,7 +37,15 @@ func (d *DiskDeps) limitBytes(ctx context.Context, app *apps.App) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	res, err := recipes.ParseResources(v.Resources)
+	def := recipes.DefaultResources
+	if d.Settings != nil {
+		st, err := d.Settings.Get(ctx, app.OrgID)
+		if err != nil {
+			return 0, err
+		}
+		def = recipes.Resources{MemoryMB: st.DefaultMemoryMB, CPUs: st.DefaultCPUs, DiskMB: st.DefaultDiskMB}
+	}
+	res, err := recipes.ParseResourcesWith(v.Resources, def)
 	if err != nil {
 		return 0, err
 	}

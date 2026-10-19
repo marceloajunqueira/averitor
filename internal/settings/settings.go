@@ -39,6 +39,11 @@ type Settings struct {
 	BackupRetentionDays int `json:"backupRetentionDays"`
 	BackupHour          int `json:"backupHour"`
 
+	// Limites padrão dos ambientes cujas Receitas não definem memória, CPU ou disco. Valem na próxima vez que o ambiente liga.
+	DefaultMemoryMB int     `json:"defaultMemoryMB"`
+	DefaultCPUs     float64 `json:"defaultCpus"`
+	DefaultDiskMB   int     `json:"defaultDiskMB"`
+
 	// Language é o idioma do Averitor e dos ambientes (spec 003); ausente nos JSONs antigos vale pt-BR.
 	Language string `json:"language"`
 }
@@ -50,6 +55,7 @@ func Defaults() Settings {
 		MaxRunning: 20, AuditRetentionMonths: 12, MetricsRetentionDays: 7,
 		AppSessionHours: 8, RevocationMinutes: 5, PublicationLogRetentionDays: 30, PublicationLogMaxKB: 256, PublicationsPerApp: 50,
 		BackupRetentionDays: 7, BackupHour: 3,
+		DefaultMemoryMB: 2048, DefaultCPUs: 1, DefaultDiskMB: 2048,
 		Language: i18n.Default,
 	}
 }
@@ -125,6 +131,14 @@ func normalize(st *Settings) error {
 	fill(&st.PublicationLogRetentionDays, def.PublicationLogRetentionDays)
 	fill(&st.PublicationLogMaxKB, def.PublicationLogMaxKB)
 	fill(&st.PublicationsPerApp, def.PublicationsPerApp)
+	fill(&st.DefaultMemoryMB, def.DefaultMemoryMB)
+	fill(&st.DefaultDiskMB, def.DefaultDiskMB)
+	if st.DefaultCPUs == 0 {
+		st.DefaultCPUs = def.DefaultCPUs
+	}
+	if st.DefaultCPUs < 0.1 || st.DefaultCPUs > 64 {
+		return &FieldError{Field: "defaultCpus", Reason: "fora da faixa 0,1 a 64"}
+	}
 	if st.Language == "" {
 		st.Language = def.Language
 	}
@@ -140,6 +154,7 @@ func normalize(st *Settings) error {
 		{"publicationLogRetentionDays", st.PublicationLogRetentionDays, 7, 180}, {"publicationLogMaxKB", st.PublicationLogMaxKB, 64, 1024},
 		{"publicationsPerApp", st.PublicationsPerApp, 10, 200},
 		{"backupRetentionDays", st.BackupRetentionDays, 0, 365}, {"backupHour", st.BackupHour, 0, 23},
+		{"defaultMemoryMB", st.DefaultMemoryMB, 256, 262144}, {"defaultDiskMB", st.DefaultDiskMB, 100, 4194304},
 	} {
 		if f.v < f.min || f.v > f.max {
 			return &FieldError{Field: f.name, Reason: fmt.Sprintf("fora da faixa %d a %d", f.min, f.max)}

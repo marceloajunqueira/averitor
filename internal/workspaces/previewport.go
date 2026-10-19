@@ -197,6 +197,9 @@ func (s *Service) isWeb(ctx context.Context, addr string) bool {
 
 // speaksHTTP diz se a porta responde HTTP (qualquer resposta); porta de outro serviço do ambiente não passa.
 func (s *Service) speaksHTTP(ctx context.Context, addr string) bool {
+	if s.Speaks != nil {
+		return s.Speaks(ctx, addr)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/", nil)

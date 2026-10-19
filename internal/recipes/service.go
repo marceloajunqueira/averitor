@@ -33,8 +33,21 @@ type Resources struct {
 // DefaultResources é usado quando a Receita não define limites.
 var DefaultResources = Resources{MemoryMB: 2048, CPUs: 1, DiskMB: 2048}
 
-// ParseResources lê o JSON da versão e completa o que faltar com os padrões.
-func ParseResources(raw string) (Resources, error) {
+// ParseResources lê o JSON da versão e completa o que faltar com os padrões da instalação (DefaultResources).
+func ParseResources(raw string) (Resources, error) { return ParseResourcesWith(raw, DefaultResources) }
+
+// ParseResourcesWith lê o JSON da versão e completa o que faltar com def (os padrões escolhidos em Configurações);
+// valores de def vazios caem para DefaultResources.
+func ParseResourcesWith(raw string, def Resources) (Resources, error) {
+	if def.MemoryMB == 0 {
+		def.MemoryMB = DefaultResources.MemoryMB
+	}
+	if def.CPUs == 0 {
+		def.CPUs = DefaultResources.CPUs
+	}
+	if def.DiskMB == 0 {
+		def.DiskMB = DefaultResources.DiskMB
+	}
 	r := Resources{}
 	if strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), &r); err != nil {
@@ -42,13 +55,13 @@ func ParseResources(raw string) (Resources, error) {
 		}
 	}
 	if r.MemoryMB == 0 {
-		r.MemoryMB = DefaultResources.MemoryMB
+		r.MemoryMB = def.MemoryMB
 	}
 	if r.CPUs == 0 {
-		r.CPUs = DefaultResources.CPUs
+		r.CPUs = def.CPUs
 	}
 	if r.DiskMB == 0 {
-		r.DiskMB = DefaultResources.DiskMB
+		r.DiskMB = def.DiskMB
 	}
 	if r.MemoryMB < 256 || r.CPUs < 0.1 || r.DiskMB < 100 {
 		return r, fmt.Errorf("%w: recursos abaixo do mínimo", ErrInvalid)

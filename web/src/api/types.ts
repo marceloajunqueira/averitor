@@ -119,6 +119,9 @@ export interface Settings {
   publicationsPerApp: number;
   backupRetentionDays: number;
   backupHour: number;
+  defaultMemoryMB: number;
+  defaultCpus: number;
+  defaultDiskMB: number;
   language: string;
 }
 
@@ -450,6 +453,10 @@ export interface Changes {
   count: number;
   /** Commits locais ainda não enviados. */
   ahead: number;
+  /** Assuntos desses commits, do mais recente ao mais antigo. */
+  commits?: string[];
+  /** Há alterações sem commit, que o botão salva em mais um commit. */
+  loose?: boolean;
   /** Código do aviso do agente (por exemplo, state_reset), ou vazio. */
   notice: string;
 }
@@ -464,6 +471,8 @@ export interface LocalEnv {
   vars: LocalEnvVar[];
   /** Variáveis que o compose.yaml do app usa, com ou sem valor no .env. */
   declared: { name: string; required: boolean }[];
+  /** O app da prévia estava rodando e foi reiniciado para ler os valores novos. */
+  restarted?: boolean;
 }
 
 export interface SaveResult {

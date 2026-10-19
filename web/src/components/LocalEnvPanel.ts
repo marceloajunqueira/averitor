@@ -164,8 +164,10 @@ export class LocalEnvPanel extends LitElement {
       .filter((r) => (r.compose ? r.value !== '' : r.name.trim() !== '' || r.value !== ''))
       .map((r) => ({ name: r.name.trim(), value: r.value }));
     try {
-      this.rows = buildRows(await api<LocalEnv>('PUT', this.url, { vars }));
-      this.notice = t('chat.env.saved');
+      const saved = await api<LocalEnv>('PUT', this.url, { vars });
+      const restarted = saved.restarted === true;
+      this.rows = buildRows(saved);
+      this.notice = t(restarted ? 'chat.env.saved_restarted' : 'chat.env.saved');
     } catch (e) {
       this.error = errorMessage(e);
     } finally {

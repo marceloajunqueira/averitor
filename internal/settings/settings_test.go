@@ -140,3 +140,36 @@ func TestLanguageDefaultsAndValidation(t *testing.T) {
 		t.Fatalf("fr-FR = %v", err)
 	}
 }
+
+func TestDefaultResources(t *testing.T) {
+	s, org := newSvc(t)
+	v, err := s.Get(context.Background(), org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.DefaultMemoryMB != 2048 || v.DefaultCPUs != 1 || v.DefaultDiskMB != 2048 {
+		t.Fatalf("padrões de recursos = %+v", v)
+	}
+	saved, err := s.Save(context.Background(), org, Settings{DefaultMemoryMB: 4096, DefaultCPUs: 2.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.DefaultMemoryMB != 4096 || saved.DefaultCPUs != 2.5 || saved.DefaultDiskMB != 2048 {
+		t.Fatalf("view = %+v", saved)
+	}
+}
+
+func TestRejectsDefaultResourcesOutOfRange(t *testing.T) {
+	s, org := newSvc(t)
+	for field, in := range map[string]Settings{
+		"defaultMemoryMB": {DefaultMemoryMB: 128},
+		"defaultCpus":     {DefaultCPUs: 0.05},
+		"defaultDiskMB":   {DefaultDiskMB: 50},
+	} {
+		_, err := s.Save(context.Background(), org, in)
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != field {
+			t.Fatalf("%s: err = %v", field, err)
+		}
+	}
+}

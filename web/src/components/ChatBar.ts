@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
-import type { Changes, PublicationSimple, SaveResult } from '../api/types';
+import type { Changes, PreviewState, PublicationSimple, SaveResult } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { icon } from './icons';
@@ -9,8 +9,10 @@ import './LocalEnvPanel';
 
 const POLL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
+// quantos commits o resumo do botão de publicar mostra; o resto vira "e mais N"
+const COMMITS_SHOWN = 5;
 
-type Phase = 'idle' | 'loading' | 'confirm' | 'saving' | 'done';
+type Phase = 'idle' | 'loading' | 'confirm' | 'saving' | 'restarting' | 'done';
 
 /**
  * Ações do ambiente de um agente de conversa, na barra fina do editor: pré-visualizar, publicar alterações e o estado da
@@ -74,6 +76,25 @@ export class ChatBar extends LitElement {
     .panel li span {
       color: var(--md-sys-color-on-surface-variant);
       margin-left: 8px;
+    }
+    .panel .commits li {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .panel .muted {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+    .panel details summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .panel details ul {
+      max-height: 140px;
+      overflow: auto;
+      margin-top: 6px;
     }
     .panel .row {
       display: flex;
@@ -149,6 +170,20 @@ export class ChatBar extends LitElement {
     window.open(withBase(`/preview/${this.appId}`), '_blank', 'noopener,noreferrer');
   }
 
+  /** Reinicia o app da prévia para que ele releia as variáveis (o app só as lê ao iniciar). */
+  private async restartApp(): Promise<void> {
+    this.phase = 'restarting';
+    this.message = '';
+    try {
+      const res = await post<PreviewState>(`${this.base}/preview/restart`);
+      if (res.state === 'unconfigured') this.finish(t('chat.restart.unconfigured'), 'error');
+      else if (res.state === 'failed') this.finish(t('chat.restart.failed'), 'error');
+      else this.finish(t('chat.restart.done'), 'ok');
+    } catch (e) {
+      this.finish(errorMessage(e), 'error');
+    }
+  }
+
   private async startSave(): Promise<void> {
     this.phase = 'loading';
     this.message = '';
@@ -206,6 +241,25 @@ export class ChatBar extends LitElement {
     if (e.key === 'Escape') this.close();
   }
 
+  /** Resumo curto do que será enviado: os commits da IA (até COMMITS_SHOWN) e, se houver, o commit das alterações soltas. */
+  private renderCommits() {
+    const ch = this.changes;
+    if (!ch) return nothing;
+    const subjects = ch.commits ?? [];
+    const total = Math.max(ch.ahead, subjects.length) + (ch.loose ? 1 : 0);
+    if (total === 0) return nothing;
+    const shown = subjects.slice(0, COMMITS_SHOWN);
+    const hidden = total - shown.length - (ch.loose ? 1 : 0);
+    return html`<div>
+      <p>${t('chat.save.commits', { n: total })}</p>
+      <ul class="commits">
+        ${ch.loose ? html`<li title=${t('chat.save.loose')}>${t('chat.save.loose')}</li>` : nothing}
+        ${shown.map((s) => html`<li title=${s}>${s}</li>`)}
+      </ul>
+      ${hidden > 0 ? html`<p class="muted">${t('chat.save.commits_more', { n: hidden })}</p>` : nothing}
+    </div>`;
+  }
+
   private renderPanel() {
     if (this.phase === 'idle' && !this.notice) return nothing;
     const files = this.changes?.files ?? [];
@@ -231,14 +285,23 @@ export class ChatBar extends LitElement {
           : nothing
       }
       ${
+        this.phase === 'restarting'
+          ? html`<p role="status">${t('chat.restart.restarting')}</p>`
+          : nothing
+      }
+      ${
         this.phase === 'confirm'
           ? html`<h2>${t('chat.save.title')}</h2>
-              <p>${t('chat.save.files', { n: this.changes?.count ?? 0 })}</p>
-              <ul>
-                ${files.map(
-                  (f) => html`<li>${f.path}<span>${t(`chat.save.status.${f.status}`)}</span></li>`,
-                )}
-              </ul>
+              ${this.renderCommits()}
+              <details>
+                <summary>${t('chat.save.files', { n: this.changes?.count ?? 0 })}</summary>
+                <ul>
+                  ${files.map(
+                    (f) =>
+                      html`<li>${f.path}<span>${t(`chat.save.status.${f.status}`)}</span></li>`,
+                  )}
+                </ul>
+              </details>
               <div class="row">
                 <md-text-button @click=${() => this.close()}>${t('common.cancel')}</md-text-button>
                 <md-filled-button @click=${() => void this.confirmSave()}
@@ -271,10 +334,13 @@ export class ChatBar extends LitElement {
   }
 
   override render() {
-    const busy = this.phase === 'loading' || this.phase === 'saving';
+    const busy = this.phase === 'loading' || this.phase === 'saving' || this.phase === 'restarting';
     return html`
       <md-text-button @click=${() => this.viewApp()}
         ><span slot="icon">${icon('preview', 18)}</span>${t('chat.view_app')}</md-text-button
+      >
+      <md-text-button ?disabled=${busy} @click=${() => void this.restartApp()}
+        ><span slot="icon">${icon('sync', 18)}</span>${t('chat.restart')}</md-text-button
       >
       <md-text-button ?disabled=${busy} @click=${() => void this.startSave()}
         ><span slot="icon">${icon('publish', 18)}</span>${t('chat.save')}</md-text-button

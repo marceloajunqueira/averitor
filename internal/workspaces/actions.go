@@ -68,10 +68,14 @@ type FileChange struct {
 
 // Changes é o resumo do que falta salvar no repositório.
 type Changes struct {
-	Files  []FileChange `json:"files"`
-	Count  int          `json:"count"`
-	Ahead  int          `json:"ahead"`
-	Notice string       `json:"notice"`
+	Files []FileChange `json:"files"`
+	Count int          `json:"count"`
+	Ahead int          `json:"ahead"`
+	// Commits são os assuntos dos commits locais ainda não enviados (do mais recente ao mais antigo, até maxSummary) e
+	// Loose diz se há alterações sem commit, que o botão de publicar salva em mais um commit.
+	Commits []string `json:"commits"`
+	Loose   bool     `json:"loose"`
+	Notice  string   `json:"notice"`
 }
 
 // SaveResult é o resultado de Save.
@@ -313,7 +317,7 @@ func (s *Service) Changes(ctx context.Context, u *users.User, appID string) (*Ch
 
 // changedFiles lista o que difere de origin/main (arquivos alterados e novos, commits à frente), sem ler conteúdo.
 func (s *Service) changedFiles(ctx context.Context, app *apps.App) *Changes {
-	out := &Changes{Files: []FileChange{}}
+	out := &Changes{Files: []FileChange{}, Commits: []string{}}
 	seen := map[string]bool{}
 	add := func(path, status string) {
 		if path == "" || seen[path] {
@@ -338,8 +342,11 @@ func (s *Service) changedFiles(ctx context.Context, app *apps.App) *Changes {
 			add(p, "added")
 		}
 	}
-	if n, err := s.git(ctx, app, "rev-list", "--count", "origin/"+branchOf(app)+"..HEAD"); err == nil {
-		out.Ahead, _ = strconv.Atoi(strings.TrimSpace(n))
+	if n, subjects := s.pendingCommits(ctx, app, branchOf(app)); n > 0 {
+		out.Ahead, out.Commits = n, subjects
+	}
+	if status, err := s.git(ctx, app, "status", "--porcelain", "-z"); err == nil {
+		out.Loose = strings.TrimSpace(status) != ""
 	}
 	return out
 }
@@ -551,6 +558,17 @@ func (s *Service) portOpen(ctx context.Context, addr string) bool {
 // Preview diz se o app da prévia está de pé e, com start, o inicia uma única vez (a porta aberta pela IA ou por um clique
 // anterior conta como em execução). O comando é o start_command da Receita, executado só dentro do ambiente.
 func (s *Service) Preview(ctx context.Context, u *users.User, appID string, start bool) (*PreviewResult, error) {
+	return s.preview(ctx, u, appID, start, false)
+}
+
+// RestartPreview reinicia o app da prévia: encerra o que está rodando e o inicia de novo, relendo o .env. Sem comando de
+// início na Receita não há como reiniciar (devolve PreviewUnconfigured).
+func (s *Service) RestartPreview(ctx context.Context, u *users.User, appID string) (*PreviewResult, error) {
+	return s.preview(ctx, u, appID, true, true)
+}
+
+// preview é o corpo de Preview; com restart, ignora que o app já está de pé e a tentativa recente e o inicia de novo.
+func (s *Service) preview(ctx context.Context, u *users.User, appID string, start, restart bool) (*PreviewResult, error) {
 	app, _, err := s.editing(ctx, u, appID)
 	if err != nil {
 		return nil, err
@@ -562,6 +580,13 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 	cmd := strings.TrimSpace(ver.StartCommand)
 	url := "/w/" + app.Name + "/preview/"
 	found := s.rememberPreview(app.ID, s.findPreview(ctx, app, ver))
+	running := found.Port // porta do app que já está de pé, para liberá-la ao reiniciar
+	if restart && cmd != "" && ver.PreviewPort != 0 {
+		found.Port, found.LocalOnly = 0, 0
+		s.previewMu.Lock()
+		delete(s.previewSince, app.ID)
+		s.previewMu.Unlock()
+	}
 	// um app que subiu antes de as dependências serem instaladas não as enxerga (o Python só lê ~/.local se a pasta já
 	// existia ao iniciar): num clique da pessoa, reinicia o app em vez de só abri-lo
 	if found.Port != 0 && start && cmd != "" && ver.PreviewPort != 0 && s.depsStale(ctx, app.ID, craftHome+"/"+app.Name) {
@@ -613,12 +638,16 @@ func (s *Service) Preview(ctx context.Context, u *users.User, appID string, star
 		return &PreviewResult{State: PreviewStarting, Step: "deps"}, nil
 	}
 	port := found.Want
+	if running != 0 {
+		port = running
+	}
 	if port == 0 {
 		port = ver.PreviewPort
 	}
 	rendered := recipes.RenderStartCommand(cmd, port, "/w/"+app.Name+"/preview")
 	// antes de iniciar, encerra o que ainda segura a porta (um teste da IA, uma instância anterior): senão o app não sobe
 	const script = `cd "$1" || exit 1; mkdir -p "$HOME/.averitor"; ` +
+		`if [ "$6" = 1 ] && [ -f "$HOME/.averitor/preview.pid" ]; then kill -- "-$(cat "$HOME/.averitor/preview.pid")" 2>/dev/null; fi; ` +
 		`[ -n "$4" ] && python3 -c "$3" "$4" >"$HOME/.averitor/free-port.log" 2>&1; ` +
 		`setsid sh -c "$5
 set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set +a; $2" >"$HOME/.averitor/preview.log" 2>&1 </dev/null & echo $! > "$HOME/.averitor/preview.pid"`
@@ -626,13 +655,17 @@ set -a; if [ -f ./.env ] && ( . ./.env ) >/dev/null 2>&1; then . ./.env; fi; set
 	if appPort(port) {
 		free = strconv.Itoa(port)
 	}
-	args := []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered, freePortScript, free, depsScript}
+	again := "0"
+	if restart {
+		again = "1"
+	}
+	args := []string{"sh", "-c", script, "sh", craftHome + "/" + app.Name, rendered, freePortScript, free, depsScript, again}
 	if _, err := s.Runtime.ExecOutput(ctx, app.ID, "", args, nil); err != nil {
 		s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "failed"})
 		return &PreviewResult{State: PreviewFailed}, nil
 	}
 	s.markPreview(app.ID)
-	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": "started"})
+	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspacePreview, app.ID, map[string]any{"result": map[bool]string{false: "started", true: "restarted"}[restart]})
 	return &PreviewResult{State: PreviewStarting}, nil
 }
 

@@ -27,6 +27,9 @@ type localRuntime struct {
 	// realForward roda de verdade o encaminhador da prévia; sem isso o comando só é anotado em forwards.
 	realForward bool
 	forwards    []string
+	// previewStarts anota (com recordStarts) os argumentos dos comandos que iniciam o app da prévia, sem executá-los.
+	previewStarts [][]string
+	recordStarts  bool
 }
 
 func (l *localRuntime) ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error) {
@@ -34,7 +37,12 @@ func (l *localRuntime) ExecOutput(ctx context.Context, appID, user string, cmd [
 		l.forwards = append(l.forwards, cmd[len(cmd)-3]+">"+cmd[len(cmd)-2])
 		return "", nil
 	}
-	if strings.Contains(strings.Join(cmd, " "), "/proc/net/tcp") {
+	if l.recordStarts && strings.Contains(strings.Join(cmd, " "), "preview.log") {
+		l.previewStarts = append(l.previewStarts, cmd)
+		return "", nil
+	}
+	// o comando que inicia a prévia também cita /proc/net/tcp (libera a porta), mas esse deve rodar de verdade
+	if strings.Contains(strings.Join(cmd, " "), "/proc/net/tcp") && !strings.Contains(strings.Join(cmd, " "), "preview.log") {
 		hint, _ := os.ReadFile(filepath.Join(l.home, "orcamento", ".averitor", "preview.json"))
 		listing := l.listing
 		if len(l.onlyPorts) > 0 {
@@ -143,7 +151,7 @@ func (e *actionsEnv) read(t *testing.T, rel string) string {
 func TestChangesListsFilesAgainstOriginMain(t *testing.T) {
 	e := newActionsEnv(t)
 	got, err := e.svc.Changes(e.ctx, e.maria, e.app.ID)
-	if err != nil || got.Count != 0 || got.Ahead != 0 || got.Notice != "" || got.Files == nil {
+	if err != nil || got.Count != 0 || got.Ahead != 0 || got.Notice != "" || got.Files == nil || got.Commits == nil || got.Loose {
 		t.Fatalf("sem mudanças = %+v %v", got, err)
 	}
 	write(t, filepath.Join(e.work, "app.py"), "print('mudou')\n")
@@ -169,6 +177,24 @@ func TestChangesListsFilesAgainstOriginMain(t *testing.T) {
 	}
 }
 
+func TestChangesSummarizesTheAICommitsAndLooseChanges(t *testing.T) {
+	e := newActionsEnv(t)
+	write(t, filepath.Join(e.work, "filtro.py"), "x = 1\n")
+	sh(t, e.work, "git", "add", "filtro.py")
+	sh(t, e.work, "git", "commit", "-q", "-m", "Adiciona filtro por data")
+	got, err := e.svc.Changes(e.ctx, e.maria, e.app.ID)
+	if err != nil || got.Ahead != 1 || len(got.Commits) != 1 || got.Commits[0] != "Adiciona filtro por data" || got.Loose {
+		t.Fatalf("só um commit da IA = %+v %v", got, err)
+	}
+	if got.Count != 1 || got.Files[0].Path != "filtro.py" {
+		t.Fatalf("os arquivos dos commits da IA também aparecem: %+v", got.Files)
+	}
+	write(t, filepath.Join(e.work, "solto.py"), "y = 2\n")
+	if got, _ = e.svc.Changes(e.ctx, e.maria, e.app.ID); !got.Loose || got.Ahead != 1 {
+		t.Fatalf("com alteração solta = %+v", got)
+	}
+}
+
 func TestSavePushesFastForwardAndRemembersTheResult(t *testing.T) {
 	e := newActionsEnv(t)
 	if res, err := e.svc.Save(e.ctx, e.maria, e.app.ID); err != nil || res.Result != workspaces.SaveNothing {
@@ -179,8 +205,11 @@ func TestSavePushesFastForwardAndRemembersTheResult(t *testing.T) {
 	if err != nil || res.Result != workspaces.SavePushed || res.Commit == "" {
 		t.Fatalf("save = %+v %v", res, err)
 	}
-	if msg := sh(t, e.origin, "git", "log", "-1", "--format=%s", "main"); msg != "Alterações feitas no Averitor" {
+	if msg := sh(t, e.origin, "git", "log", "-1", "--format=%s", "main"); msg != "Alterações feitas no Averitor: 1 arquivo(s) (novos: 1, alterados: 0, removidos: 0)" {
 		t.Errorf("mensagem do commit = %q", msg)
+	}
+	if body := sh(t, e.origin, "git", "log", "-1", "--format=%b", "main"); body != "A novo.py" {
+		t.Errorf("corpo do commit = %q", body)
 	}
 	if !strings.HasPrefix(e.read(t, ".averitor/last-save.txt"), "pushed\n") {
 		t.Errorf("last-save = %q", e.read(t, ".averitor/last-save.txt"))
@@ -191,6 +220,32 @@ func TestSavePushesFastForwardAndRemembersTheResult(t *testing.T) {
 	}
 	if res, _ := e.svc.Save(e.ctx, e.maria, e.app.ID); res.Result != workspaces.SaveNothing {
 		t.Errorf("segundo save = %+v", res)
+	}
+}
+
+func TestSaveSendsTheCommitsTheAIMadeAndSummarizesThem(t *testing.T) {
+	e := newActionsEnv(t)
+	write(t, filepath.Join(e.work, "filtro.py"), "x = 1\n")
+	sh(t, e.work, "git", "add", "filtro.py")
+	sh(t, e.work, "git", "commit", "-q", "-m", "Adiciona filtro por data")
+	write(t, filepath.Join(e.work, "relatorio.py"), "y = 2\n")
+	sh(t, e.work, "git", "add", "relatorio.py")
+	sh(t, e.work, "git", "commit", "-q", "-m", "Cria o relatório mensal")
+	write(t, filepath.Join(e.work, "solto.py"), "z = 3\n") // o que a IA não commitou
+
+	res, err := e.svc.Save(e.ctx, e.maria, e.app.ID)
+	if err != nil || res.Result != workspaces.SavePushed || res.Commits != 3 {
+		t.Fatalf("save = %+v %v", res, err)
+	}
+	if len(res.Summary) != 3 || res.Summary[1] != "Cria o relatório mensal" || res.Summary[2] != "Adiciona filtro por data" || !strings.HasPrefix(res.Summary[0], "Alterações feitas no Averitor: 1 arquivo(s)") {
+		t.Errorf("resumo = %v", res.Summary)
+	}
+	if got := sh(t, e.origin, "git", "log", "--format=%s", "main"); !strings.Contains(got, "Adiciona filtro por data") || !strings.Contains(got, "Cria o relatório mensal") {
+		t.Errorf("o repositório deveria ter o histórico da IA: %q", got)
+	}
+	var details string
+	if err := e.d.Read.QueryRow(`SELECT details FROM audit_log WHERE action='workspace.save' ORDER BY ts DESC LIMIT 1`).Scan(&details); err != nil || !strings.Contains(details, `"commits":3`) || !strings.Contains(details, "Adiciona filtro por data") {
+		t.Errorf("auditoria = %q %v", details, err)
 	}
 }
 
@@ -212,7 +267,7 @@ func TestSaveNeverMergesWhenOriginAdvanced(t *testing.T) {
 	if got := sh(t, e.origin, "git", "rev-parse", "main"); got != remoteHead {
 		t.Error("o repositório não pode ser alterado no conflito")
 	}
-	if sh(t, e.work, "git", "log", "-1", "--format=%s") != "Alterações feitas no Averitor" {
+	if !strings.HasPrefix(sh(t, e.work, "git", "log", "-1", "--format=%s"), "Alterações feitas no Averitor: 1 arquivo(s)") {
 		t.Error("o trabalho precisa ficar no commit local")
 	}
 	if _, err := os.Stat(filepath.Join(e.work, "remoto.txt")); err == nil {
@@ -295,11 +350,12 @@ func TestPreviewStartsOnceAndReportsRunningQuickly(t *testing.T) {
 	}
 	e := newActionsEnv(t)
 	port := freePort(t)
+	e.svc.Addr = func(string) string { return "127.0.0.1:0" } // o ambiente é esta máquina
 	e.setPreview(t, "python3 -m http.server {{preview.port}} --bind 0.0.0.0", port)
 	e.svc.Runtime.(*localRuntime).onlyPorts = []int{port}
 	t.Cleanup(func() {
 		if pid := strings.TrimSpace(e.read(t, ".averitor/preview.pid")); pid != "" {
-			_ = exec.Command("kill", pid).Run()
+			_ = exec.Command("kill", "--", "-"+pid).Run() // o grupo inteiro: o servidor é filho do sh
 		}
 	})
 	if res, _ := e.svc.Preview(e.ctx, e.maria, e.app.ID, false); res.State != workspaces.PreviewStopped {

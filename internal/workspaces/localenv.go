@@ -44,6 +44,8 @@ type LocalDeclared struct {
 type LocalEnv struct {
 	Vars     []LocalVar      `json:"vars"`
 	Declared []LocalDeclared `json:"declared"`
+	// Restarted diz que o app da prévia estava rodando e foi reiniciado para ler os valores novos.
+	Restarted bool `json:"restarted,omitempty"`
 }
 
 func unquoteLocalValue(v string) string {
@@ -172,9 +174,22 @@ func (s *Service) SaveLocalEnv(ctx context.Context, u *users.User, appID string,
 		return nil, err
 	}
 	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspaceEnv, app.ID, map[string]any{"names": names})
+	restarted := s.restartRunningPreview(ctx, u, appID)
 	res, err := s.readLocalEnv(ctx, app)
 	if err != nil { // o .env já foi gravado: a leitura de volta não pode virar erro
-		return &LocalEnv{Vars: vars, Declared: []LocalDeclared{}}, nil
+		return &LocalEnv{Vars: vars, Declared: []LocalDeclared{}, Restarted: restarted}, nil
 	}
+	res.Restarted = restarted
 	return res, nil
+}
+
+// restartRunningPreview reinicia o app da prévia se ele está rodando, para que releia o .env (o app só lê as variáveis ao
+// iniciar). Falha em silêncio: os valores já estão gravados e a pessoa ainda pode reiniciar pelo botão.
+func (s *Service) restartRunningPreview(ctx context.Context, u *users.User, appID string) bool {
+	cur, err := s.preview(ctx, u, appID, false, false)
+	if err != nil || cur.State != PreviewRunning {
+		return false
+	}
+	res, err := s.RestartPreview(ctx, u, appID)
+	return err == nil && res.State == PreviewStarting
 }

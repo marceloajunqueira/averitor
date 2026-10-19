@@ -6,13 +6,20 @@ import (
 	"github.com/averitor/averitor/internal/i18n"
 )
 
-// ComposeAgentsMD monta o AGENTS.md do ambiente: o texto da Receita e, no fim, o apêndice da plataforma no idioma do sistema.
-// O apêndice vem por último e diz que vale sobre o resto, então a Receita não o desfaz.
-func ComposeAgentsMD(recipeText, lang string) string {
-	appendix := i18n.T(lang, "agents.appendix", map[string]string{"language": i18n.T(lang, "language.name", nil)})
+// WithTestRules acrescenta ao AGENTS.md a regra de testes com cenários reais. Vale para toda Receita e para todo agente (inclusive
+// Receitas de texto livre, que não têm o núcleo da plataforma) e vem depois do texto da Receita, dizendo que vale sobre o resto.
+func WithTestRules(recipeText, lang string) string {
+	rules := i18n.T(lang, "agents.tests", nil)
 	recipeText = strings.TrimRight(recipeText, "\n")
 	if recipeText == "" {
-		return appendix
+		return rules
 	}
-	return recipeText + "\n\n" + appendix
+	return recipeText + "\n\n" + rules
+}
+
+// ComposeAgentsMD monta o AGENTS.md dos agentes de conversa: o texto da Receita, a regra de testes e, no fim, o apêndice da
+// plataforma no idioma do sistema. O apêndice vem por último e diz que vale sobre o resto, então a Receita não o desfaz.
+func ComposeAgentsMD(recipeText, lang string) string {
+	appendix := i18n.T(lang, "agents.appendix", map[string]string{"language": i18n.T(lang, "language.name", nil)})
+	return strings.TrimRight(WithTestRules(recipeText, lang), "\n") + "\n\n" + appendix
 }

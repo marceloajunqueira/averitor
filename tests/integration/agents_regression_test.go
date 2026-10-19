@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -52,6 +54,10 @@ func TestIDEAgentsStartExactlyAsBefore(t *testing.T) {
 		mounted := strings.Join(targets, " ")
 		if !strings.Contains(mounted, "/home/averitor/orcamento/AGENTS.md") || !strings.Contains(mounted, workspaces.DeployKeyPath) {
 			t.Errorf("%s: AGENTS.md e chave de implantação continuam montados: %v", tc.cfg, targets)
+		}
+		// qualquer agente (Zoo Code, Copilot e conversa) recebe a regra de testes com cenários reais no AGENTS.md
+		if md, err := os.ReadFile(filepath.Join(e.dock.LocalRunDir(e.app.ID), "AGENTS.md")); err != nil || !strings.Contains(string(md), "## Testes com cenários reais (sempre)") {
+			t.Errorf("%s: o AGENTS.md precisa ter a regra de testes: %v %q", tc.cfg, err, md)
 		}
 		if got := strings.Contains(mounted, workspaces.ZooSettingsPath); got != tc.wantZoo {
 			t.Errorf("%s: zoo-settings.json montado = %v, esperava %v (%v)", tc.cfg, got, tc.wantZoo, targets)

@@ -31,7 +31,24 @@ func TestComposeAgentsMDPutsPlatformAppendixLastInBothLanguages(t *testing.T) {
 
 func TestComposeAgentsMDWithEmptyRecipeAndUnknownLanguage(t *testing.T) {
 	out := ComposeAgentsMD("", "fr-FR")
-	if !strings.HasPrefix(out, "## Instruções adicionais da plataforma") {
+	if !strings.HasPrefix(out, "## Testes com cenários reais") || !strings.Contains(out, "## Instruções adicionais da plataforma") {
 		t.Errorf("sem texto da Receita e idioma desconhecido cai em pt-BR: %q", out[:30])
+	}
+}
+
+// A regra de testes vai em todo AGENTS.md, de qualquer agente, depois do texto da Receita e antes do apêndice.
+func TestTestRulesAreInEveryAgentsMDAfterTheRecipeText(t *testing.T) {
+	for lang, title := range map[string]string{"pt-BR": "## Testes com cenários reais (sempre)", "en-US": "## Tests with real scenarios (always)"} {
+		code := WithTestRules("# Receita livre\nSem o núcleo da plataforma.\n", lang)
+		if !strings.HasPrefix(code, "# Receita livre") || strings.Index(code, title) < strings.Index(code, "Sem o núcleo") || !strings.Contains(code, "Chromium") {
+			t.Errorf("%s (Zoo Code e Copilot): %q", lang, code)
+		}
+		if strings.Contains(code, "Instruções adicionais da plataforma") || strings.Contains(code, "Additional platform instructions") {
+			t.Errorf("%s: o apêndice é só dos agentes de conversa", lang)
+		}
+		chat := ComposeAgentsMD("# Receita livre\n", lang)
+		if strings.Count(chat, title) != 1 || strings.Index(chat, title) > strings.Index(chat, "last-save.txt") {
+			t.Errorf("%s (conversa): a regra de testes vem uma vez, antes do apêndice", lang)
+		}
 	}
 }

@@ -155,6 +155,8 @@ type Service struct {
 	// Addr e Probe (opcionais; padrão docker.Addr e conexão TCP) servem à prévia: onde está o ambiente e se a porta do app abriu.
 	Addr  func(appID string) string
 	Probe func(ctx context.Context, addr string) bool
+	// Speaks (opcional) substitui a sonda HTTP que confirma que a porta aberta é o app e não outro serviço.
+	Speaks func(ctx context.Context, addr string) bool
 	// GateReady faz o ambiente só contar como ligado depois que a interface do agente atende (sonda HTTP).
 	GateReady bool
 	// HostMemory (opcional) devolve a memória total e a disponível do servidor; com menos de minHostFreeBytes livres, nenhum ambiente liga.
@@ -643,7 +645,11 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	res, err := recipes.ParseResources(ver.Resources)
+	st, err := s.Settings.Get(ctx, orgID)
+	if err != nil {
+		return fail(err)
+	}
+	res, err := recipes.ParseResourcesWith(ver.Resources, recipes.Resources{MemoryMB: st.DefaultMemoryMB, CPUs: st.DefaultCPUs, DiskMB: st.DefaultDiskMB})
 	if err != nil {
 		return fail(err)
 	}
@@ -658,7 +664,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	agentsMD := baseMD
+	agentsMD := WithTestRules(baseMD, lang)
 	var agentFiles []AgentFile
 	if spec.IsChat() {
 		ai, key, has, err := s.agentKey(ctx, orgID, app)

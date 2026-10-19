@@ -294,7 +294,11 @@ func runtimeReason(err error, otherwise string) string {
 }
 
 func (d *StepDeps) environment(ctx context.Context, env *Env) (map[string]any, error) {
-	res, err := recipes.ParseResources(env.Version.Resources)
+	def := recipes.DefaultResources
+	if env.Settings != nil {
+		def = recipes.Resources{MemoryMB: env.Settings.DefaultMemoryMB, CPUs: env.Settings.DefaultCPUs, DiskMB: env.Settings.DefaultDiskMB}
+	}
+	res, err := recipes.ParseResourcesWith(env.Version.Resources, def)
 	if err != nil {
 		return nil, Fail("recipe_resources", err)
 	}

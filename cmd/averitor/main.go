@@ -238,7 +238,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return !cfg.GatewayEnabled() && accessConn(ctx, orgID) == nil
 	}
 	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess, KeyAreas: aiKeySvc}
-	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Measure: dockerClient.DiskUsage}
+	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Settings: settingsSvc, Measure: dockerClient.DiskUsage}
 
 	lock := &workspaces.Lock{DB: d}
 	appsAPI.Lock = lock
