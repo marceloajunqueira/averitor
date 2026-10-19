@@ -1,4 +1,4 @@
-# Base comum das imagens de edição: Debian, Python, Streamlit, Node.js, git, usuário averitor e o preparo de lib/common.sh.
+# Base comum das imagens de edição: Debian, Python, Streamlit, Node.js, Chromium (testes), git, usuário averitor e o preparo de lib/common.sh.
 # As imagens do code-server e do OpenCode partem desta, então o Docker guarda e baixa estas camadas uma vez só.
 # Build: docker build -f workspace-image/Dockerfile.base -t averitor-workspace-base:dev workspace-image/
 
@@ -27,6 +27,25 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && node --version && npm --version
 
+# Navegador para os testes com cenários reais: a IA sobe o app e o usa como uma pessoa usaria (abrir, clicar, preencher,
+# conferir a tela). Chromium do Debian (existe em amd64 e arm64, ao contrário do Google Chrome) com o chromedriver, e as
+# bibliotecas de teste mais usadas (pytest, Playwright e Selenium para Python). Os apps Node instalam o @playwright/test
+# ou o puppeteer pelo npm: as variáveis abaixo os impedem de baixar outro navegador e apontam para este.
+# - /etc/chromium.d/averitor: --no-sandbox (o contêiner não tem as capacidades que o sandbox pede), --headless=new (não há
+#   tela) e --disable-gpu.
+# - google-chrome, google-chrome-stable e /opt/google/chrome/chrome são links para o Chromium: o canal "chrome" do
+#   Playwright (`channel: 'chrome'`) e as ferramentas que procuram o Chrome pelo nome o encontram.
+COPY chromium-averitor.conf /etc/chromium.d/averitor
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium chromium-driver fonts-liberation fonts-noto-color-emoji \
+ && rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man \
+ && mkdir -p /opt/google/chrome \
+ && ln -s /usr/bin/chromium /opt/google/chrome/chrome \
+ && ln -s /usr/bin/chromium /usr/local/bin/google-chrome \
+ && ln -s /usr/bin/chromium /usr/local/bin/google-chrome-stable \
+ && chromium --version && chromedriver --version
+RUN pip install --no-cache-dir --break-system-packages pytest playwright selenium
+
 # usuário averitor (uid/gid 1000, igual a WORKSPACE_UID). O ambiente é isolado (rede própria, sem socket do Docker,
 # capacidades limitadas pelo Averitor) e descartável, então o usuário pode virar root dentro dele com sudo, para a IA instalar
 # o que o app precisar com apt.
@@ -51,6 +70,8 @@ ENV LANG=pt_BR.UTF-8 LC_ALL=pt_BR.UTF-8 HOME=/home/averitor PIP_BREAK_SYSTEM_PAC
     BASH_ENV=/usr/local/lib/averitor/apt-env.sh \
     PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     NPM_CONFIG_CACHE=/tmp/.npm NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false \
+    CHROME_BIN=/usr/bin/chromium CHROME_PATH=/usr/bin/chromium CHROMEDRIVER_PATH=/usr/bin/chromedriver \
+    PUPPETEER_SKIP_DOWNLOAD=1 PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     PATH=/home/averitor/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 WORKDIR /home/averitor
 EXPOSE 13337

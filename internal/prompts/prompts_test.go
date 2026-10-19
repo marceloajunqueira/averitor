@@ -212,3 +212,19 @@ func TestReactStackIsComplete(t *testing.T) {
 		}
 	}
 }
+
+// As stacks e o bloco central orientam testes com cenários reais no Chromium que já vem na imagem.
+func TestStacksAndCoreGuideRealScenarioTests(t *testing.T) {
+	for _, id := range Stacks() {
+		out, err := Compose(Selection{Stack: id}, "", Context{AppName: "vendas"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "**Testes**") || !strings.Contains(strings.ToLower(out), "playwright") || !strings.Contains(out, "chrome") {
+			t.Errorf("a stack %s precisa orientar testes no navegador (Playwright com o canal chrome):\n%s", id, out)
+		}
+		if !strings.Contains(out, "Chromium") {
+			t.Errorf("a stack %s: o bloco central precisa citar o Chromium já instalado", id)
+		}
+	}
+}

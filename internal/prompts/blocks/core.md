@@ -23,6 +23,7 @@ Todo app tem um `README.md` na raiz, sempre. Ele diz para que o app serve, como 
 - No `compose.yaml`, nunca publique portas no servidor (`ports:`): isso trava a publicação quando outro app já usa a mesma porta. Use `expose:` com a porta do app.
 - **Nunca** publique em serviços externos por conta própria. Todo teste fica aqui dentro.
 - Confirme que o app abre e que a funcionalidade principal funciona antes de dizer que está pronto para publicar.
+- **Teste com cenários reais**, no navegador, e não só com simulações: o Chromium (e o chromedriver) já vêm instalados neste ambiente. A regra completa está na seção "Testes com cenários reais", no fim deste arquivo.
 
 ## Como o Averitor funciona (botões da barra do topo)
 
