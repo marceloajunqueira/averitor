@@ -15,13 +15,16 @@ const changes = {
     { path: 'novo.py', status: 'added' },
   ],
   count: 2,
-  ahead: 0,
+  ahead: 1,
+  commits: ['Cria o relatório'],
+  loose: true,
   notice: '',
 };
 
 interface Calls {
   save: number;
   previewPosts: number;
+  restarts?: number;
 }
 
 async function mockApi(page: Page, calls: Calls, opts: { openStatus?: number; openBody?: object } = {}) {
@@ -45,6 +48,10 @@ async function mockApi(page: Page, calls: Calls, opts: { openStatus?: number; op
   await ctx.route('**/api/v1/my/apps/app1/preview', (r) => {
     if (r.request().method() === 'POST') calls.previewPosts += 1;
     return r.fulfill({ json: { state: 'unconfigured' } });
+  });
+  await ctx.route('**/api/v1/my/apps/app1/preview/restart', (r) => {
+    calls.restarts = (calls.restarts ?? 0) + 1;
+    return r.fulfill({ json: { state: 'starting' } });
   });
   await ctx.route('**/w/orcamento/_ready', (r) => r.fulfill({ json: { ready: true } }));
   await ctx.route('**/w/orcamento/_heartbeat', (r) => r.fulfill({ json: { open: true } }));
@@ -72,7 +79,11 @@ test('salvar mostra o resumo, confirma e acompanha a publicação', async ({ pag
   await page.goto('/open/app1');
   await page.getByRole('button', { name: 'Publicar alterações' }).click();
   const dialog = page.getByRole('dialog', { name: 'Publicar alterações' });
-  await expect(dialog.getByText('Arquivos alterados: 2')).toBeVisible();
+  await expect(dialog.getByText('Commits incluídos: 2')).toBeVisible();
+  await expect(dialog.getByText('Cria o relatório')).toBeVisible();
+  // a lista de arquivos fica fechada até a pessoa abrir
+  await expect(dialog.getByText('app.py')).toBeHidden();
+  await dialog.getByText('Arquivos alterados (2)').click();
   await expect(dialog.getByText('app.py')).toBeVisible();
 
   const axe = await new AxeBuilder({ page }).withTags(TAGS).exclude('iframe').analyze();
@@ -111,4 +122,21 @@ test('sem sessão a barra não aparece e o editor pede login', async ({ page }) 
   await ctx.route('**/auth/providers', (r) => r.fulfill({ json: [] }));
   await page.goto('/open/app1');
   await expect(page.getByRole('button', { name: 'Publicar alterações' })).toHaveCount(0);
+});
+
+test('"Reiniciar app" reinicia a prévia e avisa; sem comando de início explica', async ({ page }) => {
+  const calls: Calls = { save: 0, previewPosts: 0 };
+  await mockApi(page, calls);
+  await page.goto('/open/app1');
+  await page.getByRole('button', { name: 'Reiniciar app' }).click();
+  await expect(page.getByText('App reiniciado. Clique em Pré-visualizar para abrir.')).toBeVisible();
+  expect(calls.restarts).toBe(1);
+  expect(calls.previewPosts).toBe(0); // reiniciar não abre a janela da prévia
+
+  await page.route('**/api/v1/my/apps/app1/preview/restart', (r) => r.fulfill({ json: { state: 'unconfigured' } }));
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await page.getByRole('button', { name: 'Reiniciar app' }).click();
+  await expect(page.getByText('Esta Receita não tem comando de início')).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(TAGS).exclude('iframe').analyze();
+  expect(axe.violations, axe.violations.map((v) => v.id).join(', ')).toEqual([]);
 });

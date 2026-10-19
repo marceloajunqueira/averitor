@@ -29,8 +29,12 @@ test.describe('Apps', () => {
     expect(box!.x).toBeGreaterThan(700); // canto direito
     expect(box!.y).toBeLessThan(160);
     await expect(page.getByText('orcamento', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Editar' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Excluir' })).toBeVisible();
+    // as ações principais ficam em ícones; Editar e Excluir ficam no menu de três pontos
+    await expect(page.getByRole('button', { name: 'Abrir editor' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mais ações' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Editar' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Excluir' })).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('combobox', { name: 'Filtrar por área' })).toBeVisible();
     await create.click();
     await expect(page).toHaveURL(/\/admin\/apps\/new$/);
@@ -57,7 +61,8 @@ test.describe('Apps', () => {
     await mockApi(page, state(admin));
     await page.route('**/api/v1/apps', (r) => r.fulfill({ json: [readyApp] }));
     await page.goto('/admin/apps');
-    await page.getByRole('button', { name: 'Editar' }).click();
+    await page.getByRole('button', { name: 'Mais ações' }).click();
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
     await expect(page.getByRole('button', { name: 'Salvar' })).toBeVisible();
     await expect(page.getByText('Terminal liberado para a área')).toBeVisible();
   });
@@ -114,17 +119,22 @@ test('Apps: Liberar bloqueio fica na linha, só vale com o editor em uso, e não
     }),
   );
   await page.goto('/admin/apps');
-  const release = page.getByRole('button', { name: 'Liberar bloqueio' });
-  await expect(release).toHaveCount(2);
-  await expect(release.first()).toBeEnabled();
-  await expect(release.nth(1)).toBeDisabled();
+  // Liberar bloqueio fica no menu de três pontos de cada linha: só vale com o editor em uso
+  const more = page.getByRole('button', { name: 'Mais ações' });
+  await expect(more).toHaveCount(2);
+  const item = (app: string) => page.locator(`#more-${app}-menu md-menu-item`, { hasText: 'Liberar bloqueio' });
+  await more.nth(1).click();
+  await expect(item('app2')).toHaveAttribute('disabled', '');
+  await page.keyboard.press('Escape');
+  await more.first().click();
+  await expect(item('app1')).not.toHaveAttribute('disabled', '');
   const req = page.waitForRequest(
     (r) => r.url().endsWith('/api/v1/apps/app1/workspace/lock/release') && r.method() === 'POST',
   );
-  await release.first().click();
+  await page.getByRole('menuitem', { name: 'Liberar bloqueio' }).click();
   await req;
-  await page.getByRole('button', { name: 'Editar' }).first().click();
   await expect(page.getByRole('button', { name: 'Assumir' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Assumir' })).toHaveCount(0);
 });
 
 test('Apps no celular: Liberar bloqueio, Editar, Depurar e Excluir ficam no menu de três pontos', async ({
@@ -225,8 +235,13 @@ test.describe('Operação', () => {
     await expect(page.getByText('Averitor: 90 MB de memória · 0,5% de CPU')).toBeVisible();
     // CPU em %: da máquina e de cada ambiente em relação ao limite dele
     await expect(page.getByText('12,5%')).toBeVisible();
-    await expect(page.getByText('10%', { exact: true })).toBeVisible();
-    await expect(page.getByText('40%', { exact: true })).toBeVisible();
+    await expect(page.getByText('10% / 1 CPU')).toBeVisible();
+    await expect(page.getByText('40% / 1 CPU')).toBeVisible();
+    // memória e disco de cada ambiente: uso / limite da Receita, cada um com a sua barra
+    await expect(page.getByText('300 MB / 2048 MB')).toBeVisible();
+    await expect(page.getByText('600 MB / 2048 MB')).toBeVisible();
+    await expect(page.getByRole('meter', { name: 'Memória' }).first()).toHaveAttribute('aria-valuenow', '15');
+    await expect(page.getByRole('meter', { name: 'CPU' }).nth(1)).toHaveAttribute('aria-valuenow', '40');
     // disco do servidor e totais dos ambientes (memória, CPU e disco somados)
     await expect(page.getByText('180 / 500 GB')).toBeVisible();
     await expect(page.getByText('900 MB', { exact: true })).toBeVisible();

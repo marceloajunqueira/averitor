@@ -104,6 +104,8 @@ test("o membro liberado edita o acesso, mas não escolhe público", async ({
         ],
         emails: [],
         canPublic: false,
+        domains: [],
+        canDomain: false,
         members: 3,
         loginConfigured: false,
       },

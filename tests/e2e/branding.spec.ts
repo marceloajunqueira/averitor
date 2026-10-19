@@ -22,12 +22,13 @@ test('a tela do user mostra só o logotipo da empresa, sem o nome do Averitor', 
   s.brand.logoUrl = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   await mockApi(page, s);
   await page.goto('/');
-  await expect(page.locator('user-shell header img').first()).toBeVisible();
-  await expect(page.locator('user-shell header').first()).not.toContainText('Averitor');
+  // a marca fica no topo do menu lateral (no celular, também na barra do topo)
+  await expect(page.locator('admin-shell aside .brand img')).toBeVisible();
+  await expect(page.locator('admin-shell aside .brand')).not.toContainText('Averitor');
 });
 
 test('sem logotipo, a tela do user mostra o nome do Averitor', async ({ page }) => {
   await mockApi(page, state(user));
   await page.goto('/');
-  await expect(page.locator('user-shell header').first()).toContainText('Averitor');
+  await expect(page.locator('admin-shell aside .brand')).toContainText('Averitor');
 });

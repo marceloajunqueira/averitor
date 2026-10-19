@@ -187,7 +187,7 @@ test("chaves de IA: lista os cadastros e quantos apps usam cada um", async ({
 }) => {
   await mockApi(page, state(admin));
   await page.goto("/admin/ai-keys");
-  await expect(page.getByRole("heading", { name: "Principal" })).toBeVisible();
+  await expect(page.getByText("Principal", { exact: true })).toBeVisible();
   await expect(page.getByText("Apps usando: 1")).toBeVisible();
 });
 

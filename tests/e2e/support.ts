@@ -176,6 +176,17 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             startCommand: "",
           },
         ]);
+      case p === "/recipes/prompt-blocks":
+        return json(route, {
+          profiles: ["leigo", "avancado"],
+          workflows: ["publicar-direto"],
+          stacks: [
+            { id: "streamlit", startCommand: "streamlit run app.py", previewPort: 8501, files: [] },
+            { id: "react", startCommand: "npm run build && node server/index.js", previewPort: 3000, files: [] },
+          ],
+          options: [],
+          defaults: { profile: "leigo", workflow: "publicar-direto" },
+        });
       case p === "/recipes/zoo-template":
         return json(route, {
           template: {
@@ -293,6 +304,9 @@ export async function mockApi(page: Page, s: State): Promise<void> {
           revocationMinutes: 5,
           publicationLogRetentionDays: 30,
           publicationLogMaxKB: 256,
+          defaultMemoryMB: 2048,
+          defaultCpus: 1,
+          defaultDiskMB: 2048,
           publicationsPerApp: 50,
         });
       case p === "/gateway/status":
@@ -314,6 +328,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
           ],
           emails: ["ana@acme.com"],
           canPublic: true,
+          domains: [],
+          canDomain: false,
           members: 3,
           loginConfigured: false,
           sync: { state: "synced", syncedAt: "2026-01-01T00:00:00Z" },

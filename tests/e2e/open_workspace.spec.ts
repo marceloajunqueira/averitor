@@ -32,7 +32,7 @@ async function mockApi(page: Page, heartbeat: object = { open: true }) {
 test('o user vê a lista com o estado da publicação e quem está usando', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apps', level: 1 })).toBeVisible();
   await expect(page.getByText('orcamento', { exact: true })).toBeVisible();
   await expect(page.getByText('Última publicação: no ar')).toBeVisible();
   await expect(page.getByText('Em uso por João Souza')).toBeVisible();
@@ -121,14 +121,14 @@ test('o editor ocupa a área toda ao lado do menu e tem cabeçalho com o nome e 
   await page.getByRole('button', { name: 'Abrir' }).first().click();
   const header = page.locator('editor-frame-page header');
   await expect(header.getByRole('heading', { name: 'orcamento' })).toBeVisible();
-  await expect(page.locator('user-shell header').first()).not.toBeVisible(); // a barra do topo some no editor
+  await expect(page.locator('admin-shell header').first()).not.toBeVisible(); // a barra do topo some no editor
   const frame = page.locator('editor-frame-page iframe');
   await expect(frame).toBeVisible();
   const box = await frame.boundingBox();
   expect(box!.width).toBeGreaterThan(1400); // sem a largura máxima do conteúdo
   expect(box!.x + box!.width).toBeGreaterThan(1590);
   await header.getByRole('button', { name: 'Voltar' }).click();
-  await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apps', level: 1 })).toBeVisible();
 });
 
 test('o voltar do editor leva à lista mesmo depois de navegar dentro do iframe', async ({ page }) => {
@@ -143,5 +143,5 @@ test('o voltar do editor leva à lista mesmo depois de navegar dentro do iframe'
     f.contentWindow!.history.pushState({}, '', '/w/orcamento/mais-uma');
   });
   await page.locator('editor-frame-page header').getByRole('button', { name: 'Voltar' }).click();
-  await expect(page.getByRole('heading', { name: 'Meus ambientes' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apps', level: 1 })).toBeVisible();
 });
