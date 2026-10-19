@@ -96,13 +96,16 @@ func TestOpenCodePermissionsFollowThePolicy(t *testing.T) {
 		return cfg.Permission.Bash
 	}
 	safe, full := bash(recipes.ApprovalSafe), bash(recipes.ApprovalFull)
-	if safe["*"] != "ask" || safe["git status"] != "allow" || safe["make test *"] != "allow" {
+	if safe["*"] != "ask" || safe["git status"] != "allow" || safe["git commit"] != "allow" || safe["git commit *"] != "allow" || safe["make test *"] != "allow" {
 		t.Errorf("safe = %v", safe)
 	}
 	if full["*"] != "allow" || full["git status"] != "" {
 		t.Errorf("full = %v", full)
 	}
 	for name, rules := range map[string]map[string]string{"safe": safe, "full": full} {
+		if rules["git push"] != "deny" || rules["git push *"] != "deny" {
+			t.Errorf("%s: a IA não pode enviar ao repositório: %v", name, rules)
+		}
 		if rules["make deploy"] != "deny" || rules["git push --force"] != "deny" || rules["*/run/averitor/*"] != "deny" {
 			t.Errorf("%s: a lista deny não virou negação: %v", name, rules)
 		}

@@ -1,0 +1,39 @@
+# Averitor
+
+Plataforma de governança de workspaces: o admin define **Receitas**; cada **área** cria apps a partir delas, edita com
+IA no navegador (um contêiner Docker por app) e publica via Coolify, com o código no Gitea ou GitHub.
+
+## Executar
+
+- Produção: veja [deploy/README.md](deploy/README.md) (`deploy/compose.coolify.yaml`).
+- Teste local: `./run.sh` (sobe o Averitor com um login de teste, `cmd/devidp`; porta 8081). Exige Docker.
+- Build: `make build` (frontend + binário em `bin/averitor`); imagens: `make image`.
+
+## Testar
+
+- `make test` (Go: `./cmd/... ./internal/... ./tests/...`)
+- `make lint` (go vet + lint do frontend); `make fmt`
+- E2E do frontend: `tests/e2e` (Playwright). Orçamento de memória: `tests/memory`.
+- Lista de entrega: [docs/release-checklist.md](docs/release-checklist.md)
+
+## Variáveis de ambiente
+
+`PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, `BOOTSTRAP_TOKEN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+`OIDC_CLIENT_SECRET`, `PROVISION_CONCURRENCY`, `START_CONCURRENCY`, `STOP_CONCURRENCY`, `DATA_DIR`, `DATA_HOST_PATH`,
+`DOCKER_HOST`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `ENABLE_AGENTS`, `WORKSPACE_UID` e as do gateway
+(`GATEWAY_*`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`). Significado de cada uma em [deploy/README.md](deploy/README.md).
+
+## Estrutura
+
+| Pasta | Conteúdo |
+|---|---|
+| `cmd/averitor`, `cmd/devidp` | Binário principal e login de teste |
+| `internal/` | Domínios: `apps`, `workspaces`, `recipes`, `publications`, `providers`, `runtime/docker`, `auth`, `scheduler`, `jobs`, `gateway` etc. |
+| `web/` | Frontend (embutido no binário) |
+| `workspace-image/` | Imagem e entrypoints do ambiente de edição |
+| `deploy/` | Dockerfile e composes de instalação |
+| `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes) |
+| `tests/` | `contract`, `integration`, `e2e`, `memory` |
+| `docs/` | Requisitos, manual de uso, integrações e guias técnicos |
+
+Veja também [MEMORY.md](MEMORY.md) (estado do projeto e decisões).

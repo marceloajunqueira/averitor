@@ -29,7 +29,7 @@ var safeAllowed = []string{
 
 // Comandos sempre negados na política "safe".
 var safeDenied = []string{
-	"rm -rf /", "rm -rf ~", "rm -rf *", "git push --force", "git push -f", "git reset --hard", "sudo", "curl | sh", "curl | bash", "wget | sh", "chmod -R 777",
+	"rm -rf /", "rm -rf ~", "rm -rf *", "git push", "git push --force", "git push -f", "git reset --hard", "sudo", "curl | sh", "curl | bash", "wget | sh", "chmod -R 777",
 	// curl que envia dados ou arquivos; só pega as opções logo depois de -s/-sL (opções depois da URL não são vistas)
 	"curl -s -X", "curl -s -d", "curl -s --data", "curl -s -F", "curl -s -T", "curl -s --upload-file",
 	"curl -sL -X", "curl -sL -d", "curl -sL --data", "curl -sL -F", "curl -sL -T", "curl -sL --upload-file",
@@ -60,7 +60,7 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 			"autoApprovalEnabled": true, "alwaysAllowReadOnly": true, "alwaysAllowReadOnlyOutsideWorkspace": true,
 			"alwaysAllowWrite": true, "alwaysAllowWriteOutsideWorkspace": true, "alwaysAllowWriteProtected": true,
 			"alwaysAllowExecute": true, "destructiveCommandGuardEnabled": false,
-			"allowedCommands": append([]string{"*"}, lists.Allow...), "deniedCommands": nonNil(lists.Deny),
+			"allowedCommands": append([]string{"*"}, lists.Allow...), "deniedCommands": append([]string{"git push"}, lists.Deny...), // só o botão de publicar envia ao repositório
 			"alwaysAllowMcp": true, "alwaysAllowModeSwitch": true, "alwaysAllowSubtasks": true, "alwaysAllowFollowupQuestions": false,
 		} {
 			global[k] = v
@@ -95,13 +95,6 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 		},
 		"globalSettings": global,
 	}, nil
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }
 
 // RenderZoo troca os placeholders do modelo pelos dados da chave de IA e devolve o arquivo de importação. O

@@ -57,6 +57,7 @@ type workspaceOps struct {
 	TTLEndsAt      string         `json:"ttlEndsAt,omitempty"`
 	MemBytes       int64          `json:"memBytes"`
 	CPUMillis      int64          `json:"cpuMillis"`
+	MemLimitBytes  int64          `json:"memLimitBytes"`
 	CPULimitMillis int64          `json:"cpuLimitMillis"`
 	DiskBytes      int64          `json:"diskBytes"`
 	DiskMeasuredAt string         `json:"diskMeasuredAt,omitempty"`
@@ -168,6 +169,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		if ver, err := a.Recipes.GetVersion(ctx, app.RecipeVersionID); err == nil {
 			if res, err := recipes.ParseResources(ver.Resources); err == nil {
 				row.DiskLimitBytes = int64(res.DiskMB) << 20
+				row.MemLimitBytes = int64(res.MemoryMB) << 20
 				row.CPULimitMillis = int64(res.CPUs * 1000)
 			}
 		}

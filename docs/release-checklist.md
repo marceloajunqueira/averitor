@@ -55,7 +55,7 @@ Medição por agente (a cada entrega; o plano de controle continua no orçamento
 
 | Data | Agente (versão) | Ocioso | Depois de uma sessão com comandos | Observação |
 |---|---|---|---|---|
-| 2026-10-09 | OpenCode 1.18.35 | 373 MB | 579 MB | `opencode web`, aarch64, modelo falso; cabe no padrão de 1024 MB da Receita |
+| 2026-10-09 | OpenCode 1.18.35 | 373 MB | 579 MB | `opencode web`, aarch64, modelo falso; cabe no padrão de 2048 MB da Receita (antes 1024 MB) |
 
 Interfaces de terceiros (FR-017 e FR-027): o Averitor não altera a interface do agente; cada lacuna é registrada aqui como exceção documentada.
 

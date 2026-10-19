@@ -4,7 +4,7 @@ package audit
 // evento, como nas demais ações (repo.push, workspace.stop...).
 const (
 	ActionSettingsLanguage = "settings.language" // idioma do sistema trocado: from, to
-	ActionWorkspaceSave    = "workspace.save"    // "Publicar alterações": files, result
+	ActionWorkspaceSave    = "workspace.save"    // "Publicar alterações": files, result e, se enviou, commits e summary (assuntos)
 	ActionWorkspacePreview = "workspace.preview" // "Pré-visualizar": result (started, already_running, unconfigured, failed)
 	ActionWorkspaceEnv     = "workspace.env"     // variáveis do ambiente local trocadas: names (sem os valores)
 	ActionAgentChanges     = "agent.changes"     // arquivos alterados no ambiente (caminhos, sem conteúdo)

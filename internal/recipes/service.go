@@ -31,7 +31,7 @@ type Resources struct {
 }
 
 // DefaultResources é usado quando a Receita não define limites.
-var DefaultResources = Resources{MemoryMB: 1024, CPUs: 1, DiskMB: 2048}
+var DefaultResources = Resources{MemoryMB: 2048, CPUs: 1, DiskMB: 2048}
 
 // ParseResources lê o JSON da versão e completa o que faltar com os padrões.
 func ParseResources(raw string) (Resources, error) {

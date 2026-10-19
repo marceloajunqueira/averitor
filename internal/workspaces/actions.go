@@ -77,7 +77,10 @@ type Changes struct {
 // SaveResult é o resultado de Save.
 type SaveResult struct {
 	Result string `json:"result"`
-	Commit string `json:"commit,omitempty"`
+	// Commits é quantos commits foram enviados e Summary, os assuntos deles (do mais recente ao mais antigo, até maxSummary).
+	Commits int      `json:"commits,omitempty"`
+	Summary []string `json:"summary,omitempty"`
+	Commit  string   `json:"commit,omitempty"`
 }
 
 // PreviewResult é o estado do app da prévia. Step detalha o andamento: deps (instalando as dependências) ou deps_failed.
@@ -352,6 +355,68 @@ func pathsOf(files []FileChange, max int) []string {
 	return out
 }
 
+// maxCommitFiles limita quantos arquivos o corpo do commit lista; o resumo do assunto sempre conta todos.
+const maxCommitFiles = 100
+
+// maxSummary limita os assuntos de commit guardados no resumo de um envio.
+const maxSummary = 50
+
+// parseNameStatus lê a saída de "git diff --name-status --no-renames -z" (par status, caminho).
+func parseNameStatus(out string) []FileChange {
+	var list []FileChange
+	parts := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(parts); i += 2 {
+		if parts[i] != "" {
+			list = append(list, FileChange{Path: parts[i+1], Status: statusOf(parts[i][0])})
+		}
+	}
+	return list
+}
+
+// commitMessage descreve o que mudou desde o último envio: o assunto traz as contagens e o corpo lista os arquivos
+// (A = novo, M = alterado, D = removido).
+func commitMessage(lang string, changes []FileChange) (subject, body string) {
+	counts := map[string]int{}
+	for _, c := range changes {
+		counts[c.Status]++
+	}
+	subject = i18n.T(lang, "commit.message", nil) + ": " + i18n.T(lang, "commit.summary", map[string]string{
+		"count":    strconv.Itoa(len(changes)),
+		"added":    strconv.Itoa(counts["added"]),
+		"modified": strconv.Itoa(counts["modified"]),
+		"deleted":  strconv.Itoa(counts["deleted"]),
+	})
+	letter := map[string]string{"added": "A", "modified": "M", "deleted": "D"}
+	var b strings.Builder
+	for i, c := range changes {
+		if i == maxCommitFiles {
+			b.WriteString(i18n.T(lang, "commit.more", map[string]string{"count": strconv.Itoa(len(changes) - maxCommitFiles)}))
+			b.WriteString("\n")
+			break
+		}
+		b.WriteString(letter[c.Status] + " " + c.Path + "\n")
+	}
+	return subject, strings.TrimRight(b.String(), "\n")
+}
+
+// pendingCommits conta os commits locais ainda não enviados e devolve os assuntos deles, do mais recente ao mais antigo.
+func (s *Service) pendingCommits(ctx context.Context, app *apps.App, branch string) (int, []string) {
+	out, err := s.git(ctx, app, "log", "--format=%s", "-z", "origin/"+branch+"..HEAD")
+	if err != nil {
+		return 0, nil
+	}
+	var all []string
+	for _, subj := range strings.Split(out, "\x00") {
+		if subj = strings.TrimSpace(subj); subj != "" {
+			all = append(all, subj)
+		}
+	}
+	if len(all) > maxSummary {
+		return len(all), all[:maxSummary]
+	}
+	return len(all), all
+}
+
 // Save grava o trabalho no repositório: commit com a identidade de quem edita e envio só em avanço rápido. Se o
 // repositório avançou por outro caminho, não mescla: o trabalho fica no commit local e a IA é quem oferece a mesclagem.
 func (s *Service) Save(ctx context.Context, u *users.User, appID string) (*SaveResult, error) {
@@ -366,6 +431,9 @@ func (s *Service) Save(ctx context.Context, u *users.User, appID string) (*SaveR
 	pre := s.changedFiles(ctx, app) // o que será salvo, antes de o commit zerar a diferença
 	res, files, err := s.save(ctx, u, app)
 	details := map[string]any{"files": files, "result": res.Result}
+	if res.Commits > 0 {
+		details["commits"], details["summary"] = res.Commits, res.Summary
+	}
 	s.record(ctx, u.OrgID, u.ID, audit.ActionWorkspaceSave, app.ID, details)
 	s.recordAgentActivity(ctx, u.OrgID, u.ID, app, pre)
 	if res.Result == SavePushed || res.Result == SaveConflict || res.Result == SaveUnreachable {
@@ -378,19 +446,15 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 	if _, err := s.git(ctx, app, "add", "-A"); err != nil {
 		return &SaveResult{Result: "error"}, 0, err
 	}
-	staged, err := s.git(ctx, app, "diff", "--cached", "--name-only", "-z")
+	staged, err := s.git(ctx, app, "diff", "--cached", "--name-status", "--no-renames", "-z")
 	if err != nil {
 		return &SaveResult{Result: "error"}, 0, err
 	}
-	files := 0
-	for _, p := range strings.Split(staged, "\x00") {
-		if p != "" {
-			files++
-		}
-	}
+	changes := parseNameStatus(staged)
+	files := len(changes)
 	if files > 0 {
-		msg := i18n.T(s.language(ctx, u.OrgID), "commit.message", nil)
-		if _, err := s.git(ctx, app, "commit", "-q", "-m", msg); err != nil {
+		subject, body := commitMessage(s.language(ctx, u.OrgID), changes)
+		if _, err := s.git(ctx, app, "commit", "-q", "-m", subject, "-m", body); err != nil {
 			return &SaveResult{Result: "error"}, files, err
 		}
 	}
@@ -410,6 +474,7 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 	if n, err := s.git(ctx, app, "rev-list", "--count", "HEAD..origin/"+branch); err == nil && strings.TrimSpace(n) != "0" {
 		return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
 	}
+	sent, subjects := s.pendingCommits(ctx, app, branch)
 	if _, err := s.git(ctx, app, "push", "-q", "origin", "HEAD:"+branch); err != nil {
 		if strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "rejected") {
 			return &SaveResult{Result: SaveConflict}, files, ErrRepoConflict
@@ -417,7 +482,9 @@ func (s *Service) save(ctx context.Context, u *users.User, app *apps.App) (*Save
 		return &SaveResult{Result: SaveUnreachable}, files, ErrRepoUnreachable
 	}
 	sha, _ := s.git(ctx, app, "rev-parse", "--short", "HEAD")
-	return &SaveResult{Result: SavePushed, Commit: strings.TrimSpace(sha)}, files, nil
+	res := &SaveResult{Result: SavePushed, Commit: strings.TrimSpace(sha), Commits: sent}
+	res.Summary = subjects
+	return res, files, nil
 }
 
 // SyncPublicationError mantém ~/.averitor/last-publication-error.txt igual à última publicação: com falha, grava o fim do

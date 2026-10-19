@@ -107,10 +107,13 @@ export class OperationsPage extends LitElement {
         font-size: 0.75rem;
       }
       .ws-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 12px;
+        display: grid;
+        gap: 6px;
         font-size: 0.8rem;
+      }
+      .meter {
+        display: grid;
+        gap: 3px;
       }
       .m {
         display: inline-flex;
@@ -214,10 +217,34 @@ export class OperationsPage extends LitElement {
     return [...list].sort((a, b) => key[this.sort](b) - key[this.sort](a));
   }
 
+  /** Medidor com o consumo e, quando há limite, uma barra com a fração usada (limitada a 100%). */
+  private meter(ico: IconName, label: string, text: string, fraction: number, title = '') {
+    const value = Math.min(100, Math.max(0, Math.round(fraction * 100)));
+    return html`<div class="meter" title=${title}>
+      <span class="m"><span class="sr">${label}</span>${icon(ico, 16)}${text}</span>
+      <div
+        class="bar"
+        role="meter"
+        aria-label=${label}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow=${value}
+      >
+        <span style="width:${value}%"></span>
+      </div>
+    </div>`;
+  }
+
   private workspace(w: WorkspaceOps) {
-    const diskPct =
-      w.diskLimitBytes > 0 ? Math.min(100, Math.round((w.diskBytes / w.diskLimitBytes) * 100)) : 0;
     const live = w.state === 'running'; // memória e CPU só existem com o ambiente ligado; o disco fica
+    const memText = live
+      ? `${mb(w.memBytes)}${w.memLimitBytes > 0 ? ` / ${mb(w.memLimitBytes)}` : ''}`
+      : w.memLimitBytes > 0
+        ? `— / ${mb(w.memLimitBytes)}`
+        : '—';
+    const memFraction = live && w.memLimitBytes > 0 ? w.memBytes / w.memLimitBytes : 0;
+    const cpuLimit = (w.cpuLimitMillis || 1000) / 1000;
+    const diskFraction = w.diskLimitBytes > 0 ? w.diskBytes / w.diskLimitBytes : 0;
     return html`<div class="ws">
       <div class="ws-head">
         <span class="appico">${icon('code', 18)}</span>
@@ -230,24 +257,26 @@ export class OperationsPage extends LitElement {
         >
       </div>
       <div class="ws-meta">
-        <span class="m"
-          ><span class="sr">${t('operations.ws.mem')}</span
-          >${icon('memory', 16)}${live ? mb(w.memBytes) : '—'}</span
-        >
-        <span class="m"
-          ><span class="sr">${t('operations.ws.cpu')}</span>${icon('speed', 16)}<span
-            title=${t('operations.ws.cpu_title', { limit: (w.cpuLimitMillis || 1000) / 1000 })}
-            >${live ? pct(cpuPercent(w)) : '—'}</span
-          ></span
-        >
-        <span
-          class="m"
-          title=${w.diskMeasuredAt ? t('operations.ws.disk_title', { when: new Date(w.diskMeasuredAt).toLocaleString() }) : ''}
-          ><span class="sr">${t('operations.ws.disk')}</span>${icon('disk', 16)}${mb(w.diskBytes)} /
-          ${mb(w.diskLimitBytes)}</span
-        >
+        ${this.meter('memory', t('operations.ws.mem'), memText, memFraction)}
+        ${this.meter(
+          'speed',
+          t('operations.ws.cpu'),
+          live
+            ? `${pct(cpuPercent(w))} / ${cpuLimit.toLocaleString('pt-BR')} CPU`
+            : `— / ${cpuLimit.toLocaleString('pt-BR')} CPU`,
+          live ? cpuPercent(w) / 100 : 0,
+          t('operations.ws.cpu_title', { limit: cpuLimit }),
+        )}
+        ${this.meter(
+          'disk',
+          t('operations.ws.disk'),
+          `${mb(w.diskBytes)} / ${mb(w.diskLimitBytes)}`,
+          diskFraction,
+          w.diskMeasuredAt
+            ? t('operations.ws.disk_title', { when: new Date(w.diskMeasuredAt).toLocaleString() })
+            : '',
+        )}
       </div>
-      <div class="bar" role="presentation"><span style="width:${diskPct}%"></span></div>
       ${w.inUseBy ? html`<span class="m small">${icon('person', 16)}${t('my_apps.in_use_by', { name: w.inUseBy })}</span>` : nothing}
       ${w.ttlEndsAt ? html`<span class="m small muted">${icon('clock', 16)}${t('operations.ttl_ends', { when: new Date(w.ttlEndsAt).toLocaleString() })}</span>` : nothing}
       <div class="ws-foot">
@@ -315,7 +344,11 @@ export class OperationsPage extends LitElement {
         <section class="panel" role="group" aria-label=${t('operations.queue.title')}>
           <h2>${t('operations.queue.title')}</h2>
           ${this.queue.map((q) =>
-            this.row(queueIcons[q.class] ?? 'build', t(`operations.queue.${q.class}`), `${q.running}/${q.limit}`),
+            this.row(
+              queueIcons[q.class] ?? 'build',
+              t(`operations.queue.${q.class}`),
+              `${q.running}/${q.limit}`,
+            ),
           )}
         </section>
       </div>

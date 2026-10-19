@@ -263,6 +263,14 @@ func (s *Service) Open(ctx context.Context, u *users.User, appID string) (*OpenR
 	if ws.State == apps.StatePreparing {
 		return nil, ErrNotReady
 	}
+	if ws.State == apps.StateRunning && !s.containerAlive(ctx, ws.AppID) {
+		// o contêiner morreu (por exemplo, SIGKILL por falta de memória) com o banco ainda dizendo "ligado": sem
+		// isto toda abertura falha ao gravar a identidade e o ambiente nunca religa
+		if err := s.markStopped(ctx, ws); err != nil {
+			return nil, err
+		}
+		ws.State = apps.StateStopped
+	}
 	st, err := s.Settings.Get(ctx, u.OrgID)
 	if err != nil {
 		return nil, err
@@ -901,6 +909,34 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return firstErr
 }
 
+// containerAlive diz se o contêiner do app está em execução; se não conseguir consultar, presume que sim.
+func (s *Service) containerAlive(ctx context.Context, appID string) bool {
+	running, err := s.Runtime.Reconcile(ctx)
+	if err != nil {
+		return true
+	}
+	for _, r := range running {
+		if r.AppID == appID {
+			return r.Running
+		}
+	}
+	return false
+}
+
+// markStopped registra no banco que o contêiner não existe mais: fecha as janelas, libera o bloqueio e marca parado.
+func (s *Service) markStopped(ctx context.Context, ws *apps.Workspace) error {
+	s.forgetReady(ws.AppID)
+	if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
+		return err
+	}
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
+		return err
+	}
+	_ = s.Apps.SetTTLStart(ctx, ws.ID, "")
+	_ = s.Lock.Release(ctx, ws.ID)
+	return nil
+}
+
 // Reconcile alinha o banco com os contêineres existentes (após reiniciar o Averitor ou o servidor).
 func (s *Service) Reconcile(ctx context.Context) error {
 	running, err := s.Runtime.Reconcile(ctx)
@@ -932,14 +968,9 @@ func (s *Service) Reconcile(ctx context.Context) error {
 					}
 				}
 			case ws.State == apps.StateRunning || ws.State == apps.StateStarting || ws.State == apps.StateStopping:
-				if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
+				if err := s.markStopped(ctx, &ws); err != nil {
 					return err
 				}
-				if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
-					return err
-				}
-				_ = s.Apps.SetTTLStart(ctx, ws.ID, "")
-				_ = s.Lock.Release(ctx, ws.ID)
 			}
 		}
 	}

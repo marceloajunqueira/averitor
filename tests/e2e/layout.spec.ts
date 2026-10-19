@@ -238,6 +238,7 @@ test('Operação: o estado "na fila" não cobre o nome do app no card', async ({
             activity: { kind: "provision", queued: true, position: 11 },
             memBytes: 0,
             cpuMillis: 0,
+            memLimitBytes: 2048 << 20,
             diskBytes: 0,
             diskLimitBytes: 2048 << 20,
             workspaceId: "w1",

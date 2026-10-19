@@ -277,6 +277,8 @@ export interface WorkspaceOps {
   ttlEndsAt?: string;
   memBytes: number;
   cpuMillis: number;
+  /** Limite de memória da Receita em bytes. */
+  memLimitBytes: number;
   /** Limite de CPU da Receita em milinúcleos (1000 = 1 CPU). */
   cpuLimitMillis: number;
   diskBytes: number;

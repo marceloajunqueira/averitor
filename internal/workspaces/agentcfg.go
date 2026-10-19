@@ -109,7 +109,8 @@ func commandRules(policy string, lists approvalLists) ordered {
 	if policy == recipes.ApprovalFull {
 		deny = append([]string{}, lists.Deny...)
 	}
-	deny = append(deny, "*/run/averitor/*", "*/run/averitor")
+	// só o botão de publicar envia ao repositório; a IA apenas faz commits locais
+	deny = append(deny, "git push", "git push *", "*/run/averitor/*", "*/run/averitor")
 	for _, c := range sortedUnique(deny) {
 		add(c, "deny")
 	}
