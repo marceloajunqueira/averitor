@@ -14,7 +14,8 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
    de edição com IA e reserva o endereço de publicação. Etapas idempotentes, com "Tentar de novo".
 2. **Trabalhar e publicar**: o usuário abre o ambiente no navegador, edita com a IA e publica; o envio ao repositório
    sai em nome de quem detém o ambiente.
-3. **Administrar Receitas**: define agente, recursos (padrão 2048 MB de memória, 1 CPU, 2048 MB de disco), imagem opcional e
+3. **Administrar Receitas**: define agente, recursos (memória, CPU e disco; em branco valem os **padrões escolhidos
+   em Configurações**, de fábrica 2048 MB, 1 CPU e 2048 MB), imagem opcional e
    liberação por área. A troca de agente não perde o trabalho.
 4. **Login único e acesso por área**: OIDC e outros provedores; domínios de e-mail autorizados; primeiro acesso por
    `BOOTSTRAP_TOKEN`.
@@ -28,10 +29,18 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
 11. **Histórico completo ao publicar**: a IA faz commits **locais** a cada mudança coerente, com mensagem
     descritiva, e nunca envia (`git push` é negado nas regras de comando). O botão de publicar salva o que sobrou
     num commit cujo assunto conta os arquivos novos, alterados e removidos e cujo corpo os lista (`A`/`M`/`D`, até
-    100), envia **todos** os commits e registra na auditoria quantos foram e os assuntos (até 50).
-12. **Consumo por ambiente no painel Operação**: memória, CPU e disco de cada app, cada um com barra proporcional ao
+    100), envia **todos** os commits e registra na auditoria quantos foram e os assuntos (até 50). A confirmação
+    mostra só um resumo curto dos commits e deixa a lista de arquivos recolhida.
+12. **Variáveis do teste aplicadas ao app**: salvar as variáveis (botão **Variáveis**) reinicia sozinho o app da
+    prévia se ele estiver rodando, e o botão **Reiniciar app** da barra do editor força o reinício (encerra o app
+    anterior, libera a porta e o inicia de novo lendo o `.env`). Sem comando de início na Receita não há como reiniciar.
+13. **Consumo por ambiente no painel Operação**: memória, CPU e disco de cada app, cada um com barra proporcional ao
     limite da Receita.
-13. **Agentes de conversa**: Zoo Code, GitHub Copilot e OpenCode (opt-in com `ENABLE_AGENTS`); uso visível e
+14. **Testes com cenários reais em todo app**: a IA deve sempre construir e executar o máximo de testes possível,
+    usando o app de verdade no navegador. A regra vai no `AGENTS.md` de todo ambiente (qualquer agente e qualquer
+    Receita) e o **Chromium** (com `chromedriver`, `pytest`, Playwright e Selenium para Python) já vem na imagem
+    do ambiente, sem baixar outro navegador. O comando de testes comuns roda sem pedir aprovação na política segura.
+15. **Agentes de conversa**: Zoo Code, GitHub Copilot e OpenCode (opt-in com `ENABLE_AGENTS`); uso visível e
     controlável pelo admin.
 
 **Regras e casos especiais**
@@ -48,10 +57,14 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
 - Averitor em um único contêiner (binário Go + frontend embutido) com **menos de 512 MB** de memória
   (`tests/memory`); nenhuma dependência nova sem medir o impacto (ver [release-checklist.md](release-checklist.md)).
 - Acesso ao Docker só pelo `docker-socket-proxy` (contêineres, redes, imagens, exec); volumes, swarm e sistema negados.
+- Imagem do ambiente com o Chromium do Debian (amd64 e arm64), `--no-sandbox --headless=new --disable-gpu` por padrão
+  (`workspace-image/chromium-averitor.conf`): cerca de 0,6 GB a mais descompactada. Em uso, um navegador consome
+  algumas centenas de MB: a memória padrão de 2048 MB comporta o editor, o app e um teste no navegador.
 - Ambiente por app: rede própria, sem socket do Docker, sem `--privileged`, capacidades reduzidas, sem swap, limite
   de processos, memória e CPU vindos da Receita.
 - Banco SQLite (pool de leitura e escrita); dados em `DATA_DIR` (backup: veja [deploy/README.md](../deploy/README.md)).
 - Provedores externos atrás de `RepoProvider` e `Publisher`, com erros de código estável e sem segredo em logs
   ([providers.md](providers.md)).
 - Nada de endereço, organização ou domínio fixo no código (`scripts/decoupling-check.sh`).
-- Testes: Go (`make test`), contrato (`tests/contract`), integração, e2e Playwright, memória.
+- Testes: Go (`make test`), contrato (`tests/contract`), integração, e2e Playwright (`make test-e2e`), memória e
+  suíte contra uma instância instalada (`make test-remote`). O CI roda tudo a cada push e pull request.

@@ -13,7 +13,14 @@ O AGENTS.md de cada ambiente é montado pelo Averitor a partir de blocos (`inter
 7. **Instruções da Receita**: o texto livre do admin, sob o título "Instruções desta Receita". É só para o que for realmente extra; o que faz parte do fluxo normal tem lista própria.
 8. **Este app**: nome e pasta de trabalho.
 
-Nos agentes de conversa (OpenCode) a plataforma ainda acrescenta, no fim, o apêndice com idioma e botões do Averitor.
+**Em todo AGENTS.md, de qualquer agente e de qualquer Receita (inclusive as de texto livre)**, a plataforma acrescenta no fim a seção
+"Testes com cenários reais (sempre)" (chave `agents.tests` em `internal/i18n/catalogs/`, aplicada por `workspaces.WithTestRules`): a IA deve
+construir e executar o máximo de testes possível, usando o app de verdade no Chromium que já vem na imagem (Playwright com `channel: 'chrome'`,
+Selenium ou `chromium --headless`), guardar os testes em `tests/`, documentá-los no README.md e registrar no MEMORY.md o que foi validado.
+Essa seção vale sobre o texto da Receita; a opção `tests` abaixo só acrescenta o pedido de testes das regras de negócio e fica redundante.
+As stacks `streamlit` (pytest e Playwright para Python) e `react` (Vitest e `@playwright/test`) trazem o passo a passo da própria tecnologia.
+
+Nos agentes de conversa (OpenCode) a plataforma ainda acrescenta, depois dessa seção, o apêndice com idioma e botões do Averitor.
 O uso dos botões da barra do topo é fixo (núcleo e apêndice) e não precisa estar no texto da Receita. Um exemplo de instruções realmente extras está em [agents-exemplo.md](agents-exemplo.md).
 
 Marcadores trocados nos blocos da plataforma (nunca no texto livre da Receita):

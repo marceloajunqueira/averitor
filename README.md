@@ -11,9 +11,12 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 
 ## Testar
 
-- `make test` (Go: `./cmd/... ./internal/... ./tests/...`)
-- `make lint` (go vet + lint do frontend); `make fmt`
-- E2E do frontend: `tests/e2e` (Playwright). Orçamento de memória: `tests/memory`.
+- `make test` (Go: `./cmd/... ./internal/... ./tests/...`; use `TEST_DOCKER=1` para os testes com Docker)
+- `make lint` (go vet + lint do frontend); `make fmt`; frontend: `cd web && npm test`
+- `make test-e2e`: Playwright (`tests/e2e`, com a API simulada; instala o Chromium)
+- `make test-remote`: testes contra uma instância instalada (a VPS de testes), veja [tests/remote/README.md](tests/remote/README.md)
+- Orçamento de memória: `tests/memory`
+- CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) roda frontend, Go, Go com Docker e e2e a cada push e pull request.
 - Lista de entrega: [docs/release-checklist.md](docs/release-checklist.md)
 
 ## Variáveis de ambiente
@@ -33,7 +36,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 | `workspace-image/` | Imagem e entrypoints do ambiente de edição |
 | `deploy/` | Dockerfile e composes de instalação |
 | `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes) |
-| `tests/` | `contract`, `integration`, `e2e`, `memory` |
+| `tests/` | `contract`, `integration`, `e2e`, `memory`, `remote` (contra uma instância instalada) |
 | `docs/` | Requisitos, manual de uso, integrações e guias técnicos |
 
 Veja também [MEMORY.md](MEMORY.md) (estado do projeto e decisões).

@@ -22,7 +22,7 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 - OpenCode: cerca de 370 MB ocioso e 580 MB após uma sessão; o padrão de 2048 MB da Receita comporta o agente e o editor com o
   Copilot. Receitas antigas que gravaram 1024 MB explicitamente continuam com esse limite: com o editor e o Copilot
   abertos ele estoura, o kernel mata o maior processo (SIGKILL, código 137) e aparece "Remote Extension host
-  terminated unexpectedly". Aumente a memória da Receita.
+  terminated unexpectedly". Aumente a memória da Receita ou o padrão em **Configurações**.
 - O Averitor deve ficar abaixo de 512 MB; Docker só pelo proxy.
 
 ## Falhas comuns
@@ -32,6 +32,6 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 | `provider.credentials_invalid` | Token expirado ou sem permissão | Atualize a credencial em **Integrações** e use **Testar conexão** |
 | `provider.unreachable` | Rede ou 5xx do provedor | Verifique o endereço (no Coolify, o interno `http://coolify:8080`) e tente de novo |
 | "sem credencial do Gitea para enviar alterações" / `could not read Username` | O token da pessoa ainda não foi gravado no ambiente | Sair e entrar de novo no Averitor e reabrir o editor |
-| "o ambiente encerrou logo ao iniciar (código 137)" | Contêiner morto por SIGKILL, em geral por memória | Aumente a memória da Receita; a próxima abertura religa sozinha |
+| "o ambiente encerrou logo ao iniciar (código 137)" | Contêiner morto por SIGKILL, em geral por memória | Aumente a memória da Receita (ou o padrão em **Configurações**); a próxima abertura religa sozinha |
 | Credenciais não abrem após migrar | `SECRET_KEY` diferente da original | Restaure a chave original |
 | Ambientes não montam a pasta dos apps | `DATA_HOST_PATH` incorreto | Deixe em branco (autodetecção) ou aponte o caminho do host |

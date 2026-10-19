@@ -9,7 +9,8 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
    `BOOTSTRAP_ADMIN_EMAIL`.
 2. Em **Integrações**, escolha a origem do código (Gitea ou GitHub) e o destino de publicação (Coolify) e use
    **Testar conexão**. A aba **Provedores de login** define os domínios de e-mail autorizados.
-3. Em **Chaves de IA**, cadastre o modelo de IA. Em **Configurações**, ajuste tempos, limites e idioma;
+3. Em **Chaves de IA**, cadastre o modelo de IA. Em **Configurações**, ajuste tempos, limites, idioma e os
+   **Recursos padrão dos ambientes** (memória, CPU e disco das Receitas que os deixam em branco);
    em **Personalização**, logotipo e cor.
 4. Crie uma **área**, adicione as pessoas, libere a **Receita** para ela e crie o primeiro app (Receita + nome + área).
 
@@ -27,8 +28,21 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 3. Ao fechar, o ambiente continua ligado por um tempo de carência e depois desliga. O trabalho fica guardado e ele
    religa ao abrir de novo.
 
+## Variáveis do teste e reinício do app
+
+- O botão **Variáveis** grava o `.env` do app. O app só lê as variáveis quando **inicia**: por isso, se ele estiver
+  rodando, o Averitor o reinicia sozinho ao salvar e avisa "O app foi reiniciado".
+- Para forçar o reinício a qualquer momento, use **Reiniciar app** na barra do editor e depois **Pré-visualizar**.
+  O app anterior é encerrado e a porta é liberada. Se a Receita não tem comando de início, o botão avisa que não há
+  como reiniciar por ali (peça à IA para reiniciar o app).
+- As variáveis da **publicação** (site oficial) são outras: ficam na tela de Publicação do app e só valem depois de
+  **Aplicar**.
+
 ## Publicar e gerir a publicação
 
+- Ao clicar em **Publicar alterações**, o painel mostra um resumo curto: quantos commits serão enviados e os
+  assuntos dos 5 mais recentes (mais "… e mais N"), incluindo as alterações ainda sem commit, que viram um commit
+  novo. Os arquivos ficam numa seção **Arquivos alterados (N)**, fechada; clique para abrir a lista (com rolagem).
 - Publique pelo painel do app. A IA registra o trabalho em commits locais, com mensagens que explicam cada
   mudança; ao publicar, o Averitor envia todos eles e salva num último commit o que ainda estava solto (com a lista
   de arquivos novos `A`, alterados `M` e removidos `D`). A **Auditoria** mostra quantos commits foram enviados e os
@@ -47,7 +61,8 @@ falha na imagem do ambiente.
 token da sua conta é regravado ao abrir.
 
 **Aparece "Remote Extension host terminated unexpectedly".** O editor ficou sem memória e o sistema matou o processo.
-Feche a janela e abra de novo; o admin deve aumentar a memória da Receita (2048 MB ou mais). No painel **Operação**,
+Feche a janela e abra de novo; o admin deve aumentar a memória da Receita ou o padrão em **Configurações** (2048 MB ou mais); vale na próxima vez
+que o ambiente ligar, então desligue e abra de novo. No painel **Operação**,
 a barra de memória do app mostra se ele está perto do limite.
 
 **Fiquei na fila para abrir.** O Averitor limita quantos ambientes ligam ao mesmo tempo; aguarde a sua vez. O admin vê
