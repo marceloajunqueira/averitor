@@ -21,19 +21,21 @@ averitor_prepare_repo
 # 3b. Spec Kit: copia da imagem os modelos (.specify) e os comandos do chat do agente da Receita (.github/skills no Copilot,
 # .roo/commands no Zoo Code) para a pasta do app. Cada parte é copiada uma única vez (só se ainda não existir); depois disso os
 # arquivos são do app, versionados e editáveis.
+#
+# Por enquanto o Spec Kit só é instalado para o GitHub Copilot: nos demais agentes (Zoo Code, OpenCode) ele fica desativado,
+# porque os comandos entravam no contexto de toda chamada e pesavam no limite de tokens por minuto da API.
 averitor_install_speckit() {
   local src=/opt/speckit marker
   [ -d "$src/common" ] || return 0
+  [ "$AGENT" = "github-copilot" ] || return 0
   if [ ! -e "$WORKDIR/.specify" ]; then
     cp -r "$src/common/." "$WORKDIR/" || echo "aviso: não foi possível copiar o Spec Kit" >&2
   fi
-  if [ "$AGENT" = "github-copilot" ]; then
-    marker=".github/skills/speckit-plan"
-    [ -e "$WORKDIR/$marker" ] || cp -r "$src/copilot/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
-  else
-    marker=".roo/commands/speckit-plan.md"
-    [ -e "$WORKDIR/$marker" ] || cp -r "$src/zoo/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
-  fi
+  marker=".github/skills/speckit-plan"
+  [ -e "$WORKDIR/$marker" ] || cp -r "$src/copilot/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
+  # Para reativar no Zoo Code, volte a tratar AGENT=zoo-code acima e use este bloco:
+  # marker=".roo/commands/speckit-plan.md"
+  # [ -e "$WORKDIR/$marker" ] || cp -r "$src/zoo/." "$WORKDIR/" || echo "aviso: não foi possível copiar os comandos do Spec Kit" >&2
 }
 averitor_install_speckit
 
