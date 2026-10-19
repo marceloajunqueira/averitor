@@ -33,10 +33,11 @@ func APIBase(apiBase string) string {
 
 // ManifestURLs reúne os endereços do Averitor que o GitHub usa depois do registro do App.
 type ManifestURLs struct {
-	Home     string // página inicial do App (endereço público do Averitor)
-	Redirect string // para onde o GitHub volta com o código de conversão
-	Login    string // retorno do login (/auth/callback)
-	Setup    string // para onde o GitHub volta depois de instalar o App (organização)
+	Home      string // página inicial do App (endereço público do Averitor)
+	Redirect  string // para onde o GitHub volta com o código de conversão
+	Login     string // retorno do login (/auth/callback)
+	AppsLogin string // retorno do login dos apps publicados (/apps-auth/callback)
+	Setup     string // para onde o GitHub volta depois de instalar o App (organização)
 	// Authorized recebe o código de autorização quando o App é instalado em conta pessoal.
 	Authorized string
 }
@@ -51,7 +52,7 @@ func Manifest(name string, u ManifestURLs, personal bool) map[string]any {
 		"name":            name,
 		"url":             u.Home,
 		"redirect_url":    u.Redirect,
-		"callback_urls":   []string{u.Login},
+		"callback_urls":   []string{u.Login, u.AppsLogin},
 		"setup_url":       u.Setup,
 		"public":          true,
 		"hook_attributes": map[string]any{"url": u.Home, "active": false},
@@ -64,7 +65,7 @@ func Manifest(name string, u ManifestURLs, personal bool) map[string]any {
 		// em conta pessoal o token de instalação não cria repositórios: ao instalar, o GitHub pede a autorização do
 		// dono e volta ao Authorized com o código; o setup_url é ignorado nesse modo
 		m["request_oauth_on_install"] = true
-		m["callback_urls"] = []string{u.Authorized, u.Login}
+		m["callback_urls"] = []string{u.Authorized, u.Login, u.AppsLogin}
 		delete(m, "setup_url")
 	}
 	return m

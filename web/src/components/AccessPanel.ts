@@ -5,7 +5,7 @@ import type { AccessMode, AccessView } from '../api/types';
 import { chipPicker, pageStyles, textField } from './ui';
 import { t } from '../i18n';
 
-const MODES: AccessMode[] = ['areas', 'emails', 'public'];
+const MODES: AccessMode[] = ['areas', 'emails', 'domain', 'public'];
 
 /** Quebra o texto do campo em e-mails (um por linha, ou separados por vírgula, ponto e vírgula ou espaço). */
 function parseEmails(text: string): string[] {
@@ -17,7 +17,7 @@ function parseEmails(text: string): string[] {
   return out;
 }
 
-/** Quem pode abrir o app publicado: áreas escolhidas, e-mails específicos ou público (só o administrador). */
+/** Quem pode abrir o app publicado: áreas escolhidas, e-mails específicos, o domínio do login ou público (só o administrador). */
 @customElement('access-panel')
 export class AccessPanel extends LitElement {
   static override styles = [
@@ -109,6 +109,7 @@ export class AccessPanel extends LitElement {
     const v = this.view;
     if (!v || this.busy || !this.dirty) return false;
     if (this.mode === 'public') return v.canPublic && this.confirmed;
+    if (this.mode === 'domain') return v.canDomain;
     return this.areaIds.length > 0;
   }
 
@@ -173,7 +174,7 @@ export class AccessPanel extends LitElement {
       }
       <p class="muted">${t('access.hint')}</p>
       <div class="modes" role="radiogroup" aria-label=${t('access.title')}>
-        ${MODES.map((m) => this.renderMode(v, m))}
+        ${MODES.filter((m) => m !== 'domain' || v.domains.length > 0 || v.mode === 'domain').map((m) => this.renderMode(v, m))}
       </div>
       ${
         this.mode === 'public' && v.canPublic
@@ -199,7 +200,7 @@ export class AccessPanel extends LitElement {
   }
 
   private renderMode(v: AccessView, m: AccessMode) {
-    const locked = m === 'public' && !v.canPublic;
+    const locked = (m === 'public' && !v.canPublic) || (m === 'domain' && !v.canDomain);
     const selected = this.mode === m;
     return html`<div class="mode" data-selected=${selected} data-disabled=${locked}>
       <input
@@ -215,11 +216,16 @@ export class AccessPanel extends LitElement {
           ><strong>${t(`access.mode.${m}`)}</strong>
           <span class="muted">${t(`access.mode.${m}.hint`)}</span></label
         >
-        ${locked ? html`<span class="muted">${t('access.public_admin_only')}</span>` : nothing}
+        ${locked ? html`<span class="muted">${t(this.lockedKey(m))}</span>` : nothing}
         ${selected && m === 'areas' ? this.renderAreas(v) : nothing}
         ${selected && m === 'emails' ? this.renderEmails(v) : nothing}
+        ${selected && m === 'domain' && v.domains.length > 0 ? html`<span class="muted">${t('access.domain_list', { domains: v.domains.join(', ') })}</span>` : nothing}
       </span>
     </div>`;
+  }
+
+  private lockedKey(m: AccessMode): string {
+    return m === 'domain' ? 'access.domain_unavailable' : 'access.public_admin_only';
   }
 
   private renderAreas(v: AccessView) {

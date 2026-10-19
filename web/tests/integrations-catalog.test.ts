@@ -101,11 +101,12 @@ describe('catálogo de integrações', () => {
     expect(f.createOnly).toEqual(['manifest']);
   });
 
-  it('login com GitHub: só liga com domínios de e-mail; desligado não exige', () => {
+  it('login com GitHub: os domínios são opcionais (em branco, só entram pessoas cadastradas)', () => {
     const g = byId('login-github');
     const v = { ...initialValues(g), clientId: 'Iv1.x', credentials: 's' };
-    expect(missingField(g, v, false)).toBe('integrations.field.allowed_domains');
+    expect(missingField(g, v, false)).toBe('');
     expect(missingField(g, { ...v, enabled: 'false' }, false)).toBe('');
+    expect(buildPayload(g, v).config.allowedEmailDomains ?? []).toEqual([]);
     const p = buildPayload(g, { ...v, allowedEmailDomains: 'acme.com', enabled: 'true' });
     expect(p.config).toEqual({
       clientId: 'Iv1.x',

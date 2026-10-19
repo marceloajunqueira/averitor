@@ -12,6 +12,7 @@ import (
 // Códigos estáveis (contracts/rest-api.md).
 const (
 	CodeDomainNotAllowed = "auth.domain_not_allowed"
+	CodeNotRegistered    = "auth.not_registered"
 	CodeSetupInvalid     = "auth.setup_invalid"
 	CodeRateLimited      = "rate_limited"
 	CodeAppNameTaken     = "app.name_taken"
@@ -64,6 +65,7 @@ const (
 	CodeAccessDomainNotAllowed     = "access.domain_not_allowed"
 	CodeAccessExternal             = "access.external"
 	CodeAccessPublicAdminOnly      = "access.public_admin_only"
+	CodeAccessNoDomains            = "access.no_domains"
 	CodeAccessAreaInvalid          = "access.area_invalid"
 	CodeAccessAreaNotAllowed       = "access.area_not_allowed"
 	CodeAccessNoAreas              = "access.no_areas"

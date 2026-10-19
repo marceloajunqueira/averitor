@@ -64,7 +64,7 @@ func TestGitHubOAuthRefusesUnverifiedEmails(t *testing.T) {
 	}
 }
 
-func TestGitHubLoginConnectionIsDisabledUntilEnabledAndNeedsDomains(t *testing.T) {
+func TestGitHubLoginConnectionIsDisabledUntilEnabledAndDomainsAreOptional(t *testing.T) {
 	l, svc, org := newLogins(t)
 	ctx := context.Background()
 	srv := fakeGitHubOAuth(t, `[]`)
@@ -85,8 +85,9 @@ func TestGitHubLoginConnectionIsDisabledUntilEnabledAndNeedsDomains(t *testing.T
 	if _, _, err := l.Provider(ctx, org, gh.ID); err != ErrNoLogin {
 		t.Fatalf("desligado = %v", err)
 	}
-	if _, err := svc.Update(ctx, org, gh.ID, connections.Input{Config: json.RawMessage(`{"clientId":"cid","baseUrl":"` + srv.URL + `","enabled":true}`)}); err == nil {
-		t.Fatal("ligar o login com GitHub sem domínios deveria falhar")
+	// sem domínios o login liga: nesse caso só entram pessoas já cadastradas (conferido no callback do portal)
+	if _, err := svc.Update(ctx, org, gh.ID, connections.Input{Config: json.RawMessage(`{"clientId":"cid","baseUrl":"` + srv.URL + `","enabled":true}`)}); err != nil {
+		t.Fatalf("ligar o login com GitHub sem domínios deve valer: %v", err)
 	}
 	if _, err := svc.Update(ctx, org, gh.ID, connections.Input{Config: json.RawMessage(`{"clientId":"cid","baseUrl":"` + srv.URL + `","enabled":true,"allowedEmailDomains":["acme.com"]}`)}); err != nil {
 		t.Fatal(err)

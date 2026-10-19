@@ -37,6 +37,7 @@ const (
 	// Quem entra num app protegido: administradores mais as áreas escolhidas, ou mais as pessoas liberadas por e-mail.
 	AccessAreas  = "areas"
 	AccessEmails = "emails"
+	AccessDomain = "domain"
 )
 
 // App é um produto criado a partir de uma Receita.
@@ -61,7 +62,7 @@ type App struct {
 	PublicationMgmtEnabled bool   // libera a gestão da publicação aos membros da área
 	Visibility             string // protected, public ou unmanaged
 	PinnedCommit           string // vazio = segue o ramo publicado
-	AccessMode             string // areas ou emails (quem entra no app protegido); público é Visibility = public
+	AccessMode             string // areas, emails ou domain (quem entra no app protegido); público é Visibility = public
 }
 
 // Workspace é o ambiente de edição único do app.
@@ -86,7 +87,8 @@ func NewRepo(d *db.DB) *Repo { return &Repo{db: d} }
 
 const appCols = `id, org_id, area_id, COALESCE(folder_id, ''), COALESCE(ai_key_id, ''), recipe_id, recipe_version_id, name, repo_ref, publisher_ref,
 	public_url, terminal_enabled, last_publication_status, COALESCE(last_publication_at, ''), COALESCE(created_by, ''), created_at,
-	publication_mgmt_enabled, visibility, pinned_commit, access_mode`
+	publication_mgmt_enabled, visibility, pinned_commit,
+	CASE WHEN access_domain = 1 THEN 'domain' ELSE access_mode END`
 
 func scanApp(row interface{ Scan(...any) error }) (*App, error) {
 	var a App

@@ -119,14 +119,8 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 			domains = append(domains, d)
 		}
 		cfg["allowedEmailDomains"] = domains
-		enabled, set := cfg["enabled"].(bool)
-		if !set {
-			enabled = true
+		if _, set := cfg["enabled"].(bool); !set {
 			cfg["enabled"] = true
-		}
-		// qualquer pessoa do mundo tem conta no GitHub: o login por ele só liga com domínios definidos
-		if provider == "github" && enabled && len(domains) == 0 {
-			return nil, &FieldError{Field: "allowedEmailDomains"}
 		}
 	case kind == KindRepo && provider == "github" && str("authMode") == "app":
 		if n, err := strconv.ParseInt(str("appId"), 10, 64); err != nil || n <= 0 {

@@ -129,6 +129,7 @@ func (a *GitHubAppAPI) register(w http.ResponseWriter, r *http.Request) {
 		Home:       a.PublicURL,
 		Redirect:   a.PublicURL + "/api/v1/github-app/callback",
 		Login:      a.PublicURL + "/auth/callback",
+		AppsLogin:  a.PublicURL + "/apps-auth/callback",
 		Setup:      a.PublicURL + "/admin/integrations?github_installed=1",
 		Authorized: a.PublicURL + "/api/v1/github-app/authorized",
 	}, org == ""))

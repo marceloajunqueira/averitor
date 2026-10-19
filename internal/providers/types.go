@@ -237,6 +237,8 @@ type AccessSpec struct {
 	Host   string   // host do app, sem esquema
 	Public bool     // qualquer pessoa entra (bypass), sem login
 	Emails []string // quem entra quando não é público (minúsculas, sem repetição)
+	// Domains libera também qualquer e-mail destes domínios (minúsculas, sem repetição).
+	Domains []string
 }
 
 // RemoteAccess guarda o que o provedor de acesso criou para um app; vazio = ainda não existe lá.

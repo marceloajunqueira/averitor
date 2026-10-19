@@ -396,3 +396,81 @@ func TestGatewayStatusFollowsTheEnvironmentConfiguration(t *testing.T) {
 		t.Fatalf("só o admin vê = %d", rr.Code)
 	}
 }
+
+// "Aberto para o domínio": qualquer pessoa dos domínios do login dos apps entra; quem gere o acesso escolhe, e só com domínios definidos.
+func TestAppAccessOpenToTheDomain(t *testing.T) {
+	e := newPubAPIEnv(t)
+	ctx := context.Background()
+	path := e.path("/publication/access")
+	area := e.area
+	_ = e.apps.SetPublicationMgmtEnabled(ctx, e.app.ID, true)
+	body := `{"mode":"domain","areaIds":["` + area + `"]}`
+
+	// sem domínios no login a opção não existe
+	if got := e.call("GET", path, e.admin, ""); !strings.Contains(got.Body.String(), `"canDomain":false`) || !strings.Contains(got.Body.String(), `"domains":[]`) {
+		t.Fatalf("sem domínios = %d %s", got.Code, got.Body)
+	}
+	if rr := e.call("PUT", path, e.admin, body); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "access.no_domains") {
+		t.Fatalf("domínio sem domínios definidos = %d %s", rr.Code, rr.Body)
+	}
+
+	e.domains = []string{"acme.com"}
+	if got := e.call("GET", path, e.maria, ""); !strings.Contains(got.Body.String(), `"canDomain":true`) || !strings.Contains(got.Body.String(), `"canPublic":false`) {
+		t.Fatalf("o membro liberado escolhe o domínio, mas não o público = %s", got.Body)
+	}
+	if rr := e.call("PUT", path, e.maria, body); rr.Code != http.StatusNoContent {
+		t.Fatalf("membro abrindo para o domínio = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PUT", path, e.maria, `{"mode":"domain","areaIds":["`+area+`","nao-existe"]}`); rr.Code != http.StatusBadRequest {
+		t.Fatalf("as regras de área continuam valendo no modo domínio = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.call("PUT", path, e.admin, body); rr.Code != http.StatusNoContent {
+		t.Fatalf("admin abrindo para o domínio = %d %s", rr.Code, rr.Body)
+	}
+	got := e.call("GET", path, e.admin, "")
+	if !strings.Contains(got.Body.String(), `"mode":"domain"`) || !strings.Contains(got.Body.String(), `"canDomain":true`) || !strings.Contains(got.Body.String(), `"domains":["acme.com"]`) {
+		t.Fatalf("política = %s", got.Body)
+	}
+	if a, _ := e.apps.Get(ctx, e.org, e.app.ID); a.AccessMode != apps.AccessDomain || a.Visibility != apps.VisibilityProtected {
+		t.Fatalf("app = %s/%s", a.AccessMode, a.Visibility)
+	}
+
+	// quem é do domínio entra sem estar em área nem na lista; outro domínio e subdomínio não
+	if email, _ := e.ticketFrom(t, e.handshake(auth.Identity{Email: "visitante@acme.com", EmailVerified: true}, "/")); email != "visitante@acme.com" {
+		t.Fatalf("pessoa do domínio = %s", email)
+	}
+	e.domains = []string{"acme.com", "filial.com"}
+	if rr := e.handshake(auth.Identity{Email: "ana@sub.acme.com", EmailVerified: true}, "/"); !strings.Contains(rr.Header().Get("Location"), "reason=domain") {
+		t.Fatalf("subdomínio não vale = %s", rr.Header().Get("Location"))
+	}
+	e.domains = []string{"acme.com"}
+
+	// o gateway recebe os domínios, além dos admins
+	snap := e.raw("GET", "/internal/gateway/snapshot", bearer)
+	var s struct {
+		Routes map[string]struct {
+			Emails, Domains []string
+		}
+	}
+	if snap.Code != 200 || json.Unmarshal(snap.Body.Bytes(), &s) != nil {
+		t.Fatalf("snapshot = %d %s", snap.Code, snap.Body)
+	}
+	if r := s.Routes[appHost]; strings.Join(r.Domains, ",") != "acme.com" || strings.Join(r.Emails, ",") != "admin@acme.com" {
+		t.Fatalf("rota = %+v", r)
+	}
+
+	// sem domínios no login (apagados depois), o app fica só para o admin
+	e.domains = nil
+	if rr := e.handshake(auth.Identity{Email: "visitante@acme.com", EmailVerified: true}, "/"); !strings.Contains(rr.Header().Get("Location"), "/apps-auth/denied") {
+		t.Fatalf("sem domínios deveria negar = %s", rr.Header().Get("Location"))
+	}
+	e.domains = []string{"acme.com"}
+
+	// voltar às áreas fecha para quem só era do domínio
+	if rr := e.call("PUT", path, e.admin, `{"mode":"areas","areaIds":["`+area+`"]}`); rr.Code != http.StatusNoContent {
+		t.Fatalf("voltar a áreas = %d %s", rr.Code, rr.Body)
+	}
+	if rr := e.handshake(auth.Identity{Email: "visitante@acme.com", EmailVerified: true}, "/"); !strings.Contains(rr.Header().Get("Location"), "/apps-auth/denied") {
+		t.Fatalf("depois de voltar a áreas = %s", rr.Header().Get("Location"))
+	}
+}

@@ -87,6 +87,8 @@ func accessErr(w http.ResponseWriter, err error) {
 		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessPublicNeedsConfirm, nil))
 	case errors.Is(err, appaccess.ErrPublicAdminOnly):
 		apierr.Write(w, apierr.New(http.StatusForbidden, apierr.CodeAccessPublicAdminOnly, nil))
+	case errors.Is(err, appaccess.ErrNoDomains):
+		apierr.Write(w, apierr.BadRequest(apierr.CodeAccessNoDomains, nil))
 	case errors.Is(err, appaccess.ErrAreaNotAllowed):
 		apierr.Write(w, apierr.New(http.StatusForbidden, apierr.CodeAccessAreaNotAllowed, nil))
 	case errors.Is(err, appaccess.ErrAreaInvalid):

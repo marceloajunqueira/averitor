@@ -348,7 +348,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return nil
 		}
 		c, err := connSvc.Get(ctx, orgID, st.AppLoginConnectionID)
-		if err != nil || c.Kind != connections.KindIdentity || c.Provider != "oidc" {
+		if err != nil || c.Kind != connections.KindIdentity {
 			return nil
 		}
 		var lc struct {

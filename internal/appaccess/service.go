@@ -67,7 +67,10 @@ func (s *Service) Authorize(ctx context.Context, orgID string, app *apps.App, em
 		return d != nil, nil
 	}
 	i := sort.SearchStrings(d.Emails, email)
-	return i < len(d.Emails) && d.Emails[i] == email, nil
+	if i < len(d.Emails) && d.Emails[i] == email {
+		return true, nil
+	}
+	return d.Policy.Mode == ModeDomain && EmailInDomains(email, d.Domains), nil
 }
 
 // AppByHost acha o app do host (de PublicURL) na organização.
@@ -121,7 +124,7 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 		}
 		r := gateway.Route{AppID: a.ID, Visibility: a.Visibility, Upstream: up}
 		if d := desired[a.ID]; a.Visibility == apps.VisibilityProtected && d != nil {
-			r.Emails = d.Emails
+			r.Emails, r.Domains = d.Emails, d.Domains
 		}
 		snap.Routes[host] = r
 	}

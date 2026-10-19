@@ -24,6 +24,7 @@ var (
 	ErrExternalMode       = errors.New("o acesso aos apps é controlado fora do Averitor")
 	ErrBadMode            = errors.New("modo de acesso inválido")
 	ErrPublicAdminOnly    = errors.New("só o administrador pode tornar o app público")
+	ErrNoDomains          = errors.New("o login dos apps não tem domínios de e-mail definidos")
 	ErrAreaInvalid        = errors.New("área inexistente")
 	ErrAreaNotAllowed     = errors.New("só dá para escolher ou tirar áreas das quais você faz parte")
 	ErrNoAreas            = errors.New("escolha ao menos uma área")
@@ -156,7 +157,11 @@ func (r *Repo) Save(ctx context.Context, orgID, appID, by string, in Saved) (add
 		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE apps SET visibility = ?, access_mode = ? WHERE id = ? AND org_id = ?`, in.Visibility, in.Mode, appID, orgID); err != nil {
+	mode, domain := in.Mode, 0
+	if mode == ModeDomain {
+		mode, domain = ModeAreas, 1 // o CHECK de access_mode não aceita 'domain'
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE apps SET visibility = ?, access_mode = ?, access_domain = ? WHERE id = ? AND org_id = ?`, in.Visibility, mode, domain, appID, orgID); err != nil {
 		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM app_access_areas WHERE app_id = ?`, appID); err != nil {

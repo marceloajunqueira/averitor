@@ -36,7 +36,7 @@ export class SettingsPage extends LitElement {
     try {
       this.s = await get<Settings>('/api/v1/settings');
       const all = await get<Connection[]>('/api/v1/connections?kind=identity');
-      this.logins = all.filter((c) => c.provider === 'oidc');
+      this.logins = all.filter((c) => c.kind === 'identity');
       this.gateway = (await get<{ enabled: boolean }>('/api/v1/gateway/status')).enabled;
     } catch (e) {
       this.error = errorMessage(e);

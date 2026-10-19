@@ -44,7 +44,6 @@ export interface Integration {
 const isManifest = (v: Values) => v.authMode === 'manifest';
 const isApp = (v: Values) => v.authMode === 'app';
 const isToken = (v: Values) => v.authMode === 'token';
-const loginOn = (v: Values) => v.enabled !== 'false';
 
 const loginFields = (issuerHint: string): Field[] => [
   {
@@ -267,7 +266,6 @@ export const CATALOG: Integration[] = [
         label: 'integrations.field.allowed_domains',
         hint: 'integrations.hint.allowed_domains_github',
         list: true,
-        requiredWhen: loginOn,
       },
       {
         key: 'enabled',
