@@ -2,6 +2,11 @@
 
 Memória persistente do projeto. Leia primeiro ao abrir uma sessão; atualize a cada mudança relevante.
 
+> **Manutenção (obrigatória):** este arquivo é lido a cada sessão e consome tokens (limite de TPM da API). Mantenha-o
+> abaixo de ~6 KB. Ao passar disso, ou a cada ~5 atualizações, resuma-o: condense entradas antigas do histórico em
+> poucas linhas, apague o que já está no código, nos docs ou no Git, e preserve decisões de negócio, variáveis de
+> ambiente, pendências e armadilhas. Detalhes longos vão para `docs/`, não para cá.
+
 ## O que o app faz
 
 O Averitor é uma plataforma de governança de workspaces: o admin cria **Receitas**; a partir delas, cada **área** da
