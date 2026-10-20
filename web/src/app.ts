@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import '@material/web/button/filled-button.js';
-import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, post, saveLanguage, type Me } from './api/client';
+import { ApiError, errorMessage, fetchMe, get, isAreaAdmin, isSuspended, post, saveLanguage, type Me } from './api/client';
 import type { Brand, ImageUpdateStatus, LoginOption } from './api/types';
 import { brandLogo } from './components/BrandLogo';
 import { logoStyles } from './components/BrandLogo';
@@ -32,6 +32,7 @@ import './pages/lazy';
 import './pages/RecipesPage';
 import './pages/SecurityPage';
 import './pages/SettingsPage';
+import './pages/SuspendedPage';
 
 const BRAND_REFRESH_MS = 30000; // a mudança de marca chega ao user em menos de 1 minuto (SC-012)
 const ALERTS_REFRESH_MS = 30000;
@@ -280,6 +281,7 @@ export class AveritorApp extends LitElement {
       return html`<div class="center" role="status"><p>${t('app.loading')}</p></div>`;
     }
     if (!this.me) return this.renderLogin();
+    if (isSuspended(this.me)) return html`<suspended-page @logout=${() => void this.logout()}></suspended-page>`;
     const page = this.renderPage();
     return html`<admin-shell
       .brand=${this.brand}

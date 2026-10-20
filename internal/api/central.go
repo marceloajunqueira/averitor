@@ -82,7 +82,7 @@ func CentralRouter(d CentralDeps) http.Handler {
 	}
 	api.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.NotFound()) })
 	mux.Handle("/api/v1/", api)
-	mux.Handle("/", spa(d.Web, ""))
+	mux.Handle("/", centralSPA(d.Web))
 	return harden(c.secure, d.Log, mux)
 }
 
@@ -323,4 +323,29 @@ func superAdminErr(err error) error {
 		return apierr.NotFound()
 	}
 	return err
+}
+
+// centralSPA entrega os arquivos do frontend; a página inicial troca o aplicativo do tenant pelo da central (o mesmo pacote
+// serve os dois, e só o host da central recebe esta versão).
+func centralSPA(webFS fs.FS) http.Handler {
+	files := spa(webFS, "")
+	if webFS == nil {
+		return files
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if st, err := fs.Stat(webFS, p); p != "" && err == nil && !st.IsDir() && p != "index.html" {
+			files.ServeHTTP(w, r)
+			return
+		}
+		raw, err := fs.ReadFile(webFS, "index.html")
+		if err != nil {
+			http.Error(w, "frontend não construído", http.StatusServiceUnavailable)
+			return
+		}
+		page := strings.Replace(string(raw), "<averitor-app></averitor-app>", "<averitor-central></averitor-central>", 1)
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write([]byte(page))
+	})
 }

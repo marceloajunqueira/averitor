@@ -1,0 +1,134 @@
+import { del, get, post, put, api } from '../api/client';
+
+export interface CentralMe {
+  email: string;
+  displayName: string;
+  source: 'env' | 'registered';
+}
+
+export interface Company {
+  legalName?: string;
+  document?: string;
+  contact?: string;
+  notes?: string;
+}
+
+export interface TenantRow {
+  id: string;
+  slug: string;
+  name: string;
+  state: 'provisioning' | 'active' | 'suspended' | 'removing' | 'migration_failed' | 'removed';
+  host: string;
+  company: Company;
+  suspendReason?: string;
+  suspendedAt?: string;
+  removalDueAt?: string;
+  appsStopped: boolean;
+  createdAt: string;
+}
+
+export interface InviteRow {
+  id: string;
+  email: string;
+  link?: string;
+  expiresAt: string;
+  usedAt?: string;
+  revokedAt?: string;
+}
+
+export interface TenantDetail {
+  tenant: TenantRow;
+  admins: string[];
+  invites: InviteRow[];
+  hosts: { host: string; kind: 'primary' | 'alias'; expiresAt: string }[];
+}
+
+export interface RemovalSummary {
+  repos: string[];
+  publishedApps: string[];
+  connections: string[];
+}
+
+export interface SuperAdmin {
+  email: string;
+  displayName: string;
+  source: 'env' | 'registered';
+  createdAt: string;
+}
+
+export interface CentralAuditRow {
+  id: string;
+  at: string;
+  actor: string;
+  action: string;
+  tenantId?: string;
+  reason?: string;
+  details?: Record<string, unknown>;
+}
+
+export interface LoginConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret?: string;
+  hasSecret: boolean;
+  enabled: boolean;
+}
+
+const base = '/api/v1/central';
+const enc = encodeURIComponent;
+
+export const centralApi = {
+  me: () => get<CentralMe>(`${base}/me`),
+  setupOpen: () => get<{ open: boolean }>('/central/auth/setup'),
+  setup: (token: string) => post<void>('/central/auth/setup', { token }),
+  logout: () => post<void>('/central/auth/logout'),
+
+  tenants: (state = '', q = '') =>
+    get<{ items: TenantRow[]; total: number }>(`${base}/tenants?state=${enc(state)}&q=${enc(q)}`),
+  createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[] }) =>
+    post<{ tenant: TenantRow; invites: InviteRow[] }>(`${base}/tenants`, body),
+  tenant: (id: string) => get<TenantDetail>(`${base}/tenants/${enc(id)}`),
+  updateTenant: (id: string, body: { name?: string; company?: Company }) =>
+    api<TenantRow>('PATCH', `${base}/tenants/${enc(id)}`, body),
+  setAdmins: (id: string, emails: string[]) =>
+    put<{ admins: string[] }>(`${base}/tenants/${enc(id)}/admins`, { emails }),
+  invite: (id: string, email: string) => post<InviteRow>(`${base}/tenants/${enc(id)}/invites`, { email }),
+  revokeInvite: (id: string, inviteId: string) =>
+    del<void>(`${base}/tenants/${enc(id)}/invites/${enc(inviteId)}`),
+  resume: (id: string) => post<TenantRow>(`${base}/tenants/${enc(id)}/resume`),
+  suspend: (id: string, reason: string) => post<void>(`${base}/tenants/${enc(id)}/suspend`, { reason }),
+  reactivate: (id: string) => post<void>(`${base}/tenants/${enc(id)}/reactivate`),
+  rename: (id: string, slug: string) =>
+    post<{ tenant: TenantRow; oldHost: string; aliasDays: number; warning: string }>(
+      `${base}/tenants/${enc(id)}/rename`,
+      { slug },
+    ),
+  removalSummary: (id: string) => get<RemovalSummary>(`${base}/tenants/${enc(id)}/removal-summary`),
+  remove: (id: string, confirm: string, reason: string) =>
+    post<void>(`${base}/tenants/${enc(id)}/remove`, { confirm, reason }),
+  cancelRemoval: (id: string) => post<TenantRow>(`${base}/tenants/${enc(id)}/cancel-removal`),
+
+  superAdmins: () => get<SuperAdmin[]>(`${base}/super-admins`),
+  addSuperAdmin: (email: string, displayName: string) =>
+    post<SuperAdmin>(`${base}/super-admins`, { email, displayName }),
+  removeSuperAdmin: (email: string) => del<void>(`${base}/super-admins/${enc(email)}`),
+
+  audit: (tenant = '', action = '') =>
+    get<{ items: CentralAuditRow[] }>(`${base}/audit?tenant=${enc(tenant)}&action=${enc(action)}`),
+
+  loginConfig: () => get<LoginConfig>(`${base}/login/config`),
+  saveLoginConfig: (c: Omit<LoginConfig, 'hasSecret'>) => put<LoginConfig>(`${base}/login/config`, c),
+  testLogin: () => post<void>(`${base}/login/test`),
+};
+
+/** Estados que o filtro da lista oferece. */
+export const tenantStates = ['provisioning', 'active', 'suspended', 'removing', 'migration_failed'] as const;
+
+/** Rota da central por hash: #/tenants, #/tenants/<id>, #/super-admins, #/audit, #/login. */
+export function parseCentralRoute(hash: string): { view: string; id: string } {
+  const [view = '', id = ''] = hash.replace(/^#\/?/, '').split('/');
+  return { view: view || 'tenants', id: decodeURIComponent(id) };
+}
+
+/** Apps/convites só mostram o que o servidor manda; o link do convite existe só logo depois de criado. */
+export const isLive = (s: TenantRow['state']): boolean => s === 'active' || s === 'suspended';

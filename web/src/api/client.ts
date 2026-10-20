@@ -32,8 +32,8 @@ export interface Me {
 export const isAreaAdmin = (me: Me): boolean =>
   me.user.role !== 'admin' && (me.adminAreaIds?.length ?? 0) > 0;
 
-/** O tenant está suspenso (a página inicial mostra só "Ambiente suspenso"). */
-export const isSuspended = (me: Me): boolean => (me.tenantState ?? 'active') === 'suspended';
+/** O tenant não está ativo (suspenso ou em remoção): a página inicial mostra só "Ambiente suspenso". */
+export const isSuspended = (me: Me): boolean => ['suspended', 'removing'].includes(me.tenantState ?? 'active');
 
 /** Pode abrir as funções de operação da plataforma (servidor, fila, limites e IA). */
 export const canOperatePlatform = (me: Me): boolean => me.platform === true;

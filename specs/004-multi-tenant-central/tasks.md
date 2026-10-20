@@ -298,11 +298,11 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
       plataforma"); a gravação de auditoria nunca expõe apagar; teste em `audit_support_test.go`
 - [x] T056 [P] [US2] Em `internal/platform/audit.go`: escritor de `platform_audit` usado por **todos** os handlers de super
       admin (FR-004), com quem, quando, o quê e o `reason`; as ações em sessão de suporte gravam nas duas auditorias
-- [ ] T057 [P] [US2] Em `web/src/pages/CentralShell.ts`, `CentralLoginPage.ts`, `CentralSuperAdminsPage.ts`,
+- [x] T057 [P] [US2] Em `web/src/central/` (CentralApp, CentralLoginPage, CentralSuperAdminsPage, `api.ts`; a SPA da central é carregada só no host dela),
       `web/src/api/central.ts`, `web/src/router.ts` e os catálogos `web/src/i18n/pt-BR.json` e `en-US.json`: casca da
       central (carregada só no host da central), login e a página de super admins mostrando a origem (fixo ou cadastrado);
       teste vitest da página
-- [ ] T058 [P] [US2] Test: `tests/e2e/central_access.spec.ts`: super admin entra e vê a central; admin de tenant não;
+- [x] T058 [P] [US2] Test: `tests/e2e/central_access.spec.ts`: super admin entra e vê a central; admin de tenant não;
       subdomínio inexistente mostra a página neutra; super admin fixo não é removível pela tela
 
 **Checkpoint**: a central existe, é restrita, e os hosts dos tenants são resolvidos e isolados. Ainda não há como criar
@@ -375,12 +375,12 @@ cancelamento).
       central
 - [x] T074 [P] [US1] Em `internal/api/central_audit_handlers.go`: `GET /central/audit?tenant=&actor=&action=&from=&to=&page=`
       sobre `platform_audit`
-- [ ] T075 [P] [US1] Em `web/src/pages/CentralTenantsPage.ts`, `CentralTenantPage.ts` e `SuspendedPage.ts`: lista com
+- [x] T075 [P] [US1] Em `web/src/central/CentralTenantsPage.ts`, `CentralTenantPage.ts` e `web/src/pages/SuspendedPage.ts`: lista com
       filtros, criação (nome, slug, dados da empresa, plano, admins e convites), detalhe (admins, convites, hosts, estado) e as
       ações suspender, reativar, renomear e remover com motivo e confirmação por slug e o resumo dos recursos externos; a
       `SuspendedPage` mostra "Ambiente suspenso"; textos em `pt-BR.json` e `en-US.json`; testes vitest
-- [ ] T076 [P] [US1] Em `web/src/pages/CentralAuditPage.ts` e `web/src/api/central.ts`: página da auditoria da central
-- [ ] T077 [P] [US1] Test: `tests/e2e/central_tenants.spec.ts`: criar tenant, abrir o convite no subdomínio, cadastrar o
+- [x] T076 [P] [US1] Em `web/src/pages/CentralAuditPage.ts` e `web/src/api/central.ts`: página da auditoria da central
+- [x] T077 [P] [US1] Test: `tests/e2e/central_tenants.spec.ts`: criar tenant, abrir o convite no subdomínio, cadastrar o
       login, suspender e ver "Ambiente suspenso", reativar, renomear e remover
 
 **Checkpoint**: é possível atender uma segunda empresa. US8, US2 e US1 (todo o P1) entregues.

@@ -42,7 +42,7 @@ func newCentralOn(t *testing.T, d *db.DB, idp auth.IdentityProvider, active bool
 			t.Fatal(err)
 		}
 	}
-	web := fstest.MapFS{"index.html": {Data: []byte("<html>central</html>")}}
+	web := fstest.MapFS{"index.html": {Data: []byte("<html><averitor-app></averitor-app></html>")}, "assets/a.js": {Data: []byte("1")}}
 	return CentralRouter(CentralDeps{PublicURL: "https://central.acme.com", Login: cl, Admins: admins, Audit: audit,
 		SetupToken: "tok-primeiro-acesso", SetupEmail: "ana@acme.com", Web: web, Mounts: mounts}), cl
 }
@@ -235,5 +235,18 @@ func TestCentralDoesNotExposeTenantRoutes(t *testing.T) {
 	}
 	if rr := centralDo(h, "GET", "/api/v1/me", "", ""); rr.Code != 404 {
 		t.Errorf("/api/v1/me na central = %d", rr.Code)
+	}
+}
+
+func TestCentralServesTheCentralApp(t *testing.T) {
+	h, _ := newCentral(t, &fakeIDP{}, true)
+	for _, p := range []string{"/", "/tenants/abc"} {
+		rr := centralDo(h, "GET", p, "", "")
+		if rr.Code != 200 || !strings.Contains(rr.Body.String(), "<averitor-central>") || strings.Contains(rr.Body.String(), "<averitor-app>") {
+			t.Errorf("%s = %d %s", p, rr.Code, rr.Body)
+		}
+	}
+	if rr := centralDo(h, "GET", "/assets/a.js", "", ""); rr.Body.String() != "1" {
+		t.Errorf("asset = %q", rr.Body)
 	}
 }
