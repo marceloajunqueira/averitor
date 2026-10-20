@@ -105,6 +105,35 @@ Os segredos (chaves de IA, tokens de Git, credenciais de publicação) passam a 
 `SECRET_KEY`. Os valores antigos continuam abrindo, e uma tarefa em segundo plano (`reselar-segredos`) os regrava aos poucos; **`SECRET_KEY`
 continua sendo a chave que não pode ser perdida**.
 
+### Exportar e importar um tenant (instalação dedicada)
+
+`averitor tenant export --out <arquivo.tar.gz> [--slug <slug>]` grava o pacote de um tenant (numa instalação standalone, o único):
+um `.tar.gz` com `manifest.json` e `tenant.db`. O pacote **não leva segredos** (chaves de IA, credenciais das conexões, variáveis dos
+apps e tokens vão zerados e ficam listados no manifesto), nem sessões, nem as pastas de trabalho dos ambientes (o código está no
+repositório). O arquivo é criado só para o dono e o comando se recusa a sobrescrever um existente.
+
+`averitor tenant import <arquivo.tar.gz>` cria, numa instalação **standalone nova e vazia**, o tenant do pacote. Ele confere o formato,
+o hash e a versão do esquema antes de gravar e recusa instalações que já têm apps ou pessoas, pacotes corrompidos e pacotes de esquema
+mais novo, sem alterar nada. O relatório lista os segredos a recadastrar. Depois: cadastre o endereço de retorno do login, recadastre os
+segredos e recrie os webhooks.
+
+### Converter uma instalação standalone em multi-tenant
+
+`averitor convert-to-multi-tenant --central-url <https://central…> --slug <slug> --by <seu-email> --login-provider <arquivo.json>
+[--dry-run]` valida tudo (slug, endereços, login da central), guarda uma cópia do banco do tenant (`tenant.db.pre-convert-…`) e faz a
+troca numa única transação. O tenant passa a viver em `<slug>.<TENANT_DOMAIN>`; o endereço atual vira alias que redireciona por 30 dias.
+Quem converte e a lista `SUPER_ADMIN_EMAILS` viram super admins; as sessões são encerradas; os dados do tenant não mudam. **A conversão
+inversa não existe.**
+
+> **Atenção:** o modo multi-tenant ainda não sobe nesta versão, então só `--dry-run` funciona (a conversão de verdade é recusada). Use o
+> `--dry-run` para ver os avisos do que precisará ser feito (DNS curinga, certificados, endereços de retorno do login e `PUBLIC_URL`).
+
+### Recriar os webhooks de um tenant
+
+`averitor tenant resync-webhooks --slug <slug>` recria os webhooks de Git e os ganchos de publicação dos apps do tenant com o endereço
+dele (também disponível como `--resync-webhooks` na importação). Os webhooks antigos não são apagados. Um app que falhar aparece como
+pendente no relatório, sem impedir os outros.
+
 ### Juntar várias instalações em uma só
 
 > O comando já existe, mas o **modo multi-tenant ainda não sobe** nesta versão (a subida o recusa até as fases finais da spec 004).

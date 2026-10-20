@@ -5,14 +5,19 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/averitor/averitor/internal/config"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/db/legacyfixture"
 	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
 	"github.com/averitor/averitor/internal/secrets"
 )
@@ -84,6 +89,149 @@ func TestTenantImportInstallationCommand(t *testing.T) {
 	if p, err := kr.Tenant(inst.OrgID, false).Open(ctx, enc); err != nil || string(p) != legacyfixture.Secret {
 		t.Errorf("segredo = %q %v", p, err)
 	}
+}
+
+func TestTenantResyncWebhooksReportsAppsItCouldNotReach(t *testing.T) {
+	ctx := context.Background()
+	srcDir := t.TempDir()
+	srcKey := bytes.Repeat([]byte{0x11}, 32)
+	legacyfixture.Build(t, srcDir, srcKey)
+	dst := t.TempDir()
+	env := tenantEnv(dst, "multi-tenant")
+	var out bytes.Buffer
+	if err := runTenant(ctx, []string{"import-installation", "--source-data", srcDir, "--slug", "filial", "--no-copy-workspaces"}, &out, env); err != nil {
+		t.Fatal(err)
+	}
+	// os provedores do fixture não têm endereço alcançável: nada quebra, e cada app aparece como pendente
+	out.Reset()
+	if err := runTenant(ctx, []string{"resync-webhooks", "--slug", "filial"}, &out, env); err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Done    int
+		Pending []string
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil || res.Done != 0 || len(res.Pending) != 3 {
+		t.Fatalf("resultado = %s %v", out.String(), err)
+	}
+	for _, p := range res.Pending {
+		if strings.Contains(p, "token-gitea-legado") {
+			t.Fatal("o relatório não pode conter segredos")
+		}
+	}
+	if err := runTenant(ctx, []string{"resync-webhooks", "--slug", "nao-existe"}, &out, env); err == nil || !strings.Contains(err.Error(), "não há tenant ativo") {
+		t.Errorf("slug inexistente: %v", err)
+	}
+}
+
+func TestTenantExportAndImportCommandsRoundTripAStandaloneInstall(t *testing.T) {
+	ctx := context.Background()
+	srcDir := t.TempDir()
+	inst := legacyfixture.Build(t, srcDir, bytes.Repeat([]byte{0x11}, 32))
+	envSrc := tenantEnv(srcDir, "")
+	cfg, err := config.Load(envSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a subida converte a instalação anterior (como numa atualização) e deixa o tenant único pronto
+	rt, err := platform.Boot(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Close()
+
+	pkg := filepath.Join(t.TempDir(), "acme.tar.gz")
+	var out bytes.Buffer
+	if err := runTenant(ctx, []string{"export", "--out", pkg}, &out, envSrc); err != nil {
+		t.Fatal(err)
+	}
+	var man struct {
+		Format  int
+		Secrets []any
+		Tenant  struct{ ID string }
+	}
+	if err := json.Unmarshal(out.Bytes(), &man); err != nil || man.Format != 1 || man.Tenant.ID != inst.OrgID || len(man.Secrets) < 3 {
+		t.Fatalf("manifesto = %s %v", out.String(), err)
+	}
+	if fi, err := os.Stat(pkg); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("o pacote deve ficar só do dono: %v %v", fi, err)
+	}
+	if err := runTenant(ctx, []string{"export", "--out", pkg}, &out, envSrc); err == nil {
+		t.Error("não pode sobrescrever um pacote existente")
+	}
+	raw, _ := os.ReadFile(pkg)
+	if bytes.Contains(raw, []byte(legacyfixture.Secret)) {
+		t.Fatal("o pacote tem segredo")
+	}
+
+	dst := t.TempDir()
+	out.Reset()
+	if err := runTenant(ctx, []string{"import", pkg}, &out, tenantEnv(dst, "")); err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		TenantID       string
+		Host           string
+		ResecretNeeded []any
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.TenantID != inst.OrgID || len(rep.ResecretNeeded) != len(man.Secrets) {
+		t.Fatalf("importação = %s %v", out.String(), err)
+	}
+	if err := runTenant(ctx, []string{"import", pkg}, &out, tenantEnv(dst, "")); err == nil || !strings.Contains(err.Error(), "nova e vazia") {
+		t.Errorf("segunda importação: %v", err)
+	}
+	if err := runTenant(ctx, []string{"import"}, &out, tenantEnv(dst, "")); err == nil || !strings.Contains(err.Error(), "uso:") {
+		t.Errorf("sem arquivo: %v", err)
+	}
+}
+
+func TestConvertCommandOnlyAllowsDryRunForNow(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	legacyfixture.Build(t, dir, bytes.Repeat([]byte{0x11}, 32))
+	env := tenantEnv(dir, "")
+	cfg, err := config.Load(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt, err := platform.Boot(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt.Close()
+	loginFile := filepath.Join(t.TempDir(), "login.json")
+	if err := os.WriteFile(loginFile, []byte(`{"issuer":"https://idp.exemplo.com","clientId":"central","clientSecret":"s3gredo"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--central-url", "https://admin.exemplo.com", "--slug", "matriz", "--by", "root@exemplo.com", "--login-provider", loginFile}
+
+	var out bytes.Buffer
+	if err := runConvert(ctx, append(args, "--dry-run"), &out, env); err != nil {
+		t.Fatal(err)
+	}
+	var rep struct {
+		DryRun      bool
+		NewHost     string
+		SuperAdmins []string
+	}
+	if err := json.Unmarshal(out.Bytes(), &rep); err != nil || !rep.DryRun || rep.NewHost != "matriz.exemplo.com" || len(rep.SuperAdmins) == 0 {
+		t.Fatalf("dry-run = %s %v", out.String(), err)
+	}
+	if strings.Contains(out.String(), "s3gredo") {
+		t.Fatal("o relatório não pode conter o segredo do login")
+	}
+	if err := runConvert(ctx, args, &out, env); !errors.Is(err, platform.ErrConvertNotReady) {
+		t.Fatalf("a conversão de verdade deve ficar travada: %v", err)
+	}
+	if err := runConvert(ctx, []string{"--slug", "x"}, &out, env); err == nil || !strings.Contains(err.Error(), "uso:") {
+		t.Errorf("sem argumentos: %v", err)
+	}
+	// a instalação segue standalone e sobe normalmente
+	rt, err = platform.Boot(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil || rt.Mode != platform.Standalone {
+		t.Fatalf("a instalação deveria seguir standalone: %v", err)
+	}
+	rt.Close()
 }
 
 func TestTenantCommandUsage(t *testing.T) {

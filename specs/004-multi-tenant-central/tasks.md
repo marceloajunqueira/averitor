@@ -398,7 +398,7 @@ apps e 20 ambientes ligados.
 
 ### Tests (devem falhar antes da implementação)
 
-- [ ] T078 [P] [US4] Test: `internal/api/platform_ops_test.go`: `/platform/environments` com filtro por tenant e ordenação
+- [x] T078 [P] [US4] Test: `internal/api/platform_ops_test.go`: `/platform/environments` com filtro por tenant e ordenação
       por memória, CPU e disco; `/platform/server`; no multi-tenant a operação do tenant não traz o bloco do servidor
 
 ### Implementation
@@ -409,7 +409,7 @@ apps e 20 ambientes ligados.
 - [ ] T080 [US4] Em `internal/metrics/collector.go` e `host.go`: o coletor passa a gravar as amostras do servidor em
       `server_samples` (retenção de 7 dias) e o resumo de cada ambiente ligado em `running_envs` (tarefa global
       `metricas`, que percorre os tenants), mantendo as amostras por ambiente no banco do tenant
-- [ ] T081 [US4] Em `internal/api/platform_ops_handlers.go`: `GET /platform/server` (memória, disco, CPU, histórico de 7
+- [ ] T081 [US4] (parcial: `internal/api/platform_ops_handlers.go` já serve `/platform/server`, `/platform/environments` e `…/stop` agregando os tenants, ainda sem `running_envs` nem histórico e sem ligar ao `main.go`) Em `internal/api/platform_ops_handlers.go`: `GET /platform/server` (memória, disco, CPU, histórico de 7
       dias, `protectPercent`), `GET /platform/environments?tenant=&sort=&order=` lendo `running_envs` com cache de 5 s, e
       `POST /platform/environments/{appId}/stop` com `reason` obrigatório que desliga de forma ordenada pela fila, grava nas
       duas auditorias ("Suporte da plataforma") e abre o alerta ao admin do tenant (FR-021a)
@@ -616,17 +616,17 @@ outro; exportar `acme` gera pacote sem segredos; falha de migração ou de taref
 - [ ] T121 [P] [US6] Test: `tests/integration/tenant_backup_test.go`: backup de um tenant contém só os dados dele, remover
       outro tenant não o altera, restaurar em outra pasta devolve só os dados daquele tenant, e a restauração em instalação
       com outra chave mestra avisa que os segredos precisam ser recadastrados (SC-006)
-- [ ] T122 [P] [US6] Test: `internal/tenantexport/secrets_test.go` (`TestInventoryCoversEncryptedColumns`): lê o esquema
+- [x] T122 [P] [US6] Test: `internal/tenantexport/secrets_test.go` (`TestInventoryCoversEncryptedColumns`): lê o esquema
       migrado e falha se existir coluna `*_enc` fora do inventário de T038
 
 ### Implementation
 
 - [ ] T123 [US6] Em `internal/backups/backups.go`: o backup diário passa a incluir uma cópia consistente do `tenant.db` por
       tenant (`VACUUM INTO`, sem parar o tenant) além do que já salva dos apps, com retenção e alerta como os atuais
-- [ ] T124 [US6] Em `internal/tenantexport/export.go`: `Export(ctx, pool, tenantID, w)` gera o `.tar.gz` com
+- [x] T124 [US6] Em `internal/tenantexport/export.go`: `Export(ctx, pool, tenantID, w)` gera o `.tar.gz` com
       `manifest.json` (versão do formato, versão do esquema, tenant, inventário de segredos, SHA-256) e `tenant.db` com as
       colunas cifradas **zeradas**; os arquivos de trabalho dos ambientes não vão no pacote; teste em `export_test.go`
-- [ ] T125 [US6] Em `internal/tenantexport/import.go` e `cmd/averitor/import.go`: `Import` e o comando `averitor tenant
+- [x] T125 [US6] Em `internal/tenantexport/import.go` e `cmd/averitor/import.go`: `Import` e o comando `averitor tenant
       import <arquivo>` só aceitam instalação standalone nova e vazia (recusam se houver apps, pessoas ou receitas além das de
       fábrica), validam versão e hash, criam o tenant, rodam as migrações pendentes e devolvem a lista de segredos a
       recadastrar; pacote corrompido ou de versão incompatível é recusado sem alterar nada
@@ -667,12 +667,12 @@ instalação existente preserva dados, segredos (com a chave da origem) e pastas
 **Dependências**: precisa de US2 (central e hosts), US1 (tenants) e US6 (exportação e importação); T138 usa o inventário de
 T038 e a criação de tenant de T062.
 
-- [ ] T133 [P] [US8] Test: `tests/integration/convert_test.go`: converter uma instalação standalone com dados (domínio da
+- [x] T133 [P] [US8] Test: `tests/integration/convert_test.go`: converter uma instalação standalone com dados (domínio da
       central, slug do tenant, login da central) preserva 100% dos dados por comparação antes e depois (SC-015); só quem
       executou a conversão e a lista fixa são super admins e os demais admins seguem como admins do tenant sem operação global;
       interromper no meio volta ao standalone sem perda; slug inválido ou login da central sem teste bem-sucedido recusa antes
       de alterar qualquer coisa
-- [ ] T134 [US8] Em `internal/platform/convert.go` e `cmd/convert.go`: `Convert` atômico sobre a `platform.db`: validar o
+- [x] T134 [US8] (feito em `internal/platform/convert.go` e `cmd/averitor/convert_cmd.go`; só `--dry-run` até `platform.MultiTenantSupported` virar verdadeiro) Em `internal/platform/convert.go` e `cmd/convert.go`: `Convert` atômico sobre a `platform.db`: validar o
       novo layout, copiar o `tenant.db` como segurança, gravar `install_meta.mode='multi-tenant'`, o host
       `<slug>.<TENANT_DOMAIN>` do tenant existente e o super admin (quem executou mais a lista fixa), invalidar as sessões e
       avisar que os endereços de retorno do login precisam ser atualizados; comando `averitor convert-to-multi-tenant --slug
@@ -704,11 +704,11 @@ T038 e a criação de tenant de T062.
       origem para o destino preservando permissões e dono, conferir cada app por contagem de arquivos e soma de tamanhos, e
       corrigir `workspaces.data_path` quando a origem guardava caminho absoluto diferente; teste em `workspaces_test.go`
       (inclui arquivos sem commit, links simbólicos e arquivo ilegível)
-- [ ] T140 [US8] Em `internal/provisioning/resync.go`: reexecutar os passos idempotentes de provisionamento que (re)criam os
+- [x] T140 [US8] Em `internal/provisioning/resync.go`: reexecutar os passos idempotentes de provisionamento que (re)criam os
       webhooks de Git e os ganchos de publicação de cada app do tenant importado com o host do novo tenant, devolvendo os que
       falharam (`WebhooksPending`) sem interromper os demais; levantar antes, em `internal/provisioning` e `internal/pushes`,
       quais passos fazem isso e registrar em `research.md`; teste com os provedores falsos de `tests/contract`
-- [ ] T141 [US8] (feito: `cmd/averitor/tenant_cmd.go` com `import-installation`; falta o `export`) Em `cmd/averitor/import_installation.go` e `cmd/averitor/export.go`: os comandos `averitor tenant
+- [x] T141 [US8] (feito em `cmd/averitor/tenant_cmd.go`: `import-installation`, `export`, `import`, `resync-webhooks`) Em `cmd/averitor/import_installation.go` e `cmd/averitor/export.go`: os comandos `averitor tenant
       import-installation --source-data <pasta> --slug <slug> [--source-secret-key-file <arquivo>] [--no-copy-workspaces]
       [--dry-run]` e `averitor tenant export --out <arquivo>` (pacote da instalação standalone, FR-041h); a chave mestra da
       origem é lida só de arquivo, nunca de argumento ou variável de ambiente, e nunca aparece em log; imprimir o relatório

@@ -85,6 +85,8 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 		switch args[0] {
 		case "scan":
 			return scan.RunCLI(ctx, args[1:], os.Stdout)
+		case "convert-to-multi-tenant":
+			return runConvert(ctx, args[1:], os.Stdout, os.Getenv)
 		case "tenant":
 			return runTenant(ctx, args[1:], os.Stdout, os.Getenv)
 		case "gateway":
