@@ -18,6 +18,7 @@ CREATE TABLE tenants (
   company              TEXT NOT NULL DEFAULT '{}',
   plan_id              TEXT,
   legacy_keys          INTEGER NOT NULL DEFAULT 0,
+  legacy_sessions      INTEGER NOT NULL DEFAULT 0,
   schema_version       TEXT NOT NULL DEFAULT '',
   suspend_reason       TEXT NOT NULL DEFAULT '',
   suspended_at         TEXT,

@@ -99,7 +99,7 @@ func MigrateLegacy(ctx context.Context, opt LegacyOptions) (*LegacyResult, error
 		if err := copyLegacy(ctx, src, tenantDir, final, step); err != nil {
 			return nil, err
 		}
-		slug, host := derive(opt.PublicURL)
+		slug, host := DeriveSlugHost(opt.PublicURL)
 		res.Slug = slug
 		if err := register(ctx, plat, orgID, slug, host, final); err != nil {
 			return nil, err
@@ -232,8 +232,8 @@ func register(ctx context.Context, plat *db.DB, orgID, slug, host, tenantFile st
 		q    string
 		args []any
 	}{
-		{`INSERT OR REPLACE INTO tenants (id, slug, name, state, legacy_keys, schema_version, created_at, created_by)
-		  VALUES (?, ?, ?, 'active', 1, ?, COALESCE((SELECT created_at FROM tenants WHERE id = ?), ?), 'migração')`,
+		{`INSERT OR REPLACE INTO tenants (id, slug, name, state, legacy_keys, legacy_sessions, schema_version, created_at, created_by)
+		  VALUES (?, ?, ?, 'active', 1, 1, ?, COALESCE((SELECT created_at FROM tenants WHERE id = ?), ?), 'migração')`,
 			[]any{orgID, slug, tenantName(ctx, tenantFile), schema, orgID, now}},
 		{`INSERT OR REPLACE INTO tenant_hosts (host, tenant_id, kind, created_at) VALUES (?, ?, 'primary', ?)`, []any{host, orgID, now}},
 		{`INSERT OR IGNORE INTO install_meta (key, value) VALUES ('mode', 'standalone')`, nil},
@@ -262,8 +262,8 @@ func tenantName(ctx context.Context, tenantFile string) string {
 
 var slugClean = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// derive tira o slug e o host (sem porta) do endereço público: "https://averitor.acme.com:8080" → ("averitor", "averitor.acme.com").
-func derive(publicURL string) (slug, host string) {
+// DeriveSlugHost tira o slug e o host (sem porta) do endereço público: "https://averitor.acme.com:8080" → ("averitor", "averitor.acme.com").
+func DeriveSlugHost(publicURL string) (slug, host string) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Hostname() == "" {
 		return "principal", "localhost"

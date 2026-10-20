@@ -55,6 +55,12 @@ func EnsureDefault(ctx context.Context, d *db.DB, name string) (Single, error) {
 	return Single{OrgID: id}, nil
 }
 
+// EnsureWithID garante que a organização id existe no banco do tenant (instalação nova: o id da organização é o id do tenant).
+func EnsureWithID(ctx context.Context, d *db.DB, id, name string) error {
+	_, err := d.Write.ExecContext(ctx, `INSERT OR IGNORE INTO orgs (id, name, created_at) VALUES (?, ?, ?)`, id, name, db.Now())
+	return err
+}
+
 // Middleware coloca a organização resolvida no contexto de cada requisição.
 func Middleware(res Resolver) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {

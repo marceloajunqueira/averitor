@@ -91,7 +91,7 @@ func TestSlowOrFailingTenantDoesNotDelayTheOthers(t *testing.T) {
 		return nil
 	})
 	runScheduler(t, s)
-	t.Cleanup(func() { close(release) }) // roda antes de o agendador parar, senão ele espera o tenant travado para sempre
+	t.Cleanup(func() { close(release) })                  // roda antes de o agendador parar, senão ele espera o tenant travado para sempre
 	waitFor(t, func() bool { return okRuns.Load() >= 3 }) // o tenant saudável segue rodando a cada ciclo
 	waitFor(t, func() bool { return rec.has("falha|tarefa|erro") && rec.has("pânico|tarefa|erro") })
 	if rec.has("lento|tarefa") {

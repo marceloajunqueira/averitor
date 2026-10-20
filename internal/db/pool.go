@@ -84,8 +84,14 @@ func (p *Pool) Path(tenantID string) string {
 	return filepath.Join(p.root, "tenants", tenantID, "tenant.db")
 }
 
-// DB devolve o banco roteado: cada chamada usa o tenant do contexto (db.WithTenant ou orgctx.With).
-func (p *Pool) DB() *DB { return &DB{Read: routed{p, false}, Write: routed{p, true}} }
+// DB devolve o banco roteado: cada chamada usa o tenant do contexto (db.WithTenant ou orgctx.With) e falha sem ele.
+func (p *Pool) DB() *DB { return p.DBFor("") }
+
+// DBFor é o DB roteado com um tenant padrão para as chamadas sem tenant no contexto: é o que a instalação standalone usa,
+// para o código que não carrega o contexto continuar funcionando como com o banco único. Um tenant no contexto vence.
+func (p *Pool) DBFor(defaultTenant string) *DB {
+	return &DB{Read: routed{p, false, defaultTenant}, Write: routed{p, true, defaultTenant}}
+}
 
 // With roda fn com o contexto do tenant id; o banco abre (e migra) se ainda não estiver aberto.
 func (p *Pool) With(ctx context.Context, tenantID string, fn func(ctx context.Context) error) error {

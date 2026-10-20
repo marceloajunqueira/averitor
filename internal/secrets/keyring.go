@@ -96,7 +96,12 @@ func (k *Keyring) masterBox(legacy bool) *Box {
 
 // Sealer devolve o Sealer que escolhe a chave pelo contexto: o tenant do contexto (db.WithTenant ou orgctx.With) ou, com
 // WithPlatform, a plataforma. Sem nenhum dos dois, falha com ErrNoScope.
-func (k *Keyring) Sealer() Sealer { return routedSealer{k} }
+func (k *Keyring) Sealer() Sealer { return routedSealer{k: k} }
+
+// SealerFor é o Sealer com um tenant padrão para as chamadas sem tenant no contexto (instalação standalone).
+func (k *Keyring) SealerFor(defaultTenant string) Sealer {
+	return routedSealer{k: k, def: defaultTenant}
+}
 
 // NeedsReseal diz se sealed só abre com a chave mestra pura, isto é, se vale regravá-lo com a chave do tenant.
 func (k *Keyring) NeedsReseal(ctx context.Context, tenantID string, sealed []byte) bool {
@@ -125,19 +130,26 @@ func (t *tenantBox) Open(ctx context.Context, sealed []byte) ([]byte, error) {
 	return t.master.Open(ctx, sealed)
 }
 
-type routedSealer struct{ k *Keyring }
+type routedSealer struct {
+	k   *Keyring
+	def string
+}
 
 func (r routedSealer) pick(ctx context.Context) (Sealer, error) {
-	if id, ok := db.TenantFrom(ctx); ok {
-		r.k.mu.Lock()
-		f := r.k.legacy
-		r.k.mu.Unlock()
-		return r.k.Tenant(id, f != nil && f(id)), nil
-	}
 	if ctx.Value(scopeKey{}) != nil {
 		return r.k.Platform(), nil
 	}
-	return nil, ErrNoScope
+	id, ok := db.TenantFrom(ctx)
+	if !ok {
+		id = r.def
+	}
+	if id == "" {
+		return nil, ErrNoScope
+	}
+	r.k.mu.Lock()
+	f := r.k.legacy
+	r.k.mu.Unlock()
+	return r.k.Tenant(id, f != nil && f(id)), nil
 }
 
 func (r routedSealer) Seal(ctx context.Context, plain []byte) ([]byte, error) {

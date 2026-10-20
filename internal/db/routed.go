@@ -5,10 +5,12 @@ import (
 	"database/sql"
 )
 
-// routed é a Conn do Pool: cada chamada escolhe o banco do tenant do contexto.
+// routed é a Conn do Pool: cada chamada escolhe o banco do tenant do contexto; sem tenant no contexto usa def (instalação
+// standalone, onde há um só tenant e o código que não passa o contexto continua funcionando), ou falha se def for vazio.
 type routed struct {
 	p     *Pool
 	write bool
+	def   string
 }
 
 var noTenant = failDB(ErrNoTenant)
@@ -16,6 +18,9 @@ var noTenant = failDB(ErrNoTenant)
 func (r routed) pick(ctx context.Context) (Conn, error) {
 	id, ok := TenantFrom(ctx)
 	if !ok {
+		id = r.def
+	}
+	if id == "" {
 		return nil, ErrNoTenant
 	}
 	d, err := r.p.open(ctx, id)
@@ -68,10 +73,16 @@ func (r routed) Conn(ctx context.Context) (*sql.Conn, error) {
 	return c.Conn(ctx)
 }
 
-// As variantes sem contexto não têm como saber o tenant: sempre falham com ErrNoTenant.
-func (r routed) Exec(string, ...any) (sql.Result, error) { return nil, ErrNoTenant }
-func (r routed) Query(string, ...any) (*sql.Rows, error) { return nil, ErrNoTenant }
-func (r routed) QueryRow(q string, args ...any) *sql.Row { return noTenant.QueryRow(q, args...) }
+// As variantes sem contexto usam o tenant padrão (standalone); sem ele falham com ErrNoTenant.
+func (r routed) Exec(q string, args ...any) (sql.Result, error) {
+	return r.ExecContext(context.Background(), q, args...)
+}
+func (r routed) Query(q string, args ...any) (*sql.Rows, error) {
+	return r.QueryContext(context.Background(), q, args...)
+}
+func (r routed) QueryRow(q string, args ...any) *sql.Row {
+	return r.QueryRowContext(context.Background(), q, args...)
+}
 
 // Stats soma as estatísticas dos bancos de tenant abertos (para o diagnóstico).
 func (r routed) Stats() sql.DBStats {

@@ -173,6 +173,24 @@ func TestMigrateAllIsolatesFailures(t *testing.T) {
 	}
 }
 
+func TestDBForUsesTheDefaultTenantWhenTheContextHasNone(t *testing.T) {
+	p := newPool(t, 4)
+	d := p.DBFor("unico")
+	if _, err := d.Write.Exec(`INSERT INTO orgs (id, name, created_at) VALUES ('o', 'padrão', ?)`, Now()); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := d.Read.QueryRow(`SELECT name FROM orgs WHERE id = 'o'`).Scan(&name); err != nil || name != "padrão" {
+		t.Fatalf("sem contexto: %q %v", name, err)
+	}
+	// um tenant no contexto vence o padrão
+	other := WithTenant(context.Background(), "outro")
+	var n int
+	if err := d.Read.QueryRowContext(other, `SELECT COUNT(1) FROM orgs`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("o tenant do contexto deveria vencer: n=%d err=%v", n, err)
+	}
+}
+
 func TestSingleFileDBStillWorksAsBefore(t *testing.T) {
 	d, err := Open(context.Background(), filepath.Join(t.TempDir(), "x.db"))
 	if err != nil {

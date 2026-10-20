@@ -173,9 +173,9 @@ func TestDeriveSlugAndHost(t *testing.T) {
 		"nao é uma url":                  {"principal", "localhost"},
 		"https://x.empresa.com.br:443/p": {"principal", "x.empresa.com.br"},
 	} {
-		slug, host := derive(in)
+		slug, host := DeriveSlugHost(in)
 		if slug != want[0] || host != want[1] {
-			t.Errorf("derive(%q) = %q, %q; esperava %q, %q", in, slug, host, want[0], want[1])
+			t.Errorf("DeriveSlugHost(%q) = %q, %q; esperava %q, %q", in, slug, host, want[0], want[1])
 		}
 	}
 }
