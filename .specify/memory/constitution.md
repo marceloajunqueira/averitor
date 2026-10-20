@@ -1,5 +1,16 @@
 <!--
 Sync Impact Report
+- Version change: 1.2.1 → 1.3.0 (MINOR: princípio ampliado e orientação nova, spec 004)
+- Modified principles: V (a chave real de um provedor de IA não é entregue ao ambiente de edição; todo
+  tráfego de IA dos ambientes passa pelo proxy da plataforma, que mede o consumo por app e pessoa);
+  VII (dois modos de instalação, standalone e multi-tenant, com o mesmo código e a mesma estrutura de
+  dados; segregação dos dados e dos segredos por tenant)
+- Modified sections: Restrições Técnicas e Operacionais (perfil super admin, só na plataforma; porte de
+  referência com até 20 tenants na instalação multi-tenant)
+- Added sections: none; Removed sections: none
+- Templates: nenhum modelo alterado
+- Follow-up TODOs: medir a memória do plano de controle com 50 tenants cadastrados antes da entrega
+- Histórico: 1.2.1 (2026-10-09) foi:
 - Version change: 1.2.0 → 1.2.1 (PATCH: esclarecimento de redação na exceção da spec 003)
 - Modified principles: II (a exceção das interfaces de terceiros embutidas passa a dizer que o texto
   da interface própria segue o idioma do produto quando não há tradução no idioma do sistema, e
@@ -119,6 +130,9 @@ IDEs, provedores e infraestrutura de publicação mudam com o tempo.
   expiração (spec 002).
 - Credenciais (chaves de IA, tokens de provedores) MUST ser armazenadas protegidas, MUST NOT
   aparecer na interface do user nem em logs, e MUST aparecer mascaradas ao admin.
+- A chave real de um provedor de IA MUST NOT ser entregue a um ambiente de edição: todo tráfego
+  de IA dos ambientes MUST passar pelo proxy da plataforma, que mede o consumo por app e pessoa
+  (spec 004).
 - As instruções da Receita para a IA (AGENTS.md) MUST ser protegidas contra alteração dentro
   do ambiente e reaplicadas a cada abertura.
 - Ações de criação, alteração, exclusão e mudanças de acesso MUST gerar registro de auditoria
@@ -145,8 +159,14 @@ destrói a confiança na plataforma.
 
 - O Averitor MUST poder ser instalado e operado pela empresa cliente sem depender de serviços
   hospedados pelo fornecedor do Averitor.
-- Todo dado e toda configuração MUST pertencer a uma organização, mesmo quando houver uma só,
-  para que a operação multi-tenant possa ser habilitada sem migração destrutiva.
+- Todo dado e toda configuração MUST pertencer a um tenant (a organização), mesmo quando houver
+  um só. A instalação funciona em dois modos, definidos na instalação: *standalone* (um tenant,
+  no domínio principal, em servidor dedicado; é o modo de qualquer instalação existente) e
+  *multi-tenant* (vários tenants em subdomínios, com uma central de administração acima deles).
+  Os dois modos MUST usar o mesmo código e a mesma estrutura de dados, e a conversão de
+  standalone para multi-tenant MUST ser possível sem perda de dados (spec 004).
+- Os dados de cada tenant MUST ficar segregados dos demais e da plataforma, e os segredos de cada
+  tenant MUST ser protegidos por chave própria derivada da chave mestra da instalação.
 - A marca (nome, logotipo, cores, textos) MUST ser configurável por organização sem alterar
   código.
 
@@ -158,12 +178,14 @@ Justificativa: o produto nasce para uso interno e precisa poder virar produto co
 - A plataforma MUST funcionar atrás de túnel ou proxy reverso que exponha apenas tráfego web
   (TCP), sem exigir UDP ou conexões diretas.
 - Porte de referência da v1: até 200 usuários, 500 apps e 20 ambientes ligados ao mesmo tempo
-  em um único servidor; metas de desempenho MUST ser validadas nesse porte.
+  em um único servidor e, no modo multi-tenant, até 20 tenants na mesma instalação; metas de
+  desempenho MUST ser validadas nesse porte.
 - Integrações da v1: Gitea (repositório e login), GitHub (repositório, com credencial da
   organização) e Coolify (publicação); modelos de IA via API compatível com OpenAI.
 - Idioma padrão pt-BR; o admin MAY escolher outro entre os idiomas entregues pela plataforma
   (pt-BR e en-US na spec 003), e acrescentar um idioma MUST exigir apenas um novo catálogo de
-  textos; perfis limitados a admin e user.
+  textos; perfis de tenant limitados a admin e user. Além deles existe, só na plataforma, o
+  perfil super admin (no modo standalone, acumulado pelo admin da instalação).
 - Retenções padrão: auditoria 12 meses (configurável); métricas de operação 7 dias.
 
 ## Fluxo de Desenvolvimento e Qualidade
@@ -190,4 +212,4 @@ Justificativa: o produto nasce para uso interno e precisa poder virar produto co
   corrigidas antes das tarefas.
 - A conformidade MUST ser revisada a cada nova especificação e antes de cada entrega.
 
-**Version**: 1.2.1 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-09
+**Version**: 1.3.0 | **Ratified**: 2026-09-29 | **Last Amended**: 2026-10-20

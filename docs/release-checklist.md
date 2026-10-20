@@ -38,6 +38,7 @@ MEM_REPORT=docs/memory-history.txt go test ./tests/memory/ -v
 |---|---|---|---|---|
 | 2026-09-30 | 52 MB | 55 MB | 107 MB | 200 usuários, 500 apps, varredura de 300 arquivos; aarch64 |
 | 2026-10-09 | 56 MB | 62 MB | 118 MB | Com os agentes de conversa (spec 003): proxy com reescrita, ações do editor, i18n; aarch64 |
+| 2026-10-20 | 36 MB | 40 MB | 76 MB | Linha de base antes da spec 004 (multi-tenant); Go 1.27.2, aarch64 |
 
 ### Gateway de acesso aos apps
 
