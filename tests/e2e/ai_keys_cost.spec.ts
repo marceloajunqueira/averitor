@@ -19,12 +19,16 @@ test('Chaves de IA: custo do modelo e prompt cache são cadastrados e enviados',
 
   const input = page.getByRole('spinbutton', { name: 'Preço de entrada (US$ / 1M tokens)' });
   await expect(input).toHaveValue('3');
+  // o preço de leitura vale para cache automático do provedor, então aparece sem a marcação de cache
   await expect(
     page.getByRole('spinbutton', { name: 'Preço de leitura do cache (US$ / 1M)' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('spinbutton', { name: 'Preço de escrita do cache (US$ / 1M)' }),
   ).toHaveCount(0);
 
   await input.fill('2.5');
-  await page.getByText('O modelo tem prompt cache').click();
+  await page.getByText('O editor marca o cache nos pedidos').click();
   await page.getByRole('spinbutton', { name: 'Preço de leitura do cache (US$ / 1M)' }).fill('0.25');
   await page.getByRole('spinbutton', { name: 'Preço de escrita do cache (US$ / 1M)' }).fill('3.1');
   await page.getByRole('button', { name: 'Salvar' }).click();
