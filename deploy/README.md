@@ -67,9 +67,43 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `WORKSPACE_IMAGE_OPENCODE` | não | Imagem padrão do agente de conversa. Em branco, o nome é **derivado** de `WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/averitor-workspace:latest` vira `ghcr.io/dono/averitor-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence as duas. O workflow `workspace-image.yml` publica as imagens. |
 | `ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 2048 MB (ajustável em Configurações, em "Recursos padrão dos ambientes") comporta. |
 | `WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `averitor` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
+| `AVERITOR_MODE` | não | `standalone` (padrão: um só tenant, no domínio principal, como sempre foi) ou `multi-tenant`. Só vale na **primeira** subida: o modo fica gravado em `platform.db`, e um valor que o contradiga impede a subida (o modo multi-tenant ainda não está disponível nesta versão). Veja "Modos de instalação". |
+| `SUPER_ADMIN_EMAILS` | não | Lista (separada por vírgula) dos super admins fixos do modo multi-tenant; `BOOTSTRAP_ADMIN_EMAIL` conta como o primeiro. Sem efeito no standalone, onde o admin da instalação acumula o perfil. |
+| `TENANT_DOMAIN` | não | Sufixo dos subdomínios dos tenants no multi-tenant; padrão: o host de `PUBLIC_URL`. |
+| `TENANT_DB_OPEN` | não | Padrão `16`: quantos bancos de tenant ficam abertos ao mesmo tempo (os demais abrem sob demanda e fecham ao ficar ociosos). Mínimo 2. |
+| `AI_PROXY_ADDR` | não | Padrão `:8090`: endereço do proxy de IA dos ambientes (não pode ser a porta do portal e nunca deve ser publicado no ingresso). |
+| `SERVER_PROTECT_PERCENT` | não | Padrão `90`, de 50 a 99: valor inicial do limiar de proteção do servidor (memória e disco). |
 
 O idioma do sistema (`pt-BR`, o padrão, ou `en-US`) não é variável de ambiente: o admin escolhe em **Configurações**, e vale para o
 Averitor, para o editor e para os textos que o Averitor escreve nos apps.
+
+## Modos de instalação
+
+O Averitor funciona em dois modos, escolhidos na instalação (spec 004):
+
+- **Standalone** (o padrão, e o modo de qualquer instalação que já existe): um **único tenant**, no domínio de `PUBLIC_URL`, sem
+  subdomínios, sem DNS nem certificado curinga. O administrador da instalação acumula o perfil de **plataforma** e vê, no mesmo portal,
+  o servidor, a fila e os ambientes (a tela **Operação**). Nada na interface fala em "tenant".
+- **Multi-tenant**: vários tenants, cada um num subdomínio, com uma central de super admins acima deles. Ainda não está disponível
+  nesta versão (as próximas fases da spec 004 a entregam).
+
+### Atualizar uma instalação existente
+
+A atualização **não exige nenhuma ação**: ao subir pela primeira vez, o Averitor converte o `averitor.db` em dois níveis de dados
+(`platform.db` para a plataforma e `tenants/<id>/tenant.db` para o único tenant), sem mudar endereço, login, sessões abertas, chaves de IA
+nem conexões. O banco antigo **não é apagado**: passa a se chamar `averitor.db.pre-004`. Se a conversão for interrompida, a subida
+seguinte a refaz sozinha. Uma instalação cujo banco tenha **mais de uma organização** (arranjo manual) é recusada com uma mensagem clara,
+sem alterar nada.
+
+Ordem recomendada com mais de uma instalação: atualize **primeiro a instância de teste**, valide (login, sessões abertas, chaves de IA,
+apps, abrir um editor) por alguns dias e só depois as de produção, cada uma com uma cópia do `/data` antes.
+
+Para **voltar atrás**: pare o Averitor, devolva `averitor.db.pre-004` (e os `-wal`/`-shm`, se existirem) para `averitor.db`, apague
+`platform.db` e a pasta `tenants/`, e volte a imagem anterior. O que foi criado depois da atualização se perde, por isso a cópia prévia.
+
+Os segredos (chaves de IA, tokens de Git, credenciais de publicação) passam a ser cifrados com uma chave própria do tenant, derivada de
+`SECRET_KEY`. Os valores antigos continuam abrindo, e uma tarefa em segundo plano (`reselar-segredos`) os regrava aos poucos; **`SECRET_KEY`
+continua sendo a chave que não pode ser perdida**.
 
 ## docker-socket-proxy
 
@@ -81,12 +115,14 @@ serviços, segredos e sistema ficam negados. A rede do proxy é interna (sem sa�
 
 Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averitor_data`, ou a pasta indicada em `DATA_HOST_PATH`):
 
-- `averitor.db` (e os arquivos `-wal` e `-shm`): usuários, áreas, Receitas, apps, auditoria, métricas.
+- `platform.db` (e `-wal`/`-shm`): dados da plataforma (tenants, hosts, auditoria e alertas da central, estado das tarefas).
+- `tenants/<id>/tenant.db` (e `-wal`/`-shm`): usuários, áreas, Receitas, apps, auditoria, métricas do tenant. Em uma instalação anterior
+  à spec 004 o banco era o `averitor.db`, que fica guardado como `averitor.db.pre-004` depois da atualização.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
 - `cache/npm/{areaId}`: cache de pacotes do npm, compartilhado só entre os apps da mesma área (descartável: pode ser apagado sem perda; só deixa as próximas instalações mais lentas). Não entra no limite de disco dos apps nem nos backups.
 - `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Averitor (veja abaixo).
 
-Para um backup consistente do banco, use `sqlite3 averitor.db ".backup 'copia.db'"` (ou pare o Averitor por um instante).
+Para um backup consistente dos bancos, use `sqlite3 platform.db ".backup 'copia.db'"` e o mesmo em cada `tenants/<id>/tenant.db` (ou pare o Averitor por um instante).
 Guarde também a `SECRET_KEY`. Os apps já publicados **não** dependem do Averitor para continuar no ar.
 
 ### Backup dos dados dos apps

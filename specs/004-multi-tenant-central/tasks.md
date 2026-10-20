@@ -195,36 +195,36 @@ confirmar que nenhum texto menciona "tenant".
 
 ### Tests (devem falhar antes da implementação)
 
-- [ ] T032 [P] [US8] Test: `tests/integration/legacy_upgrade_test.go` com o fixture de T007: sobe em `standalone`, cria
+- [x] T032 [P] [US8] Test: `tests/integration/legacy_upgrade_test.go` com o fixture de T007: sobe em `standalone`, cria
       `platform.db` e `tenants/<orgId>/tenant.db`, mantém login e sessões antigas, abre segredos cifrados com a chave
       mestra pura, e a tarefa `reselar-segredos` os regrava com a chave derivada sem perder nenhum (SC-010)
-- [ ] T033 [P] [US8] Test: `internal/api/standalone_test.go`: no modo standalone as rotas `/api/v1/central/*` respondem
+- [x] T033 [P] [US8] Test: `internal/api/standalone_test.go`: no modo standalone as rotas `/api/v1/central/*` respondem
       `404`, `/api/v1/me` traz `mode:"standalone"` e `platform:true` para o admin e `platform:false` para `user`, e nenhuma
       resposta de API traz o campo de tenant
 
 ### Implementation
 
-- [ ] T034 [US8] Em `cmd/averitor/main.go`: abrir `platformdb` e o `Pool`, rodar a migração da instalação atual (T015) e
+- [x] T034 [US8] Em `cmd/averitor/main.go`: abrir `platformdb` e o `Pool`, rodar a migração da instalação atual (T015) e
       `Pool.MigrateAll`, gravar o modo, escolher o resolvedor (`orgctx.Single` do tenant `legacy` no standalone), construir o
       `Keyring` e passar a cada serviço o `*db.DB` do `Pool` (no lugar do banco único) e o `Sealer`; `EnsureDefault`/
       `EnsureBootstrapAdmin` passam a usar o tenant `legacy`; o app segue igual
-- [ ] T035 [US8] Em `internal/platform/authorize.go`: `Authorize(ctx, r)` devolve a capacidade `platform.*`: no standalone,
+- [x] T035 [US8] (feito como `requirePlatform` em `internal/api/router.go`, com `Guards.Platform`; a autorização por sessão da central entra em T050) Em `internal/platform/authorize.go`: `Authorize(ctx, r)` devolve a capacidade `platform.*`: no standalone,
       o admin do tenant; no multi-tenant, o super admin da `central_sessions` (T047) e só no host da central; teste em
       `authorize_test.go`
-- [ ] T036 [US8] Em `internal/api/router.go` e `internal/api/platform_routes.go`: montar o grupo `/api/v1/platform/*` com o
+- [x] T036 [US8] Em `internal/api/router.go` e `internal/api/platform_routes.go`: montar o grupo `/api/v1/platform/*` com o
       guarda `PlatformAuth` (T035); os handlers entram em T081, T088 e T117
-- [ ] T037 [US8] Em `internal/api/auth_handlers.go`: `GET /api/v1/me` acrescenta `mode`, `tenantState`, `platform` e
+- [x] T037 [US8] Em `internal/api/auth_handlers.go`: `GET /api/v1/me` acrescenta `mode`, `tenantState`, `platform` e
       `support` (contrato em `contracts/api.md`, "API do tenant")
-- [ ] T038 [US8] Em `internal/secrets/inventory.go`: inventário das colunas cifradas (`ai_keys.api_key_enc`,
+- [x] T038 [US8] Em `internal/secrets/inventory.go`: inventário das colunas cifradas (`ai_keys.api_key_enc`,
       `connections.credentials_enc`, `git_tokens.*_enc`, chaves de implantação de `provisioning`, valores secretos de
       `appenv`), e em `internal/platform/reseal.go` a tarefa global `reselar-segredos` que percorre o inventário, regrava
       com a chave derivada e limpa `tenants.legacy_keys` ao zerar os valores antigos; teste em `reseal_test.go`
-- [ ] T039 [P] [US8] Em `web/src/components/nav.ts`, `web/src/components/AdminShell.ts` e `web/src/api/`: tipo do `me` com
+- [x] T039 [P] [US8] Em `web/src/components/nav.ts`, `web/src/components/AdminShell.ts` e `web/src/api/`: tipo do `me` com
       `mode`/`platform`; no standalone, o menu do admin mostra Operação, Fila, Limites e IA sem o rótulo "tenant"; teste
       vitest em `web/src/components/nav.test.ts`
-- [ ] T040 [P] [US8] Test: `tests/e2e/standalone_admin.spec.ts`: admin entra no domínio único, vê a administração da empresa
+- [x] T040 [P] [US8] Test: `tests/e2e/standalone_admin.spec.ts`: admin entra no domínio único, vê a administração da empresa
       e a operação, nenhum texto da interface contém "tenant" (SC-014), `user` não vê operação
-- [ ] T041 [P] [US8] Em `deploy/README.md`: seção "Modos de instalação" (standalone, padrão e compatibilidade, nada
+- [x] T041 [P] [US8] Em `deploy/README.md`: seção "Modos de instalação" (standalone, padrão e compatibilidade, nada
       novo a configurar na atualização) e em `docs/` o aviso do `averitor.db.pre-004`
 
 **Checkpoint**: a instalação atual atualiza sozinha para standalone e o admin acumula o perfil de plataforma. Pode ser
