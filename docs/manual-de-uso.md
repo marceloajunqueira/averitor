@@ -47,6 +47,9 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
   mudança; ao publicar, o Averitor envia todos eles e salva num último commit o que ainda estava solto (com a lista
   de arquivos novos `A`, alterados `M` e removidos `D`). A **Auditoria** mostra quantos commits foram enviados e os
   assuntos deles. A IA nunca envia ao repositório: só o botão faz isso. Em caso de erro, o painel mostra a causa.
+- Depois do envio, a barra do editor mostra **Publicação: na fila** até o Averitor receber o aviso do repositório e
+  abrir a publicação nova; só então passa a **publicando**, **no ar** ou **falhou** (a publicação anterior nunca é
+  mostrada como resultado do envio).
 - Gerencie variáveis de ambiente e segredos do app publicado pelo portal.
 - Defina quem pode acessar o app publicado e, se permitido, libere a gestão aos membros da área.
 - É possível republicar, reiniciar ou voltar à versão anterior; a **Auditoria** lista envios e publicações.
@@ -64,6 +67,11 @@ token da sua conta é regravado ao abrir.
 Feche a janela e abra de novo; o admin deve aumentar a memória da Receita ou o padrão em **Configurações** (2048 MB ou mais); vale na próxima vez
 que o ambiente ligar, então desligue e abra de novo. No painel **Operação**,
 a barra de memória do app mostra se ele está perto do limite.
+
+**A barra mostra "Publicação: não começou".** O envio chegou ao repositório, mas o Averitor não recebeu o aviso
+(webhook) em 2 minutos, e a publicação não entra no histórico. Avise o admin: em geral o webhook do repositório
+aponta para um endereço antigo do Averitor (por exemplo, depois de mudar o `PUBLIC_URL`). Ele deve corrigir a URL do
+webhook `…/hooks/repo/<provedor>/<id do app>` nas configurações do repositório e publicar de novo.
 
 **Fiquei na fila para abrir.** O Averitor limita quantos ambientes ligam ao mesmo tempo; aguarde a sua vez. O admin vê
 as filas e o consumo de memória, CPU e disco de cada app (com barras) no painel **Operação**.

@@ -492,6 +492,8 @@ export interface PreviewState {
 export interface PublicationSimple {
   state: 'queued' | 'building' | 'live' | 'failed';
   at?: string;
+  /** Identificador da publicação (ausente em apps sem registro de publicação). */
+  id?: string;
 }
 
 /** Agente de código que o admin pode escolher na Receita (GET /api/v1/recipes/agents). */

@@ -682,6 +682,8 @@ func (s *Service) markPreview(appID string) {
 type PublicationState struct {
 	State string `json:"state"` // queued, building, live ou failed
 	At    string `json:"at"`
+	// ID identifica a publicação: a barra do editor o usa para não confundir a publicação anterior com a do envio.
+	ID string `json:"id,omitempty"`
 }
 
 // PublicationState devolve o estado da última publicação do app; 404 se o app nunca foi publicado.
@@ -702,13 +704,13 @@ func (s *Service) PublicationState(ctx context.Context, u *users.User, appID str
 			}
 			switch p.State {
 			case "queued":
-				return &PublicationState{State: "queued", At: at}, nil
+				return &PublicationState{State: "queued", At: at, ID: p.ID}, nil
 			case "success":
-				return &PublicationState{State: "live", At: at}, nil
+				return &PublicationState{State: "live", At: at, ID: p.ID}, nil
 			case "failed":
-				return &PublicationState{State: "failed", At: at}, nil
+				return &PublicationState{State: "failed", At: at, ID: p.ID}, nil
 			}
-			return &PublicationState{State: "building", At: at}, nil
+			return &PublicationState{State: "building", At: at, ID: p.ID}, nil
 		}
 	}
 	switch app.LastPublicationStatus {

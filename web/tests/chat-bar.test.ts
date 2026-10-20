@@ -99,10 +99,16 @@ describe('barra do agente de conversa', () => {
   });
 
   it('mostra o resumo, salva e acompanha a publicação', async () => {
+    let saved = false;
     const calls = mockFetch({
       [`GET ${base}/changes`]: { body: changes },
-      [`POST ${base}/save`]: { body: { result: 'pushed', commit: 'abc1234' } },
-      [`GET ${base}/publication`]: { body: { state: 'building' } },
+      [`POST ${base}/save`]: () => {
+        saved = true;
+        return { body: { result: 'pushed', commit: 'abc1234' } };
+      },
+      [`GET ${base}/publication`]: () => ({
+        body: saved ? { state: 'building', id: 'p2' } : { state: 'live', id: 'p1' },
+      }),
     });
     const el = await mountBar();
     await click(el, 'Publicar alterações');
@@ -113,6 +119,53 @@ describe('barra do agente de conversa', () => {
     await vi.waitFor(() => expect(text(el)).toContain('Trabalho salvo no repositório'));
     expect(calls).toContain(`POST ${base}/save`);
     await vi.waitFor(() => expect(text(el)).toContain('Publicação: publicando'));
+  });
+
+  it('não mostra a publicação anterior como resultado do envio', async () => {
+    let latest = { state: 'live', id: 'p1' };
+    let saved = false;
+    mockFetch({
+      [`GET ${base}/changes`]: { body: changes },
+      [`POST ${base}/save`]: () => {
+        saved = true;
+        return { body: { result: 'pushed', commit: 'abc1234' } };
+      },
+      [`GET ${base}/publication`]: () => ({ body: latest }),
+    });
+    const el = await mountBar();
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: no ar'));
+    await click(el, 'Publicar alterações');
+    await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados (2)'));
+    await click(el, 'Publicar');
+    await vi.waitFor(() => expect(saved).toBe(true));
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: na fila'));
+    await new Promise((r) => setTimeout(r, 200)); // várias consultas ainda devolvem a p1, no ar
+    expect(text(el)).toContain('Publicação: na fila');
+    expect(text(el)).not.toContain('Publicação: no ar');
+    latest = { state: 'building', id: 'p2' };
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: publicando'));
+    latest = { state: 'live', id: 'p2' };
+    await vi.waitFor(() => expect(text(el)).toContain('Publicação: no ar'));
+  });
+
+  it('avisa quando a publicação do envio não começa', async () => {
+    ChatBarRef.startMaxMs = 100;
+    try {
+      mockFetch({
+        [`GET ${base}/changes`]: { body: changes },
+        [`POST ${base}/save`]: { body: { result: 'pushed', commit: 'abc1234' } },
+        [`GET ${base}/publication`]: { body: { state: 'live', id: 'p1' } },
+      });
+      const el = await mountBar();
+      await click(el, 'Publicar alterações');
+      await vi.waitFor(() => expect(text(el)).toContain('Arquivos alterados (2)'));
+      await click(el, 'Publicar');
+      await vi.waitFor(() => expect(text(el)).toContain('Publicação: não começou'));
+      const chip = el.shadowRoot?.querySelector('.chip') as HTMLElement;
+      expect(chip.title).toContain('webhook');
+    } finally {
+      ChatBarRef.startMaxMs = 2 * 60 * 1000;
+    }
   });
 
   it('resume os commits e deixa a lista de arquivos fechada', async () => {

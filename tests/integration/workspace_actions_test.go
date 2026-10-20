@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/averitor/averitor/internal/publications"
 	"github.com/averitor/averitor/internal/workspaces"
 )
 
@@ -423,6 +424,21 @@ func TestPublicationStateFallsBackToTheAppStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	if st, err := e.svc.PublicationState(e.ctx, e.maria, e.app.ID); err != nil || st.State != "live" {
+		t.Fatalf("estado = %+v %v", st, err)
+	}
+}
+
+// A barra do editor compara o id para não confundir a publicação anterior com a aberta pelo envio.
+func TestPublicationStateCarriesThePublicationID(t *testing.T) {
+	e := newActionsEnv(t)
+	repo := publications.NewRepo(e.d)
+	e.svc.Publications = repo
+	p := &publications.Publication{OrgID: e.org, AppID: e.app.ID, Source: publications.SourcePush, CommitSHA: "abc1234"}
+	if err := repo.Create(e.ctx, p, true); err != nil {
+		t.Fatal(err)
+	}
+	st, err := e.svc.PublicationState(e.ctx, e.maria, e.app.ID)
+	if err != nil || st.State != "queued" || st.ID != p.ID {
 		t.Fatalf("estado = %+v %v", st, err)
 	}
 }

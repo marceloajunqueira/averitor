@@ -50,6 +50,13 @@ Go de teste: `export PATH=$PATH:/home/averitor/.local/go/bin GOPATH=/home/averit
 
 ## Decisões e histórico relevante
 
+- 2026-10-20 — **Bug: "Publicando" virava "No ar" na hora e a publicação não ia ao histórico.** Causa real: o webhook do
+  Gitea apontava para o endereço antigo do Averitor (o `PUBLIC_URL` mudou e o webhook não; a pessoa corrigiu no Gitea).
+  O front mascarava isso: `ChatBar` mostrava a publicação **anterior** como resultado. Correção: `/publication` devolve
+  `id`; a barra guarda o id antes do envio e só aceita uma publicação de id diferente; sem ela em 2 min mostra
+  "não começou" (dica: webhook). Pendente relacionado: resync de webhooks ao mudar o `PUBLIC_URL` (T140).
+  Testes Go aqui: rodar com `env -u GIT_CONFIG_COUNT` (o ambiente força `safe.bareRepository=explicit`).
+
 - 2026-10-19 — **Limite de TPM no Azure Foundry (DeepSeek) estourava em Zoo Code/OpenCode.** O AGENTS.md é reenviado a
   cada chamada. O texto de `internal/prompts/blocks/` foi mantido **intacto** (procedimento validado; uma compactação
   manual foi revertida por perder detalhes); o núcleo só ganhou a regra de manter o MEMORY.md abaixo de ~6 KB. O Spec Kit

@@ -969,6 +969,8 @@
   "chat.pub.building": "publishing",
   "chat.pub.live": "live",
   "chat.pub.failed": "failed",
+  "chat.pub.stalled": "not started",
+  "chat.pub.stalled_hint": "The work was sent to the repository, but Averitor did not receive the push notification and publishing did not start. Tell your administrator: the repository webhook may point to an old Averitor address.",
   "agent.notice.state_reset": "The previous conversation could not be recovered. The work in the files is still saved.",
   "editor.retry": "Try again",
   "error.agent.incompatible.key_missing": "This Recipe uses an agent that needs an AI key. Ask an admin to choose a key on the app.",

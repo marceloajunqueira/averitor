@@ -9,6 +9,8 @@ import './LocalEnvPanel';
 
 const POLL_MS = 5000;
 const POLL_MAX_MS = 10 * 60 * 1000;
+// quanto espera a publicação do envio aparecer antes de avisar que ela não começou (o repositório não avisou o Averitor)
+const START_MAX_MS = 2 * 60 * 1000;
 // quantos commits o resumo do botão de publicar mostra; o resto vira "e mais N"
 const COMMITS_SHOWN = 5;
 
@@ -111,6 +113,8 @@ export class ChatBar extends LitElement {
 
   /** Intervalo do acompanhamento da publicação (ajustável nos testes). */
   static pollMs = POLL_MS;
+  /** Espera pela publicação do envio antes do aviso de que ela não começou (ajustável nos testes). */
+  static startMaxMs = START_MAX_MS;
 
   @state() private phase: Phase = 'idle';
   @state() private changes: Changes | null = null;
@@ -120,8 +124,15 @@ export class ChatBar extends LitElement {
   @state() private notice = '';
   @state() private copied = false;
   @state() private envOpen = false;
+  /** A publicação do envio ainda não apareceu depois de START_MAX_MS. */
+  @state() private stalled = false;
   private pollTimer: number | undefined;
   private pollUntil = 0;
+  /**
+   * Enquanto espera a publicação aberta pelo envio: o id da publicação mais recente antes dele. A anterior (já no ar ou
+   * com falha) não pode ser mostrada como resultado do envio.
+   */
+  private awaiting: { before: string | undefined; stallAt: number } | null = null;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -147,20 +158,40 @@ export class ChatBar extends LitElement {
     await this.refreshPublication();
   }
 
-  private async refreshPublication(): Promise<void> {
+  private async fetchPublication(): Promise<PublicationSimple | null> {
     try {
-      this.pub = await get<PublicationSimple>(`${this.base}/publication`);
+      return await get<PublicationSimple>(`${this.base}/publication`);
     } catch {
-      this.pub = null; // 404: o app ainda não foi publicado
+      return null; // 404: o app ainda não foi publicado
     }
   }
 
-  private watchPublication(): void {
+  private async refreshPublication(): Promise<void> {
+    const p = await this.fetchPublication();
+    const w = this.awaiting;
+    if (!w) {
+      this.pub = p;
+      return;
+    }
+    if (p?.id && p.id !== w.before) {
+      this.awaiting = null;
+      this.stalled = false;
+      this.pub = p;
+      return;
+    }
+    this.pub = { state: 'queued' };
+    if (Date.now() > w.stallAt) this.stalled = true;
+  }
+
+  private watchPublication(before: string | undefined): void {
     window.clearInterval(this.pollTimer);
+    this.awaiting = { before, stallAt: Date.now() + ChatBar.startMaxMs };
+    this.stalled = false;
+    this.pub = { state: 'queued' };
     this.pollUntil = Date.now() + POLL_MAX_MS;
     this.pollTimer = window.setInterval(() => {
       void this.refreshPublication().then(() => {
-        const done = this.pub?.state === 'live' || this.pub?.state === 'failed';
+        const done = !this.awaiting && (this.pub?.state === 'live' || this.pub?.state === 'failed');
         if (done || Date.now() > this.pollUntil) window.clearInterval(this.pollTimer);
       });
     }, ChatBar.pollMs);
@@ -200,12 +231,12 @@ export class ChatBar extends LitElement {
 
   private async confirmSave(): Promise<void> {
     this.phase = 'saving';
+    const before = (await this.fetchPublication())?.id;
     try {
       const res = await post<SaveResult>(`${this.base}/save`);
       if (res.result === 'pushed') {
         this.finish(t('chat.save.pushed'), 'ok');
-        this.pub = { state: 'queued' };
-        this.watchPublication();
+        this.watchPublication(before);
       } else this.finish(t('chat.save.nothing'), 'ok');
     } catch (e) {
       if (e instanceof ApiError && e.code === 'repo.conflict')
@@ -349,11 +380,15 @@ export class ChatBar extends LitElement {
         ><span slot="icon">${icon('key', 18)}</span>${t('chat.env')}</md-text-button
       >
       ${
-        this.pub
-          ? html`<span class="chip ${this.pub.state}" role="status"
-              >${t('chat.pub.label', { state: t(`chat.pub.${this.pub.state}`) })}</span
+        this.stalled
+          ? html`<span class="chip failed" role="status" title=${t('chat.pub.stalled_hint')}
+              >${t('chat.pub.label', { state: t('chat.pub.stalled') })}</span
             >`
-          : nothing
+          : this.pub
+            ? html`<span class="chip ${this.pub.state}" role="status"
+                >${t('chat.pub.label', { state: t(`chat.pub.${this.pub.state}`) })}</span
+              >`
+            : nothing
       }
       ${this.renderPanel()}
       ${

@@ -969,6 +969,8 @@
   "chat.pub.building": "publicando",
   "chat.pub.live": "no ar",
   "chat.pub.failed": "falhou",
+  "chat.pub.stalled": "não começou",
+  "chat.pub.stalled_hint": "O trabalho foi enviado ao repositório, mas o Averitor não recebeu o aviso do envio e a publicação não começou. Avise o administrador: o webhook do repositório pode estar apontando para um endereço antigo do Averitor.",
   "agent.notice.state_reset": "A conversa anterior não pôde ser recuperada. O trabalho nos arquivos continua salvo.",
   "editor.retry": "Tentar de novo",
   "error.agent.incompatible.key_missing": "Esta Receita usa um agente que precisa de uma chave de IA. Peça a um admin para escolher uma chave no app.",
