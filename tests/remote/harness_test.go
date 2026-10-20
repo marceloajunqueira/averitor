@@ -127,6 +127,7 @@ func TestSuiteAgainstTheFakeInstance(t *testing.T) {
 	srv, stopped := fakeAveritor(t)
 	t.Setenv("AVERITOR_TEST_URL", srv.URL)
 	t.Setenv("AVERITOR_TEST_BOOTSTRAP_TOKEN", "segredo-de-teste")
+	t.Setenv("AVERITOR_TEST_SESSION_COOKIE", "") // um cookie real no ambiente tem precedência e quebraria o servidor imitado
 	t.Setenv("AVERITOR_TEST_MUTATE", "1")
 	t.Setenv("AVERITOR_TEST_APP_ID", "app1")
 	for name, fn := range map[string]func(*testing.T){
