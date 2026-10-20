@@ -201,6 +201,12 @@ O conteúdo das mensagens **não** é gravado.
 prompt, preços de cache. Sem essa declaração o OpenCode não envia imagens ao modelo nem calcula custo (verificado com a versão 1.18.35).
 Vale para ambientes iniciados depois da atualização; a chave precisa ter esses campos preenchidos.
 
+**Cache de prompt (DeepSeek e similares).** O cache do DeepSeek é automático no provedor: a marcação "O modelo tem prompt cache" da chave
+só faz o Zoo Code marcar o cache nos pedidos, e o Foundry recusa isso, então deixe-a desligada. O **preço de leitura do cache** agora
+é informado à parte e vale mesmo com a marcação desligada. O proxy lê os tokens servidos do cache na resposta (`prompt_tokens_details.cached_tokens`
+ou `prompt_cache_hit_tokens`) e cobra essa parte pelo preço de leitura. Se a coluna **Cache** da tela de consumo ficar em zero com
+pedidos que repetem o mesmo prefixo, o provedor não está informando o cache e o custo medido será o teto (sem desconto).
+
 **Compatibilidade com provedores:** para ter o uso exato no streaming, o proxy pede `stream_options.include_usage` ao provedor. Se um
 provedor recusar esse campo, o proxy aprende, refaz a chamada sem ele e passa a **estimar** o uso daquela chave (o ambiente não vê
 erro). Azure OpenAI e Azure AI Foundry usam o endereço `/openai/v1` e o cabeçalho `api-key`, como o cadastro da chave já distingue.

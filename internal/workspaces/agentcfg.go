@@ -162,8 +162,12 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 	}
 	if in.AI.InputPrice > 0 || in.AI.OutputPrice > 0 {
 		cost := ordered{{"input", in.AI.InputPrice}, {"output", in.AI.OutputPrice}} // dólares por milhão de tokens, como no cadastro
+		// O preço de leitura vale também para cache automático do provedor (a marcação SupportsPromptCache é outra coisa).
+		if in.AI.CacheReadsPrice > 0 {
+			cost = append(cost, kv{"cache_read", in.AI.CacheReadsPrice})
+		}
 		if in.AI.SupportsPromptCache {
-			cost = append(cost, kv{"cache_read", in.AI.CacheReadsPrice}, kv{"cache_write", in.AI.CacheWritesPrice})
+			cost = append(cost, kv{"cache_write", in.AI.CacheWritesPrice})
 		}
 		modelCfg = append(modelCfg, kv{"cost", cost})
 	}

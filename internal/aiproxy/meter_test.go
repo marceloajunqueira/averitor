@@ -22,6 +22,14 @@ func TestMeterReadsUsageFromAJSONResponse(t *testing.T) {
 	}
 }
 
+func TestMeterReadsDeepSeekNativeCacheFields(t *testing.T) {
+	m := NewMeter(false)
+	feed(m, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":80,"completion_tokens":5,"prompt_cache_hit_tokens":60,"prompt_cache_miss_tokens":20}}`)
+	if u := m.Result(0); u != (Usage{In: 80, Out: 5, Cached: 60}) {
+		t.Fatalf("uso DeepSeek = %+v", u)
+	}
+}
+
 func TestMeterReadsTheResponsesAPIShapes(t *testing.T) {
 	m := NewMeter(false)
 	feed(m, `{"usage":{"input_tokens":50,"output_tokens":20,"input_tokens_details":{"cached_tokens":10}}}`)
@@ -97,10 +105,15 @@ func TestCostMicros(t *testing.T) {
 	if got := CostMicros(ai, Usage{In: 1000, Out: 500, Cached: 200}); got != 9960 {
 		t.Errorf("custo = %d", got)
 	}
-	// sem suporte a cache declarado, o que veio do cache custa como entrada normal
+	// o preço de leitura vale mesmo com a marcação de cache desligada (cache automático do provedor)
 	ai.SupportsPromptCache = false
+	if got := CostMicros(ai, Usage{In: 1000, Out: 500, Cached: 200}); got != 9960 {
+		t.Errorf("custo com cache automático = %d", got)
+	}
+	// sem preço de leitura, o que veio do cache custa como entrada normal
+	ai.CacheReadsPrice = 0
 	if got := CostMicros(ai, Usage{In: 1000, Out: 500, Cached: 200}); got != 10500 {
-		t.Errorf("custo sem cache = %d", got)
+		t.Errorf("custo sem preço de cache = %d", got)
 	}
 	if got := CostMicros(aikeys.AI{}, Usage{In: 5, Out: 5}); got != 0 {
 		t.Errorf("sem preços = %d", got)

@@ -195,11 +195,17 @@ func TestOpenCodeModelOmitsWhatTheKeyDoesNotDeclare(t *testing.T) {
 			t.Errorf("%s não deveria aparecer para uma chave sem imagens nem preços: %v", k, m)
 		}
 	}
-	// só preço de entrada e saída: sem campos de cache quando a chave não declara cache
-	in.AI.InputPrice, in.AI.OutputPrice, in.AI.CacheReadsPrice = 1, 4, 0.5
+	// sem preço de cache e sem a marcação de cache, nada de campos de cache
+	in.AI.InputPrice, in.AI.OutputPrice = 1, 4
 	cost := openCodeModel(t, in)["cost"].(map[string]any)
 	if cost["input"] != 1.0 || cost["output"] != 4.0 || cost["cache_read"] != nil || cost["cache_write"] != nil {
 		t.Errorf("custo sem cache = %v", cost)
+	}
+	// cache automático do provedor: o preço de leitura vale mesmo sem a marcação de cache (que só faz o editor marcar o pedido)
+	in.AI.CacheReadsPrice = 0.5
+	cost = openCodeModel(t, in)["cost"].(map[string]any)
+	if cost["cache_read"] != 0.5 || cost["cache_write"] != nil {
+		t.Errorf("cache automático = %v", cost)
 	}
 	// só imagens, sem preço
 	in.AI.InputPrice, in.AI.OutputPrice, in.AI.SupportsImages = 0, 0, true

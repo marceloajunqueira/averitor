@@ -142,7 +142,7 @@ export class AIKeysPage extends LitElement {
       supportsImages: f.supportsImages,
       inputPrice: Number(f.inputPrice) || 0,
       outputPrice: Number(f.outputPrice) || 0,
-      cacheReadsPrice: f.supportsPromptCache ? Number(f.cacheReadsPrice) || 0 : 0,
+      cacheReadsPrice: Number(f.cacheReadsPrice) || 0,
       cacheWritesPrice: f.supportsPromptCache ? Number(f.cacheWritesPrice) || 0 : 0,
       supportsPromptCache: f.supportsPromptCache,
       apiKey: f.apiKey,
@@ -263,6 +263,10 @@ export class AIKeysPage extends LitElement {
             ${textField(t('ai_keys.input_price'), f.inputPrice, (v) => this.set({ inputPrice: Number(v) }), { type: 'number', step: '0.01' })}
             ${textField(t('ai_keys.output_price'), f.outputPrice, (v) => this.set({ outputPrice: Number(v) }), { type: 'number', step: '0.01' })}
           </div>
+          <div class="row">
+            ${textField(t('ai_keys.cache_reads_price'), f.cacheReadsPrice, (v) => this.set({ cacheReadsPrice: Number(v) }), { type: 'number', step: '0.01' })}
+          </div>
+          <p class="hint">${t('ai_keys.cache_reads_hint')}</p>
           <label class="check"
             ><md-switch
               ?selected=${f.supportsPromptCache}
@@ -273,7 +277,6 @@ export class AIKeysPage extends LitElement {
           ${
             f.supportsPromptCache
               ? html`<div class="row">
-                  ${textField(t('ai_keys.cache_reads_price'), f.cacheReadsPrice, (v) => this.set({ cacheReadsPrice: Number(v) }), { type: 'number', step: '0.01' })}
                   ${textField(t('ai_keys.cache_writes_price'), f.cacheWritesPrice, (v) => this.set({ cacheWritesPrice: Number(v) }), { type: 'number', step: '0.01' })}
                 </div>`
               : nothing

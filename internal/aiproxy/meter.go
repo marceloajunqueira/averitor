@@ -31,6 +31,7 @@ type usageJSON struct {
 	InputDetails struct {
 		Cached int64 `json:"cached_tokens"`
 	} `json:"input_tokens_details"`
+	DeepSeekHit int64 `json:"prompt_cache_hit_tokens"` // API própria do DeepSeek: o cache é automático e vem neste campo
 }
 
 func (u *usageJSON) usage() (Usage, bool) {
@@ -44,6 +45,9 @@ func (u *usageJSON) usage() (Usage, bool) {
 	cached := u.PromptDetails.Cached
 	if cached == 0 {
 		cached = u.InputDetails.Cached
+	}
+	if cached == 0 {
+		cached = u.DeepSeekHit
 	}
 	if in == 0 && out == 0 {
 		return Usage{}, false
@@ -186,10 +190,11 @@ func (m *Meter) Result(reqChars int64) Usage {
 }
 
 // CostMicros calcula o custo em micro-unidades da moeda dos preços da chave (dólares por milhão de tokens: tokens × preço já
-// dá micro-dólares). O que veio do cache usa o preço de leitura de cache quando a chave o declara.
+// dá micro-dólares). O que veio do cache usa o preço de leitura de cache sempre que a chave o informa: SupportsPromptCache só diz
+// se o editor deve marcar o cache no pedido (o DeepSeek faz cache sozinho, e o Foundry recusa a marcação).
 func CostMicros(ai aikeys.AI, u Usage) int64 {
 	cacheRead := ai.InputPrice
-	if ai.SupportsPromptCache && ai.CacheReadsPrice > 0 {
+	if ai.CacheReadsPrice > 0 {
 		cacheRead = ai.CacheReadsPrice
 	}
 	fresh := max(u.In-u.Cached, 0)
