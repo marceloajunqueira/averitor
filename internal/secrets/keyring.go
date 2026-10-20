@@ -20,7 +20,9 @@ const (
 type scopeKey struct{}
 
 // WithPlatform marca o contexto como de escopo de plataforma: o Sealer do Keyring usa a chave da plataforma.
-func WithPlatform(ctx context.Context) context.Context { return context.WithValue(ctx, scopeKey{}, true) }
+func WithPlatform(ctx context.Context) context.Context {
+	return context.WithValue(ctx, scopeKey{}, true)
+}
 
 // Keyring deriva, da chave mestra, uma chave por tenant e uma da plataforma.
 type Keyring struct {

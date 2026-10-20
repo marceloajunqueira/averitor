@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -68,7 +69,27 @@ type Config struct {
 	// e cookie) ligam o acesso aos apps publicados; sem eles o fluxo /apps-auth/* e as rotas internas ficam desligados.
 	GatewayToken string
 	GatewayKey   []byte
+
+	// Mode é o modo pedido na instalação (AVERITOR_MODE: "standalone", "multi-tenant" ou vazio); o modo gravado em
+	// platform.db vale depois da primeira subida (internal/platform.ResolveMode).
+	Mode string
+	// SuperAdminEmails são os super admins fixos (SUPER_ADMIN_EMAILS, separados por vírgula, em minúsculas).
+	SuperAdminEmails []string
+	// TenantDomain é o sufixo dos subdomínios dos tenants (TENANT_DOMAIN; padrão: o host de PUBLIC_URL).
+	TenantDomain string
+	// TenantDBOpen é o máximo de bancos de tenant abertos ao mesmo tempo.
+	TenantDBOpen int
+	// AIProxyAddr é o endereço de escuta do proxy de IA dos ambientes.
+	AIProxyAddr string
+	// ServerProtectPercent é o valor inicial do limiar de proteção do servidor, em porcentagem de memória ou disco.
+	ServerProtectPercent int
 }
+
+// Modos de instalação.
+const (
+	ModeStandalone  = "standalone"
+	ModeMultiTenant = "multi-tenant"
+)
 
 // MinGatewayKeyBytes é o tamanho mínimo de GATEWAY_KEY.
 const MinGatewayKeyBytes = 32
@@ -208,10 +229,78 @@ func Load(getenv func(string) string) (*Config, error) {
 		}
 	}
 
+	c.loadPlatform(get, &errs)
+
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	return c, nil
+}
+
+// loadPlatform lê as variáveis da spec 004 (modo, super admins, domínio dos tenants, bancos abertos, proxy de IA).
+func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
+	switch m := strings.ToLower(get("AVERITOR_MODE", "")); m {
+	case "", ModeStandalone, ModeMultiTenant:
+		c.Mode = m
+	default:
+		*errs = append(*errs, fmt.Errorf("AVERITOR_MODE deve ser %q ou %q", ModeStandalone, ModeMultiTenant))
+	}
+
+	for _, e := range strings.Split(get("SUPER_ADMIN_EMAILS", ""), ",") {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" {
+			continue
+		}
+		if !strings.Contains(e, "@") || strings.ContainsAny(e, " \t") {
+			*errs = append(*errs, fmt.Errorf("SUPER_ADMIN_EMAILS tem um item que não é e-mail: %q", e))
+			continue
+		}
+		c.SuperAdminEmails = append(c.SuperAdminEmails, e)
+	}
+	if c.BootstrapAdminEmail != "" {
+		c.SuperAdminEmails = prependUnique(c.SuperAdminEmails, c.BootstrapAdminEmail)
+	}
+
+	c.TenantDomain = strings.ToLower(strings.TrimPrefix(get("TENANT_DOMAIN", ""), "."))
+	if c.TenantDomain == "" {
+		if u, err := url.Parse(c.PublicURL); err == nil {
+			c.TenantDomain = strings.ToLower(u.Hostname())
+		}
+	}
+	if c.TenantDomain != "" && (strings.ContainsAny(c.TenantDomain, " /:@") || !strings.Contains(c.TenantDomain, ".") && c.TenantDomain != "localhost") {
+		*errs = append(*errs, errors.New("TENANT_DOMAIN deve ser um nome de domínio, sem esquema, porta ou caminho"))
+	}
+
+	if n, err := strconv.Atoi(get("TENANT_DB_OPEN", "16")); err != nil || n < 2 {
+		*errs = append(*errs, errors.New("TENANT_DB_OPEN deve ser um inteiro de pelo menos 2"))
+	} else {
+		c.TenantDBOpen = n
+	}
+
+	if p, err := strconv.Atoi(get("SERVER_PROTECT_PERCENT", "90")); err != nil || p < 50 || p > 99 {
+		*errs = append(*errs, errors.New("SERVER_PROTECT_PERCENT deve ser um inteiro de 50 a 99"))
+	} else {
+		c.ServerProtectPercent = p
+	}
+
+	c.AIProxyAddr = get("AI_PROXY_ADDR", ":8090")
+	if _, port, err := net.SplitHostPort(c.AIProxyAddr); err != nil {
+		*errs = append(*errs, errors.New("AI_PROXY_ADDR deve ter o formato host:porta (por exemplo :8090)"))
+	} else if _, lport, err := net.SplitHostPort(c.ListenAddr); err == nil && lport == port {
+		*errs = append(*errs, errors.New("AI_PROXY_ADDR não pode usar a mesma porta de LISTEN_ADDR"))
+	}
+}
+
+func prependUnique(list []string, first string) []string {
+	out := []string{first}
+	seen := map[string]bool{first: true}
+	for _, e := range list {
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // decodeKey aceita 32 bytes em base64 (padrão) ou 64 caracteres hexadecimais.

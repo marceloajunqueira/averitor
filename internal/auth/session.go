@@ -20,20 +20,44 @@ var ErrNoSession = errors.New("sessão inválida ou expirada")
 
 // Sessions guarda o estado das sessões no SQLite; o cookie carrega só um id aleatório assinado.
 type Sessions struct {
-	db  *db.DB
-	key []byte
-	ttl time.Duration
-	now func() time.Time
+	db      *db.DB
+	key     []byte
+	keyFunc func(ctx context.Context) []byte
+	ttl     time.Duration
+	now     func() time.Time
 }
 
 // NewSessions deriva a chave de assinatura da chave mestra; ttl é a duração da sessão.
 func NewSessions(d *db.DB, masterKey []byte, ttl time.Duration) *Sessions {
-	sum := sha256.Sum256(append([]byte("averitor/session/"), masterKey...))
-	return &Sessions{db: d, key: sum[:], ttl: ttl, now: time.Now}
+	return &Sessions{db: d, key: LegacySessionKey(masterKey), ttl: ttl, now: time.Now}
 }
 
-func (s *Sessions) sign(id []byte) []byte {
-	m := hmac.New(sha256.New, s.key)
+// LegacySessionKey é a chave de assinatura das instalações anteriores à spec 004 (derivada da chave mestra pura); o tenant
+// `legacy` a mantém para que as sessões já abertas continuem valendo.
+func LegacySessionKey(masterKey []byte) []byte {
+	sum := sha256.Sum256(append([]byte("averitor/session/"), masterKey...))
+	return sum[:]
+}
+
+// TenantSessionKey deriva a chave de assinatura das sessões de um tenant a partir da chave que o Keyring deriva para ele:
+// uma sessão assinada para um tenant nunca valida em outro.
+func TenantSessionKey(tenantKey []byte) []byte {
+	sum := sha256.Sum256(append([]byte("averitor/session/tenant/"), tenantKey...))
+	return sum[:]
+}
+
+// WithKeyFunc faz a assinatura usar a chave que f devolve para o contexto (a do tenant), em vez da chave única.
+func (s *Sessions) WithKeyFunc(f func(ctx context.Context) []byte) *Sessions {
+	s.keyFunc = f
+	return s
+}
+
+func (s *Sessions) sign(ctx context.Context, id []byte) []byte {
+	key := s.key
+	if s.keyFunc != nil {
+		key = s.keyFunc(ctx)
+	}
+	m := hmac.New(sha256.New, key)
 	m.Write(id)
 	return m.Sum(nil)
 }
@@ -57,10 +81,10 @@ func (s *Sessions) Create(ctx context.Context, userID, userAgent string) (string
 		return "", time.Time{}, err
 	}
 	enc := base64.RawURLEncoding
-	return enc.EncodeToString(id) + "." + enc.EncodeToString(s.sign(id)), exp, nil
+	return enc.EncodeToString(id) + "." + enc.EncodeToString(s.sign(ctx, id)), exp, nil
 }
 
-func (s *Sessions) parse(cookie string) ([]byte, error) {
+func (s *Sessions) parse(ctx context.Context, cookie string) ([]byte, error) {
 	idPart, sigPart, ok := strings.Cut(cookie, ".")
 	if !ok {
 		return nil, ErrNoSession
@@ -68,7 +92,7 @@ func (s *Sessions) parse(cookie string) ([]byte, error) {
 	enc := base64.RawURLEncoding
 	id, err1 := enc.DecodeString(idPart)
 	sig, err2 := enc.DecodeString(sigPart)
-	if err1 != nil || err2 != nil || len(id) != 32 || !hmac.Equal(sig, s.sign(id)) {
+	if err1 != nil || err2 != nil || len(id) != 32 || !hmac.Equal(sig, s.sign(ctx, id)) {
 		return nil, ErrNoSession
 	}
 	return id, nil
@@ -76,7 +100,7 @@ func (s *Sessions) parse(cookie string) ([]byte, error) {
 
 // Lookup devolve o id do usuário dono da sessão.
 func (s *Sessions) Lookup(ctx context.Context, cookie string) (string, error) {
-	id, err := s.parse(cookie)
+	id, err := s.parse(ctx, cookie)
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +121,7 @@ func (s *Sessions) Lookup(ctx context.Context, cookie string) (string, error) {
 
 // Delete encerra a sessão do cookie.
 func (s *Sessions) Delete(ctx context.Context, cookie string) error {
-	id, err := s.parse(cookie)
+	id, err := s.parse(ctx, cookie)
 	if err != nil {
 		return nil
 	}
