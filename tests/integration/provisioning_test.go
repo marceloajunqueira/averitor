@@ -281,6 +281,8 @@ func (f *fakePub) Restart(context.Context, providers.RemoteApp) error {
 	f.restarts.Add(1)
 	return f.enter("Restart")
 }
+func (f *fakePub) Stop(context.Context, providers.RemoteApp) error  { return nil }
+func (f *fakePub) Start(context.Context, providers.RemoteApp) error { return nil }
 func (f *fakePub) ListDeployments(context.Context, providers.RemoteApp, int) ([]providers.Deployment, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -63,6 +63,8 @@ func (f *fakePub) SyncEnv(_ context.Context, _ providers.RemoteApp, set []provid
 	return nil
 }
 func (f *fakePub) Restart(context.Context, providers.RemoteApp) error { f.restarts.Add(1); return nil }
+func (f *fakePub) Stop(context.Context, providers.RemoteApp) error    { return nil }
+func (f *fakePub) Start(context.Context, providers.RemoteApp) error   { return nil }
 func (f *fakePub) Deploy(context.Context, providers.RemoteApp) error  { f.deploys.Add(1); return nil }
 func (f *fakePub) PinCommit(_ context.Context, _ providers.RemoteApp, sha string) error {
 	f.pinned = sha

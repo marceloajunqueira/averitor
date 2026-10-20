@@ -15,7 +15,7 @@ import (
 
 // Capabilities: o Coolify oferece tudo isso na API v4 (a validação contra a versão em uso está pendente: research.md V1 a V4).
 func (a *Adapter) Capabilities() providers.PublisherCapabilities {
-	return providers.PublisherCapabilities{Envs: true, Restart: true, AppLogs: true, PinnedCommit: true, DeploymentLog: true}
+	return providers.PublisherCapabilities{Envs: true, Restart: true, AppLogs: true, PinnedCommit: true, DeploymentLog: true, Stop: true}
 }
 
 type envItem struct {
@@ -145,6 +145,33 @@ func (a *Adapter) Restart(ctx context.Context, app providers.RemoteApp) error {
 		return a.Deploy(ctx, app)
 	}
 	return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: "restart", Err: fmt.Errorf("status %d", status)}
+}
+
+// Stop para o app; o Coolify aceita parar um app já parado. Tenta POST e cai para GET, como no restart.
+func (a *Adapter) Stop(ctx context.Context, app providers.RemoteApp) error {
+	return a.lifecycle(ctx, "stop", app)
+}
+
+// Start religa o app (sem nova publicação).
+func (a *Adapter) Start(ctx context.Context, app providers.RemoteApp) error {
+	return a.lifecycle(ctx, "start", app)
+}
+
+func (a *Adapter) lifecycle(ctx context.Context, op string, app providers.RemoteApp) error {
+	path := "/api/v1/applications/" + url.PathEscape(app.UUID) + "/" + op
+	for _, method := range []string{http.MethodPost, http.MethodGet} {
+		status, err := a.http.Do(ctx, op, method, path, nil, nil)
+		if err != nil {
+			return err
+		}
+		if status >= 200 && status < 300 {
+			return nil
+		}
+		if status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+			return &providers.Error{Code: providers.CodeConflict, Provider: name, Op: op, Err: fmt.Errorf("status %d", status)}
+		}
+	}
+	return &providers.Error{Code: providers.CodeNotFound, Provider: name, Op: op, Err: fmt.Errorf("o destino não oferece %s", op)}
 }
 
 // PinCommit fixa o commit publicado (git_commit_sha); vazio volta a seguir o ramo (HEAD). Não publica: o chamador pede Deploy.

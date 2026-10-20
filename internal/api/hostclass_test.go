@@ -48,8 +48,16 @@ func TestHostDispatchByClass(t *testing.T) {
 		t.Errorf("tenant = %q", rr.Body)
 	}
 	rr := get("antigo.exemplo.com", "/a/b?c=1")
-	if rr.Code != http.StatusMovedPermanently || rr.Header().Get("Location") != "http://acme.exemplo.com/a/b?c=1" {
+	if rr.Code != http.StatusPermanentRedirect || rr.Header().Get("Location") != "http://acme.exemplo.com/a/b?c=1" {
 		t.Errorf("alias = %d %s", rr.Code, rr.Header().Get("Location"))
+	}
+	// webhook (POST) no alias não é redirecionado: vai ao tenant
+	rp := httptest.NewRequest("POST", "/hooks/x", strings.NewReader("{}"))
+	rp.Host = "antigo.exemplo.com"
+	rrp := httptest.NewRecorder()
+	h.ServeHTTP(rrp, rp)
+	if rrp.Code != 200 || rrp.Body.String() != "tenant" {
+		t.Errorf("POST no alias = %d %q", rrp.Code, rrp.Body)
 	}
 	for _, host := range []string{"desconhecido.exemplo.com", "velha.exemplo.com", "127.0.0.1:8080"} {
 		rr := get(host, "/api/v1/me")

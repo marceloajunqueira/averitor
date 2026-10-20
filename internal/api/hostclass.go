@@ -2,6 +2,7 @@ package api
 
 import (
 	"html"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -18,6 +19,7 @@ type HostDispatch struct {
 	Tenant  http.Handler
 	// Neutral responde hosts desconhecidos e tenants removidos; vazio usa a página padrão.
 	Neutral http.Handler
+	Log     *slog.Logger
 }
 
 func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -34,8 +36,15 @@ func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case platform.ClassTenant:
 		switch {
 		case ref.State == "removed":
-		case ref.Alias && ref.Primary != "":
+		case ref.Alias && ref.Primary != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 			redirectToPrimary(w, r, ref.Primary)
+			return
+		case ref.Alias:
+			// webhooks e outras chamadas com corpo não seguem redirecionamento: valem no alias, para o mesmo tenant
+			if d.Log != nil {
+				d.Log.Warn("requisição recebida pelo endereço antigo do tenant; atualize o webhook", "tenant", ref.ID, "path", r.URL.Path)
+			}
+			d.Tenant.ServeHTTP(w, r)
 			return
 		default:
 			d.Tenant.ServeHTTP(w, r)
@@ -55,7 +64,7 @@ func redirectToPrimary(w http.ResponseWriter, r *http.Request, primary string) {
 		scheme = "https"
 	}
 	u := url.URL{Scheme: scheme, Host: primary, Path: r.URL.Path, RawQuery: r.URL.RawQuery}
-	http.Redirect(w, r, u.String(), http.StatusMovedPermanently)
+	http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
 }
 
 // NeutralPage é a resposta de host desconhecido: 404 igual para qualquer host, sem nomes nem pistas.

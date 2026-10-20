@@ -1,0 +1,342 @@
+package api
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/platform"
+)
+
+// CentralTenants são as rotas /api/v1/central/tenants/* e /central/audit.
+type CentralTenants struct {
+	Tenants *platform.Tenants
+	Audit   *platform.Audit
+	Log     *slog.Logger
+	// Scheme é "https" ou "http", para montar o link do convite.
+	Scheme string
+}
+
+// Mount registra as rotas; auth é o guarda CentralAuth.
+func (c *CentralTenants) Mount(mux *http.ServeMux, guard func(http.Handler) http.Handler) {
+	h := func(f http.HandlerFunc) http.Handler { return guard(f) }
+	mux.Handle("GET /api/v1/central/tenants", h(c.list))
+	mux.Handle("POST /api/v1/central/tenants", h(c.create))
+	mux.Handle("GET /api/v1/central/tenants/{id}", h(c.get))
+	mux.Handle("PATCH /api/v1/central/tenants/{id}", h(c.patch))
+	mux.Handle("PUT /api/v1/central/tenants/{id}/admins", h(c.setAdmins))
+	mux.Handle("POST /api/v1/central/tenants/{id}/invites", h(c.invite))
+	mux.Handle("DELETE /api/v1/central/tenants/{id}/invites/{inviteId}", h(c.revokeInvite))
+	mux.Handle("POST /api/v1/central/tenants/{id}/resume", h(c.resume))
+	mux.Handle("POST /api/v1/central/tenants/{id}/suspend", h(c.suspend))
+	mux.Handle("POST /api/v1/central/tenants/{id}/reactivate", h(c.reactivate))
+	mux.Handle("POST /api/v1/central/tenants/{id}/rename", h(c.rename))
+	mux.Handle("GET /api/v1/central/tenants/{id}/removal-summary", h(c.removalSummary))
+	mux.Handle("POST /api/v1/central/tenants/{id}/remove", h(c.remove))
+	mux.Handle("POST /api/v1/central/tenants/{id}/cancel-removal", h(c.cancelRemoval))
+	mux.Handle("GET /api/v1/central/audit", h(c.audit))
+}
+
+func tenantErr(err error) error {
+	switch {
+	case errors.Is(err, platform.ErrTenantNotFound):
+		return apierr.NotFound()
+	case errors.Is(err, platform.ErrSlugInvalid), errors.Is(err, platform.ErrAdminRequired), errors.Is(err, platform.ErrConfirmMismatch),
+		errors.Is(err, platform.ErrInvalidEmail), errors.Is(err, platform.ErrNoTenantDomain):
+		return apierr.BadRequest(err.Error(), nil)
+	case errors.Is(err, platform.ErrSlugTaken), errors.Is(err, platform.ErrSlugReserved), errors.Is(err, platform.ErrStateInvalid), errors.Is(err, platform.ErrInviteInvalid):
+		return apierr.Conflict(err.Error(), nil)
+	}
+	return err
+}
+
+type inviteDTO struct {
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Link      string `json:"link,omitempty"`
+	ExpiresAt string `json:"expiresAt"`
+	UsedAt    string `json:"usedAt,omitempty"`
+	RevokedAt string `json:"revokedAt,omitempty"`
+}
+
+func (c *CentralTenants) log() *slog.Logger {
+	if c.Log != nil {
+		return c.Log
+	}
+	return slog.Default()
+}
+
+func (c *CentralTenants) link(host, token string) string {
+	scheme := c.Scheme
+	if scheme == "" {
+		scheme = "https"
+	}
+	return scheme + "://" + host + "/auth/invite?token=" + token
+}
+
+func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
+	items, err := c.Tenants.List(r.Context(), r.URL.Query().Get("state"), r.URL.Query().Get("q"))
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	const size = 50
+	total := len(items)
+	if page < 1 {
+		page = 1
+	}
+	from := min((page-1)*size, total)
+	items = items[from:min(from+size, total)]
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+type createBody struct {
+	Name        string           `json:"name"`
+	Slug        string           `json:"slug"`
+	Company     platform.Company `json:"company"`
+	PlanID      string           `json:"planId"`
+	AdminEmails []string         `json:"adminEmails"`
+}
+
+func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in createBody
+	if !decode(w, r, &in) {
+		return
+	}
+	tn, invites, err := c.Tenants.Create(r.Context(), a.Email, platform.CreateInput{Name: in.Name, Slug: in.Slug, Company: in.Company, PlanID: in.PlanID, AdminEmails: in.AdminEmails})
+	if err != nil {
+		if !isDomainErr(err) {
+			c.log().Warn("falha ao criar o tenant", "err", err)
+		}
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	out := make([]inviteDTO, 0, len(invites))
+	for _, i := range invites {
+		out = append(out, inviteDTO{ID: i.ID, Email: i.Email, Link: c.link(tn.Host, i.Token), ExpiresAt: i.ExpiresAt})
+	}
+	apierr.WriteJSON(w, http.StatusCreated, map[string]any{"tenant": tn, "invites": out})
+}
+
+func isDomainErr(err error) bool {
+	var ae *apierr.Error
+	return errors.As(tenantErr(err), &ae)
+}
+
+func (c *CentralTenants) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	tn, err := c.Tenants.Get(r.Context(), id)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	admins, err := c.Tenants.Admins(r.Context(), id)
+	if err != nil && tn.State != platform.StateProvisioning {
+		c.log().Warn("não foi possível ler os admins do tenant", "tenant", id, "err", err)
+	}
+	invs, _ := c.Tenants.Invites.List(r.Context(), id)
+	dto := make([]inviteDTO, 0, len(invs))
+	for _, i := range invs {
+		dto = append(dto, inviteDTO{ID: i.ID, Email: i.Email, ExpiresAt: i.ExpiresAt, UsedAt: i.UsedAt, RevokedAt: i.RevokedAt})
+	}
+	hosts, _ := c.Tenants.HostList(r.Context(), id)
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"tenant": tn, "admins": admins, "invites": dto, "hosts": hosts})
+}
+
+func (c *CentralTenants) patch(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in struct {
+		Name    *string           `json:"name"`
+		Company *platform.Company `json:"company"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	tn, err := c.Tenants.Update(r.Context(), a.Email, r.PathValue("id"), in.Name, in.Company)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, tn)
+}
+
+func (c *CentralTenants) setAdmins(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in struct {
+		Emails []string `json:"emails"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := c.Tenants.SetAdmins(r.Context(), a.Email, r.PathValue("id"), in.Emails); err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	admins, _ := c.Tenants.Admins(r.Context(), r.PathValue("id"))
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"admins": admins})
+}
+
+func (c *CentralTenants) invite(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in struct {
+		Email string `json:"email"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	tn, err := c.Tenants.Get(r.Context(), id)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	if tn.State == platform.StateRemoved || tn.State == platform.StateRemoving {
+		apierr.Write(w, tenantErr(platform.ErrStateInvalid))
+		return
+	}
+	inv, err := c.Tenants.Invites.Create(r.Context(), id, in.Email, a.Email)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	c.Tenants.Record(r.Context(), a.Email, "tenant.invite", id, "", map[string]any{"email": inv.Email})
+	apierr.WriteJSON(w, http.StatusCreated, inviteDTO{ID: inv.ID, Email: inv.Email, Link: c.link(tn.Host, inv.Token), ExpiresAt: inv.ExpiresAt})
+}
+
+func (c *CentralTenants) revokeInvite(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	if err := c.Tenants.Invites.Revoke(r.Context(), r.PathValue("id"), r.PathValue("inviteId")); err != nil {
+		if errors.Is(err, platform.ErrInviteInvalid) {
+			apierr.Write(w, apierr.NotFound())
+			return
+		}
+		apierr.Write(w, err)
+		return
+	}
+	c.Tenants.Record(r.Context(), a.Email, "tenant.invite_revoked", r.PathValue("id"), "", nil)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// reasonBody lê o motivo das ações destrutivas; vazio é recusado.
+func reasonBody(w http.ResponseWriter, r *http.Request, extra ...*string) (string, bool) {
+	in := struct {
+		Reason  string `json:"reason"`
+		Confirm string `json:"confirm"`
+	}{}
+	if !decode(w, r, &in) {
+		return "", false
+	}
+	if in.Reason = strings.TrimSpace(in.Reason); in.Reason == "" {
+		apierr.Write(w, apierr.BadRequest("reason_required", nil))
+		return "", false
+	}
+	if len(extra) > 0 {
+		*extra[0] = in.Confirm
+	}
+	return in.Reason, true
+}
+
+// resume retoma o preparo de um tenant que ficou em provisioning depois de uma falha.
+func (c *CentralTenants) resume(w http.ResponseWriter, r *http.Request) {
+	if err := c.Tenants.Resume(r.Context(), r.PathValue("id")); err != nil {
+		if !isDomainErr(err) {
+			c.log().Warn("falha ao retomar o preparo do tenant", "err", err)
+		}
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	tn, _ := c.Tenants.Get(r.Context(), r.PathValue("id"))
+	apierr.WriteJSON(w, http.StatusOK, tn)
+}
+
+func (c *CentralTenants) suspend(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	reason, ok := reasonBody(w, r)
+	if !ok {
+		return
+	}
+	if err := c.Tenants.Suspend(r.Context(), a.Email, r.PathValue("id"), reason); err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (c *CentralTenants) reactivate(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	if err := c.Tenants.Reactivate(r.Context(), a.Email, r.PathValue("id")); err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (c *CentralTenants) rename(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in struct {
+		Slug string `json:"slug"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := c.Tenants.Rename(r.Context(), a.Email, r.PathValue("id"), in.Slug)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, res)
+}
+
+func (c *CentralTenants) removalSummary(w http.ResponseWriter, r *http.Request) {
+	sum, err := c.Tenants.RemovalSummary(r.Context(), r.PathValue("id"))
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, sum)
+}
+
+func (c *CentralTenants) remove(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var confirm string
+	reason, ok := reasonBody(w, r, &confirm)
+	if !ok {
+		return
+	}
+	if err := c.Tenants.Remove(r.Context(), a.Email, r.PathValue("id"), confirm, reason); err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (c *CentralTenants) cancelRemoval(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	if err := c.Tenants.CancelRemoval(r.Context(), a.Email, r.PathValue("id")); err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	tn, _ := c.Tenants.Get(r.Context(), r.PathValue("id"))
+	apierr.WriteJSON(w, http.StatusOK, tn)
+}
+
+func (c *CentralTenants) audit(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, _ := strconv.Atoi(q.Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	const size = 100
+	rows, err := c.Audit.List(r.Context(), platform.AuditQuery{TenantID: q.Get("tenant"), Actor: q.Get("actor"), Action: q.Get("action"),
+		From: q.Get("from"), To: q.Get("to"), Limit: size, Offset: (page - 1) * size})
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": rows, "page": page})
+}

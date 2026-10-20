@@ -11,6 +11,7 @@ import (
 
 	"github.com/averitor/averitor/internal/auth"
 	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
 	"github.com/averitor/averitor/internal/secrets"
@@ -23,6 +24,11 @@ func newCentral(t *testing.T, idp auth.IdentityProvider, active bool) (http.Hand
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
+	return newCentralOn(t, d, idp, active, nil)
+}
+
+func newCentralOn(t *testing.T, d *db.DB, idp auth.IdentityProvider, active bool, mounts []func(*http.ServeMux, func(http.Handler) http.Handler)) (http.Handler, *platform.CentralLogin) {
+	t.Helper()
 	kr, _ := secrets.NewKeyring(bytes.Repeat([]byte{9}, 32))
 	audit := &platform.Audit{DB: d}
 	admins := &platform.SuperAdmins{DB: d, Audit: audit}
@@ -38,7 +44,7 @@ func newCentral(t *testing.T, idp auth.IdentityProvider, active bool) (http.Hand
 	}
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>central</html>")}}
 	return CentralRouter(CentralDeps{PublicURL: "https://central.acme.com", Login: cl, Admins: admins, Audit: audit,
-		SetupToken: "tok-primeiro-acesso", SetupEmail: "ana@acme.com", Web: web}), cl
+		SetupToken: "tok-primeiro-acesso", SetupEmail: "ana@acme.com", Web: web, Mounts: mounts}), cl
 }
 
 func centralDo(h http.Handler, method, path, cookie, body string) *httptest.ResponseRecorder {

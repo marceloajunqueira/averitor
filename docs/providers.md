@@ -56,6 +56,8 @@ Além do provisionamento, o portal gerencia a publicação de cada app. Isso amp
 - `Publisher` ganhou `Capabilities()`, `ListEnv`, `SyncEnv` (idempotente), `Restart`, `ListDeployments`, `DeploymentLog`,
   `AppLog` e `PinCommit` (sha vazio volta a seguir o ramo). Um destino que não faz algo devolve a capacidade como `false` em
   `PublisherCapabilities` (`Envs`, `Restart`, `AppLogs`, `PinnedCommit`, `DeploymentLog`) e o portal esconde o recurso, sem erro.
+- `Publisher` ganhou `Stop` e `Start` (idempotentes, capacidade `Stop`), usados para suspender e reativar os apps de um tenant
+  (spec 004). Sem a capacidade, a suspensão usa só o bloqueio do gateway.
 - `Deployment.FailedStage` e as etapas (`queued`, `fetching`, `building`, `starting`, `verifying`, `live`, `failed`) alimentam o
   progresso; se o destino não separa as etapas, devolva `Stage` vazio e o portal mostra "construindo".
 - Testes de contrato: `tests/contract/coolify_mgmt_test.go` e `tests/contract/readfile_test.go` são o modelo (servidor falso

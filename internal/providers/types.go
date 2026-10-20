@@ -185,6 +185,9 @@ type Publisher interface {
 	AppLog(ctx context.Context, app RemoteApp, lines int) (string, error)
 	// PinCommit fixa o commit publicado; sha vazio volta a seguir o ramo.
 	PinCommit(ctx context.Context, app RemoteApp, sha string) error
+	// Stop para o app no destino e Start o religa; ambos são idempotentes e só valem com Capabilities().Stop (suspensão de tenant).
+	Stop(ctx context.Context, app RemoteApp) error
+	Start(ctx context.Context, app RemoteApp) error
 }
 
 // PublisherCapabilities diz o que o destino de publicação oferece (contracts/provider-adapters.md, spec 002).
@@ -194,6 +197,7 @@ type PublisherCapabilities struct {
 	AppLogs       bool // logs de execução
 	PinnedCommit  bool // publica um commit fixo (voltar versão)
 	DeploymentLog bool // log completo de cada publicação
+	Stop          bool // para e religa o app sem apagá-lo
 }
 
 // EnvVar é uma variável de ambiente do app; Value nunca é devolvido ao usuário quando IsSecret.

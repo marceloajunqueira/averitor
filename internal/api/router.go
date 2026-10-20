@@ -17,6 +17,7 @@ import (
 	"github.com/averitor/averitor/internal/areas"
 	"github.com/averitor/averitor/internal/auth"
 	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/users"
 )
@@ -49,6 +50,8 @@ type Deps struct {
 	// Mode é o modo da instalação: "standalone" (padrão) ou "multi-tenant". No standalone o admin acumula o perfil de
 	// plataforma e vê as funções de operação em /api/v1/platform/*.
 	Mode string
+	// Bootstrap habilita o primeiro acesso por convite (multi-tenant): GET /auth/invite e a sessão restrita ao cadastro do login.
+	Bootstrap *platform.Invites
 	// TenantState devolve o estado do tenant (active, suspended...); sem ele vale "active".
 	TenantState func(ctx context.Context, tenantID string) string
 
@@ -106,6 +109,9 @@ func Router(d Deps) http.Handler {
 	mux.HandleFunc("GET /auth/login", h.login)
 	mux.HandleFunc("GET /auth/callback", h.callback)
 	mux.HandleFunc("POST /auth/logout", h.logout)
+	if d.Bootstrap != nil {
+		mux.HandleFunc("GET /auth/invite", h.invite)
+	}
 
 	api := http.NewServeMux()
 	api.Handle("GET /api/v1/me", auth.RequireAuth(http.HandlerFunc(h.me)))
@@ -130,7 +136,11 @@ func Router(d Deps) http.Handler {
 	}
 	mux.Handle("/", spa(d.Web, d.BasePath))
 
-	return harden(h.secure, d.Log, orgctx.Middleware(d.Org)(authn.Middleware(mux)))
+	var inner http.Handler = mux
+	if d.Bootstrap != nil {
+		inner = h.bootstrapAuth(mux)
+	}
+	return harden(h.secure, d.Log, orgctx.Middleware(d.Org)(suspendedGuard(d)(authn.Middleware(inner))))
 }
 
 // spa serve os arquivos do frontend e cai em index.html para rotas do cliente.

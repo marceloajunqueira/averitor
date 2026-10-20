@@ -327,53 +327,53 @@ cancelamento).
 
 ### Implementation
 
-- [ ] T060 [US1] Em `internal/platformdb/migrations/0004_invites.sql`: `tenant_invites(id PK, tenant_id, email,
+- [x] T060 [US1] Em `internal/platformdb/migrations/0003_invites.sql` (inclui a coluna `tenants.apps_stopped`): `tenant_invites(id PK, tenant_id, email,
       token_hash UNIQUE, expires_at, used_at, revoked_at, created_by, created_at)`
-- [ ] T061 [P] [US1] Em `internal/platform/slugs.go` e `slugs_test.go`: validação do slug "3 a 40 caracteres, `[a-z0-9-]`,
+- [x] T061 [P] [US1] Em `internal/platform/slugs.go` e `slugs_test.go`: validação do slug "3 a 40 caracteres, `[a-z0-9-]`,
       começa e termina com letra ou dígito, fora da lista reservada (`www`, `admin`, `api`, `central`, o host da central),
       livre e fora de `slug_reservations`", com os erros `tenant.slug_invalid`, `tenant.slug_taken`,
       `tenant.slug_reserved`
-- [ ] T062 [US1] Em `internal/platform/tenants.go`: `Tenants` (`Create`, `Get`, `List`, `Update`) com a criação como
+- [x] T062 [US1] Em `internal/platform/tenants.go`: `Tenants` (`Create`, `Get`, `List`, `Update`) com a criação como
       sequência de passos com estado e retomada: registro em `provisioning`, pasta e `tenant.db` migrado, receita padrão
       semeada com `defaultrecipe.Seeder`, host `primary`, admins, convites, estado `active`; dados da empresa em `company`
       (razão social, documento, contato, observações); erro `tenant.admin_required` sem admin
-- [ ] T063 [US1] Em `internal/platform/invites.go` e `internal/auth/bootstrap.go`: convite com o hash do token, validade de
+- [x] T063 [US1] Em `internal/platform/invites.go` e `internal/auth/bootstrap.go`: convite com o hash do token, validade de
       72 h (`platform_settings.invite_hours`), uso único e reenvio que revoga o anterior; abrir o link no host do tenant cria
       uma sessão `scope='bootstrap'` que só alcança o cadastro do provedor de login do tenant e deixa de valer ao usar, ao
       expirar, ao reenviar ou quando o login do tenant ficar ativo; teste em `invites_test.go`
-- [ ] T064 [US1] Em `internal/platform/tenant_admins.go`: `SetAdmins(ctx, tenantID, emails)` grava os admins no banco do
+- [x] T064 [US1] Em `internal/platform/tenant_admins.go`: `SetAdmins(ctx, tenantID, emails)` grava os admins no banco do
       tenant (papel `admin`), recusa lista vazia (`tenant.admin_required`) e audita a troca
-- [ ] T065 [P] [US1] Em `internal/providers/types.go`: acrescentar `Stop bool` a `PublisherCapabilities` e `Stop(ctx, app)`
+- [x] T065 [P] [US1] Em `internal/providers/types.go`: acrescentar `Stop bool` a `PublisherCapabilities` e `Stop(ctx, app)`
       e `Start(ctx, app)` ao `Publisher` (idempotentes; contrato em `contracts/internal-interfaces.md` §6); os adaptadores
       sem a capacidade devolvem `Stop=false`; atualizar `docs/providers.md`
-- [ ] T066 [US1] Em `internal/providers/publisher/coolify/coolify.go`: implementar `Stop` e `Start` com os caminhos
+- [x] T066 [US1] Em `internal/providers/publisher/coolify/coolify.go`: implementar `Stop` e `Start` com os caminhos
       confirmados em T002 e `Capabilities().Stop = true`; falha de rede vira `provider.unreachable`
-- [ ] T067 [P] [US1] Test: `tests/contract/coolify_stop_test.go` com o servidor falso de `coolify_mgmt_test.go`: parar e
+- [x] T067 [P] [US1] Test: `tests/contract/coolify_stop_test.go` com o servidor falso de `coolify_mgmt_test.go`: parar e
       iniciar, repetição sem efeito, indisponibilidade → `provider.unreachable`, destino sem a capacidade
-- [ ] T068 [US1] Em `internal/platform/lifecycle.go`: `Suspend` e `Reactivate` como passos com estado e retomada: (1) estado
+- [x] T068 [US1] Em `internal/platform/lifecycle.go`: `Suspend` e `Reactivate` como passos com estado e retomada: (1) estado
       `suspended` e invalidação do cache de hosts, (2) `jobs.CancelTenant`, (3) desligar os ambientes ligados pela fila
       (`ClassStop`), (4) marcar os apps do tenant como `Suspended` no snapshot do gateway (inclusive públicos), (5) parar os
       apps nos destinos com `Publisher.Stop`; a reativação religa os apps (`Start`) e **não** religa os ambientes de edição
 - [ ] T069 [US1] Em `internal/platform/suspend_job.go` e `cmd/averitor/main.go`: tarefa global `suspensao-apps` que repete a
       parada no destino até confirmar (destino fora do ar não impede o bloqueio do gateway) e registra em `job_runs`
-- [ ] T070 [US1] Em `internal/platform/rename.go`: renomear o slug cria o host `alias` com `expires_at` (30 dias,
+- [x] T070 [US1] Em `internal/platform/rename.go`: renomear o slug cria o host `alias` com `expires_at` (30 dias,
       `platform_settings.alias_days`), reserva o slug antigo, redireciona `GET`/`HEAD` do alias com `308`, **aceita** requisições
       com corpo (webhooks) no alias atribuindo ao mesmo tenant com aviso registrado, encerra as sessões do tenant e alerta o
       admin para atualizar o login e os webhooks; recusa slug dentro do prazo de reserva
-- [ ] T071 [US1] Em `internal/platform/removal.go`: `RemovalSummary` (repositórios, apps publicados e conexões consultados no
+- [x] T071 [US1] Em `internal/platform/removal.go`: `RemovalSummary` (repositórios, apps publicados e conexões consultados no
       banco do tenant), `Remove` com confirmação digitando o slug (`tenant.confirm_mismatch`) que leva a `removing` com
       `removal_due_at` (30 dias, `platform_settings.tenant_removal_days`), `CancelRemoval` (volta a `suspended`) e a tarefa
       global que, vencido o prazo, apaga `tenants/<id>/`, os diretórios dos apps dele e o resumo, deixando só a linha de
       `tenants`, **sem tocar** em recursos externos (FR-008a)
-- [ ] T072 [US1] Em `internal/api/tenantstate.go`: middleware que responde `403 tenant.suspended` em toda rota do tenant
+- [x] T072 [US1] Em `internal/api/tenantstate.go`: middleware que responde `403 tenant.suspended` em toda rota do tenant
       suspenso, exceto `GET /api/v1/me`; o portal carrega a SPA de "Ambiente suspenso" para quem tem conta, e quem não tem vê
       a página neutra
-- [ ] T073 [US1] Em `internal/api/central_tenants_handlers.go`: `GET/POST /central/tenants`, `GET/PATCH
+- [x] T073 [US1] Em `internal/api/central_tenants_handlers.go`: `GET/POST /central/tenants`, `GET/PATCH
       /central/tenants/{id}`, `PUT /central/tenants/{id}/admins`, `POST/DELETE …/invites`, `POST …/suspend`, `…/reactivate`,
       `…/rename`, `GET …/removal-summary`, `POST …/remove` e `…/cancel-removal` com os erros do contrato
       (`tenant.state_invalid`, `tenant.confirm_mismatch`, …), `reason` obrigatório nas ações destrutivas e auditoria na
       central
-- [ ] T074 [P] [US1] Em `internal/api/central_audit_handlers.go`: `GET /central/audit?tenant=&actor=&action=&from=&to=&page=`
+- [x] T074 [P] [US1] Em `internal/api/central_audit_handlers.go`: `GET /central/audit?tenant=&actor=&action=&from=&to=&page=`
       sobre `platform_audit`
 - [ ] T075 [P] [US1] Em `web/src/pages/CentralTenantsPage.ts`, `CentralTenantPage.ts` e `SuspendedPage.ts`: lista com
       filtros, criação (nome, slug, dados da empresa, plano, admins e convites), detalhe (admins, convites, hosts, estado) e as
