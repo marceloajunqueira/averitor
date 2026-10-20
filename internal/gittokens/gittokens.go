@@ -22,7 +22,7 @@ const renewBefore = 5 * time.Minute
 // Store grava e entrega os tokens por pessoa.
 type Store struct {
 	DB     *db.DB
-	Sealer *secrets.Sealer
+	Sealer secrets.Sealer
 	Logins auth.Logins
 	Conns  auth.ConnectionSource
 	Now    func() time.Time
@@ -53,7 +53,7 @@ func (s *Store) Save(ctx context.Context, _, userID, connectionID string, tok *o
 }
 
 func (s *Store) put(ctx context.Context, userID, connectionID string, tok *oauth2.Token, keepRefresh string) error {
-	access, err := s.Sealer.Seal([]byte(tok.AccessToken))
+	access, err := s.Sealer.Seal(ctx, []byte(tok.AccessToken))
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (s *Store) put(ctx context.Context, userID, connectionID string, tok *oauth
 	}
 	var refreshEnc []byte
 	if refresh != "" {
-		if refreshEnc, err = s.Sealer.Seal([]byte(refresh)); err != nil {
+		if refreshEnc, err = s.Sealer.Seal(ctx, []byte(refresh)); err != nil {
 			return err
 		}
 	}
@@ -103,13 +103,13 @@ func (s *Store) load(ctx context.Context, userID string) (*row, error) {
 	if err != nil {
 		return nil, err
 	}
-	access, err := s.Sealer.Open(accessEnc)
+	access, err := s.Sealer.Open(ctx, accessEnc)
 	if err != nil {
 		return nil, err
 	}
 	r := &row{connID: connID.String, access: string(access)}
 	if len(refreshEnc) > 0 {
-		refresh, err := s.Sealer.Open(refreshEnc)
+		refresh, err := s.Sealer.Open(ctx, refreshEnc)
 		if err != nil {
 			return nil, err
 		}

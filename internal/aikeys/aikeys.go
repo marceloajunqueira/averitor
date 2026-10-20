@@ -68,12 +68,12 @@ type Validator interface {
 // Service acessa a tabela ai_keys.
 type Service struct {
 	db     *db.DB
-	sealer *secrets.Sealer
+	sealer secrets.Sealer
 	val    Validator
 }
 
 // New cria o serviço; val nil usa a validação HTTP padrão.
-func New(d *db.DB, s *secrets.Sealer, val Validator) *Service {
+func New(d *db.DB, s secrets.Sealer, val Validator) *Service {
 	if val == nil {
 		val = HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}
 	}
@@ -258,7 +258,7 @@ func (s *Service) secret(ctx context.Context, orgID, id string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	plain, err := s.sealer.Open(enc)
+	plain, err := s.sealer.Open(ctx, enc)
 	return string(plain), err
 }
 
@@ -283,7 +283,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in Input) (*Key, err
 	if err := s.val.Validate(ctx, in.AI, in.APIKey); err != nil {
 		return nil, err
 	}
-	enc, err := s.sealer.Seal([]byte(in.APIKey))
+	enc, err := s.sealer.Seal(ctx, []byte(in.APIKey))
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +342,7 @@ func (s *Service) Update(ctx context.Context, orgID, id string, in Input) (*Key,
 		return nil, err
 	}
 	if in.APIKey != "" {
-		enc, err := s.sealer.Seal([]byte(in.APIKey))
+		enc, err := s.sealer.Seal(ctx, []byte(in.APIKey))
 		if err != nil {
 			return nil, err
 		}
@@ -398,7 +398,7 @@ func (s *Service) InUse(ctx context.Context) ([]Probe, error) {
 		}
 		k.SupportsImages = images != 0
 		k.SupportsPromptCache = cache != 0
-		plain, err := s.sealer.Open(enc)
+		plain, err := s.sealer.Open(ctx, enc)
 		if err != nil {
 			return nil, err
 		}

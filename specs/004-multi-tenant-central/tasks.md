@@ -58,20 +58,21 @@ aberto".
 - [x] T002 [P] Gate: conferir na documentação oficial do Coolify da versão em uso (e no servidor de teste, se houver) o
       endpoint e o método para **parar** e **iniciar** um aplicativo; registrar caminhos, parâmetros e códigos de resposta
       em `specs/004-multi-tenant-central/research.md` (R11) e, se divergirem, ajustar `contracts/internal-interfaces.md` §6
-- [ ] T003 [P] Gate: com o agente OpenCode apontando para um provedor falso que registra requisições, listar os caminhos e
+- [x] T003 [P] Gate: com o agente OpenCode apontando para um provedor falso que registra requisições, listar os caminhos e
       cabeçalhos que ele usa (chat, responses, embeddings, modelos, Azure) e atualizar a tabela "Rotas aceitas" de
       `specs/004-multi-tenant-central/contracts/ai-proxy.md`
-- [ ] T004 [P] Gate: medir o pico de memória residente do plano de controle **antes** da mudança com
+- [x] T004 [P] Gate: medir o pico de memória residente do plano de controle **antes** da mudança com
       `tests/memory/rss_test.go` e registrar a linha de base e a data em `docs/release-checklist.md`
-- [ ] T005 [P] Gate: ler a regra de validação de `BaseURL` em `internal/aikeys/aikeys.go` e registrar em `research.md` (R8)
+- [x] T005 [P] Gate: ler a regra de validação de `BaseURL` em `internal/aikeys/aikeys.go` e registrar em `research.md` (R8)
       o que ela recusa hoje (endereços internos, loopback, esquemas); listar o que falta para a chave da plataforma
-- [ ] T006 [P] Criar o esqueleto dos pacotes novos com comentário de pacote em português: `internal/platformdb/doc.go`,
+- [x] T006 [P] Criar o esqueleto dos pacotes novos com comentário de pacote em português: `internal/platformdb/doc.go`,
       `internal/platform/doc.go`, `internal/tenantlimits/doc.go`, `internal/aiproxy/doc.go`,
       `internal/tenantexport/doc.go`
-- [ ] T007 [P] Criar o auxiliar de teste `tests/integration/legacyfixture_test.go` que monta um banco único no formato da
+- [x] T007 [P] Criar o auxiliar de teste `internal/db/legacyfixture/legacyfixture.go` (pacote à parte de `dbtest`, para não
+      criar ciclo de importação com os pacotes que ele usa) que monta um `averitor.db` no formato da
       instalação atual (todas as migrações até `0023`) com uma organização, pessoas, áreas, receitas, apps, uma chave de IA
-      cifrada com a chave mestra pura e uma conexão de Git, e o coloca em um `DATA_DIR` temporário (usado por T016, T032 e
-      T133)
+      cifrada com a chave mestra pura e uma conexão de Git, e o coloca em um `DATA_DIR` temporário (usado por T016, T032,
+      T133 e T137)
 
 **Checkpoint**: constituição emendada, portões registrados, pacotes criados.
 

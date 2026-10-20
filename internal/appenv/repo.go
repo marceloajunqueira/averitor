@@ -63,10 +63,10 @@ func (r Row) Pending() bool { return r.PendingSet() || r.PendingRemove() }
 // Repo acessa app_env_vars.
 type Repo struct {
 	db     *db.DB
-	sealer *secrets.Sealer
+	sealer secrets.Sealer
 }
 
-func NewRepo(d *db.DB, s *secrets.Sealer) *Repo { return &Repo{db: d, sealer: s} }
+func NewRepo(d *db.DB, s secrets.Sealer) *Repo { return &Repo{db: d, sealer: s} }
 
 const cols = `id, org_id, app_id, name, is_secret, required, source, state, value_sealed IS NOT NULL, value_hash, applied_hash, COALESCE(updated_by, ''), updated_at`
 
@@ -127,7 +127,7 @@ func (r *Repo) OpenValue(ctx context.Context, appID, name string) (string, bool,
 	if err != nil || sealed == nil {
 		return "", false, err
 	}
-	plain, err := r.sealer.Open(sealed)
+	plain, err := r.sealer.Open(ctx, sealed)
 	if err != nil {
 		return "", false, err
 	}
@@ -147,7 +147,7 @@ func (r *Repo) SecretValues(ctx context.Context, appID string) ([]string, error)
 		if err := rows.Scan(&sealed); err != nil {
 			return nil, err
 		}
-		if plain, err := r.sealer.Open(sealed); err == nil {
+		if plain, err := r.sealer.Open(ctx, sealed); err == nil {
 			out = append(out, string(plain))
 		}
 	}
@@ -239,7 +239,7 @@ func (r *Repo) Create(ctx context.Context, orgID, appID, actorID, name, value st
 	var sealed any
 	hash, state := "", StateDeclared
 	if value != "" {
-		b, err := r.sealer.Seal([]byte(value))
+		b, err := r.sealer.Seal(ctx, []byte(value))
 		if err != nil {
 			return err
 		}
@@ -284,7 +284,7 @@ func (r *Repo) Update(ctx context.Context, appID, actorID, name string, value *s
 			state, nullable(actorID), now, cur.ID)
 		return err
 	}
-	sealed, err := r.sealer.Seal([]byte(*value))
+	sealed, err := r.sealer.Seal(ctx, []byte(*value))
 	if err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (r *Repo) ImportApplied(ctx context.Context, orgID, appID string, vars map[
 		if exists > 0 {
 			continue
 		}
-		sealed, err := r.sealer.Seal([]byte(value))
+		sealed, err := r.sealer.Seal(ctx, []byte(value))
 		if err != nil {
 			return err
 		}

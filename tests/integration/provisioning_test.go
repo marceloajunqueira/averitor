@@ -372,7 +372,7 @@ type provEnv struct {
 	conns   *connections.Service
 	pubConn string
 	d       *db.DB
-	sealer  *secrets.Sealer
+	sealer  secrets.Sealer
 	deps    *provisioning.StepDeps
 }
 
@@ -584,7 +584,7 @@ func TestProvisioningFailsFastOnMissingDomainSuffix(t *testing.T) {
 	}
 }
 
-func mustSealer(t *testing.T) *secrets.Sealer {
+func mustSealer(t *testing.T) secrets.Sealer {
 	t.Helper()
 	s, _ := secrets.New(bytes.Repeat([]byte{2}, 32))
 	return s

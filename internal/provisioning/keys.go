@@ -22,7 +22,7 @@ const (
 // Keys guarda os pares de chaves de cada app (parte privada criptografada).
 type Keys struct {
 	DB     *db.DB
-	Sealer *secrets.Sealer
+	Sealer secrets.Sealer
 }
 
 // Ensure devolve o par da chave; cria e grava se ainda não existe (idempotente).
@@ -36,7 +36,7 @@ func (k *Keys) Ensure(ctx context.Context, appID, kind, comment string) (sshkeys
 	if err != nil {
 		return p, err
 	}
-	enc, err := k.Sealer.Seal([]byte(p.PrivatePEM))
+	enc, err := k.Sealer.Seal(ctx, []byte(p.PrivatePEM))
 	if err != nil {
 		return p, err
 	}
@@ -57,7 +57,7 @@ func (k *Keys) Get(ctx context.Context, appID, kind string) (sshkeys.Pair, error
 	if err != nil {
 		return sshkeys.Pair{}, err
 	}
-	priv, err := k.Sealer.Open(enc)
+	priv, err := k.Sealer.Open(ctx, enc)
 	if err != nil {
 		return sshkeys.Pair{}, err
 	}

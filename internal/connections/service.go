@@ -68,12 +68,12 @@ type Tester interface {
 // Service acessa a tabela connections.
 type Service struct {
 	db     *db.DB
-	sealer *secrets.Sealer
+	sealer secrets.Sealer
 	tester Tester
 }
 
 // New cria o serviço; tester pode ser nil até os adaptadores serem registrados.
-func New(d *db.DB, s *secrets.Sealer, t Tester) *Service {
+func New(d *db.DB, s secrets.Sealer, t Tester) *Service {
 	return &Service{db: d, sealer: s, tester: t}
 }
 
@@ -117,7 +117,7 @@ func (s *Service) Create(ctx context.Context, orgID string, in Input) (*Connecti
 	var enc []byte
 	if in.Credentials != "" {
 		var err error
-		if enc, err = s.sealer.Seal([]byte(in.Credentials)); err != nil {
+		if enc, err = s.sealer.Seal(ctx, []byte(in.Credentials)); err != nil {
 			return nil, err
 		}
 	}
@@ -168,7 +168,7 @@ func (s *Service) Update(ctx context.Context, orgID, id string, in Input) (*Conn
 		return nil, ErrNotFound
 	}
 	if in.Credentials != "" {
-		enc, err := s.sealer.Seal([]byte(in.Credentials))
+		enc, err := s.sealer.Seal(ctx, []byte(in.Credentials))
 		if err != nil {
 			return nil, err
 		}
@@ -282,13 +282,13 @@ func (s *Service) Credentials(ctx context.Context, orgID, id string) (string, er
 	if err != nil || len(enc) == 0 {
 		return "", err
 	}
-	plain, err := s.sealer.Open(enc)
+	plain, err := s.sealer.Open(ctx, enc)
 	return string(plain), err
 }
 
 // SetCredentials troca só as credenciais (renovação de token), sem apagar o resultado do último teste.
 func (s *Service) SetCredentials(ctx context.Context, orgID, id, credentials string) error {
-	enc, err := s.sealer.Seal([]byte(credentials))
+	enc, err := s.sealer.Seal(ctx, []byte(credentials))
 	if err != nil {
 		return err
 	}
