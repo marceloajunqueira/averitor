@@ -254,11 +254,11 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
 
 ### Implementation
 
-- [ ] T045 [US2] Em `internal/platformdb/migrations/0002_central.sql`: `super_admins(email PK minúsculas, display_name,
+- [x] T045 [US2] Em `internal/platformdb/migrations/0002_central.sql`: `super_admins(email PK minúsculas, display_name,
       source CHECK IN ('env','registered'), created_by, created_at, disabled_at)`, `central_sessions(id PK hash, email FK,
       created_at, expires_at, user_agent)` e `central_login(id PK, kind, config JSON, secret_enc BLOB, enabled)` (no máximo
       um ativo)
-- [ ] T046 [US2] Em `internal/platform/superadmins.go`: `SuperAdmins` com os fixos (`SUPER_ADMIN_EMAILS` mais
+- [x] T046 [US2] Em `internal/platform/superadmins.go`: `SuperAdmins` com os fixos (`SUPER_ADMIN_EMAILS` mais
       `BOOTSTRAP_ADMIN_EMAIL` como primeiro item, sem duplicar) reaplicados a cada subida e os cadastrados; regras: `env` não
       é removível nem rebaixável pela central, não se remove o último, e cadastrado só é removível por outro super admin;
       auditoria de cada inclusão e remoção; teste em `superadmins_test.go`
@@ -296,7 +296,7 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
 - [ ] T055 [US2] Em `internal/audit/audit.go`, `internal/audit/query.go` e `internal/api/audit_handlers.go`: toda ação em
       sessão de suporte grava `via_support=1` e o e-mail, e a API mostra `viaSupport` e `supportName` ("Suporte da
       plataforma"); a gravação de auditoria nunca expõe apagar; teste em `audit_support_test.go`
-- [ ] T056 [P] [US2] Em `internal/platform/audit.go`: escritor de `platform_audit` usado por **todos** os handlers de super
+- [x] T056 [P] [US2] Em `internal/platform/audit.go`: escritor de `platform_audit` usado por **todos** os handlers de super
       admin (FR-004), com quem, quando, o quê e o `reason`; as ações em sessão de suporte gravam nas duas auditorias
 - [ ] T057 [P] [US2] Em `web/src/pages/CentralShell.ts`, `CentralLoginPage.ts`, `CentralSuperAdminsPage.ts`,
       `web/src/api/central.ts`, `web/src/router.ts` e os catálogos `web/src/i18n/pt-BR.json` e `en-US.json`: casca da
