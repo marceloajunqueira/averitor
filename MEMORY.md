@@ -26,6 +26,25 @@ AGENTS.md. Não há `package.json` na raiz nem prévia na porta 3000. Máquina d
 o `go` não vem instalado e compilar `modernc.org/sqlite` aqui é muito lento e chega a ser morto por falta de memória.
 Para validar, use uma máquina com mais memória (`make test`, `make lint`).
 
+## Spec 004 — Multi-tenant e Central de Administração (em andamento)
+
+Branch `004-multi-tenant-central`; spec/plano/tarefas em `specs/004-multi-tenant-central/` (tasks.md marca o progresso).
+Go de teste: `export PATH=$PATH:/home/averitor/.local/go/bin GOPATH=/home/averitor/.local/gopath`.
+- **Regra de segurança**: tudo novo fica atrás do modo multi-tenant (ainda recusado no boot por `ErrMultiTenantNotReady`)
+  ou em código não ligado; o standalone existente não pode mudar. "Publicar alterações" empurra para `main` (a instância de
+  teste atualiza sozinha por webhook): rode a suíte e o teste de memória/atualização antes de cada commit.
+- **Feito e já em `main` (Fases 1–3)**: um `tenant.db` por tenant (`<DATA>/tenants/<id>/`), `platform.db`, migração
+  automática do `averitor.db` legado (backup `averitor.db.pre-004`), chaves por tenant (HKDF) com recifragem em segundo
+  plano, sessões legadas preservadas, modo standalone (`AVERITOR_MODE`, `SUPER_ADMIN_EMAILS`), fila/agendador por tenant.
+- **Feito, ainda não publicado (Fase 4, parte backend)**: `internal/platform` (super admins, auditoria, login da central),
+  `internal/api/central.go` (`CentralRouter`), `hostclass.go` (`HostDispatch`), gateway com `Portals`/`Suspended`
+  (campos opcionais), `appaccess.SnapshotAll`. Único efeito no standalone: host desconhecido no gateway agora devolve uma
+  página neutra 404 (antes, 404 vazio).
+- **Falta**: telas web da central e e2e (T057/T058), sessão de suporte e auditoria `via_support` (T054/T055, exigem
+  migração de tenant), Fases 5–12 (ciclo de vida do tenant, operação global/fila justa, limites, proxy de IA — só atrás de
+  flag —, exportação/importação, `convert`/`import-installation`, docs). Ligar o multi-tenant no `main.go` só no fim.
+- Pendências a confirmar com servidor real: Coolify stop/start, caminhos do OpenCode, `data_path` ao importar workspaces.
+
 ## Decisões e histórico relevante
 
 - 2026-10-19 — **Limite de TPM no Azure Foundry (DeepSeek) estourava em Zoo Code/OpenCode.** O AGENTS.md é reenviado a
