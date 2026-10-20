@@ -88,26 +88,26 @@ padrão `standalone`).
 
 ### Banco roteado e plataforma
 
-- [ ] T008 [P] Test: `internal/db/pool_test.go` com (a) duas goroutines de tenants diferentes nunca compartilham conexão,
+- [x] T008 [P] Test: `internal/db/pool_test.go` com (a) duas goroutines de tenants diferentes nunca compartilham conexão,
       (b) consulta sem tenant no contexto falha com `db.ErrNoTenant`, (c) o fechamento do LRU não interrompe transação em
       andamento, (d) o teto `TENANT_DB_OPEN` é respeitado, (e) `Pool.MigrateAll` devolve a falha de um tenant sem impedir os
       outros
-- [ ] T009 Em `internal/db/db.go`: criar a interface `db.Conn` com `ExecContext`, `QueryContext`, `QueryRowContext`,
+- [x] T009 Em `internal/db/db.go`: criar a interface `db.Conn` com `ExecContext`, `QueryContext`, `QueryRowContext`,
       `BeginTx` e `Conn` (contrato em `contracts/internal-interfaces.md` §1), trocar `DB.Read`/`DB.Write` de `*sql.DB` para
       `db.Conn`, e extrair `OpenFS(ctx, path, fsys fs.FS, dir string)` de `Open` (que passa a chamá-la com as migrações
       embutidas atuais) para que a plataforma use outro diretório de migrações
-- [ ] T010 Em `internal/db/pool.go`: implementar `routedConn` (lê o tenant com `orgctx.ID(ctx)`, falha com `ErrNoTenant`) e
+- [x] T010 Em `internal/db/pool.go`: implementar `routedConn` (lê o tenant com `orgctx.ID(ctx)`, falha com `ErrNoTenant`) e
       `Pool` com `NewPool(root, PoolOptions)`, abertura sob demanda de `tenants/<id>/tenant.db`, LRU com `TENANT_DB_OPEN`
       (padrão 16), fechamento após 5 minutos ocioso, `Pool.With`, `Pool.MigrateAll(ctx, parallel)`; para bancos de tenant
       usar `cache_size(-2048)` e 2 conexões de leitura (valores a validar com T148)
-- [ ] T011 Ajustar os usos que exigem `*sql.DB` para a interface: `internal/workspaces/lock.go` (`read(ctx, db.Conn, wsID)`),
+- [x] T011 Ajustar os usos que exigem `*sql.DB` para a interface: `internal/workspaces/lock.go` (`read(ctx, db.Conn, wsID)`),
       `cmd/averitor/main.go` (mapa `DBs` do coletor de métricas) e `db.apply` (`Write.Conn`); compilar o projeto inteiro
-- [ ] T012 [P] Test: `internal/db/nosqldb_test.go` que varre `internal/` e `cmd/` e falha se algum arquivo fora de
+- [x] T012 [P] Test: `internal/db/nosqldb_test.go` que varre `internal/` e `cmd/` e falha se algum arquivo fora de
       `internal/db` e `internal/platformdb` declarar `*sql.DB` para banco de tenant (impede contornar o roteamento)
-- [ ] T013 Em `internal/platformdb/platformdb.go`: `Open(ctx, dataDir)` abre `platform.db` com `db.OpenFS` e
+- [x] T013 Em `internal/platformdb/platformdb.go`: `Open(ctx, dataDir)` abre `platform.db` com `db.OpenFS` e
       `internal/platformdb/migrations/*.sql` embutidas, com uma conexão de escrita e várias de leitura (mesmas opções do
       `db.Open`)
-- [ ] T014 Em `internal/platformdb/migrations/0001_base.sql`: `install_meta(key PK, value)`, `platform_settings(key PK,
+- [x] T014 Em `internal/platformdb/migrations/0001_base.sql`: `install_meta(key PK, value)`, `platform_settings(key PK,
       value JSON)`, `tenants(id PK = orgs.id, slug UNIQUE, name, state CHECK IN ('provisioning','active','suspended',
       'removing','migration_failed','removed'), company JSON, plan_id NULL, legacy_keys INT, schema_version,
       suspend_reason, suspended_at, removal_requested_at, removal_due_at, created_at, created_by)`, `tenant_hosts(host PK,
@@ -117,60 +117,60 @@ padrão `standalone`).
       'limits_overcommit','tenant_over_limit','migration_failed','ai_platform_quota','ai_proxy_down','job_failing',
       'legacy_ai_keys'), tenant_id NULL, severity, message_key, params JSON, created_at, read_at)` e `job_runs(tenant_id,
       job, last_started_at, last_ok_at, last_error, duration_ms, PK(tenant_id, job))`
-- [ ] T015 Em `internal/platformdb/legacy.go`: migração da instalação atual, idempotente: se existe `averitor.db` e não
+- [x] T015 Em `internal/platformdb/legacy.go`: migração da instalação atual, idempotente: se existe `averitor.db` e não
       existe `platform.db`, criar `platform.db`; copiar o banco com `VACUUM INTO` para `tenants/<orgId>/tenant.db` (o `orgId`
       existente é o id do tenant); conferir `PRAGMA integrity_check` e a contagem de linhas das tabelas principais; só então
       renomear o original para `averitor.db.pre-004` (nunca apagar); registrar o tenant `legacy` (`slug` derivado do domínio de
       `PUBLIC_URL`, `state='active'`, `legacy_keys=1`, host `primary`) e gravar `install_meta.mode='standalone'`; falha antes do
       renomear deixa o `averitor.db` intacto
-- [ ] T016 [P] Test: `internal/platformdb/legacy_test.go` com o fixture de T007: sucesso, falha injetada em cada passo
+- [x] T016 [P] Test: `internal/platformdb/legacy_test.go` com o fixture de T007: sucesso, falha injetada em cada passo
       (cópia, conferência, renomeação) seguida de nova subida sem duplicar e sem perder dados, e preservação das linhas
 
 ### Segredos por tenant
 
-- [ ] T017 [P] Test: `internal/secrets/keyring_test.go`: a mesma chave mestra gera chaves diferentes por tenant; um valor
+- [x] T017 [P] Test: `internal/secrets/keyring_test.go`: a mesma chave mestra gera chaves diferentes por tenant; um valor
       selado no tenant A não abre no tenant B (`secrets.ErrForeignKey`); tenant com `legacy` abre valor selado só com a chave
       mestra pura e grava novos com a chave derivada; plataforma tem a própria chave
-- [ ] T018 Em `internal/secrets/keyring.go`: `Keyring` com `ForTenant(id, legacy)`, `Platform()` e `Sealer()` (HKDF-SHA256 de
+- [x] T018 Em `internal/secrets/keyring.go`: `Keyring` com `ForTenant(id, legacy)`, `Platform()` e `Sealer()` (HKDF-SHA256 de
       `golang.org/x/crypto/hkdf`, `salt="averitor/tenant/v1"`, `info=tenantId`, plataforma `info="platform"`); transformar
       `Sealer` em interface `Seal(ctx, plain)`/`Open(ctx, sealed)`; manter `secrets.New(master)` devolvendo o `Keyring`
-- [ ] T019 [P] Migrar `internal/appenv/repo.go` para o `Sealer` com `ctx` (5 usos de `Seal`/`Open`)
-- [ ] T020 [P] Migrar `internal/gittokens/gittokens.go` para o `Sealer` com `ctx`
-- [ ] T021 [P] Migrar `internal/connections/service.go` para o `Sealer` com `ctx`
-- [ ] T022 [P] Migrar `internal/aikeys/aikeys.go` para o `Sealer` com `ctx`
-- [ ] T023 [P] Migrar `internal/provisioning/keys.go` para o `Sealer` com `ctx`
-- [ ] T024 Em `internal/auth/session.go`: a chave de assinatura passa a vir do `Keyring` por tenant (o tenant `legacy`
+- [x] T019 [P] Migrar `internal/appenv/repo.go` para o `Sealer` com `ctx` (5 usos de `Seal`/`Open`)
+- [x] T020 [P] Migrar `internal/gittokens/gittokens.go` para o `Sealer` com `ctx`
+- [x] T021 [P] Migrar `internal/connections/service.go` para o `Sealer` com `ctx`
+- [x] T022 [P] Migrar `internal/aikeys/aikeys.go` para o `Sealer` com `ctx`
+- [x] T023 [P] Migrar `internal/provisioning/keys.go` para o `Sealer` com `ctx`
+- [x] T024 Em `internal/auth/session.go`: a chave de assinatura passa a vir do `Keyring` por tenant (o tenant `legacy`
       mantém `sha256("averitor/session/"+chave)`, para as sessões atuais continuarem válidas); teste em
       `internal/auth/session_test.go`: cookie de um tenant não valida em outro e sessão antiga do `legacy` segue válida
 
 ### Configuração, modo e hosts
 
-- [ ] T025 Em `internal/config/config.go` e `config_test.go`: ler `AVERITOR_MODE`, `SUPER_ADMIN_EMAILS`, `TENANT_DOMAIN`
+- [x] T025 Em `internal/config/config.go` e `config_test.go`: ler `AVERITOR_MODE`, `SUPER_ADMIN_EMAILS`, `TENANT_DOMAIN`
       (padrão: host de `PUBLIC_URL`), `TENANT_DB_OPEN` (padrão 16), `AI_PROXY_ADDR` (padrão `:8090`) e
       `SERVER_PROTECT_PERCENT` (padrão 90) com as validações de `contracts/configuration.md`: modo desconhecido, item da
       lista que não é e-mail, `TENANT_DB_OPEN < 2`, percentual fora de 50 a 99, `AI_PROXY_ADDR` igual à porta do portal,
       multi-tenant com lista vazia e sem `BOOTSTRAP_ADMIN_EMAIL` (recusa subir)
-- [ ] T026 Em `internal/platform/mode.go`: `Mode` (`standalone`/`multi-tenant`) persistido em `install_meta`; o
+- [x] T026 Em `internal/platform/mode.go`: `Mode` (`standalone`/`multi-tenant`) persistido em `install_meta`; o
       `AVERITOR_MODE` só vale na primeira subida; conflito entre o definido e o gravado recusa subir com mensagem clara;
       teste em `internal/platform/mode_test.go`
-- [ ] T027 Em `internal/platform/hosts.go`: `HostIndex` (cache `host → tenant, kind, estado`, `Classify(host)` que ignora a
+- [x] T027 Em `internal/platform/hosts.go`: `HostIndex` (cache `host → tenant, kind, estado`, `Classify(host)` que ignora a
       porta, invalidação) e `HostResolver` que implementa `orgctx.Resolver`; erros tipados `ErrUnknownHost`,
       `ErrTenantSuspended`, `ErrTenantRemoved`; teste em `hosts_test.go` (a leitura do banco entra em T048)
 
 ### Fila e agendador por tenant
 
-- [ ] T028 Em `internal/jobs/queue.go` e `queue_test.go`: atributo de tenant no trabalho: `SubmitFor(tenantID, class, key,
+- [x] T028 Em `internal/jobs/queue.go` e `queue_test.go`: atributo de tenant no trabalho: `SubmitFor(tenantID, class, key,
       fn)`, `Submit` antigo como `SubmitFor("", …)`, `CancelQueued(tenantID, class, key)`, `CancelTenant(tenantID)` e
       `Snapshot()` com tenant, classe, estado e posição; os testes existentes continuam passando (o rodízio entra em T087)
-- [ ] T029 Trocar `Submit` por `SubmitFor` com o tenant do `ctx` nos chamadores: `internal/provisioning/engine.go`,
+- [x] T029 Trocar `Submit` por `SubmitFor` com o tenant do `ctx` nos chamadores: `internal/provisioning/engine.go`,
       `internal/workspaces/service.go`, `internal/apps/delete.go`
-- [ ] T030 Em `internal/scheduler/scheduler.go` e `scheduler_test.go`: `RegisterPerTenant(name, every, timeout, tenants,
+- [x] T030 Em `internal/scheduler/scheduler.go` e `scheduler_test.go`: `RegisterPerTenant(name, every, timeout, tenants,
       fn)` que roda `fn` por tenant `active` com `orgctx.With`, pool de 2, timeout, recuperação de pânico e registro em
       `job_runs`; teste: a falha e a lentidão forçadas em um tenant não atrasam os outros (SC-019)
 
 ### Esquema do tenant
 
-- [ ] T031 Em `internal/db/migrations/0024_tenant_mode.sql` (com `-- migrate:foreign-keys-off` onde recriar tabela): em
+- [x] T031 Em `internal/db/migrations/0024_tenant_mode.sql` (com `-- migrate:foreign-keys-off` onde recriar tabela): em
       `users` acrescentar `kind TEXT NOT NULL DEFAULT 'person' CHECK (kind IN ('person','support'))` e `support_email TEXT`;
       em `sessions`, `scope TEXT NOT NULL DEFAULT 'full' CHECK (scope IN ('full','bootstrap'))` e `support_session_id TEXT`;
       em `audit_log`, `via_support INTEGER NOT NULL DEFAULT 0` e `support_email TEXT NOT NULL DEFAULT ''`; em `workspaces`,
