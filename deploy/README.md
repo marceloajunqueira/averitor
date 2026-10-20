@@ -191,10 +191,15 @@ informa o uso, o proxy **estima** (caracteres ÷ 4) e marca a chamada como estim
 falhas** do período com app, pessoa, modelo, status e o **motivo devolvido pelo provedor**. Para cada falha mostra também o que o
 pedido pedia (tamanho, nº de mensagens e de ferramentas, teto `max_tokens` de saída), quantas chamadas daquele ambiente estavam
 **em andamento ao mesmo tempo** e os **cabeçalhos de limite da resposta** (`Retry-After`, `x-ratelimit-*`, ids de requisição, que o
-suporte do provedor costuma pedir). O agrupamento **Minuto mais pesado** lista os 100 minutos (UTC) com mais tokens: compare o pico
-com o limite de tokens por minuto do seu provedor. A coluna **Pico simultâneas** mostra o maior número de chamadas ao mesmo tempo
+suporte do provedor costuma pedir). Os agrupamentos **Minuto mais pesado** e **Chave · minuto mais pesado** listam os 100 minutos (UTC) com mais tokens: compare o pico
+com o limite de tokens por minuto do seu provedor (o segundo separa por chave, útil quando a conta tem um limite global e cada área usa uma chave). A coluna **Pico simultâneas** mostra o maior número de chamadas ao mesmo tempo
 num ambiente. Uma chamada que nem chegou ao provedor aparece como "sem resposta" com a causa de rede. Erros não são cobrados.
 O conteúdo das mensagens **não** é gravado.
+
+**OpenCode: imagens e custo da sessão.** O `opencode.json` gerado passa a declarar, por modelo, `attachment`/`modalities` (imagens) e
+`cost` (preços) a partir do que está marcado na chave de IA: **Suporta imagens**, preços de entrada/saída e, se a chave usa cache de
+prompt, preços de cache. Sem essa declaração o OpenCode não envia imagens ao modelo nem calcula custo (verificado com a versão 1.18.35).
+Vale para ambientes iniciados depois da atualização; a chave precisa ter esses campos preenchidos.
 
 **Compatibilidade com provedores:** para ter o uso exato no streaming, o proxy pede `stream_options.include_usage` ao provedor. Se um
 provedor recusar esse campo, o proxy aprende, refaz a chamada sem ele e passa a **estimar** o uso daquela chave (o ambiente não vê

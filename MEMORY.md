@@ -45,7 +45,7 @@ Go de teste: `export PATH=$PATH:/home/averitor/.local/go/bin GOPATH=/home/averit
 - **Proxy de IA (feito, atrás de `AI_PROXY=1`, desligado por padrão)**: `internal/aiproxy` (servidor, medidor JSON/SSE, credenciais
   `avt_…`, eventos em lote, relatório), migração tenant `0025_ai_proxy.sql` (só tabelas novas), `workspaces.Service.AIProxy`
   (credencial no lugar da chave real; revoga ao desligar), apelido `averitor-ai` na rede do ambiente, `GET /api/v1/ai/usage[/export]`
-  e tela **Governança → Consumo de IA** (inclui últimas falhas com o motivo do provedor). Só ambientes ligados depois usam o proxy.
+  e tela **Governança → Consumo de IA** (inclui últimas falhas com o motivo do provedor; agrupamentos minuto e chave·minuto para comparar com o TPM do provedor). Correção OpenCode: `renderOpenCode` agora emite `attachment`/`modalities`/`cost` conforme a chave (sem isso OpenCode não vê imagens nem calcula custo). Contexto do usuário: DeepSeek no Foundry (sem visão) + Fireworks (2M TPM global, ~300k por chave de área); controle de TPM (retry 429/fila) ainda não implementado, decisão pendente. Só ambientes ligados depois usam o proxy.
   Não testado com Docker, Azure/Foundry nem OpenCode reais. Faltam cotas/tetos, modelos da plataforma e aviso de chave direta (T108/T109/T112/T116/T117/T118).
 - **Falta (zona de risco: mexe no caminho em produção)**: ligar o multi-tenant no `cmd/averitor/main.go` (hoje `Boot` recusa com
   `ErrMultiTenantNotReady`) e a tarefa `suspensao-apps`; fila justa entre tenants (T087); limites e vigia de 98% (default-off no

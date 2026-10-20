@@ -155,6 +155,18 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		}
 		modelCfg = append(modelCfg, kv{"limit", ordered{{"context", in.AI.ContextWindow}, {"output", out}}})
 	}
+	// Sem estes campos o OpenCode trata o modelo como só de texto e sem preço: ele recusa anexar imagens e mostra o custo da sessão
+	// em zero, por mais que a chave de IA declare suporte a imagens e tenha preços (o Zoo Code já recebia os dois).
+	if in.AI.SupportsImages {
+		modelCfg = append(modelCfg, kv{"attachment", true}, kv{"modalities", ordered{{"input", []string{"text", "image"}}, {"output", []string{"text"}}}})
+	}
+	if in.AI.InputPrice > 0 || in.AI.OutputPrice > 0 {
+		cost := ordered{{"input", in.AI.InputPrice}, {"output", in.AI.OutputPrice}} // dólares por milhão de tokens, como no cadastro
+		if in.AI.SupportsPromptCache {
+			cost = append(cost, kv{"cache_read", in.AI.CacheReadsPrice}, kv{"cache_write", in.AI.CacheWritesPrice})
+		}
+		modelCfg = append(modelCfg, kv{"cost", cost})
+	}
 	const provider = "averitor"
 	// Na OpenAI o pacote compatível envia max_tokens, que os modelos novos recusam; o pacote da OpenAI usa a API certa para eles.
 	npm := "@ai-sdk/openai-compatible"

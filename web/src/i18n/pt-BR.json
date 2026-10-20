@@ -1229,5 +1229,7 @@
   "aiusage.req_size": "{kb} KB",
   "aiusage.req_messages": "{n} mensagens",
   "aiusage.req_tools": "{n} ferramentas",
-  "aiusage.req_max": "máx. {n} tokens de saída"
+  "aiusage.req_max": "máx. {n} tokens de saída",
+  "aiusage.group.keyminute": "Chave · minuto mais pesado (UTC)",
+  "aiusage.minute_hint": "Os 100 minutos com mais tokens (entrada + saída). Compare o pico com o limite de tokens por minuto que o provedor deu à conta ou à chave: passou do limite, o provedor responde 429."
 }

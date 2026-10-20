@@ -43,7 +43,7 @@ interface Usage {
   report: { groupBy: string; rows: Row[]; total: Row; failures: Failure[] };
 }
 
-const GROUPS = ['app', 'user', 'key', 'model', 'day', 'minute'] as const;
+const GROUPS = ['app', 'user', 'key', 'model', 'day', 'minute', 'keyminute'] as const;
 
 const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -226,6 +226,7 @@ export class AIUsagePage extends LitElement {
     return html`
       <h1>${t('aiusage.title')}</h1>
       <p class="hint">${t('aiusage.hint')}</p>
+      ${this.group === 'minute' || this.group === 'keyminute' ? html`<p class="hint">${t('aiusage.minute_hint')}</p>` : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${d && !d.enabled
         ? html`<div class="banner" role="status">${icon('error', 22)}<span>${t('aiusage.disabled')}</span></div>`

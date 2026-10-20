@@ -585,6 +585,7 @@ export function aiUsage(groupBy: string, enabled = true) {
     model: ["gpt-4o", "gpt-4o-mini"],
     day: ["2026-10-20", "2026-10-19"],
     minute: ["2026-10-20T10:15", "2026-10-20T10:16"],
+    keyminute: ["Principal · 2026-10-20T10:15", "Principal · 2026-10-20T10:16"],
   };
   const [a, b] = label[groupBy] ?? label.app!;
   const row = (l: string, over: object = {}) => ({

@@ -21,6 +21,9 @@ const (
 	GroupDay   = "day" // dia em UTC
 	// GroupMinute lista os 100 minutos (UTC) com mais tokens: mostra o pico por minuto, que é o que os limites do provedor medem.
 	GroupMinute = "minute"
+	// GroupKeyMinute é o mesmo por chave: os 100 pares (chave, minuto) mais pesados, para comparar o pico de cada chave com o limite
+	// de tokens por minuto que ela recebeu do provedor.
+	GroupKeyMinute = "keyminute"
 )
 
 // ReportQuery filtra o relatório. From e To vazios valem os últimos 30 dias.
@@ -109,6 +112,9 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 		keyExpr, labelExpr = `substr(e.at, 1, 10)`, `substr(e.at, 1, 10)`
 	case GroupMinute:
 		keyExpr, labelExpr = `substr(e.at, 1, 16)`, `substr(e.at, 1, 16)`
+	case GroupKeyMinute:
+		keyExpr, labelExpr = `e.ai_key_id || '|' || substr(e.at, 1, 16)`, `COALESCE(k.name, '(chave removida)') || ' · ' || substr(e.at, 1, 16)`
+		join = `LEFT JOIN ai_keys k ON k.id = e.ai_key_id`
 	default:
 		group = GroupApp
 		keyExpr, labelExpr = `e.app_id`, `COALESCE(a.name, '')`
@@ -125,7 +131,7 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 	switch group {
 	case GroupDay:
 		order = `ORDER BY 1 DESC`
-	case GroupMinute:
+	case GroupMinute, GroupKeyMinute:
 		order, limit = `ORDER BY SUM(e.tokens_in + e.tokens_out) DESC, 1 DESC`, ` LIMIT 100`
 	}
 	rep := &Report{From: from.UTC().Format(time.RFC3339), To: to.UTC().Format(time.RFC3339), GroupBy: group, Rows: []ReportRow{}, Failures: []Failure{}}

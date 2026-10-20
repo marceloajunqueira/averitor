@@ -152,3 +152,59 @@ func TestRenderAgentErrors(t *testing.T) {
 		t.Error("listas inválidas deveriam falhar")
 	}
 }
+
+func openCodeModel(t *testing.T, in RenderInput) map[string]any {
+	t.Helper()
+	var cfg struct {
+		Provider map[string]struct {
+			Models map[string]map[string]any `json:"models"`
+		} `json:"provider"`
+	}
+	if err := json.Unmarshal(renderFiles(t, in)["opencode.json"].Data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	return cfg.Provider["averitor"].Models[in.AI.Model]
+}
+
+func TestOpenCodeModelDeclaresImagesAndPricesWhenTheKeyHasThem(t *testing.T) {
+	in := openCodeInput(recipes.ApprovalSafe)
+	in.AI = aikeys.AI{BaseURL: "https://api.fireworks.ai/inference/v1", Model: "qwen3-vl", ContextWindow: 128000, SupportsImages: true,
+		InputPrice: 0.22, OutputPrice: 0.88, CacheReadsPrice: 0.11, CacheWritesPrice: 0.3, SupportsPromptCache: true}
+	m := openCodeModel(t, in)
+	if m["attachment"] != true {
+		t.Errorf("attachment = %v", m["attachment"])
+	}
+	mod := m["modalities"].(map[string]any)
+	if got := mod["input"].([]any); len(got) != 2 || got[0] != "text" || got[1] != "image" {
+		t.Errorf("entrada = %v", got)
+	}
+	if got := mod["output"].([]any); len(got) != 1 || got[0] != "text" {
+		t.Errorf("saída = %v", got)
+	}
+	cost := m["cost"].(map[string]any)
+	if cost["input"] != 0.22 || cost["output"] != 0.88 || cost["cache_read"] != 0.11 || cost["cache_write"] != 0.3 {
+		t.Errorf("custo = %v", cost)
+	}
+}
+
+func TestOpenCodeModelOmitsWhatTheKeyDoesNotDeclare(t *testing.T) {
+	in := openCodeInput(recipes.ApprovalSafe) // sem imagens e sem preços
+	m := openCodeModel(t, in)
+	for _, k := range []string{"attachment", "modalities", "cost"} {
+		if _, ok := m[k]; ok {
+			t.Errorf("%s não deveria aparecer para uma chave sem imagens nem preços: %v", k, m)
+		}
+	}
+	// só preço de entrada e saída: sem campos de cache quando a chave não declara cache
+	in.AI.InputPrice, in.AI.OutputPrice, in.AI.CacheReadsPrice = 1, 4, 0.5
+	cost := openCodeModel(t, in)["cost"].(map[string]any)
+	if cost["input"] != 1.0 || cost["output"] != 4.0 || cost["cache_read"] != nil || cost["cache_write"] != nil {
+		t.Errorf("custo sem cache = %v", cost)
+	}
+	// só imagens, sem preço
+	in.AI.InputPrice, in.AI.OutputPrice, in.AI.SupportsImages = 0, 0, true
+	m = openCodeModel(t, in)
+	if m["attachment"] != true || m["cost"] != nil {
+		t.Errorf("só imagens = %v", m)
+	}
+}

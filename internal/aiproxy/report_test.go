@@ -186,3 +186,33 @@ func TestReportCSVHeaderAndRowsHaveTheSameColumns(t *testing.T) {
 		t.Errorf("última coluna = %q / %q", recs[0], recs[1])
 	}
 }
+
+func TestReportByKeyAndMinuteSeparatesEachKeysPeak(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	s := dbtest.SeedApp(t, d, org, "orcamento") // cria a chave de IA do tipo conexão; a de IA vem abaixo
+	for _, k := range [][2]string{{"kA", "Fireworks financeiro"}, {"kB", "Fireworks vendas"}} {
+		if _, err := d.Write.Exec(`INSERT INTO ai_keys (id, org_id, name, base_url, model, api_key_enc, created_at) VALUES (?, ?, ?, 'https://x', 'm', x'00', 'x')`, k[0], org, k[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins := func(at, key string, in int64) {
+		if _, err := d.Write.Exec(`INSERT INTO ai_usage_events (id, at, app_id, ai_key_id, model, path, tokens_in, tokens_out, status) VALUES (?, ?, ?, ?, 'm', '/v1/chat/completions', ?, 0, 200)`,
+			db.NewID(), at, s.App, key, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins("2026-10-10T10:00:10Z", "kA", 200000)
+	ins("2026-10-10T10:00:50Z", "kA", 150000) // kA passou de 300 mil no minuto
+	ins("2026-10-10T10:00:30Z", "kB", 90000)  // kB, no mesmo minuto, ficou longe
+	ins("2026-10-10T10:01:00Z", "kB", 120000)
+	rep, err := BuildReport(ctx, d, ReportQuery{GroupBy: GroupKeyMinute}, time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Rows) != 3 || rep.Rows[0].Label != "Fireworks financeiro · 2026-10-10T10:00" || rep.Rows[0].TokensIn != 350000 ||
+		rep.Rows[1].Label != "Fireworks vendas · 2026-10-10T10:01" || rep.Rows[2].Label != "Fireworks vendas · 2026-10-10T10:00" || rep.Rows[2].TokensIn != 90000 {
+		t.Errorf("chave · minuto = %+v", rep.Rows)
+	}
+}

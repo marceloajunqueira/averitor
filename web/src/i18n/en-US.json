@@ -1229,5 +1229,7 @@
   "aiusage.req_size": "{kb} KB",
   "aiusage.req_messages": "{n} messages",
   "aiusage.req_tools": "{n} tools",
-  "aiusage.req_max": "max {n} output tokens"
+  "aiusage.req_max": "max {n} output tokens",
+  "aiusage.group.keyminute": "Key · heaviest minute (UTC)",
+  "aiusage.minute_hint": "The 100 minutes with the most tokens (input + output). Compare the peak with the tokens-per-minute limit your provider gave the account or key: over the limit, the provider answers 429."
 }
