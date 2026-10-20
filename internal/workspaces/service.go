@@ -345,7 +345,7 @@ func (s *Service) launch(ctx context.Context, orgID string, app *apps.App, ws *a
 	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStarting, "", ""); err != nil {
 		return err
 	}
-	s.Queue.Submit(jobs.ClassStart, app.ID, func(ctx context.Context) error {
+	s.Queue.SubmitFor(orgID, jobs.ClassStart, app.ID, func(ctx context.Context) error {
 		err := s.runQueuedStart(ctx, orgID, app, pref, after)
 		if err != nil {
 			slog.Warn("não foi possível ligar o ambiente", "app", app.Name, "err", err)
@@ -484,7 +484,7 @@ func (s *Service) enqueueStop(ctx context.Context, orgID, appID, reason string) 
 	if s.Queue == nil {
 		return s.Stop(ctx, orgID, "", appID, reason)
 	}
-	s.Queue.Submit(jobs.ClassStop, appID, func(ctx context.Context) error {
+	s.Queue.SubmitFor(orgID, jobs.ClassStop, appID, func(ctx context.Context) error {
 		err := s.Stop(ctx, orgID, "", appID, reason)
 		if err != nil {
 			slog.Warn("não foi possível desligar o ambiente", "app", appID, "reason", reason, "err", err)

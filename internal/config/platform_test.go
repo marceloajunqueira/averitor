@@ -40,14 +40,14 @@ func TestPlatformValidation(t *testing.T) {
 		set  map[string]string
 		want string
 	}{
-		"modo desconhecido":      {map[string]string{"AVERITOR_MODE": "cluster"}, "AVERITOR_MODE"},
-		"item que não é e-mail":  {map[string]string{"SUPER_ADMIN_EMAILS": "ana@x.com,naoeemail"}, "SUPER_ADMIN_EMAILS"},
-		"poucos bancos abertos":  {map[string]string{"TENANT_DB_OPEN": "1"}, "TENANT_DB_OPEN"},
-		"percentual muito baixo": {map[string]string{"SERVER_PROTECT_PERCENT": "40"}, "SERVER_PROTECT_PERCENT"},
-		"percentual muito alto":  {map[string]string{"SERVER_PROTECT_PERCENT": "100"}, "SERVER_PROTECT_PERCENT"},
+		"modo desconhecido":        {map[string]string{"AVERITOR_MODE": "cluster"}, "AVERITOR_MODE"},
+		"item que não é e-mail":    {map[string]string{"SUPER_ADMIN_EMAILS": "ana@x.com,naoeemail"}, "SUPER_ADMIN_EMAILS"},
+		"poucos bancos abertos":    {map[string]string{"TENANT_DB_OPEN": "1"}, "TENANT_DB_OPEN"},
+		"percentual muito baixo":   {map[string]string{"SERVER_PROTECT_PERCENT": "40"}, "SERVER_PROTECT_PERCENT"},
+		"percentual muito alto":    {map[string]string{"SERVER_PROTECT_PERCENT": "100"}, "SERVER_PROTECT_PERCENT"},
 		"proxy na porta do portal": {map[string]string{"AI_PROXY_ADDR": ":8080"}, "AI_PROXY_ADDR"},
-		"proxy sem porta":        {map[string]string{"AI_PROXY_ADDR": "localhost"}, "AI_PROXY_ADDR"},
-		"domínio com porta":      {map[string]string{"TENANT_DOMAIN": "acme.com:8080"}, "TENANT_DOMAIN"},
+		"proxy sem porta":          {map[string]string{"AI_PROXY_ADDR": "localhost"}, "AI_PROXY_ADDR"},
+		"domínio com porta":        {map[string]string{"TENANT_DOMAIN": "acme.com:8080"}, "TENANT_DOMAIN"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

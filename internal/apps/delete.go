@@ -67,7 +67,7 @@ func (d *Deleter) Enqueue(ctx context.Context, orgID, actorID, appID string, opt
 	if err != nil {
 		return err
 	}
-	d.Queue.Submit(jobs.ClassDelete, appID, func(ctx context.Context) error {
+	d.Queue.SubmitFor(orgID, jobs.ClassDelete, appID, func(ctx context.Context) error {
 		err := d.Delete(ctx, orgID, actorID, appID, opt)
 		if err != nil {
 			slog.Warn("não foi possível excluir o app", "app", app.Name, "err", err)

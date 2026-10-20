@@ -17,6 +17,7 @@ import (
 	"github.com/averitor/averitor/internal/areas"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/settings"
@@ -90,6 +91,8 @@ type Engine struct {
 	// StepTimeout limita cada etapa (padrão 15 min, o bastante para baixar a imagem do ambiente); sem limite, uma
 	// chamada travada deixaria a execução em andamento para sempre.
 	StepTimeout time.Duration
+	// Tenants lista os tenants cujas execuções interrompidas voltam à fila na subida; vazio = banco único do contexto.
+	Tenants func(ctx context.Context) []string
 
 	once sync.Once
 }
@@ -158,13 +161,13 @@ func (e *Engine) Start(ctx context.Context, orgID, appID, kind string) (string, 
 		return "", err
 	}
 	e.event(ctx, runID, providers.TraceInfo, "", "execução criada e na fila")
-	e.enqueue(appID, runID)
+	e.enqueue(orgID, appID, runID)
 	return runID, nil
 }
 
 // enqueue põe a execução na fila de provisionamento (uma por app); só as execuções dentro do limite rodam ao mesmo tempo.
-func (e *Engine) enqueue(appID, runID string) {
-	e.Queue.Submit(jobs.ClassProvision, appID, func(ctx context.Context) error {
+func (e *Engine) enqueue(orgID, appID, runID string) {
+	e.Queue.SubmitFor(orgID, jobs.ClassProvision, appID, func(ctx context.Context) error {
 		err := e.Process(ctx, runID)
 		if err != nil && ctx.Err() == nil {
 			e.Log.Error("provisionamento falhou", "run", runID, "err", err)
@@ -204,7 +207,7 @@ func (e *Engine) Retry(ctx context.Context, orgID, appID string) (string, error)
 		return "", err
 	}
 	e.event(ctx, runID, providers.TraceInfo, "", "nova tentativa pedida: retomando a partir da etapa que falhou")
-	e.enqueue(appID, runID)
+	e.enqueue(orgID, appID, runID)
 	return runID, nil
 }
 
@@ -214,24 +217,41 @@ func (e *Engine) Activity(appID string) *jobs.Activity {
 	return e.Queue.ActivityOf(appID)
 }
 
-// Run retoma as execuções interrompidas, libera a fila e bloqueia até ctx terminar.
+// Run retoma as execuções interrompidas, libera a fila e bloqueia até ctx terminar. Com Tenants definido (multi-tenant), a
+// retomada percorre os bancos de cada tenant; sem ele, usa o banco único do contexto.
 func (e *Engine) Run(ctx context.Context) {
 	e.init()
-	if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state='pending' WHERE state='running'`); err != nil {
-		e.Log.Error("não foi possível retomar etapas interrompidas", "err", err)
+	ids := []string{""}
+	if e.Tenants != nil {
+		ids = e.Tenants(ctx)
 	}
-	rows, err := e.DB.Read.QueryContext(ctx, `SELECT id, app_id FROM provisioning_runs WHERE state IN ('pending','running') ORDER BY started_at`)
-	if err == nil {
-		for rows.Next() {
-			var id, appID string
-			if rows.Scan(&id, &appID) == nil {
-				e.enqueue(appID, id)
-			}
+	for _, tenant := range ids {
+		tctx := ctx
+		if tenant != "" {
+			tctx = orgctx.With(ctx, tenant)
 		}
-		rows.Close()
+		e.resume(tctx)
 	}
 	e.Queue.Start(ctx)
 	<-ctx.Done()
+}
+
+// resume põe de volta na fila as execuções pendentes ou em andamento do banco do contexto.
+func (e *Engine) resume(ctx context.Context) {
+	if _, err := e.DB.Write.ExecContext(ctx, `UPDATE provisioning_steps SET state='pending' WHERE state='running'`); err != nil {
+		e.Log.Error("não foi possível retomar etapas interrompidas", "err", err)
+	}
+	rows, err := e.DB.Read.QueryContext(ctx, `SELECT id, org_id, app_id FROM provisioning_runs WHERE state IN ('pending','running') ORDER BY started_at`)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, orgID, appID string
+		if rows.Scan(&id, &orgID, &appID) == nil {
+			e.enqueue(orgID, appID, id)
+		}
+	}
 }
 
 type stepRow struct {

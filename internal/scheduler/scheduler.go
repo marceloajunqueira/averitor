@@ -4,9 +4,12 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
 // Job é uma tarefa periódica; uma execução só começa quando a anterior terminou.
@@ -22,9 +25,16 @@ type Job struct {
 const JobTimeout = 5 * time.Minute
 
 type entry struct {
-	job     Job
-	last    time.Time
-	running bool
+	job       Job
+	last      time.Time
+	running   bool
+	perTenant bool
+	tenant    string // preenchido nas entradas por tenant
+}
+
+// Recorder guarda o resultado de cada execução de uma tarefa por tenant (platform.db, job_runs).
+type Recorder interface {
+	Record(ctx context.Context, tenantID, job string, started time.Time, took time.Duration, err error)
 }
 
 // Scheduler dispara os jobs vencidos a cada tick.
@@ -33,9 +43,12 @@ type Scheduler struct {
 	now  func() time.Time
 	log  *slog.Logger
 
-	mu      sync.Mutex
-	entries []*entry
-	wg      sync.WaitGroup
+	mu       sync.Mutex
+	entries  []*entry
+	byTenant map[string]*entry // por tarefa e tenant: a lentidão de um tenant só atrasa a própria tarefa dele
+	tenants  func(ctx context.Context) []string
+	rec      Recorder
+	wg       sync.WaitGroup
 }
 
 // New cria o agendador; tick de 15 s em produção.
@@ -43,7 +56,30 @@ func New(tick time.Duration, log *slog.Logger) *Scheduler {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Scheduler{tick: tick, now: time.Now, log: log}
+	return &Scheduler{tick: tick, now: time.Now, log: log, byTenant: map[string]*entry{}}
+}
+
+// SetTenants define quem lista os tenants ativos para as tarefas por tenant; sem isso, elas rodam uma vez, sem tenant.
+func (s *Scheduler) SetTenants(f func(ctx context.Context) []string) {
+	s.mu.Lock()
+	s.tenants = f
+	s.mu.Unlock()
+}
+
+// SetRecorder define onde gravar o resultado das tarefas por tenant.
+func (s *Scheduler) SetRecorder(r Recorder) {
+	s.mu.Lock()
+	s.rec = r
+	s.mu.Unlock()
+}
+
+// RegisterPerTenant adiciona uma tarefa que roda uma vez por tenant ativo, com o contexto dele (orgctx.With). Cada tenant tem
+// o próprio relógio e a própria trava de execução: a falha, o pânico ou a lentidão em um tenant (que acaba no timeout) não
+// atrasa a tarefa dos outros (FR-044).
+func (s *Scheduler) RegisterPerTenant(name string, every, timeout time.Duration, run func(ctx context.Context) error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.entries = append(s.entries, &entry{job: Job{Name: name, Every: every, Timeout: timeout, Run: run}, perTenant: true})
 }
 
 // Register adiciona um job; o primeiro disparo ocorre no primeiro tick.
@@ -79,12 +115,45 @@ func (s *Scheduler) Run(ctx context.Context) {
 func (s *Scheduler) fire(ctx context.Context) {
 	now := s.now()
 	s.mu.Lock()
+	tenants, rec := s.tenants, s.rec
+	entries := append([]*entry(nil), s.entries...)
+	s.mu.Unlock()
+
+	// os tenants são consultados fora do lock: a consulta toca o banco da plataforma
+	var ids []string
+	for _, e := range entries {
+		if e.perTenant {
+			if tenants != nil {
+				ids = tenants(ctx)
+			} else {
+				ids = []string{""}
+			}
+			break
+		}
+	}
+
+	s.mu.Lock()
 	var due []*entry
-	for _, e := range s.entries {
+	consider := func(e *entry) {
 		if !e.running && (e.last.IsZero() || now.Sub(e.last) >= e.job.Every) {
 			e.running = true
 			e.last = now
 			due = append(due, e)
+		}
+	}
+	for _, e := range entries {
+		if !e.perTenant {
+			consider(e)
+			continue
+		}
+		for _, id := range ids {
+			key := e.job.Name + "\x00" + id
+			te, ok := s.byTenant[key]
+			if !ok {
+				te = &entry{job: e.job, perTenant: true, tenant: id}
+				s.byTenant[key] = te
+			}
+			consider(te)
 		}
 	}
 	s.mu.Unlock()
@@ -93,9 +162,15 @@ func (s *Scheduler) fire(ctx context.Context) {
 		s.wg.Add(1)
 		go func(e *entry) {
 			defer s.wg.Done()
+			started := s.now()
+			var runErr error
 			defer func() {
 				if r := recover(); r != nil {
-					s.log.Error("job do agendador falhou com pânico", "job", e.job.Name, "panic", r)
+					runErr = fmt.Errorf("pânico: %v", r)
+					s.log.Error("job do agendador falhou com pânico", "job", e.job.Name, "tenant", e.tenant, "panic", r)
+				}
+				if e.perTenant && rec != nil && e.tenant != "" {
+					rec.Record(context.WithoutCancel(ctx), e.tenant, e.job.Name, started, s.now().Sub(started), runErr)
 				}
 				s.mu.Lock()
 				e.running = false
@@ -107,8 +182,11 @@ func (s *Scheduler) fire(ctx context.Context) {
 			}
 			jobCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
-			if err := e.job.Run(jobCtx); err != nil && ctx.Err() == nil {
-				s.log.Error("job do agendador falhou", "job", e.job.Name, "err", err)
+			if e.tenant != "" {
+				jobCtx = orgctx.With(jobCtx, e.tenant)
+			}
+			if runErr = e.job.Run(jobCtx); runErr != nil && ctx.Err() == nil {
+				s.log.Error("job do agendador falhou", "job", e.job.Name, "tenant", e.tenant, "err", runErr)
 			}
 		}(e)
 	}
