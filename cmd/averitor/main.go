@@ -32,7 +32,6 @@ import (
 	"github.com/averitor/averitor/internal/branding"
 	"github.com/averitor/averitor/internal/config"
 	"github.com/averitor/averitor/internal/connections"
-	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/diag"
 	"github.com/averitor/averitor/internal/gateway"
 	"github.com/averitor/averitor/internal/gittokens"
@@ -41,6 +40,7 @@ import (
 	"github.com/averitor/averitor/internal/logging"
 	"github.com/averitor/averitor/internal/metrics"
 	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/providers/access/cloudflare"
 	"github.com/averitor/averitor/internal/providers/publisher/coolify"
@@ -55,7 +55,6 @@ import (
 	"github.com/averitor/averitor/internal/runtime/docker"
 	"github.com/averitor/averitor/internal/scan"
 	"github.com/averitor/averitor/internal/scheduler"
-	"github.com/averitor/averitor/internal/secrets"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/workspaces"
@@ -108,23 +107,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
-		return fmt.Errorf("criar diretório de dados: %w", err)
-	}
-	d, err := db.Open(ctx, filepath.Join(cfg.DataDir, "averitor.db"))
-	if err != nil {
-		return fmt.Errorf("abrir banco: %w", err)
-	}
-	defer d.Close()
-
-	org, err := orgctx.EnsureDefault(ctx, d, "Averitor")
+	// A plataforma abre platform.db, migra a instalação anterior (um averitor.db) para o primeiro tenant, resolve o modo e abre
+	// o banco do tenant. No standalone o banco roteado usa o tenant único como padrão e todo o trabalho em segundo plano
+	// herda o tenant do contexto, então o restante do arranque funciona como com o banco único.
+	rt, err := platform.Boot(ctx, cfg, log)
 	if err != nil {
 		return err
 	}
-	sealer, err := secrets.New(cfg.SecretKey)
-	if err != nil {
-		return err
-	}
+	defer rt.Close()
+	d := rt.DB
+	org := orgctx.Single{OrgID: rt.TenantID}
+	ctx = orgctx.With(ctx, org.OrgID)
+	sealer := rt.Sealer
 	us := users.New(d)
 	if cfg.BootstrapAdminEmail != "" {
 		if _, err := us.EnsureBootstrapAdmin(ctx, org.OrgID, cfg.BootstrapAdminEmail); err != nil {
@@ -132,7 +126,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 	}
 
-	sessions := auth.NewSessions(d, cfg.SecretKey, sessionTTL)
+	sessions := auth.NewSessions(d, cfg.SecretKey, sessionTTL).WithKeyFunc(rt.SessionKey)
 	webFS, err := web.Dist()
 	if err != nil {
 		return err
@@ -448,6 +442,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return ""
 		}}).Run)
 	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
+	sched.Register("reselar-segredos", time.Hour, rt.ResealLegacy)
 	sched.RegisterTimeout("imagens-ambiente", 6*time.Hour, 30*time.Minute, func(ctx context.Context) error {
 		if err := imageSvc.Check(ctx, org.OrgID); err != nil && !errors.Is(err, imageupdate.ErrBusy) {
 			return err

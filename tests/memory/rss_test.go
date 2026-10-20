@@ -188,9 +188,13 @@ func TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	// sessão do admin criada direto no banco (o servidor já semeou o admin da instalação)
+	// sessão do admin criada direto no banco do tenant (o servidor migrou o averitor.db e já semeou o admin da instalação)
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(dataDir, "averitor.db"))
+	files, _ := filepath.Glob(filepath.Join(dataDir, "tenants", "*", "tenant.db"))
+	if len(files) != 1 {
+		t.Fatalf("esperava um banco de tenant depois da migração, achei %v\n%s", files, logs.String())
+	}
+	d, err := db.Open(ctx, files[0])
 	if err != nil {
 		t.Fatal(err)
 	}
