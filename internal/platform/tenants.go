@@ -299,9 +299,10 @@ func (t *Tenants) Resume(ctx context.Context, id string) error {
 	return t.finish(ctx, id)
 }
 
-// ResumePending retoma todos os tenants em provisioning (chamada na subida).
+// ResumePending retoma todos os tenants em provisioning (chamada na subida). Os que vêm de uma importação ficam de fora: quem
+// os retoma é o comando de importação, repetido.
 func (t *Tenants) ResumePending(ctx context.Context) {
-	rows, err := t.Plat.Read.QueryContext(ctx, `SELECT id FROM tenants WHERE state = 'provisioning'`)
+	rows, err := t.Plat.Read.QueryContext(ctx, `SELECT id FROM tenants WHERE state = 'provisioning' AND created_by != 'importação'`)
 	if err != nil {
 		return
 	}

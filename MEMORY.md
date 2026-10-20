@@ -36,13 +36,16 @@ Go de teste: `export PATH=$PATH:/home/averitor/.local/go/bin GOPATH=/home/averit
 - **Feito e já em `main` (Fases 1–3)**: um `tenant.db` por tenant (`<DATA>/tenants/<id>/`), `platform.db`, migração
   automática do `averitor.db` legado (backup `averitor.db.pre-004`), chaves por tenant (HKDF) com recifragem em segundo
   plano, sessões legadas preservadas, modo standalone (`AVERITOR_MODE`, `SUPER_ADMIN_EMAILS`), fila/agendador por tenant.
-- **Feito, ainda não publicado (Fase 4, parte backend)**: `internal/platform` (super admins, auditoria, login da central),
-  `internal/api/central.go` (`CentralRouter`), `hostclass.go` (`HostDispatch`), gateway com `Portals`/`Suspended`
-  (campos opcionais), `appaccess.SnapshotAll`. Único efeito no standalone: host desconhecido no gateway agora devolve uma
-  página neutra 404 (antes, 404 vazio).
-- **Falta**: telas web da central e e2e (T057/T058), sessão de suporte e auditoria `via_support` (T054/T055, exigem
-  migração de tenant), Fases 5–12 (ciclo de vida do tenant, operação global/fila justa, limites, proxy de IA — só atrás de
-  flag —, exportação/importação, `convert`/`import-installation`, docs). Ligar o multi-tenant no `main.go` só no fim.
+- **Feito, ainda não publicado (commits locais após `475a73d`)**: Fase 4 (super admins, login/rotas da central, despacho por host,
+  gateway com `Portals`/`Suspended`, `SnapshotAll`), Fase 5 (ciclo de vida do tenant: criar retomável, convites, suspender/
+  reativar, renomear com alias, remover com retenção; `Publisher.Stop/Start`; guarda do tenant suspenso; `internal/tenantlife`),
+  telas web da central (`web/src/central/`, carregadas só no host da central) e `tenant import-installation`
+  (`internal/tenantexport`, `cmd/averitor/tenant_cmd.go`). Efeitos no standalone: host desconhecido no gateway devolve página
+  neutra 404; um chunk JS novo só é baixado na central. Nada disso liga sozinho.
+- **Falta (zona de risco: mexe no caminho em produção)**: ligar o multi-tenant no `cmd/averitor/main.go` (hoje `Boot` recusa com
+  `ErrMultiTenantNotReady`) e a tarefa `suspensao-apps`; fila justa entre tenants (T087); limites e vigia de 98% (default-off no
+  standalone); proxy de IA (atrás de flag); `convert`, `export`, resync de webhooks (T140), sessão de suporte (migração de
+  tenant) e docs finais. Só continuar com uma instância de teste para validar.
 - Pendências a confirmar com servidor real: Coolify stop/start, caminhos do OpenCode, `data_path` ao importar workspaces.
 
 ## Decisões e histórico relevante

@@ -175,6 +175,25 @@ func copyLegacy(ctx context.Context, src *sql.DB, tenantDir, final string, step 
 	return os.Rename(partial, final)
 }
 
+// Source é o banco de uma instalação de origem, aberto só para leitura (importação de instalações). Fica aqui porque só este
+// pacote e o db lidam com bancos SQLite diretamente.
+type Source struct{ *sql.DB }
+
+// OpenSource abre o banco da origem sem escrever nada ao lado dele (immutable: sem -shm nem bloqueios). A origem precisa estar
+// parada; quem chama confere que não há dados pendentes no -wal.
+func OpenSource(path string) (*Source, error) {
+	d, err := sql.Open("sqlite", "file:"+path+"?mode=ro&immutable=1")
+	if err != nil {
+		return nil, err
+	}
+	return &Source{d}, nil
+}
+
+// VerifyCopy confere a integridade de uma cópia do banco e se todas as tabelas têm as mesmas contagens do original.
+func VerifyCopy(ctx context.Context, src *Source, copyPath string) error {
+	return verifyCopy(ctx, src.DB, copyPath)
+}
+
 func verifyCopy(ctx context.Context, src *sql.DB, copyPath string) error {
 	cp, err := sql.Open("sqlite", "file:"+copyPath+"?mode=ro")
 	if err != nil {

@@ -303,6 +303,9 @@ func prependUnique(list []string, first string) []string {
 	return out
 }
 
+// DecodeKey aceita 32 bytes em base64 (padrão) ou 64 caracteres hexadecimais (formato do SECRET_KEY).
+func DecodeKey(raw string) ([]byte, error) { return decodeKey(raw) }
+
 // decodeKey aceita 32 bytes em base64 (padrão) ou 64 caracteres hexadecimais.
 func decodeKey(raw string) ([]byte, error) {
 	if b, err := hex.DecodeString(raw); err == nil && len(b) == 32 {

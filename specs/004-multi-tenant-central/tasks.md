@@ -688,19 +688,19 @@ T038 e a criação de tenant de T062.
 
 **Independent Test**: Cenário 10 do quickstart.
 
-- [ ] T137 [P] [US8] Test: `tests/integration/import_installation_test.go` (Cenário 10), com duas origens montadas só para
+- [x] T137 [P] [US8] Test: `tests/integration/import_installation_test.go` (Cenário 10), com duas origens montadas só para
       leitura e `SECRET_KEY` diferentes: dados idênticos por comparação de contagens (SC-020); segredos abertos com a chave da
       origem (0 recadastros) e, sem a chave, listados; pastas de trabalho com a mesma contagem de arquivos e tamanho por app;
       **hash do banco e das pastas da origem iguais antes e depois**; recusas sem alterar nada (slug em uso, id de app
       colidindo, ambiente da origem ligado, esquema da origem mais novo, pasta ilegível); interrupção em cada passo seguida
       de repetição sem duplicar o tenant; `DryRun` não grava
-- [ ] T138 [US8] Em `internal/tenantexport/installation.go`: `ImportInstallation` conforme `contracts/internal-interfaces.md`
+- [x] T138 [US8] Em `internal/tenantexport/installation.go`: `ImportInstallation` conforme `contracts/internal-interfaces.md`
       §8 e `research.md` R16: validar pré-condições sem gravar; abrir a origem com `mode=ro` e copiar o banco com `VACUUM INTO`
       para `tenants/<novoId>/tenant.db` do destino; migrar para o esquema atual; reselar os segredos do inventário
       (`internal/secrets/inventory.go`) abrindo com a chave mestra da origem e regravando com a chave do novo tenant **só em
       memória** (valor que não abre é zerado e vai para `ResecretNeeded`); criar o tenant pelo mesmo caminho de T062 (estado
       `provisioning` até concluir, retomável); a origem nunca é escrita
-- [ ] T139 [US8] Em `internal/tenantexport/workspaces.go`: copiar `workspaces/<appId>` (e `run/<appId>` quando existir) da
+- [x] T139 [US8] Em `internal/tenantexport/workspaces.go`: copiar `workspaces/<appId>` (e `run/<appId>` quando existir) da
       origem para o destino preservando permissões e dono, conferir cada app por contagem de arquivos e soma de tamanhos, e
       corrigir `workspaces.data_path` quando a origem guardava caminho absoluto diferente; teste em `workspaces_test.go`
       (inclui arquivos sem commit, links simbólicos e arquivo ilegível)
@@ -708,12 +708,12 @@ T038 e a criação de tenant de T062.
       webhooks de Git e os ganchos de publicação de cada app do tenant importado com o host do novo tenant, devolvendo os que
       falharam (`WebhooksPending`) sem interromper os demais; levantar antes, em `internal/provisioning` e `internal/pushes`,
       quais passos fazem isso e registrar em `research.md`; teste com os provedores falsos de `tests/contract`
-- [ ] T141 [US8] Em `cmd/averitor/import_installation.go` e `cmd/averitor/export.go`: os comandos `averitor tenant
+- [ ] T141 [US8] (feito: `cmd/averitor/tenant_cmd.go` com `import-installation`; falta o `export`) Em `cmd/averitor/import_installation.go` e `cmd/averitor/export.go`: os comandos `averitor tenant
       import-installation --source-data <pasta> --slug <slug> [--source-secret-key-file <arquivo>] [--no-copy-workspaces]
       [--dry-run]` e `averitor tenant export --out <arquivo>` (pacote da instalação standalone, FR-041h); a chave mestra da
       origem é lida só de arquivo, nunca de argumento ou variável de ambiente, e nunca aparece em log; imprimir o relatório
       (contagens, segredos a recadastrar, webhooks pendentes, aviso do login com o novo subdomínio)
-- [ ] T142 [P] [US8] Em `deploy/README.md`: seção "Juntar várias instalações em uma só" com a ordem operacional de
+- [x] T142 [P] [US8] Em `deploy/README.md`: seção "Juntar várias instalações em uma só" com a ordem operacional de
       `research.md` R16 (atualizar as origens, subir o multi-tenant novo e vazio com os volumes das origens montados `:ro`,
       importar uma a uma, conferir o relatório, atualizar login e webhooks, cortar o tráfego, manter a origem parada por
       alguns dias), a ordem de atualização das instalações atuais (instância de teste primeiro, depois a de produção, com

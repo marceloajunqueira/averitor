@@ -105,6 +105,34 @@ Os segredos (chaves de IA, tokens de Git, credenciais de publicação) passam a 
 `SECRET_KEY`. Os valores antigos continuam abrindo, e uma tarefa em segundo plano (`reselar-segredos`) os regrava aos poucos; **`SECRET_KEY`
 continua sendo a chave que não pode ser perdida**.
 
+### Juntar várias instalações em uma só
+
+> O comando já existe, mas o **modo multi-tenant ainda não sobe** nesta versão (a subida o recusa até as fases finais da spec 004).
+> Esta seção descreve a ordem que valerá quando ele for liberado; até lá, **não há o que fazer** nas instalações atuais.
+
+`averitor tenant import-installation` traz uma instalação standalone existente como tenant de uma instalação multi-tenant, **sem
+alterar a origem** (ela pode ficar montada só para leitura) e sem recadastrar os segredos, desde que se informe a chave da origem.
+
+1. **Atualize as origens** para esta versão (a ordem recomendada acima: teste primeiro) e confirme que funcionam. A importação lê
+   tanto o formato novo (`platform.db` + `tenants/<id>/tenant.db`) quanto o anterior (`averitor.db`).
+2. **Pare cada origem** antes de importá-la: a importação recusa uma origem com ambientes ligados ou com dados pendentes no `-wal`.
+3. Suba a instalação multi-tenant **nova e vazia**, com `AVERITOR_MODE=multi-tenant`, `TENANT_DOMAIN`, `SUPER_ADMIN_EMAILS` e **uma
+   `SECRET_KEY` própria**; monte o volume de dados de cada origem com `:ro` (por exemplo em `/origens/filial-a`).
+4. Guarde a `SECRET_KEY` de cada origem num arquivo (só o valor, uma linha; **nunca** em argumento nem em variável de ambiente) e
+   ensaie: `averitor tenant import-installation --source-data /origens/filial-a --slug filial-a --source-secret-key-file /chaves/filial-a --dry-run`.
+   O relatório mostra as contagens, quantos segredos seriam regravados e quais precisariam de recadastro.
+5. Rode sem `--dry-run`, uma origem por vez. O tenant nasce em `provisioning` e só vira `active` no fim; se o comando for interrompido,
+   **repita o mesmo comando**: ele refaz os passos sem duplicar nada. As pastas dos apps são copiadas para `workspaces/<appId>`
+   conferindo contagem de arquivos e tamanho (`--no-copy-workspaces` pula a cópia quando o volume já é compartilhado de outro modo).
+6. Depois de cada importação: cadastre o endereço de retorno do login do tenant (`https://<slug>.<TENANT_DOMAIN>/auth/callback`) no
+   provedor de login, recrie os **webhooks de Git** dos apps apontando para o endereço novo e, só então, passe o tráfego.
+   As sessões abertas não migram (o cookie é do endereço): todos entram de novo.
+7. Mantenha a origem **parada**, não apagada, por alguns dias, como caminho de volta.
+
+Recusas (antes de gravar qualquer coisa): slug em uso ou reservado; id de app igual ao de outro tenant (as pastas de trabalho são
+compartilhadas por id); origem com ambiente ligado, com `-wal` pendente, de esquema mais novo que esta versão, com mais de uma
+organização ou com arquivo ilegível nas pastas de trabalho.
+
 ## docker-socket-proxy
 
 O Averitor **não** recebe o socket do Docker diretamente. O `docker-socket-proxy` expõe só o necessário:

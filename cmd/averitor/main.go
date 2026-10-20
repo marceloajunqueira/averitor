@@ -85,6 +85,8 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 		switch args[0] {
 		case "scan":
 			return scan.RunCLI(ctx, args[1:], os.Stdout)
+		case "tenant":
+			return runTenant(ctx, args[1:], os.Stdout, os.Getenv)
 		case "gateway":
 			gcfg, err := gateway.ConfigFromEnv(os.Getenv)
 			if err != nil {
