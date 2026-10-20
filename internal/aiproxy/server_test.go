@@ -584,3 +584,78 @@ func TestEventsAreAttributedToWhoHoldsTheEditorAndDropWhenTheQueueIsFull(t *test
 		t.Errorf("descartados = %d", small.Dropped())
 	}
 }
+
+func TestProxyRecordsWhatExplainsARateLimit(t *testing.T) {
+	release := make(chan struct{})
+	e := newEnv(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), `"hold"`) {
+			<-release
+		}
+		w.Header().Set("Retry-After", "11")
+		w.Header().Set("x-ratelimit-remaining-tokens", "0")
+		w.Header().Set("x-ratelimit-limit-tokens", "100000")
+		w.Header().Set("apim-request-id", "abc-123")
+		w.Header().Set("Set-Cookie", "segredo=1")
+		w.Header().Set("X-Irrelevante", "nao-entra")
+		w.WriteHeader(429)
+		_, _ = w.Write([]byte(`{"error":{"message":"Rate limit of 100000 tokens per minute reached"}}`))
+	})
+	// uma chamada presa e outra que chega junto: a segunda vê 2 chamadas em andamento
+	first := make(chan struct{})
+	go func() {
+		e.post("/v1/chat/completions", `{"model":"m","hold":true,"max_tokens":512,"messages":[{"role":"user","content":"a"}]}`).Body.Close()
+		close(first)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for len(e.up.requests()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	second := make(chan struct{})
+	go func() {
+		e.post("/v1/chat/completions", `{"model":"m","max_completion_tokens":8192,"messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"}],"tools":[{},{}]}`).Body.Close()
+		close(second)
+	}()
+	<-second
+	close(release)
+	<-first
+
+	e.stop()
+	e.rec.Wait()
+	rows, err := e.d.Read.Query(`SELECT max_tokens, messages, tools, concurrent, request_bytes, limits, status FROM ai_usage_events ORDER BY concurrent`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type ev struct {
+		max, msgs, tools, conc, bytes int64
+		limits                        string
+		status                        int
+	}
+	var got []ev
+	for rows.Next() {
+		var x ev
+		if err := rows.Scan(&x.max, &x.msgs, &x.tools, &x.conc, &x.bytes, &x.limits, &x.status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, x)
+	}
+	if len(got) != 2 {
+		t.Fatalf("eventos = %+v", got)
+	}
+	a, b := got[0], got[1]
+	if a.conc != 1 || a.max != 512 || a.msgs != 1 || a.status != 429 {
+		t.Errorf("primeira chamada = %+v", a)
+	}
+	if b.conc != 2 || b.max != 8192 || b.msgs != 2 || b.tools != 2 || b.bytes == 0 {
+		t.Errorf("segunda chamada (deveria ver a primeira em andamento) = %+v", b)
+	}
+	for _, want := range []string{"retry-after=11", "x-ratelimit-remaining-tokens=0", "x-ratelimit-limit-tokens=100000", "apim-request-id=abc-123"} {
+		if !strings.Contains(b.limits, want) {
+			t.Errorf("faltou %q em %q", want, b.limits)
+		}
+	}
+	if strings.Contains(b.limits, "segredo") || strings.Contains(b.limits, "irrelevante") || strings.Contains(strings.ToLower(b.limits), "set-cookie") {
+		t.Errorf("só cabeçalhos de limite e de identificação: %q", b.limits)
+	}
+}

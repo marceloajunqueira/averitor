@@ -1220,5 +1220,14 @@
   "aiusage.when": "When",
   "aiusage.status": "Status",
   "aiusage.reason": "Reason",
-  "aiusage.no_response": "no response"
+  "aiusage.no_response": "no response",
+  "aiusage.group.minute": "Heaviest minute (UTC)",
+  "aiusage.peak": "Peak concurrent",
+  "aiusage.request": "Request",
+  "aiusage.concurrent": "Concurrent",
+  "aiusage.limits": "Limits reported by the provider",
+  "aiusage.req_size": "{kb} KB",
+  "aiusage.req_messages": "{n} messages",
+  "aiusage.req_tools": "{n} tools",
+  "aiusage.req_max": "max {n} output tokens"
 }

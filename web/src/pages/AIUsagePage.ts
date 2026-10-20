@@ -18,6 +18,7 @@ interface Row {
   costMicros: number;
   estimatedCalls: number;
   avgLatencyMs: number;
+  peakConcurrent: number;
 }
 
 interface Failure {
@@ -29,6 +30,12 @@ interface Failure {
   status: number;
   latencyMs: number;
   error: string;
+  requestBytes: number;
+  maxTokens: number;
+  messages: number;
+  tools: number;
+  concurrent: number;
+  limits?: string;
 }
 
 interface Usage {
@@ -36,7 +43,7 @@ interface Usage {
   report: { groupBy: string; rows: Row[]; total: Row; failures: Failure[] };
 }
 
-const GROUPS = ['app', 'user', 'key', 'model', 'day'] as const;
+const GROUPS = ['app', 'user', 'key', 'model', 'day', 'minute'] as const;
 
 const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -78,6 +85,12 @@ export class AIUsagePage extends LitElement {
       }
       h2 {
         margin: 24px 0 8px;
+      }
+      .limits {
+        margin-top: 4px;
+        font-size: 0.8rem;
+        font-family: ui-monospace, monospace;
+        overflow-wrap: anywhere;
       }
     `,
   ];
@@ -123,6 +136,16 @@ export class AIUsagePage extends LitElement {
     return new Intl.NumberFormat(currentLocale()).format(v);
   }
 
+  /** O que o pedido pedia: tamanho, mensagens, ferramentas e o teto de tokens de saída. */
+  private requestText(f: Failure): string {
+    if (f.requestBytes === 0) return '';
+    const parts = [t('aiusage.req_size', { kb: this.n(Math.round(f.requestBytes / 1024)) })];
+    if (f.messages > 0) parts.push(t('aiusage.req_messages', { n: this.n(f.messages) }));
+    if (f.tools > 0) parts.push(t('aiusage.req_tools', { n: this.n(f.tools) }));
+    if (f.maxTokens > 0) parts.push(t('aiusage.req_max', { n: this.n(f.maxTokens) }));
+    return parts.join(' · ');
+  }
+
   private renderRows(rows: Row[]) {
     if (rows.length === 0) return html`<p class="muted">${t('aiusage.empty')}</p>`;
     return html`<div class="wrap">
@@ -138,6 +161,7 @@ export class AIUsagePage extends LitElement {
             <th class="num">${t('aiusage.cost')}</th>
             <th class="num">${t('aiusage.estimated')}</th>
             <th class="num">${t('aiusage.latency')}</th>
+            <th class="num">${t('aiusage.peak')}</th>
           </tr>
         </thead>
         <tbody>
@@ -152,6 +176,7 @@ export class AIUsagePage extends LitElement {
               <td class="num">${this.money(r.costMicros)}</td>
               <td class="num">${this.n(r.estimatedCalls)}</td>
               <td class="num">${this.n(r.avgLatencyMs)} ms</td>
+              <td class="num">${this.n(r.peakConcurrent)}</td>
             </tr>`,
           )}
         </tbody>
@@ -170,6 +195,8 @@ export class AIUsagePage extends LitElement {
             <th>${t('aiusage.group.user')}</th>
             <th>${t('aiusage.group.model')}</th>
             <th class="num">${t('aiusage.status')}</th>
+            <th>${t('aiusage.request')}</th>
+            <th class="num">${t('aiusage.concurrent')}</th>
             <th>${t('aiusage.reason')}</th>
           </tr>
         </thead>
@@ -181,7 +208,12 @@ export class AIUsagePage extends LitElement {
               <td>${f.user ?? ''}</td>
               <td>${f.model}</td>
               <td class="num"><span class="chip warn">${f.status === 0 ? t('aiusage.no_response') : f.status}</span></td>
-              <td class="err">${f.error}</td>
+              <td class="err">${this.requestText(f)}</td>
+              <td class="num">${f.concurrent > 0 ? this.n(f.concurrent) : ''}</td>
+              <td class="err">
+                ${f.error}
+                ${f.limits ? html`<div class="limits"><strong>${t('aiusage.limits')}:</strong> ${f.limits}</div>` : nothing}
+              </td>
             </tr>`,
           )}
         </tbody>

@@ -187,9 +187,14 @@ e chamadas estimadas, agrupados por app, pessoa, chave, modelo ou dia (UTC), com
 os preços cadastrados em cada chave de IA (dólares por milhão de tokens); sem preços, o custo fica em zero. Quando o provedor não
 informa o uso, o proxy **estima** (caracteres ÷ 4) e marca a chamada como estimada. Os eventos ficam 12 meses.
 
-**Diagnosticando um problema de IA num ambiente:** a mesma tela lista as **últimas 20 falhas** do período, com app, pessoa, modelo,
-status e o **motivo devolvido pelo provedor** (por exemplo, limite de tokens por minuto, chave recusada, modelo inexistente). Uma
-chamada que nem chegou ao provedor aparece como "sem resposta" com a causa de rede. Erros não são cobrados.
+**Diagnosticando um problema de IA num ambiente (por exemplo, erros 429 de limite do provedor):** a mesma tela lista as **últimas 20
+falhas** do período com app, pessoa, modelo, status e o **motivo devolvido pelo provedor**. Para cada falha mostra também o que o
+pedido pedia (tamanho, nº de mensagens e de ferramentas, teto `max_tokens` de saída), quantas chamadas daquele ambiente estavam
+**em andamento ao mesmo tempo** e os **cabeçalhos de limite da resposta** (`Retry-After`, `x-ratelimit-*`, ids de requisição, que o
+suporte do provedor costuma pedir). O agrupamento **Minuto mais pesado** lista os 100 minutos (UTC) com mais tokens: compare o pico
+com o limite de tokens por minuto do seu provedor. A coluna **Pico simultâneas** mostra o maior número de chamadas ao mesmo tempo
+num ambiente. Uma chamada que nem chegou ao provedor aparece como "sem resposta" com a causa de rede. Erros não são cobrados.
+O conteúdo das mensagens **não** é gravado.
 
 **Compatibilidade com provedores:** para ter o uso exato no streaming, o proxy pede `stream_options.include_usage` ao provedor. Se um
 provedor recusar esse campo, o proxy aprende, refaz a chamada sem ele e passa a **estimar** o uso daquela chave (o ambiente não vê

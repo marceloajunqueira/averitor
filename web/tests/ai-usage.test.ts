@@ -31,6 +31,7 @@ const row = (over: Record<string, unknown>) => ({
   costMicros: 12345,
   estimatedCalls: 0,
   avgLatencyMs: 420,
+  peakConcurrent: 4,
   ...over,
 });
 
@@ -55,8 +56,8 @@ describe('consumo de IA', () => {
         rows: [row({}), row({ key: 'b', label: 'estoque', errors: 0, costMicros: 500, estimatedCalls: 2 })],
         total: row({ label: 'total', calls: 6, errors: 1, costMicros: 12845, estimatedCalls: 2 }),
         failures: [
-          { at: '2026-10-20T10:00:00Z', app: 'orcamento', user: 'Maria', model: 'gpt-x', path: '/v1/chat/completions', status: 429, latencyMs: 50, error: 'Rate limit reached for tokens per minute' },
-          { at: '2026-10-20T09:00:00Z', app: 'estoque', model: 'gpt-x', path: '/v1/chat/completions', status: 0, latencyMs: 0, error: 'dial tcp: recusado' },
+          { at: '2026-10-20T10:00:00Z', app: 'orcamento', user: 'Maria', model: 'gpt-x', path: '/v1/chat/completions', status: 429, latencyMs: 50, error: 'Rate limit reached for tokens per minute', requestBytes: 92160, maxTokens: 8192, messages: 14, tools: 6, concurrent: 3, limits: 'retry-after=11; x-ratelimit-remaining-tokens=0' },
+          { at: '2026-10-20T09:00:00Z', app: 'estoque', model: 'gpt-x', path: '/v1/chat/completions', status: 0, latencyMs: 0, error: 'dial tcp: recusado', requestBytes: 0, maxTokens: 0, messages: 0, tools: 0, concurrent: 0 },
         ],
       },
     });
@@ -68,6 +69,13 @@ describe('consumo de IA', () => {
     expect(text).toContain('Rate limit reached');
     expect(text).toContain('Maria');
     expect(text).toContain('sem resposta');
+    // o que explica um 429: o pedido, as simultâneas e os cabeçalhos de limite do provedor
+    expect(text).toContain('90 KB');
+    expect(text).toContain('14 mensagens');
+    expect(text).toContain('6 ferramentas');
+    expect(text).toContain('máx. 8.192 tokens de saída');
+    expect(text).toContain('retry-after=11');
+    expect(text).toContain('x-ratelimit-remaining-tokens=0');
     expect(text).not.toContain('desligado');
     expect(urls[0]).toMatch(/^\/api\/v1\/ai\/usage\?groupBy=app&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
     // o botão de exportar leva o mesmo filtro

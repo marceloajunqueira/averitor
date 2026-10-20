@@ -26,6 +26,13 @@ type Event struct {
 	Status     int
 	LatencyMs  int64
 	Err        string // trecho do erro do provedor, sem segredos
+	// Para diagnosticar limites do provedor: o que o pedido pedia e o que a resposta disse sobre os limites.
+	RequestBytes int64
+	MaxTokens    int64
+	Messages     int
+	Tools        int
+	Concurrent   int
+	Limits       string
 }
 
 // Recorder grava os eventos em lote, fora do caminho da chamada: um evento nunca atrasa a resposta ao ambiente.
@@ -138,10 +145,12 @@ func (r *Recorder) write(ctx context.Context, batch []Event) error {
 				user = ev.UserID
 			}
 			_, err := tx.ExecContext(tctx,
-				`INSERT INTO ai_usage_events (id, at, app_id, user_id, ai_key_id, model, path, tokens_in, tokens_out, tokens_cached, cost_micros, estimated, streamed, status, latency_ms, error)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO ai_usage_events (id, at, app_id, user_id, ai_key_id, model, path, tokens_in, tokens_out, tokens_cached, cost_micros, estimated, streamed, status, latency_ms, error,
+				 request_bytes, max_tokens, messages, tools, concurrent, limits)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				db.NewID(), at.UTC().Format(time.RFC3339Nano), ev.AppID, user, ev.KeyID, ev.Model, ev.Path, ev.Usage.In, ev.Usage.Out, ev.Usage.Cached,
-				ev.CostMicros, b2i(ev.Usage.Estimated), b2i(ev.Streamed), ev.Status, ev.LatencyMs, ev.Err)
+				ev.CostMicros, b2i(ev.Usage.Estimated), b2i(ev.Streamed), ev.Status, ev.LatencyMs, ev.Err,
+				ev.RequestBytes, ev.MaxTokens, ev.Messages, ev.Tools, ev.Concurrent, ev.Limits)
 			if err != nil {
 				first = firstErr(first, err)
 				break

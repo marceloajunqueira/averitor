@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -156,7 +157,7 @@ func (s *Server) holderOf(ctx context.Context, tenantID, workspaceID string) str
 	return user
 }
 
-func (s *Server) acquire(appID string) (release func(), ok bool) {
+func (s *Server) acquire(appID string) (release func(), inflight int, ok bool) {
 	n := s.PerApp
 	if n <= 0 {
 		n = 8
@@ -173,9 +174,9 @@ func (s *Server) acquire(appID string) (release func(), ok bool) {
 	s.mu.Unlock()
 	select {
 	case ch <- struct{}{}:
-		return func() { <-ch }, true
+		return func() { <-ch }, len(ch), true
 	default:
-		return nil, false
+		return nil, len(ch), false
 	}
 }
 
@@ -253,7 +254,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "ai.route_not_found", "Esta rota de IA não existe para o modelo deste app.")
 		return
 	}
-	release, ok := s.acquire(cred.AppID)
+	release, inflight, ok := s.acquire(cred.AppID)
 	if !ok {
 		w.Header().Set("Retry-After", "2")
 		writeError(w, http.StatusTooManyRequests, "ai.too_many_requests", "Há chamadas de IA demais ao mesmo tempo neste ambiente. Aguarde um instante.")
@@ -270,11 +271,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "ai.body_too_large", "O pedido à IA é grande demais.")
 		return
 	}
-	model, stream := requestInfo(body)
-	if model == "" {
-		model = ai.Model
+	meta := readRequest(body)
+	if meta.Model == "" {
+		meta.Model = ai.Model
 	}
-	(&call{s: s, cred: cred, ai: ai, secret: secret, target: target, path: r.URL.Path, model: model, stream: stream, orig: body, start: s.now()}).run(ctx, w, r)
+	(&call{s: s, cred: cred, ai: ai, secret: secret, target: target, path: r.URL.Path, model: meta.Model, stream: meta.Stream, orig: body, start: s.now(),
+		meta: meta, inflight: inflight}).run(ctx, w, r)
 }
 
 type call struct {
@@ -288,6 +290,11 @@ type call struct {
 	stream bool
 	orig   []byte
 	start  time.Time
+	meta   requestMeta
+	// inflight é quantas chamadas deste ambiente estavam em andamento ao começar esta (contando ela).
+	inflight int
+	// limits são os cabeçalhos de limite da resposta do provedor, em texto.
+	limits string
 }
 
 func (c *call) newRequest(ctx context.Context, body []byte, accept string) (*http.Request, error) {
@@ -366,6 +373,7 @@ func (c *call) run(ctx context.Context, w http.ResponseWriter, r *http.Request) 
 		resp.Body = io.NopCloser(bytes.NewReader(bytes.ReplaceAll(eb, []byte(c.secret), []byte("***"))))
 	}
 
+	c.limits = limitHeaders(resp.Header)
 	sse := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream")
 	for k, v := range resp.Header {
 		if !hopByHop[http.CanonicalHeaderKey(k)] {
@@ -417,6 +425,33 @@ func (c *call) run(ctx context.Context, w http.ResponseWriter, r *http.Request) 
 	c.record(ctx, resp.StatusCode, u, errMsg)
 }
 
+// limitHeaders junta, em uma linha, os cabeçalhos da resposta que dizem algo sobre limites (Retry-After, x-ratelimit-*, os da
+// Azure) e os ids de requisição, que o suporte do provedor pede. Nenhum deles carrega segredo.
+func limitHeaders(h http.Header) string {
+	var parts []string
+	for k, v := range h {
+		lk := strings.ToLower(k)
+		if limitHeader(lk) && len(v) > 0 {
+			parts = append(parts, lk+"="+strings.TrimSpace(v[0]))
+		}
+	}
+	sort.Strings(parts)
+	out := providers.Redact(strings.Join(parts, "; "))
+	if r := []rune(out); len(r) > 600 {
+		out = string(r[:600]) + "…"
+	}
+	return out
+}
+
+func limitHeader(k string) bool {
+	for _, p := range []string{"retry-after", "x-ratelimit", "x-rate", "ratelimit", "azure-openai", "apim", "x-ms-", "x-request-id", "openai-processing-ms"} {
+		if strings.HasPrefix(k, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // excerpt guarda o começo do erro do provedor, em uma linha e sem segredos.
 func excerpt(s string) string {
 	s = providers.Redact(strings.Join(strings.Fields(s), " "))
@@ -438,5 +473,6 @@ func (c *call) record(ctx context.Context, status int, u Usage, errMsg string) {
 		TenantID: c.cred.TenantID, At: c.start, AppID: c.cred.AppID, UserID: c.s.holderOf(context.WithoutCancel(ctx), c.cred.TenantID, c.cred.WorkspaceID),
 		KeyID: c.cred.AIKeyID, Model: c.model, Path: c.path, Usage: u, CostMicros: cost, Streamed: c.stream, Status: status,
 		LatencyMs: c.s.now().Sub(c.start).Milliseconds(), Err: errMsg,
+		RequestBytes: int64(len(c.orig)), MaxTokens: c.meta.MaxTokens, Messages: c.meta.Messages, Tools: c.meta.Tools, Concurrent: c.inflight, Limits: c.limits,
 	})
 }

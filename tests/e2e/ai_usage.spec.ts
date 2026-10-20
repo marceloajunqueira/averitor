@@ -10,6 +10,9 @@ test.describe("Consumo de IA", () => {
     await expect(page.getByRole("cell", { name: "orcamento" }).first()).toBeVisible();
     await expect(page.getByText("Rate limit reached for tokens per minute")).toBeVisible();
     await expect(page.getByText("Maria Silva").first()).toBeVisible();
+    // o que explica um 429: tamanho do pedido, simultâneas e os cabeçalhos de limite do provedor
+    await expect(page.getByText("90 KB · 14 mensagens · 6 ferramentas · máx. 8.192 tokens de saída")).toBeVisible();
+    await expect(page.getByText("retry-after=11; x-ratelimit-remaining-tokens=0")).toBeVisible();
     await expect(page.getByText("AI_PROXY=1")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Exportar CSV" }).or(page.getByRole("button", { name: "Exportar CSV" }))).toBeVisible();
   });
@@ -25,9 +28,11 @@ test.describe("Consumo de IA", () => {
     await expect(page.getByRole("cell", { name: "orcamento" }).first()).toBeVisible();
     await page.getByLabel("Agrupar por").selectOption("user");
     await expect(page.getByRole("cell", { name: "(sem pessoa no editor)" })).toBeVisible();
+    await page.getByLabel("Agrupar por").selectOption("minute");
+    await expect(page.getByRole("cell", { name: "2026-10-20T10:15" })).toBeVisible();
     await page.getByLabel("Até").fill("2026-10-10");
     await expect.poll(() => asked.at(-1)).toContain("to=2026-10-10");
-    expect(asked.at(-1)).toContain("groupBy=user");
+    expect(asked.at(-1)).toContain("groupBy=minute");
   });
 
   test("com o proxy desligado a tela explica como ligar", async ({ page }) => {

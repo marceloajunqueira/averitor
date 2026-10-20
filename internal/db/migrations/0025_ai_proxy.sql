@@ -31,7 +31,14 @@ CREATE TABLE ai_usage_events (
   streamed      INTEGER NOT NULL DEFAULT 0 CHECK (streamed IN (0, 1)),
   status        INTEGER NOT NULL DEFAULT 0,
   latency_ms    INTEGER NOT NULL DEFAULT 0,
-  error         TEXT NOT NULL DEFAULT ''
+  error         TEXT NOT NULL DEFAULT '',
+  -- para diagnosticar limites do provedor (429): o que o pedido pedia e o que o provedor respondeu sobre os limites
+  request_bytes INTEGER NOT NULL DEFAULT 0,
+  max_tokens    INTEGER NOT NULL DEFAULT 0,
+  messages      INTEGER NOT NULL DEFAULT 0,
+  tools         INTEGER NOT NULL DEFAULT 0,
+  concurrent    INTEGER NOT NULL DEFAULT 0, -- chamadas em andamento neste ambiente, contando esta
+  limits        TEXT NOT NULL DEFAULT ''    -- cabeçalhos de limite e de identificação da resposta (Retry-After, x-ratelimit-*, ids)
 );
 CREATE INDEX ai_usage_at ON ai_usage_events(at);
 CREATE INDEX ai_usage_app_at ON ai_usage_events(app_id, at);

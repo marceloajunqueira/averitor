@@ -19,6 +19,8 @@ const (
 	GroupKey   = "key"
 	GroupModel = "model"
 	GroupDay   = "day" // dia em UTC
+	// GroupMinute lista os 100 minutos (UTC) com mais tokens: mostra o pico por minuto, que é o que os limites do provedor medem.
+	GroupMinute = "minute"
 )
 
 // ReportQuery filtra o relatório. From e To vazios valem os últimos 30 dias.
@@ -40,6 +42,8 @@ type ReportRow struct {
 	CostMicros   int64  `json:"costMicros"`
 	Estimated    int64  `json:"estimatedCalls"` // chamadas em que o provedor não informou o uso
 	AvgLatencyMs int64  `json:"avgLatencyMs"`
+	// PeakConcurrent é o maior número de chamadas ao mesmo tempo num mesmo ambiente.
+	PeakConcurrent int64 `json:"peakConcurrent"`
 }
 
 // Failure é uma chamada que falhou: o que o admin precisa para entender por que a IA não respondeu num ambiente.
@@ -53,6 +57,13 @@ type Failure struct {
 	Status    int    `json:"status"`
 	LatencyMs int64  `json:"latencyMs"`
 	Error     string `json:"error"`
+	// O que o pedido pedia e o que o provedor respondeu sobre limites: o necessário para entender um 429.
+	RequestBytes int64  `json:"requestBytes"`
+	MaxTokens    int64  `json:"maxTokens"`
+	Messages     int64  `json:"messages"`
+	Tools        int64  `json:"tools"`
+	Concurrent   int64  `json:"concurrent"`
+	Limits       string `json:"limits,omitempty"`
 }
 
 // Report é o resultado: as linhas, o total e as últimas falhas do mesmo período e filtro.
@@ -66,10 +77,10 @@ type Report struct {
 }
 
 const eventCols = `COUNT(1), COALESCE(SUM(CASE WHEN e.status >= 400 OR e.status = 0 THEN 1 ELSE 0 END), 0), COALESCE(SUM(e.tokens_in), 0), COALESCE(SUM(e.tokens_out), 0),
-	COALESCE(SUM(e.tokens_cached), 0), COALESCE(SUM(e.cost_micros), 0), COALESCE(SUM(e.estimated), 0), COALESCE(CAST(AVG(e.latency_ms) AS INTEGER), 0)`
+	COALESCE(SUM(e.tokens_cached), 0), COALESCE(SUM(e.cost_micros), 0), COALESCE(SUM(e.estimated), 0), COALESCE(CAST(AVG(e.latency_ms) AS INTEGER), 0), COALESCE(MAX(e.concurrent), 0)`
 
 func scanRow(sc interface{ Scan(...any) error }, r *ReportRow, extra ...any) error {
-	dest := append(extra, &r.Calls, &r.Errors, &r.TokensIn, &r.TokensOut, &r.TokensCached, &r.CostMicros, &r.Estimated, &r.AvgLatencyMs)
+	dest := append(extra, &r.Calls, &r.Errors, &r.TokensIn, &r.TokensOut, &r.TokensCached, &r.CostMicros, &r.Estimated, &r.AvgLatencyMs, &r.PeakConcurrent)
 	return sc.Scan(dest...)
 }
 
@@ -96,6 +107,8 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 		keyExpr, labelExpr = `e.model`, `e.model`
 	case GroupDay:
 		keyExpr, labelExpr = `substr(e.at, 1, 10)`, `substr(e.at, 1, 10)`
+	case GroupMinute:
+		keyExpr, labelExpr = `substr(e.at, 1, 16)`, `substr(e.at, 1, 16)`
 	default:
 		group = GroupApp
 		keyExpr, labelExpr = `e.app_id`, `COALESCE(a.name, '')`
@@ -108,12 +121,16 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 		args = append(args, q.AppID)
 	}
 	order := `ORDER BY SUM(e.cost_micros) DESC, COUNT(1) DESC`
-	if group == GroupDay {
+	limit := ""
+	switch group {
+	case GroupDay:
 		order = `ORDER BY 1 DESC`
+	case GroupMinute:
+		order, limit = `ORDER BY SUM(e.tokens_in + e.tokens_out) DESC, 1 DESC`, ` LIMIT 100`
 	}
 	rep := &Report{From: from.UTC().Format(time.RFC3339), To: to.UTC().Format(time.RFC3339), GroupBy: group, Rows: []ReportRow{}, Failures: []Failure{}}
 
-	rows, err := d.Read.QueryContext(ctx, fmt.Sprintf(`SELECT %s, %s, %s FROM ai_usage_events e %s WHERE %s GROUP BY %s %s`, keyExpr, labelExpr, eventCols, join, where, keyExpr, order), args...)
+	rows, err := d.Read.QueryContext(ctx, fmt.Sprintf(`SELECT %s, %s, %s FROM ai_usage_events e %s WHERE %s GROUP BY %s %s%s`, keyExpr, labelExpr, eventCols, join, where, keyExpr, order, limit), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +153,8 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 	}
 	rep.Total.Key, rep.Total.Label = "", "total"
 
-	fr, err := d.Read.QueryContext(ctx, fmt.Sprintf(`SELECT e.at, e.app_id, COALESCE(a.name, ''), COALESCE(NULLIF(u.name, ''), u.email, ''), e.model, e.path, e.status, e.latency_ms, e.error
+	fr, err := d.Read.QueryContext(ctx, fmt.Sprintf(`SELECT e.at, e.app_id, COALESCE(a.name, ''), COALESCE(NULLIF(u.name, ''), u.email, ''), e.model, e.path, e.status, e.latency_ms, e.error,
+		e.request_bytes, e.max_tokens, e.messages, e.tools, e.concurrent, e.limits
 		FROM ai_usage_events e LEFT JOIN apps a ON a.id = e.app_id LEFT JOIN users u ON u.id = e.user_id
 		WHERE %s AND (e.status >= 400 OR e.status = 0) ORDER BY e.at DESC LIMIT 20`, where), args...)
 	if err != nil {
@@ -145,7 +163,8 @@ func BuildReport(ctx context.Context, d *db.DB, q ReportQuery, now time.Time) (*
 	defer fr.Close()
 	for fr.Next() {
 		var f Failure
-		if err := fr.Scan(&f.At, &f.AppID, &f.App, &f.User, &f.Model, &f.Path, &f.Status, &f.LatencyMs, &f.Error); err != nil {
+		if err := fr.Scan(&f.At, &f.AppID, &f.App, &f.User, &f.Model, &f.Path, &f.Status, &f.LatencyMs, &f.Error,
+			&f.RequestBytes, &f.MaxTokens, &f.Messages, &f.Tools, &f.Concurrent, &f.Limits); err != nil {
 			return nil, err
 		}
 		if f.App == "" {
@@ -178,10 +197,10 @@ func (r *Report) WriteCSV(w io.Writer) error {
 		return err
 	}
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{r.GroupBy, "chamadas", "erros", "tokens_entrada", "tokens_saida", "tokens_cache", "custo", "chamadas_estimadas", "latencia_media_ms"})
+	_ = cw.Write([]string{r.GroupBy, "chamadas", "erros", "tokens_entrada", "tokens_saida", "tokens_cache", "custo", "chamadas_estimadas", "latencia_media_ms", "pico_simultaneas"})
 	for _, row := range append(append([]ReportRow{}, r.Rows...), r.Total) {
 		_ = cw.Write([]string{safeCell(row.Label), i(row.Calls), i(row.Errors), i(row.TokensIn), i(row.TokensOut), i(row.TokensCached),
-			strconv.FormatFloat(float64(row.CostMicros)/1e6, 'f', 6, 64), i(row.Estimated), i(row.AvgLatencyMs)})
+			strconv.FormatFloat(float64(row.CostMicros)/1e6, 'f', 6, 64), i(row.Estimated), i(row.AvgLatencyMs), i(row.PeakConcurrent)})
 	}
 	cw.Flush()
 	return cw.Error()

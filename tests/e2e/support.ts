@@ -584,11 +584,12 @@ export function aiUsage(groupBy: string, enabled = true) {
     key: ["Principal", "(chave removida)"],
     model: ["gpt-4o", "gpt-4o-mini"],
     day: ["2026-10-20", "2026-10-19"],
+    minute: ["2026-10-20T10:15", "2026-10-20T10:16"],
   };
   const [a, b] = label[groupBy] ?? label.app!;
   const row = (l: string, over: object = {}) => ({
     key: l, label: l, calls: 12, errors: 2, tokensIn: 150000, tokensOut: 42000, tokensCached: 9000,
-    costMicros: 1234500, estimatedCalls: 0, avgLatencyMs: 820, ...over,
+    costMicros: 1234500, estimatedCalls: 0, avgLatencyMs: 820, peakConcurrent: 4, ...over,
   });
   return {
     enabled,
@@ -597,7 +598,7 @@ export function aiUsage(groupBy: string, enabled = true) {
       rows: enabled ? [row(a), row(b, { calls: 3, errors: 0, costMicros: 45000, estimatedCalls: 3 })] : [],
       total: row("total", { calls: enabled ? 15 : 0, errors: enabled ? 2 : 0, costMicros: enabled ? 1279500 : 0 }),
       failures: enabled
-        ? [{ at: "2026-10-20T10:00:00Z", appId: "app1", app: "orcamento", user: "Maria Silva", model: "gpt-4o", path: "/v1/chat/completions", status: 429, latencyMs: 80, error: "Rate limit reached for tokens per minute" }]
+        ? [{ at: "2026-10-20T10:00:00Z", appId: "app1", app: "orcamento", user: "Maria Silva", model: "gpt-4o", path: "/v1/chat/completions", status: 429, latencyMs: 80, error: "Rate limit reached for tokens per minute", requestBytes: 92160, maxTokens: 8192, messages: 14, tools: 6, concurrent: 3, limits: "retry-after=11; x-ratelimit-remaining-tokens=0" }]
         : [],
     },
   };

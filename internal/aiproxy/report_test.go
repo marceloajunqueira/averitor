@@ -3,6 +3,7 @@ package aiproxy
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"strings"
 	"testing"
 	"time"
@@ -120,5 +121,68 @@ func TestReportCSVIsSafeForSpreadsheets(t *testing.T) {
 	}
 	if !strings.Contains(out, "1.500000") || !strings.Contains(out, `"Maria, a ""boa"""`) {
 		t.Errorf("csv = %q", out)
+	}
+}
+
+func TestReportByMinuteListsTheHeaviestMinutesAndFailuresCarryTheLimitDetails(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	s := dbtest.SeedApp(t, d, org, "orcamento")
+	ins := func(at string, in, out int64, status int, conc int, limits string) {
+		if _, err := d.Write.Exec(`INSERT INTO ai_usage_events (id, at, app_id, ai_key_id, model, path, tokens_in, tokens_out, status, concurrent, limits, max_tokens, request_bytes, messages, tools, error)
+			VALUES (?, ?, ?, 'k', 'm', '/v1/chat/completions', ?, ?, ?, ?, ?, 4096, 90000, 12, 3, ?)`,
+			db.NewID(), at, s.App, in, out, status, conc, limits, map[bool]string{true: "Rate limit", false: ""}[status == 429]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins("2026-10-10T10:00:05Z", 40000, 1000, 200, 1, "")
+	ins("2026-10-10T10:00:40Z", 50000, 2000, 200, 3, "")
+	ins("2026-10-10T10:00:55Z", 60000, 0, 429, 4, "retry-after=11; x-ratelimit-remaining-tokens=0")
+	ins("2026-10-10T10:05:00Z", 100, 10, 200, 1, "")
+	ins("2026-10-10T11:30:00Z", 500, 50, 200, 2, "")
+	now := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
+
+	rep, err := BuildReport(ctx, d, ReportQuery{GroupBy: GroupMinute}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Rows) != 3 || rep.Rows[0].Key != "2026-10-10T10:00" || rep.Rows[0].TokensIn != 150000 || rep.Rows[0].Calls != 3 || rep.Rows[0].PeakConcurrent != 4 || rep.Rows[0].Errors != 1 {
+		t.Fatalf("minutos mais pesados = %+v", rep.Rows)
+	}
+	if rep.Rows[1].Key != "2026-10-10T11:30" || rep.Rows[2].Key != "2026-10-10T10:05" {
+		t.Errorf("ordem = %+v", rep.Rows)
+	}
+	if rep.Total.PeakConcurrent != 4 {
+		t.Errorf("pico total = %d", rep.Total.PeakConcurrent)
+	}
+	f := rep.Failures
+	if len(f) != 1 || f[0].MaxTokens != 4096 || f[0].RequestBytes != 90000 || f[0].Messages != 12 || f[0].Tools != 3 || f[0].Concurrent != 4 ||
+		!strings.Contains(f[0].Limits, "retry-after=11") {
+		t.Errorf("detalhes da falha = %+v", f)
+	}
+	// só os 100 minutos mais pesados
+	for i := 0; i < 130; i++ {
+		ins(time.Date(2026, 10, 9, 0, i, 0, 0, time.UTC).Format(time.RFC3339), 1, 1, 200, 1, "")
+	}
+	big, _ := BuildReport(ctx, d, ReportQuery{GroupBy: GroupMinute}, now)
+	if len(big.Rows) != 100 {
+		t.Errorf("linhas por minuto = %d, esperado no máximo 100", len(big.Rows))
+	}
+}
+
+func TestReportCSVHeaderAndRowsHaveTheSameColumns(t *testing.T) {
+	rep := &Report{GroupBy: GroupApp, Rows: []ReportRow{{Label: "a", Calls: 1, PeakConcurrent: 5}}, Total: ReportRow{Label: "total"}}
+	var buf bytes.Buffer
+	if err := rep.WriteCSV(&buf); err != nil {
+		t.Fatal(err)
+	}
+	r := csv.NewReader(strings.NewReader(strings.TrimPrefix(buf.String(), "\ufeff")))
+	recs, err := r.ReadAll() // falha se alguma linha tiver número de colunas diferente do cabeçalho
+	if err != nil || len(recs) != 3 {
+		t.Fatalf("csv inconsistente: %v %v", recs, err)
+	}
+	if recs[0][len(recs[0])-1] != "pico_simultaneas" || recs[1][len(recs[1])-1] != "5" {
+		t.Errorf("última coluna = %q / %q", recs[0], recs[1])
 	}
 }

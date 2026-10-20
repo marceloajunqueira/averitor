@@ -197,14 +197,44 @@ func CostMicros(ai aikeys.AI, u Usage) int64 {
 	return int64(math.Round(v))
 }
 
-// requestInfo lê do corpo do pedido o modelo e se a resposta vem em streaming.
-func requestInfo(body []byte) (model string, stream bool) {
+// requestMeta é o que o pedido diz sobre si, sem o conteúdo das mensagens.
+type requestMeta struct {
+	Model     string
+	Stream    bool
+	MaxTokens int64
+	Messages  int
+	Tools     int
+}
+
+// readRequest lê do corpo do pedido o modelo, o streaming, o teto de tokens de saída e quantas mensagens e ferramentas ele traz.
+func readRequest(body []byte) requestMeta {
 	var r struct {
-		Model  string `json:"model"`
-		Stream bool   `json:"stream"`
+		Model               string            `json:"model"`
+		Stream              bool              `json:"stream"`
+		MaxTokens           int64             `json:"max_tokens"`
+		MaxCompletionTokens int64             `json:"max_completion_tokens"`
+		MaxOutputTokens     int64             `json:"max_output_tokens"`
+		Messages            []json.RawMessage `json:"messages"`
+		Input               json.RawMessage   `json:"input"`
+		Tools               []json.RawMessage `json:"tools"`
 	}
 	_ = json.Unmarshal(body, &r)
-	return strings.TrimSpace(r.Model), r.Stream
+	m := requestMeta{Model: strings.TrimSpace(r.Model), Stream: r.Stream, Messages: len(r.Messages), Tools: len(r.Tools)}
+	for _, v := range []int64{r.MaxTokens, r.MaxCompletionTokens, r.MaxOutputTokens} {
+		if v > 0 {
+			m.MaxTokens = v
+			break
+		}
+	}
+	if m.Messages == 0 && len(r.Input) > 0 { // Responses API: input é uma lista (ou um texto)
+		var items []json.RawMessage
+		if json.Unmarshal(r.Input, &items) == nil {
+			m.Messages = len(items)
+		} else {
+			m.Messages = 1
+		}
+	}
+	return m
 }
 
 // withIncludeUsage acrescenta stream_options.include_usage ao pedido, para o provedor mandar o uso no fim do streaming. Devolve

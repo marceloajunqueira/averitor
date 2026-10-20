@@ -1220,5 +1220,14 @@
   "aiusage.when": "Quando",
   "aiusage.status": "Status",
   "aiusage.reason": "Motivo",
-  "aiusage.no_response": "sem resposta"
+  "aiusage.no_response": "sem resposta",
+  "aiusage.group.minute": "Minuto mais pesado (UTC)",
+  "aiusage.peak": "Pico simultâneas",
+  "aiusage.request": "Pedido",
+  "aiusage.concurrent": "Simultâneas",
+  "aiusage.limits": "Limites informados pelo provedor",
+  "aiusage.req_size": "{kb} KB",
+  "aiusage.req_messages": "{n} mensagens",
+  "aiusage.req_tools": "{n} ferramentas",
+  "aiusage.req_max": "máx. {n} tokens de saída"
 }

@@ -111,9 +111,18 @@ func TestCostMicros(t *testing.T) {
 }
 
 func TestRequestRewrites(t *testing.T) {
-	model, stream := requestInfo([]byte(`{"model":" gpt-x ","stream":true,"messages":[]}`))
-	if model != "gpt-x" || !stream {
-		t.Errorf("requestInfo = %q %v", model, stream)
+	m := readRequest([]byte(`{"model":" gpt-x ","stream":true,"max_completion_tokens":4096,"messages":[{"role":"user"},{"role":"assistant"}],"tools":[{},{},{}]}`))
+	if m != (requestMeta{Model: "gpt-x", Stream: true, MaxTokens: 4096, Messages: 2, Tools: 3}) {
+		t.Errorf("readRequest = %+v", m)
+	}
+	if m := readRequest([]byte(`{"model":"m","max_tokens":10,"max_output_tokens":99,"input":[{},{},{}]}`)); m.MaxTokens != 10 || m.Messages != 3 {
+		t.Errorf("Responses API = %+v", m)
+	}
+	if m := readRequest([]byte(`{"input":"olá"}`)); m.Messages != 1 {
+		t.Errorf("input em texto = %+v", m)
+	}
+	if m := readRequest([]byte(`não é json`)); m != (requestMeta{}) {
+		t.Errorf("corpo inválido = %+v", m)
 	}
 	body := []byte(`{"model":"m","stream":true,"temperature":0.2,"messages":[{"role":"user","content":"oi"}]}`)
 	out, changed := withIncludeUsage(body)

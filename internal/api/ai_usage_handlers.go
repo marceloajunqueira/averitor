@@ -47,7 +47,7 @@ func (a *AIUsageAPI) query(w http.ResponseWriter, r *http.Request) (aiproxy.Repo
 	q := r.URL.Query()
 	rq := aiproxy.ReportQuery{GroupBy: q.Get("groupBy"), AppID: q.Get("app")}
 	switch rq.GroupBy {
-	case "", aiproxy.GroupApp, aiproxy.GroupUser, aiproxy.GroupKey, aiproxy.GroupModel, aiproxy.GroupDay:
+	case "", aiproxy.GroupApp, aiproxy.GroupUser, aiproxy.GroupKey, aiproxy.GroupModel, aiproxy.GroupDay, aiproxy.GroupMinute:
 	default:
 		apierr.Write(w, apierr.BadRequest(apierr.CodeBadRequest, nil))
 		return rq, false
