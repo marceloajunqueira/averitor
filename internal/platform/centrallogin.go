@@ -136,11 +136,21 @@ func (c *CentralLogin) Active(ctx context.Context) bool {
 
 // Provider devolve o provedor de login da central (descobre o emissor na primeira vez e guarda em cache).
 func (c *CentralLogin) Provider(ctx context.Context) (auth.IdentityProvider, error) {
+	return c.provider(ctx, true)
+}
+
+// Test monta o provedor cadastrado mesmo desligado, para validar a configuração antes de ativá-la.
+func (c *CentralLogin) Test(ctx context.Context) error {
+	_, err := c.provider(ctx, false)
+	return err
+}
+
+func (c *CentralLogin) provider(ctx context.Context, needEnabled bool) (auth.IdentityProvider, error) {
 	var raw string
 	var enc []byte
 	var enabled int
 	err := c.DB.Read.QueryRowContext(ctx, `SELECT config, secret_enc, enabled FROM central_login WHERE id = 1`).Scan(&raw, &enc, &enabled)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && enabled != 1) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && needEnabled && enabled != 1) {
 		return nil, ErrNoCentralLogin
 	}
 	if err != nil {

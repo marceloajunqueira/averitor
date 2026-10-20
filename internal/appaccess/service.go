@@ -12,6 +12,7 @@ import (
 	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/users"
 )
@@ -90,9 +91,30 @@ func (s *Service) AppByHost(ctx context.Context, orgID, host string) (*apps.App,
 // Snapshot calcula o acesso de todos os apps com visibilidade protegida ou pública (os não gerenciados ficam de fora) e
 // o ETag. A versão sobe quando o conteúdo muda.
 func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot, string, error) {
-	list, err := s.Apps.List(ctx, orgID)
+	snap, err := s.build(ctx, orgID)
 	if err != nil {
 		return nil, "", err
+	}
+	return s.stamp(snap)
+}
+
+// stamp calcula o ETag e sobe a versão quando o conteúdo mudou.
+func (s *Service) stamp(snap *gateway.Snapshot) (*gateway.Snapshot, string, error) {
+	tag := gateway.ETagOf(snap)
+	s.mu.Lock()
+	if tag != s.lastTag {
+		s.version++
+		s.lastTag = tag
+	}
+	snap.Version = s.version
+	s.mu.Unlock()
+	return snap, tag, nil
+}
+
+func (s *Service) build(ctx context.Context, orgID string) (*gateway.Snapshot, error) {
+	list, err := s.Apps.List(ctx, orgID)
+	if err != nil {
+		return nil, err
 	}
 	st := settings.Defaults()
 	if s.Settings != nil {
@@ -102,7 +124,7 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 	}
 	desired, err := s.Desired(ctx, orgID)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	if s.external(ctx, orgID) {
 		list = nil
@@ -128,15 +150,40 @@ func (s *Service) Snapshot(ctx context.Context, orgID string) (*gateway.Snapshot
 		}
 		snap.Routes[host] = r
 	}
-	tag := gateway.ETagOf(snap)
-	s.mu.Lock()
-	if tag != s.lastTag {
-		s.version++
-		s.lastTag = tag
+	return snap, nil
+}
+
+// TenantRoute é um tenant que entra no snapshot unido (multi-tenant).
+type TenantRoute struct {
+	ID        string
+	Suspended bool
+}
+
+// SnapshotAll une o acesso dos apps de todos os tenants e os hosts de portal (central e tenants) num snapshot só; a versão
+// sobe quando muda qualquer tenant. Um host repetido entre tenants fica com o primeiro (a lista deve vir ordenada por id).
+func (s *Service) SnapshotAll(ctx context.Context, tenants []TenantRoute, portals map[string]gateway.PortalRoute) (*gateway.Snapshot, string, error) {
+	all := &gateway.Snapshot{GeneratedAt: time.Now().UTC().Format(time.RFC3339), Routes: map[string]gateway.Route{}, Portals: portals}
+	for _, t := range tenants {
+		tctx := orgctx.With(ctx, t.ID)
+		snap, err := s.build(tctx, t.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		if all.SessionHours == 0 || (all.SessionHours > snap.SessionHours && snap.SessionHours > 0) {
+			all.SessionHours = snap.SessionHours
+		}
+		if all.RevocationMinutes == 0 || (all.RevocationMinutes > snap.RevocationMinutes && snap.RevocationMinutes > 0) {
+			all.RevocationMinutes = snap.RevocationMinutes
+		}
+		for host, r := range snap.Routes {
+			if _, dup := all.Routes[host]; dup {
+				continue
+			}
+			r.TenantID, r.Suspended = t.ID, t.Suspended
+			all.Routes[host] = r
+		}
 	}
-	snap.Version = s.version
-	s.mu.Unlock()
-	return snap, tag, nil
+	return s.stamp(all)
 }
 
 func (s *Service) emails(ctx context.Context, q string, args ...any) ([]string, error) {
@@ -176,13 +223,18 @@ func (s *Service) membersByArea(ctx context.Context, orgID string) (map[string][
 // Wait devolve o snapshot assim que o ETag for diferente de etag, ou o mesmo ETag (changed=false) depois de wait. Sem etag,
 // responde na hora.
 func (s *Service) Wait(ctx context.Context, orgID, etag string, wait time.Duration) (snap *gateway.Snapshot, tag string, changed bool, err error) {
+	return s.WaitFor(ctx, func(c context.Context) (*gateway.Snapshot, string, error) { return s.Snapshot(c, orgID) }, etag, wait)
+}
+
+// WaitFor é o *long poll* sobre qualquer fonte de snapshot (um tenant ou a união de todos).
+func (s *Service) WaitFor(ctx context.Context, fetch func(context.Context) (*gateway.Snapshot, string, error), etag string, wait time.Duration) (snap *gateway.Snapshot, tag string, changed bool, err error) {
 	every := s.PollEvery
 	if every <= 0 {
 		every = 2 * time.Second
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		snap, tag, err = s.Snapshot(ctx, orgID)
+		snap, tag, err = fetch(ctx)
 		if err != nil || etag == "" || tag != etag {
 			return snap, tag, err == nil, err
 		}

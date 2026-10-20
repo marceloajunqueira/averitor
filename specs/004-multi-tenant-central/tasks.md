@@ -242,14 +242,14 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
 
 ### Tests (devem falhar antes da implementação)
 
-- [ ] T042 [P] [US2] Test: `tests/contract/gateway_portals_test.go`: snapshot com `Portals`; host desconhecido recebe a
+- [x] T042 [P] [US2] Test: `tests/contract/gateway_portals_test.go`: snapshot com `Portals`; host desconhecido recebe a
       página neutra sem tocar o plano de controle; host de tenant e da central são encaminhados com o `Host` intacto; rota
       `Suspended` mostra "aplicativo indisponível" até para `public`; gateway antigo ignora os campos novos
 - [ ] T043 [P] [US2] Test: `tests/integration/isolation_test.go` (Cenário 3): cookie copiado entre subdomínios e na central
       não vale; cookie forjado não vale; admin de tenant na central recebe `403` sem listar tenants;
       `/api/v1/central/*` no host do tenant é `404`; identificador de app de outro tenant é `404` e a tentativa é registrada
       (FR-028)
-- [ ] T044 [P] [US2] Test: `internal/auth/cookie_test.go`: varre todos os `Set-Cookie` emitidos e falha se algum define
+- [x] T044 [P] [US2] Test: `internal/auth/cookie_test.go`: varre todos os `Set-Cookie` emitidos e falha se algum define
       `Domain` (cookies só do host)
 
 ### Implementation
@@ -262,25 +262,25 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
       `BOOTSTRAP_ADMIN_EMAIL` como primeiro item, sem duplicar) reaplicados a cada subida e os cadastrados; regras: `env` não
       é removível nem rebaixável pela central, não se remove o último, e cadastrado só é removível por outro super admin;
       auditoria de cada inclusão e remoção; teste em `superadmins_test.go`
-- [ ] T047 [US2] Em `internal/platform/centrallogin.go` e `internal/api/central_auth_handlers.go`: provedor OIDC da central
+- [x] T047 [US2] Em `internal/platform/centrallogin.go` e `internal/api/central_auth_handlers.go`: provedor OIDC da central
       guardado em `central_login` (segredo cifrado com a chave `platform`), reaproveitando `internal/auth/oidc.go`;
       `central_sessions` com cookie próprio do host da central; o e-mail do login precisa estar em `super_admins`; enquanto
       não houver provedor, o `BOOTSTRAP_TOKEN` abre a sessão só dos fixos e deixa de valer ao ativar o provedor; rotas
       `/central/auth/login|callback|logout`, `GET/PUT /central/login/config` e `POST /central/login/test`
-- [ ] T048 [US2] Em `internal/platform/hosts.go`: carregar `tenant_hosts`, invalidar o cache a cada mudança, tratar `primary`
+- [x] T048 [US2] Em `internal/platform/hosts.go`: carregar `tenant_hosts`, invalidar o cache a cada mudança, tratar `primary`
       e `alias` (com `expires_at`), e classificar o host da central (host de `PUBLIC_URL`) e os hosts `<slug>.<TENANT_DOMAIN>`
-- [ ] T049 [US2] Em `internal/api/router.go` e `internal/api/hostclass.go`: despachante por classe de host que monta as rotas
+- [x] T049 [US2] Em `internal/api/router.go` e `internal/api/hostclass.go`: despachante por classe de host que monta as rotas
       `/api/v1/central/*` e a SPA da central **só** no host da central e as rotas de tenant só nos hosts de tenant;
       host desconhecido recebe a página neutra; tenant suspenso carrega a SPA de "Ambiente suspenso" (T072)
-- [ ] T050 [US2] Em `internal/api/central_guard.go` e `central_handlers.go`: guarda `CentralAuth` e `GET /central/me` →
+- [x] T050 [US2] Em `internal/api/central.go` (guarda e rotas): guarda `CentralAuth` e `GET /central/me` →
       `{email, displayName, source}` (`401` sem sessão; `403` se o e-mail não é super admin), `GET/POST /central/super-admins`
       e `DELETE /central/super-admins/{email}` com os erros `superadmin.invalid_email`, `superadmin.exists`,
       `superadmin.fixed`, `superadmin.last`
-- [ ] T051 [P] [US2] Em `internal/gateway/snapshot.go` e `internal/gateway/server.go`: acrescentar `Portals
+- [x] T051 [P] [US2] Em `internal/gateway/snapshot.go` e `internal/gateway/server.go`: acrescentar `Portals
       map[string]PortalRoute{Kind, TenantID, State, Upstream}`, `Route.TenantID` e `Route.Suspended`; página neutra para host
       fora de `Portals` e `Routes`; "aplicativo indisponível" para `Suspended` inclusive `public`; manter o `ETag` e a
       compatibilidade (contrato em `contracts/internal-interfaces.md` §7)
-- [ ] T052 [US2] Em `internal/appaccess/service.go` e `internal/api/appaccess_handlers.go`: `SnapshotAll` une os snapshots
+- [x] T052 [US2] Em `internal/appaccess/service.go` e `internal/api/appaccess_handlers.go`: `SnapshotAll` une os snapshots
       de todos os tenants e os hosts de portal; a versão sobe a cada mudança de qualquer tenant; `GET /internal/gateway/snapshot`
       e o *long poll* passam a usar a união
 - [ ] T053 [US2] Em `internal/auth/` e `internal/api/auth_handlers.go`: sessões válidas só no host em que foram criadas (e

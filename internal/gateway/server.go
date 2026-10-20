@@ -118,11 +118,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route, ok := s.Store.Lookup(host)
-	if !ok || route.Upstream == "" {
+	if !ok {
+		if portal, isPortal := s.Store.Portal(host); isPortal && portal.Upstream != "" {
+			s.forward(w, r, Route{AppID: portal.Kind, Upstream: portal.Upstream}, nil)
+			return
+		}
+		neutral(w)
+		return
+	}
+	if route.Upstream == "" {
 		http.Error(w, "", http.StatusNotFound)
 		return
 	}
 	s.markSeen(host)
+	if route.Suspended {
+		unavailable(w)
+		return
+	}
 	switch route.Visibility {
 	case VisibilityPublic:
 		s.forward(w, r, route, nil)
@@ -277,6 +289,25 @@ func (s *Server) askLogin(w http.ResponseWriter, r *http.Request, host string) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, login, http.StatusFound)
+}
+
+// neutral é a resposta de host desconhecido: igual para qualquer host e sem pistas sobre o que existe.
+func neutral(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNotFound)
+	fmt.Fprint(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Endereço não encontrado</title>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem"><p>Endereço não encontrado.</p></body></html>`)
+}
+
+// unavailable é a resposta de app de tenant suspenso.
+func unavailable(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	fmt.Fprint(w, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Aplicativo indisponível</title>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem"><h1>Aplicativo indisponível</h1>
+<p>Este aplicativo está temporariamente indisponível.</p></body></html>`)
 }
 
 func (s *Server) denied(w http.ResponseWriter, host string) {

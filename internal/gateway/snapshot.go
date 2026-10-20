@@ -31,6 +31,25 @@ type Route struct {
 	Emails     []string `json:"emails,omitempty"`
 	// Domains libera qualquer e-mail destes domínios (igualdade exata), além de Emails.
 	Domains []string `json:"domains,omitempty"`
+	// TenantID é o tenant dono do app (multi-tenant); vazio no standalone.
+	TenantID string `json:"tenantId,omitempty"`
+	// Suspended mostra "aplicativo indisponível", inclusive para rotas públicas (tenant suspenso).
+	Suspended bool `json:"suspended,omitempty"`
+}
+
+// Tipos de portal.
+const (
+	PortalCentral = "central"
+	PortalTenant  = "tenant"
+)
+
+// PortalRoute é um host de portal (a central ou o endereço de um tenant): o gateway só o encaminha ao Averitor, com o Host
+// intacto, e quem decide é o Averitor.
+type PortalRoute struct {
+	Kind     string `json:"kind"`
+	TenantID string `json:"tenantId,omitempty"`
+	State    string `json:"state,omitempty"`
+	Upstream string `json:"upstream"`
 }
 
 // Snapshot é o retrato do acesso a todos os apps, calculado pelo Averitor e consumido pelo gateway.
@@ -40,6 +59,8 @@ type Snapshot struct {
 	SessionHours      int              `json:"sessionHours"`
 	RevocationMinutes int              `json:"revocationMinutes"`
 	Routes            map[string]Route `json:"routes"`
+	// Portals só existe no modo multi-tenant; um gateway antigo ignora o campo.
+	Portals map[string]PortalRoute `json:"portals,omitempty"`
 }
 
 // ETagOf é o hash do corpo do snapshot sem a versão e a hora de geração (que mudam sozinhas).
@@ -167,6 +188,16 @@ func (s *Store) Lookup(host string) (Route, bool) {
 	}
 	r, ok := v.snap.Routes[host]
 	return r, ok
+}
+
+// Portal devolve o portal do host (central ou tenant).
+func (s *Store) Portal(host string) (PortalRoute, bool) {
+	v := s.view()
+	if v == nil {
+		return PortalRoute{}, false
+	}
+	p, ok := v.snap.Portals[host]
+	return p, ok
 }
 
 // Allowed diz se o e-mail está na lista do host agora.
