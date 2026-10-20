@@ -103,15 +103,24 @@ func ZooTemplate(policy, listsJSON string) (map[string]any, error) {
 // conteúdo tem a chave da IA: só vai para o ambiente por arquivo temporário (nunca por variável de ambiente).
 // Um valor que é só o placeholder mantém o tipo (número ou booleano); dentro de um texto maior vira texto.
 func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
+	return renderZoo(tpl, ai, apiKey, "")
+}
+
+// renderZoo é o RenderZoo com o endereço do proxy de IA: com ele, o Zoo fala com o proxy (protocolo da OpenAI, sem as
+// particularidades do Azure) e a chave da IA do arquivo é a credencial do proxy.
+func renderZoo(tpl any, ai aikeys.AI, apiKey, proxyURL string) ([]byte, error) {
 	model := ai.Model
 	if model == "" {
 		model = "default"
 	}
 	values := map[string]any{
 		"ai.apiKey": apiKey, "ai.baseUrl": ai.BaseURL, "ai.model": model, "ai.contextWindow": ai.ContextWindow,
-		"ai.supportsImages": ai.SupportsImages, "ai.isAzure": aikeys.IsAzure(ai.BaseURL),
+		"ai.supportsImages": ai.SupportsImages, "ai.isAzure": aikeys.IsAzure(ai.BaseURL) && proxyURL == "",
 		"ai.inputPrice": ai.InputPrice, "ai.outputPrice": ai.OutputPrice, "ai.cacheReadsPrice": ai.CacheReadsPrice,
 		"ai.cacheWritesPrice": ai.CacheWritesPrice, "ai.supportsPromptCache": ai.SupportsPromptCache,
+	}
+	if proxyURL != "" {
+		values["ai.baseUrl"] = proxyURL
 	}
 	value := func(name string) any { return values[name] }
 	var walk func(v any) any
@@ -146,6 +155,11 @@ func RenderZoo(tpl any, ai aikeys.AI, apiKey string) ([]byte, error) {
 // ZooSettings monta o arquivo de importação do Zoo Code: o modelo personalizado da Receita (custom, se houver) ou o
 // padrão da política de aprovação (no idioma lang do Averitor), com a chave de IA do app.
 func ZooSettings(ai aikeys.AI, apiKey, lang, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
+	return ZooSettingsVia(ai, apiKey, "", lang, policy, listsJSON, custom)
+}
+
+// ZooSettingsVia é o ZooSettings falando com o proxy de IA (proxyURL) em vez do provedor; apiKey é a credencial do proxy.
+func ZooSettingsVia(ai aikeys.AI, apiKey, proxyURL, lang, policy, listsJSON string, custom json.RawMessage) ([]byte, error) {
 	if ai.BaseURL == "" || apiKey == "" {
 		return nil, fmt.Errorf("o modelo de IA da organização não está configurado")
 	}
@@ -154,14 +168,14 @@ func ZooSettings(ai aikeys.AI, apiKey, lang, policy, listsJSON string, custom js
 		if err := json.Unmarshal(custom, &tpl); err != nil {
 			return nil, fmt.Errorf("JSON do Zoo Code inválido: %w", err)
 		}
-		return RenderZoo(tpl, ai, apiKey)
+		return renderZoo(tpl, ai, apiKey, proxyURL)
 	}
 	tpl, err := ZooTemplate(policy, listsJSON)
 	if err != nil {
 		return nil, err
 	}
 	tpl["globalSettings"].(map[string]any)["language"] = ZooLanguage(lang)
-	return RenderZoo(tpl, ai, apiKey)
+	return renderZoo(tpl, ai, apiKey, proxyURL)
 }
 
 // ZooLanguage converte o idioma do Averitor para o código de idioma do Zoo Code.

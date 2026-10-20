@@ -121,6 +121,16 @@ type BrandReader interface {
 	PromptBrand(ctx context.Context, orgID string) (*prompts.Brand, error)
 }
 
+// AIProxy é o proxy de IA (internal/aiproxy), opcional: quando presente, o ambiente recebe uma credencial dele no lugar da chave
+// real e a credencial é revogada ao desligar o ambiente.
+type AIProxy interface {
+	// Issue cria a credencial do ambiente (revogando as anteriores dele).
+	Issue(ctx context.Context, tenantID, appID, workspaceID, keyID string) (string, error)
+	RevokeWorkspace(ctx context.Context, tenantID, workspaceID string) error
+	// URL é o endereço do proxy visto de dentro do ambiente (http://averitor-ai:8090/v1).
+	URL() string
+}
+
 // Service abre, inicia e para os ambientes, respeitando acesso, capacidade, disco e bloqueio.
 type Service struct {
 	Apps     *apps.Repo
@@ -128,6 +138,8 @@ type Service struct {
 	Recipes  *recipes.Repo
 	Settings *settings.Service
 	AIKeys   *aikeys.Service
+	// AIProxy (opcional) é o proxy de IA; sem ele o ambiente recebe a chave real, como sempre foi.
+	AIProxy AIProxy
 	// Brand (opcional) entrega a marca da empresa para as Receitas que pedem a identidade visual.
 	Brand BrandReader
 	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
@@ -660,6 +672,19 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	lang := s.languageFor(ctx, orgID, pref)
 	var zoo []byte
 	spec, _ := recipes.Agent(cfg.Agent)
+	// com o proxy de IA, o ambiente recebe uma credencial dele (uma só por ligação) e nunca a chave real
+	var proxyURL, proxyToken string
+	viaProxy := func() error {
+		if proxyToken != "" {
+			return nil
+		}
+		tok, err := s.AIProxy.Issue(ctx, orgID, app.ID, ws.ID, app.AIKeyID)
+		if err != nil {
+			return fmt.Errorf("preparar o acesso à IA: %w", err)
+		}
+		proxyToken, proxyURL = tok, s.AIProxy.URL()
+		return nil
+	}
 	baseMD, err := ver.AgentsMDFor(recipes.PromptContext(lang, app.Name, s.brandFor(ctx, orgID, ver)))
 	if err != nil {
 		return fail(err)
@@ -675,8 +700,14 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 			return fail(agentIncompatible(reason))
 		}
 		agentsMD = ComposeAgentsMD(baseMD, lang)
+		if s.AIProxy != nil && has {
+			if err := viaProxy(); err != nil {
+				return fail(err)
+			}
+			key = proxyToken
+		}
 		if agentFiles, err = RenderAgent(cfg.Agent, RenderInput{
-			AI: ai, APIKey: key, Policy: ver.ApprovalPolicy, ListsJSON: ver.ApprovalLists, Language: lang, AppName: app.Name,
+			AI: ai, APIKey: key, Policy: ver.ApprovalPolicy, ListsJSON: ver.ApprovalLists, Language: lang, AppName: app.Name, ProxyURL: proxyURL,
 		}); err != nil {
 			return fail(err)
 		}
@@ -689,7 +720,13 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		case err != nil:
 			return fail(err)
 		default:
-			if zoo, err = ZooSettings(ai, key, lang, ver.ApprovalPolicy, ver.ApprovalLists, cfg.Zoo); err != nil {
+			if s.AIProxy != nil {
+				if err := viaProxy(); err != nil {
+					return fail(err)
+				}
+				key = proxyToken
+			}
+			if zoo, err = ZooSettingsVia(ai, key, proxyURL, lang, ver.ApprovalPolicy, ver.ApprovalLists, cfg.Zoo); err != nil {
 				return fail(err)
 			}
 		}
@@ -798,6 +835,11 @@ func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string
 		return err
 	}
 	_ = CleanupRunDir(s.Runtime, app.ID)
+	if s.AIProxy != nil {
+		if err := s.AIProxy.RevokeWorkspace(ctx, orgID, ws.ID); err != nil {
+			slog.Warn("não foi possível revogar a credencial de IA do ambiente", "app", app.Name, "err", err)
+		}
+	}
 	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
 		return err
 	}

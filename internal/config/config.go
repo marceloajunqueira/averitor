@@ -81,6 +81,9 @@ type Config struct {
 	TenantDBOpen int
 	// AIProxyAddr é o endereço de escuta do proxy de IA dos ambientes.
 	AIProxyAddr string
+	// AIProxy liga o proxy de IA (AI_PROXY=1): os ambientes que ligam depois recebem uma credencial do proxy no lugar da chave
+	// real, e o consumo de IA passa a ser medido. Desligado por padrão: nada muda para quem não o liga.
+	AIProxy bool
 	// ServerProtectPercent é o valor inicial do limiar de proteção do servidor, em porcentagem de memória ou disco.
 	ServerProtectPercent int
 }
@@ -283,6 +286,13 @@ func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 		c.ServerProtectPercent = p
 	}
 
+	switch strings.ToLower(strings.TrimSpace(get("AI_PROXY", ""))) {
+	case "", "0", "false", "off", "no", "não":
+	case "1", "true", "on", "yes", "sim":
+		c.AIProxy = true
+	default:
+		*errs = append(*errs, errors.New("AI_PROXY deve ser 1 ou 0"))
+	}
 	c.AIProxyAddr = get("AI_PROXY_ADDR", ":8090")
 	if _, port, err := net.SplitHostPort(c.AIProxyAddr); err != nil {
 		*errs = append(*errs, errors.New("AI_PROXY_ADDR deve ter o formato host:porta (por exemplo :8090)"))

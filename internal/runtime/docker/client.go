@@ -47,7 +47,12 @@ type Config struct {
 	HostPath    string // o mesmo /data visto pelo Docker do host (usado nos bind mounts)
 	HelperImage string // imagem do contêiner auxiliar (a do workspace)
 	UID         int    // uid/gid do usuário do workspace
+	// AIProxy liga o Averitor às redes dos ambientes também com o apelido AIProxyAlias, que é onde o proxy de IA responde.
+	AIProxy bool
 }
+
+// AIProxyAlias é o nome do Averitor dentro da rede de cada ambiente, para o proxy de IA (http://averitor-ai:8090/v1).
+const AIProxyAlias = "averitor-ai"
 
 // Client fala com o Docker Engine.
 type Client struct {
@@ -522,7 +527,11 @@ func (c *Client) connectSelf(ctx context.Context, netName string) {
 	if c.selfID == "" {
 		return
 	}
-	_, _ = c.cli.NetworkConnect(ctx, netName, client.NetworkConnectOptions{Container: c.selfID, EndpointConfig: &network.EndpointSettings{}})
+	ep := &network.EndpointSettings{}
+	if c.cfg.AIProxy {
+		ep.Aliases = []string{AIProxyAlias}
+	}
+	_, _ = c.cli.NetworkConnect(ctx, netName, client.NetworkConnectOptions{Container: c.selfID, EndpointConfig: ep})
 }
 
 // Stop desconecta o Averitor, remove o contêiner e a rede; o diretório do app permanece. É idempotente.

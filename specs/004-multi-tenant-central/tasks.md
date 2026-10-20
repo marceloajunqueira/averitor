@@ -538,13 +538,13 @@ chega ao provedor.
       (estimativa marcada), atribuição por app e pessoa, cota a 80% e 100%, teto do tenant, credencial revogada, tenant
       suspenso, chave da plataforma sem segredo visível, provedor fora do ar, e a soma dos eventos igual aos totais do
       provedor falso (SC-007)
-- [ ] T106 [P] [US7] Test: `tests/integration/ai_no_real_key_test.go`: varredura do sistema de arquivos do ambiente, das
+- [x] T106 [P] [US7] Test: `tests/integration/ai_no_real_key_test.go`: varredura do sistema de arquivos do ambiente, das
       variáveis de ambiente e da configuração do agente não encontra a chave real; o agente aponta para
       `http://averitor-ai:8090/v1` (SC-008)
 
 ### Implementation
 
-- [ ] T107 [US7] Em `internal/db/migrations/0025_ai_proxy.sql` (tenant): `ai_keys` ganha `origin TEXT NOT NULL DEFAULT
+- [ ] T107 [US7] (parcial: `0025_ai_proxy.sql` traz só `ai_credentials` e `ai_usage_events` (com `streamed` e `error`); as mudanças em `ai_keys` e `ai_caps` ficam para o multi-tenant) Em `internal/db/migrations/0025_ai_proxy.sql` (tenant): `ai_keys` ganha `origin TEXT NOT NULL DEFAULT
       'own' CHECK (origin IN ('own','platform'))` e `platform_key_id TEXT`, e `api_key_enc` passa a aceitar vazio para
       `origin='platform'`; novas `ai_credentials(token_hash PK, app_id, workspace_id, ai_key_id, created_at, expires_at,
       revoked_at)`, `ai_usage_events(id PK, at, app_id, user_id NULL, ai_key_id, model, tokens_in, tokens_out,
@@ -561,13 +561,13 @@ chega ao provedor.
       `(baseURL, credential)` sem o segredo (formato `avt_<12 hex do tenant>_<32 bytes aleatórios em base64url>`, só o hash
       SHA-256 em `ai_credentials`), `RevokeCredentials` ao desligar o ambiente, revogar a chave ou revogar o modelo da
       plataforma; revogar um modelo avisa o admin do tenant (FR-038); teste em `aikeys_test.go`
-- [ ] T110 [US7] Em `internal/aiproxy/server.go`: listener em `AI_PROXY_ADDR`, autenticação da credencial (cache de 30 s),
+- [ ] T110 [US7] (parcial, feito em `internal/aiproxy/server.go`: credencial, repasse, troca de chave, atribuição à pessoa, 8 chamadas por ambiente, 20 MB, corte de 120 s, rotas e Azure; falta o teto/cota e a recusa de endereços internos da chave da plataforma) Em `internal/aiproxy/server.go`: listener em `AI_PROXY_ADDR`, autenticação da credencial (cache de 30 s),
       verificações na ordem de `contracts/ai-proxy.md` (credencial → tenant `active` → chave do app → teto → cota), repasse
       ao endereço da chave com a troca do cabeçalho (Bearer ou `api-key` no Azure) sem cabeçalhos do ambiente, atribuição à
       pessoa pelo detentor atual (`workspaces.Lock.Current`, cache de 10 s), 8 chamadas simultâneas por ambiente, corpo
       máximo de 20 MB, corte por inatividade de 120 s, recusa de endereços internos para chave da plataforma (resultado de
       T005) e rotas de T003; erros no formato da OpenAI com mensagem do catálogo de idiomas
-- [ ] T111 [US7] Em `internal/aiproxy/meter.go` e `meter_test.go`: leitura de `usage` em JSON, em SSE de `chat/completions`
+- [x] T111 [US7] Em `internal/aiproxy/meter.go` e `meter_test.go`: leitura de `usage` em JSON, em SSE de `chat/completions`
       com `stream_options.include_usage=true` injetado e nos eventos `response.completed`, estimativa por caracteres ÷ 4
       marcada `estimated=1` quando o provedor não informa, e custo em micro-unidades pelos preços da chave; erro do provedor
       não cobra
@@ -575,14 +575,14 @@ chega ao provedor.
       (tokens e custo; mês de calendário no fuso da instalação; mudar de plano vale na hora sem zerar), teto do tenant
       (`ai_caps`) para qualquer chave, alertas a 80% e 100% por faixa ao tenant e à central, e ampliação de cota pelo super
       admin
-- [ ] T113 [US7] Em `internal/aiproxy/events.go`: gravação em lote (a cada 2 s) de `ai_usage_events` no banco do tenant e
+- [x] T113 [US7] (feito em `internal/aiproxy/events.go`: lote a cada 2 s e retenção de 12 meses; o contador mensal da plataforma fica para o multi-tenant) Em `internal/aiproxy/events.go`: gravação em lote (a cada 2 s) de `ai_usage_events` no banco do tenant e
       soma no contador do mês gravado em `ai_usage_monthly` a cada 10 s; retenção de 12 meses
       (`platform_settings.ai_usage_retention_months`) na tarefa de retenção
-- [ ] T114 [US7] Em `internal/workspaces/agent_start.go`, `internal/workspaces/service.go` e
+- [x] T114 [US7] (atrás de `AI_PROXY`; a credencial vai em `/run/averitor/ai-key` e o `baseURL` aponta ao proxy) Em `internal/workspaces/agent_start.go`, `internal/workspaces/service.go` e
       `internal/workspaces/agentcfg.go`: no lugar de entregar a chave real, gravar a credencial em `/run/averitor/ai-key` e
       apontar o `baseURL` do agente para o proxy; revogar a credencial ao desligar; a verificação de compatibilidade do admin
       em `internal/api/recipes_check_handlers.go` continua chamando o provedor direto
-- [ ] T115 [US7] Em `internal/runtime/docker/client.go`: `connectSelf` conecta o Averitor à rede do ambiente com o apelido
+- [x] T115 [US7] Em `internal/runtime/docker/client.go`: `connectSelf` conecta o Averitor à rede do ambiente com o apelido
       `averitor-ai`; a rede de um ambiente continua sem alcançar a de outro
 - [ ] T116 [US7] Em `internal/aiproxy/legacy.go`: na atualização, listar os ambientes já ligados com a chave real antiga
       (alerta `legacy_ai_key` ao admin do tenant e `legacy_ai_keys` na central), que some quando não restar nenhum (sem
@@ -593,10 +593,10 @@ chega ao provedor.
       /api/v1/ai/keys` com `origin:"platform"` e sem edição
 - [ ] T118 [US7] Em `internal/aiproxy/health.go`: sonda de saúde do proxy; quando cai, alerta `ai_proxy_down` na central e
       mensagem clara de IA indisponível no ambiente (FR-039), sem perder o trabalho do usuário
-- [ ] T119 [P] [US7] Em `web/src/pages/PlatformAIPage.ts` e `web/src/pages/AIKeysPage.ts`: modelos da plataforma e
+- [ ] T119 [P] [US7] (parcial: `web/src/pages/AIUsagePage.ts` com o relatório por app/pessoa/chave/modelo/dia, falhas e CSV; faltam modelos da plataforma e tetos) Em `web/src/pages/PlatformAIPage.ts` e `web/src/pages/AIKeysPage.ts`: modelos da plataforma e
       concessões (central), origem da chave, tetos e relatório de consumo por app, pessoa, chave, modelo e período com
       exportação no tenant; textos nos catálogos; testes vitest
-- [ ] T120 [P] [US7] Test: `tests/e2e/ai_usage.spec.ts`: consumo por app no relatório, alerta a 80%, bloqueio a 100% e
+- [ ] T120 [P] [US7] (parcial: `tests/e2e/ai_usage.spec.ts` cobre o relatório; faltam alerta a 80% e bloqueio a 100%) Test: `tests/e2e/ai_usage.spec.ts`: consumo por app no relatório, alerta a 80%, bloqueio a 100% e
       chave da plataforma sem segredo visível
 
 **Checkpoint**: o custo de IA por app é mensurável e a chave real está protegida.

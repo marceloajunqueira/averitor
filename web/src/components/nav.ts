@@ -30,6 +30,7 @@ export const NAV: NavSection[] = [
     title: 'nav.governance',
     items: [
       { href: '/admin/operations', label: 'nav.operations', icon: 'speed' },
+      { href: '/admin/ai-usage', label: 'nav.ai_usage', icon: 'chart' },
       { href: '/admin/security', label: 'nav.security', icon: 'shield' },
       { href: '/admin/audit', label: 'nav.audit', icon: 'history' },
     ],

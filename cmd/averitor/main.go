@@ -176,7 +176,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	seedDefault(ctx, org.OrgID)
 	dockerClient, err := docker.New(docker.Config{
-		Host: cfg.DockerHost, DataDir: cfg.DataDir, HostPath: cfg.DataHostPath, HelperImage: cfg.WorkspaceImage, UID: cfg.WorkspaceUID,
+		Host: cfg.DockerHost, DataDir: cfg.DataDir, HostPath: cfg.DataHostPath, HelperImage: cfg.WorkspaceImage, UID: cfg.WorkspaceUID, AIProxy: cfg.AIProxy,
 	})
 	if err != nil {
 		return fmt.Errorf("configurar cliente Docker: %w", err)
@@ -313,6 +313,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return refs
 	}}
 	imageAPI := &api.ImageUpdateAPI{Svc: imageSvc}
+	aiUsageAPI := &api.AIUsageAPI{DB: d, Enabled: cfg.AIProxy}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
@@ -471,7 +472,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
 			SessionTTL: sessionTTL, Mode: string(rt.Mode),
-			Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount},
+			Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
 			Public:   []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 			Proxy:    editorProxy,
 			Terminal: terminal,
@@ -498,6 +499,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return out
 		},
 	})
+	stopAIProxy, err := startAIProxy(ctx, cfg, log, d, org.OrgID, aiKeySvc, lock, wsSvc, sched)
+	if err != nil {
+		return err
+	}
 	go sched.Run(ctx)
 	go engine.Run(ctx)
 	go scanSvc.Run(ctx, func(app string, err error) { log.Warn("varredura de segredos falhou", "app", app, "err", err) })
@@ -515,6 +520,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancelShutdown()
+	if err := stopAIProxy(shutdownCtx); err != nil {
+		log.Warn("o proxy de IA não encerrou limpo", "err", err)
+	}
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}

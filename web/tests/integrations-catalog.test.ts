@@ -14,15 +14,16 @@ import type { Connection } from '../src/api/types';
 const byId = (id: string) => CATALOG.find((i) => i.id === id)!;
 
 describe('menu lateral', () => {
-  it('agrupa Operação, Segurança e Auditoria em Governança', () => {
+  it('agrupa Operação, Consumo de IA, Segurança e Auditoria em Governança', () => {
     const gov = NAV.find((s) => s.title === 'nav.governance');
     expect(gov?.items.map((i) => i.href)).toEqual([
       '/admin/operations',
+      '/admin/ai-usage',
       '/admin/security',
       '/admin/audit',
     ]);
     const outside = NAV.filter((s) => s !== gov).flatMap((s) => s.items.map((i) => i.href));
-    for (const h of ['/admin/operations', '/admin/security', '/admin/audit'])
+    for (const h of ['/admin/operations', '/admin/ai-usage', '/admin/security', '/admin/audit'])
       expect(outside).not.toContain(h);
   });
 

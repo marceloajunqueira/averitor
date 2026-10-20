@@ -42,6 +42,11 @@ Go de teste: `export PATH=$PATH:/home/averitor/.local/go/bin GOPATH=/home/averit
   telas web da central (`web/src/central/`, carregadas só no host da central), `tenant import-installation|export|import|resync-webhooks`, `convert-to-multi-tenant` (só `--dry-run`: travado por `platform.MultiTenantSupported=false`) e rotas globais de operação (`internal/api/platform_ops_handlers.go`, ainda sem ligar ao `main.go`)
   (`internal/tenantexport`, `cmd/averitor/tenant_cmd.go`). Efeitos no standalone: host desconhecido no gateway devolve página
   neutra 404; um chunk JS novo só é baixado na central. Nada disso liga sozinho.
+- **Proxy de IA (feito, atrás de `AI_PROXY=1`, desligado por padrão)**: `internal/aiproxy` (servidor, medidor JSON/SSE, credenciais
+  `avt_…`, eventos em lote, relatório), migração tenant `0025_ai_proxy.sql` (só tabelas novas), `workspaces.Service.AIProxy`
+  (credencial no lugar da chave real; revoga ao desligar), apelido `averitor-ai` na rede do ambiente, `GET /api/v1/ai/usage[/export]`
+  e tela **Governança → Consumo de IA** (inclui últimas falhas com o motivo do provedor). Só ambientes ligados depois usam o proxy.
+  Não testado com Docker, Azure/Foundry nem OpenCode reais. Faltam cotas/tetos, modelos da plataforma e aviso de chave direta (T108/T109/T112/T116/T117/T118).
 - **Falta (zona de risco: mexe no caminho em produção)**: ligar o multi-tenant no `cmd/averitor/main.go` (hoje `Boot` recusa com
   `ErrMultiTenantNotReady`) e a tarefa `suspensao-apps`; fila justa entre tenants (T087); limites e vigia de 98% (default-off no
   standalone); proxy de IA (atrás de flag); web do assistente de conversão (T135/T136), sessão de suporte (migração de
@@ -155,7 +160,7 @@ Gitea ou GitHub (origem), Coolify (publicação), OIDC (login), modelo de IA com
 ## Variáveis de ambiente (só nomes)
 
 Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP_TOKEN` (sem OIDC).
-Opcionais: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PROVISION_CONCURRENCY`, `START_CONCURRENCY`,
+Opcionais: `AI_PROXY`, `AI_PROXY_ADDR`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PROVISION_CONCURRENCY`, `START_CONCURRENCY`,
 `STOP_CONCURRENCY`, `DATA_DIR`, `DATA_HOST_PATH`, `DOCKER_HOST`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`,
 `ENABLE_AGENTS`, `WORKSPACE_UID`. Gateway: `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`,
 `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_CONTROL_URL`, `GATEWAY_CONSOLE_URL`, `GATEWAY_LISTEN`,

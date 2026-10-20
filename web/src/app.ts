@@ -12,6 +12,7 @@ import { matchRoute, navigate, type Match } from './router';
 import { applyBrand } from './theme/brand';
 import './components/AdminShell';
 import './pages/AIKeysPage';
+import './pages/AIUsagePage';
 import './pages/AlertsPage';
 import './pages/AppBackupsPage';
 import './pages/AppDeniedPage';

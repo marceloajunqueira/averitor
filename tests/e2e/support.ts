@@ -379,6 +379,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             },
           ],
         });
+      case p === "/ai/usage":
+        return json(route, aiUsage(url.searchParams.get("groupBy") ?? "app"));
       case p === "/alerts":
         return json(route, {
           alerts: [
@@ -574,6 +576,33 @@ export const publicationHistory = [
   },
 ];
 
+/** Resposta de exemplo do relatório de consumo de IA (o agrupamento muda só o rótulo das linhas). */
+export function aiUsage(groupBy: string, enabled = true) {
+  const label: Record<string, [string, string]> = {
+    app: ["orcamento", "estoque"],
+    user: ["Maria Silva", "(sem pessoa no editor)"],
+    key: ["Principal", "(chave removida)"],
+    model: ["gpt-4o", "gpt-4o-mini"],
+    day: ["2026-10-20", "2026-10-19"],
+  };
+  const [a, b] = label[groupBy] ?? label.app!;
+  const row = (l: string, over: object = {}) => ({
+    key: l, label: l, calls: 12, errors: 2, tokensIn: 150000, tokensOut: 42000, tokensCached: 9000,
+    costMicros: 1234500, estimatedCalls: 0, avgLatencyMs: 820, ...over,
+  });
+  return {
+    enabled,
+    report: {
+      groupBy,
+      rows: enabled ? [row(a), row(b, { calls: 3, errors: 0, costMicros: 45000, estimatedCalls: 3 })] : [],
+      total: row("total", { calls: enabled ? 15 : 0, errors: enabled ? 2 : 0, costMicros: enabled ? 1279500 : 0 }),
+      failures: enabled
+        ? [{ at: "2026-10-20T10:00:00Z", appId: "app1", app: "orcamento", user: "Maria Silva", model: "gpt-4o", path: "/v1/chat/completions", status: 429, latencyMs: 80, error: "Rate limit reached for tokens per minute" }]
+        : [],
+    },
+  };
+}
+
 export const adminRoutes = [
   "/admin/apps",
   "/apps/app1/publication",
@@ -587,6 +616,7 @@ export const adminRoutes = [
   "/admin/alerts",
   "/admin/integrations",
   "/admin/ai-keys",
+  "/admin/ai-usage",
   "/admin/settings",
   "/admin/audit",
   "/admin/security",

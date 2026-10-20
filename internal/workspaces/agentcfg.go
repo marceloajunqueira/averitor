@@ -27,6 +27,10 @@ type RenderInput struct {
 	Language   string
 	AppName    string
 	ProjectDir string
+	// ProxyURL, quando preenchido, é o endereço do proxy de IA (http://averitor-ai:8090/v1): o agente fala com ele usando a
+	// credencial do proxy em APIKey, e a chave real nunca entra no ambiente. O tipo de pacote do agente continua vindo do
+	// endereço real do modelo (AI.BaseURL), porque cada provedor tem o seu jeito.
+	ProxyURL string
 }
 
 // AgentFile é um arquivo que o Averitor entrega ao ambiente em /run/averitor/.
@@ -162,6 +166,10 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 	if aikeys.IsAzure(in.AI.BaseURL) {
 		options = ordered{{"baseURL", aikeys.AzureV1URL(in.AI.BaseURL)}, {"apiKey", "{file:" + AIKeyPath + "}"},
 			{"headers", ordered{{"api-key", "{file:" + AIKeyPath + "}"}}}}
+	}
+	if in.ProxyURL != "" {
+		// o proxy fala o protocolo da OpenAI e troca a credencial pela chave real; os cabeçalhos do Azure não valem aqui
+		options = ordered{{"baseURL", in.ProxyURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}
 	}
 	// A regra de leitura nega /run/averitor/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
 	cfg := ordered{

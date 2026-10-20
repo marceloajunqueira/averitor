@@ -48,6 +48,7 @@ func TestPlatformValidation(t *testing.T) {
 		"proxy na porta do portal": {map[string]string{"AI_PROXY_ADDR": ":8080"}, "AI_PROXY_ADDR"},
 		"proxy sem porta":          {map[string]string{"AI_PROXY_ADDR": "localhost"}, "AI_PROXY_ADDR"},
 		"domínio com porta":        {map[string]string{"TENANT_DOMAIN": "acme.com:8080"}, "TENANT_DOMAIN"},
+		"AI_PROXY inválido":        {map[string]string{"AI_PROXY": "talvez"}, "AI_PROXY"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -73,5 +74,18 @@ func TestMultiTenantModeAndTenantDomainOverride(t *testing.T) {
 	}
 	if c.Mode != ModeMultiTenant || c.TenantDomain != "apps.acme.com.br" {
 		t.Errorf("modo = %q, domínio = %q", c.Mode, c.TenantDomain)
+	}
+}
+
+func TestAIProxyIsOffByDefaultAndTurnsOnOnlyWhenAsked(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "0": false, "false": false, "OFF": false, "1": true, "true": true, " True ": true, "on": true} {
+		m := validEnv()
+		if v != "" {
+			m["AI_PROXY"] = v
+		}
+		c, err := Load(env(m))
+		if err != nil || c.AIProxy != want {
+			t.Errorf("AI_PROXY=%q → %v (%v), esperado %v", v, c != nil && c.AIProxy, err, want)
+		}
 	}
 }

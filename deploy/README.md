@@ -71,6 +71,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `SUPER_ADMIN_EMAILS` | não | Lista (separada por vírgula) dos super admins fixos do modo multi-tenant; `BOOTSTRAP_ADMIN_EMAIL` conta como o primeiro. Sem efeito no standalone, onde o admin da instalação acumula o perfil. |
 | `TENANT_DOMAIN` | não | Sufixo dos subdomínios dos tenants no multi-tenant; padrão: o host de `PUBLIC_URL`. |
 | `TENANT_DB_OPEN` | não | Padrão `16`: quantos bancos de tenant ficam abertos ao mesmo tempo (os demais abrem sob demanda e fecham ao ficar ociosos). Mínimo 2. |
+| `AI_PROXY` | não | `1` liga o **proxy de IA**; em branco ou `0`, desligado (padrão: nada muda). Veja "Proxy de IA e consumo". |
 | `AI_PROXY_ADDR` | não | Padrão `:8090`: endereço do proxy de IA dos ambientes (não pode ser a porta do portal e nunca deve ser publicado no ingresso). |
 | `SERVER_PROTECT_PERCENT` | não | Padrão `90`, de 50 a 99: valor inicial do limiar de proteção do servidor (memória e disco). |
 
@@ -161,6 +162,44 @@ alterar a origem** (ela pode ficar montada só para leitura) e sem recadastrar o
 Recusas (antes de gravar qualquer coisa): slug em uso ou reservado; id de app igual ao de outro tenant (as pastas de trabalho são
 compartilhadas por id); origem com ambiente ligado, com `-wal` pendente, de esquema mais novo que esta versão, com mais de uma
 organização ou com arquivo ilegível nas pastas de trabalho.
+
+## Proxy de IA e consumo
+
+Com `AI_PROXY=1`, o Averitor passa a ser a **única passagem** das chamadas de IA dos ambientes de edição: o ambiente recebe uma
+**credencial do proxy** (`avt_…`) no lugar da chave real, e o proxy troca a credencial pela chave real, repassa a chamada ao provedor
+e **mede** o consumo por app e por pessoa (quem detinha o editor na hora). Desligado (padrão), nada disso existe e os ambientes
+recebem a chave como sempre.
+
+**O que muda ao ligar**
+- Só os ambientes que **ligarem depois** usam o proxy. Os que já estão ligados seguem com a chave direta até serem desligados e
+  ligados de novo (ninguém é reiniciado à força).
+- A chave real **nunca entra no ambiente**: nem no arquivo, nem em variável, nem na configuração do agente (o OpenCode e o Zoo Code
+  apontam para `http://averitor-ai:8090/v1`). Erros do provedor que ecoem a chave são limpos antes de chegar ao ambiente.
+- O Averitor entra em cada rede de ambiente também com o apelido `averitor-ai`. Não publique a porta do proxy (`AI_PROXY_ADDR`) no
+  ingresso: ela só precisa ser alcançada de dentro das redes dos ambientes.
+- A credencial vale enquanto o ambiente roda e é revogada ao desligá-lo (vale na hora). A chave real é lida a cada chamada: alterar
+  o cadastro da chave de IA vale já na chamada seguinte, e uma chave removida faz o proxy responder "a chave de IA deste app foi removida".
+- Cada ambiente faz até 8 chamadas simultâneas, o corpo do pedido vai até 20 MB, e uma resposta que fique 120 s sem dados é cortada.
+- O GitHub Copilot não passa pelo proxy (ele usa a autenticação do próprio GitHub).
+
+**Onde ver o consumo:** menu **Governança → Consumo de IA**. Mostra chamadas, tokens (entrada, saída e cache), custo, latência média
+e chamadas estimadas, agrupados por app, pessoa, chave, modelo ou dia (UTC), com filtro de período e exportação em CSV. O custo usa
+os preços cadastrados em cada chave de IA (dólares por milhão de tokens); sem preços, o custo fica em zero. Quando o provedor não
+informa o uso, o proxy **estima** (caracteres ÷ 4) e marca a chamada como estimada. Os eventos ficam 12 meses.
+
+**Diagnosticando um problema de IA num ambiente:** a mesma tela lista as **últimas 20 falhas** do período, com app, pessoa, modelo,
+status e o **motivo devolvido pelo provedor** (por exemplo, limite de tokens por minuto, chave recusada, modelo inexistente). Uma
+chamada que nem chegou ao provedor aparece como "sem resposta" com a causa de rede. Erros não são cobrados.
+
+**Compatibilidade com provedores:** para ter o uso exato no streaming, o proxy pede `stream_options.include_usage` ao provedor. Se um
+provedor recusar esse campo, o proxy aprende, refaz a chamada sem ele e passa a **estimar** o uso daquela chave (o ambiente não vê
+erro). Azure OpenAI e Azure AI Foundry usam o endereço `/openai/v1` e o cabeçalho `api-key`, como o cadastro da chave já distingue.
+
+**Limites desta versão:** cotas por plano, tetos de gasto, modelos da plataforma e o aviso de ambientes ainda com a chave direta fazem
+parte do modo multi-tenant e ainda não existem; o relatório mede, mas não bloqueia.
+
+**Voltar atrás:** retire `AI_PROXY` (ou ponha `0`) e reinicie; os ambientes que ligarem depois recebem a chave direta de novo. As
+tabelas `ai_credentials` e `ai_usage_events` ficam no banco do tenant (vazias ou com o histórico) e não atrapalham.
 
 ## docker-socket-proxy
 
