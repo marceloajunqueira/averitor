@@ -20,11 +20,23 @@ export interface Me {
   /** Idioma da pessoa; languageSet diz se ela já o tem gravado no perfil (senão vale o do navegador). */
   language?: string;
   languageSet?: boolean;
+  /** Modo da instalação: "standalone" (um tenant, o padrão) ou "multi-tenant". */
+  mode?: 'standalone' | 'multi-tenant';
+  /** Estado do tenant ("active", "suspended"...); o portal mostra "Ambiente suspenso" quando não está ativo. */
+  tenantState?: string;
+  /** Verdadeiro quando a pessoa vê as funções de operação da plataforma (no standalone, o admin). */
+  platform?: boolean;
 }
 
 /** Admin de área: administra os apps das áreas dele, sem ser admin da organização. */
 export const isAreaAdmin = (me: Me): boolean =>
   me.user.role !== 'admin' && (me.adminAreaIds?.length ?? 0) > 0;
+
+/** O tenant está suspenso (a página inicial mostra só "Ambiente suspenso"). */
+export const isSuspended = (me: Me): boolean => (me.tenantState ?? 'active') === 'suspended';
+
+/** Pode abrir as funções de operação da plataforma (servidor, fila, limites e IA). */
+export const canOperatePlatform = (me: Me): boolean => me.platform === true;
 
 type Body = unknown;
 
