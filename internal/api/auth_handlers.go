@@ -199,6 +199,11 @@ type meResponse struct {
 	// LanguageSet diz se a pessoa já tem a preferência gravada no perfil (senão a tela usa o idioma do navegador).
 	Language    string `json:"language"`
 	LanguageSet bool   `json:"languageSet"`
+	// Mode é o modo da instalação ("standalone" ou "multi-tenant"); TenantState, o estado do tenant (ativo, suspenso...);
+	// Platform diz se a pessoa vê as funções de operação da plataforma (servidor, fila, limites e IA): no standalone, o admin.
+	Mode        string `json:"mode"`
+	TenantState string `json:"tenantState"`
+	Platform    bool   `json:"platform"`
 }
 
 func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +217,12 @@ func (h *handlers) me(w http.ResponseWriter, r *http.Request) {
 	resp.Areas = []areaDTO{}
 	resp.AdminAreaIDs = []string{}
 	resp.Language = i18n.Default
+	resp.Mode = h.mode()
+	resp.TenantState = "active"
+	if h.TenantState != nil {
+		resp.TenantState = h.TenantState(r.Context(), u.OrgID)
+	}
+	resp.Platform = h.mode() == "standalone" && u.Role == users.RoleAdmin
 	if h.Settings != nil {
 		if st, err := h.Settings.Get(r.Context(), u.OrgID); err == nil {
 			resp.Language = st.Language

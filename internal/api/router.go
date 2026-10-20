@@ -46,6 +46,11 @@ type Deps struct {
 	// Public registra rotas sem sessão (webhooks recebidos).
 	Public     []func(mux *http.ServeMux)
 	SessionTTL time.Duration
+	// Mode é o modo da instalação: "standalone" (padrão) ou "multi-tenant". No standalone o admin acumula o perfil de
+	// plataforma e vê as funções de operação em /api/v1/platform/*.
+	Mode string
+	// TenantState devolve o estado do tenant (active, suspended...); sem ele vale "active".
+	TenantState func(ctx context.Context, tenantID string) string
 
 	// Mounts registram rotas adicionais em /api/v1 (a organização já está no contexto).
 	Mounts []func(mux *http.ServeMux, g Guards)
@@ -59,6 +64,27 @@ type Guards struct {
 	Manager func(http.Handler) http.Handler
 	// AppManager é o Manager das rotas {id} de um app: o admin de área só passa se o app for de uma área dele.
 	AppManager func(http.Handler) http.Handler
+	// Platform deixa passar quem opera a plataforma: no standalone, o admin do tenant único; no multi-tenant, ninguém
+	// nas rotas do tenant (a central é outro host e outra sessão).
+	Platform func(http.Handler) http.Handler
+}
+
+// mode devolve o modo da instalação, com "standalone" como padrão.
+func (d Deps) mode() string {
+	if d.Mode == "" {
+		return "standalone"
+	}
+	return d.Mode
+}
+
+// requirePlatform é o guarda das rotas /api/v1/platform/*.
+func requirePlatform(mode string) func(http.Handler) http.Handler {
+	if mode != "standalone" {
+		return func(http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.Forbidden()) })
+		}
+	}
+	return auth.RequireRole(users.RoleAdmin)
 }
 
 // Router é o http.Handler completo do Averitor.
@@ -84,9 +110,11 @@ func Router(d Deps) http.Handler {
 	api := http.NewServeMux()
 	api.Handle("GET /api/v1/me", auth.RequireAuth(http.HandlerFunc(h.me)))
 	api.Handle("PUT /api/v1/me/language", auth.RequireAuth(http.HandlerFunc(h.setLanguage)))
+	api.Handle("GET /api/v1/platform/info", auth.RequireAuth(requirePlatform(d.mode())(http.HandlerFunc(h.platformInfo))))
 	for _, m := range d.Mounts {
 		ag := &areaGuard{Areas: d.Areas, Apps: d.Apps}
-		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin), Manager: ag.manager, AppManager: ag.appManager})
+		m(api, Guards{Auth: auth.RequireAuth, Admin: auth.RequireRole(users.RoleAdmin), Manager: ag.manager, AppManager: ag.appManager,
+			Platform: func(next http.Handler) http.Handler { return auth.RequireAuth(requirePlatform(d.mode())(next)) }})
 	}
 	api.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.NotFound()) })
 	mux.Handle("/api/v1/", api)
