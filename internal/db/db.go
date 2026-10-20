@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -19,14 +21,51 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// DB separa escrita (uma conexão, que serializa as gravações) de leitura (várias conexões).
-type DB struct {
-	Write *sql.DB
-	Read  *sql.DB
+// Conn é o que os repositórios usam de *sql.DB. Um *sql.DB a satisfaz, e o roteador por tenant (Pool) também: ele escolhe o
+// arquivo do tenant pelo contexto e falha com ErrNoTenant quando o contexto não tem tenant.
+type Conn interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
+	Conn(ctx context.Context) (*sql.Conn, error)
+	Exec(query string, args ...any) (sql.Result, error)
+	Query(query string, args ...any) (*sql.Rows, error)
+	QueryRow(query string, args ...any) *sql.Row
+	Stats() sql.DBStats
+	Close() error
 }
 
-// Open abre o banco em path e aplica as migrações pendentes.
+var _ Conn = (*sql.DB)(nil)
+
+// DB separa escrita (uma conexão, que serializa as gravações) de leitura (várias conexões).
+type DB struct {
+	Write Conn
+	Read  Conn
+
+	migrations fs.FS
+	migDir     string
+}
+
+// Options ajusta o tamanho do banco aberto; o zero vale o padrão (4 conexões de leitura, 4 MB de cache cada).
+type Options struct {
+	ReadConns   int
+	ReadCacheKB int
+}
+
+// Open abre o banco em path e aplica as migrações embutidas pendentes.
 func Open(ctx context.Context, path string) (*DB, error) {
+	return OpenFS(ctx, path, migrationsFS, "migrations", Options{})
+}
+
+// OpenFS abre o banco em path e aplica as migrações de dir em fsys (a plataforma e o tenant têm esquemas diferentes).
+func OpenFS(ctx context.Context, path string, fsys fs.FS, dir string, opt Options) (*DB, error) {
+	if opt.ReadConns <= 0 {
+		opt.ReadConns = 4
+	}
+	if opt.ReadCacheKB <= 0 {
+		opt.ReadCacheKB = 4096
+	}
 	dsn := func(extra string) string {
 		return fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)%s", path, extra)
 	}
@@ -35,14 +74,14 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		return nil, err
 	}
 	w.SetMaxOpenConns(1)
-	r, err := sql.Open("sqlite", dsn("&_pragma=cache_size(-4096)"))
+	r, err := sql.Open("sqlite", dsn(fmt.Sprintf("&_pragma=cache_size(-%d)", opt.ReadCacheKB)))
 	if err != nil {
 		_ = w.Close()
 		return nil, err
 	}
-	r.SetMaxOpenConns(4)
+	r.SetMaxOpenConns(opt.ReadConns)
 
-	d := &DB{Write: w, Read: r}
+	d := &DB{Write: w, Read: r, migrations: fsys, migDir: dir}
 	if err := d.Migrate(ctx); err != nil {
 		_ = d.Close()
 		return nil, err
@@ -62,10 +101,14 @@ func (d *DB) Close() error {
 
 // Migrate aplica, em ordem, as migrações ainda não registradas em schema_migrations.
 func (d *DB) Migrate(ctx context.Context) error {
+	fsys, dir := d.migrations, d.migDir
+	if fsys == nil {
+		fsys, dir = migrationsFS, "migrations"
+	}
 	if _, err := d.Write.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
-	entries, err := migrationsFS.ReadDir("migrations")
+	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return err
 	}
@@ -85,7 +128,7 @@ func (d *DB) Migrate(ctx context.Context) error {
 		if exists > 0 {
 			continue
 		}
-		body, err := migrationsFS.ReadFile("migrations/" + name)
+		body, err := fs.ReadFile(fsys, path.Join(dir, name))
 		if err != nil {
 			return err
 		}

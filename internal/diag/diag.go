@@ -22,7 +22,7 @@ type Options struct {
 	Slow     time.Duration // acima disso a checagem vira aviso (padrão 1 s)
 	Timeout  time.Duration // checagem que passa disso é dada como travada (padrão 5 s)
 	Summary  time.Duration // cadência do resumo de saúde (padrão 1 min)
-	DBs      map[string]*sql.DB
+	DBs      map[string]interface{ Stats() sql.DBStats }
 	Probes   []Probe
 	Overview func() map[string]any
 }

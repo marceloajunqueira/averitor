@@ -483,7 +483,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 	queue.Start(ctx)
 	go diag.Watch(ctx, log, diag.Options{
-		DBs: map[string]*sql.DB{"banco_leitura": d.Read, "banco_escrita": d.Write},
+		DBs: map[string]interface{ Stats() sql.DBStats }{"banco_leitura": d.Read, "banco_escrita": d.Write},
 		Probes: []diag.Probe{
 			{Name: "banco-leitura", Run: func(ctx context.Context) error { var n int; return d.Read.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
 			{Name: "banco-escrita", Run: func(ctx context.Context) error { var n int; return d.Write.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},

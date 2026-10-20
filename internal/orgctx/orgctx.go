@@ -12,9 +12,9 @@ import (
 
 type ctxKey struct{}
 
-// With devolve um contexto que carrega orgID.
+// With devolve um contexto que carrega orgID e roteia o banco de tenant para ele.
 func With(ctx context.Context, orgID string) context.Context {
-	return context.WithValue(ctx, ctxKey{}, orgID)
+	return db.WithTenant(context.WithValue(ctx, ctxKey{}, orgID), orgID)
 }
 
 // ID devolve a organização do contexto.
