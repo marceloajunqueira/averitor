@@ -65,6 +65,10 @@ func TestHostDispatchByClass(t *testing.T) {
 			t.Errorf("%s = %d %q", host, rr.Code, rr.Body)
 		}
 	}
+	// o gateway fala com o Averitor pelo endereço interno: as rotas dele vão à central em qualquer host
+	if rr := get("averitor:8080", "/internal/gateway/snapshot"); rr.Body.String() != "central" {
+		t.Errorf("rota do gateway por host interno = %d %q", rr.Code, rr.Body)
+	}
 	// a saúde do contêiner responde em qualquer host
 	if rr := get("127.0.0.1:8080", "/healthz"); rr.Code != 200 || rr.Body.String() != "ok" {
 		t.Errorf("healthz = %d %q", rr.Code, rr.Body)

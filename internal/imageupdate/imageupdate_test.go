@@ -57,11 +57,25 @@ func TestCheckRecordsUpdatesSkipsMissingAndKeepsLastUpdate(t *testing.T) {
 
 func TestCheckRefusesWhileAnotherRuns(t *testing.T) {
 	s := &Service{}
-	if !s.begin() {
+	if !s.begin("org") {
 		t.Fatal("a primeira verificação deve começar")
 	}
-	if s.begin() || !errors.Is(s.Check(context.Background(), "org"), ErrBusy) || s.Trigger("org") {
+	if s.begin("org") || !errors.Is(s.Check(context.Background(), "org"), ErrBusy) || s.Trigger("org") {
 		t.Fatal("com uma verificação em andamento, as outras são recusadas")
 	}
-	s.end()
+	s.end("org")
+}
+
+func TestACheckInOneOrganizationDoesNotBlockAnother(t *testing.T) {
+	s := &Service{}
+	if !s.begin("a") || !s.begin("b") {
+		t.Fatal("organizações diferentes verificam ao mesmo tempo")
+	}
+	if s.begin("a") {
+		t.Error("a mesma organização não pode ter duas verificações")
+	}
+	s.end("a")
+	if !s.begin("a") {
+		t.Error("depois de terminar, a organização pode verificar de novo")
+	}
 }

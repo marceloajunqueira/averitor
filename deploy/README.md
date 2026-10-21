@@ -164,7 +164,7 @@ gravado em `platform.db` na primeira subida.
    central registra cada ação de super admin.
 
 Com o **gateway**: o snapshot passa a juntar os apps de todos os tenants e cada rota leva o endereço do portal do tenant, onde a
-pessoa faz o login do app. O gateway lê o snapshot do endereço da central (`GATEWAY_CONTROL_URL`).
+pessoa faz o login do app. O gateway continua lendo o snapshot pelo endereço interno (`GATEWAY_CONTROL_URL=http://averitor:8080`): as rotas `/internal/gateway/*` respondem em qualquer host (exigem o token). Um app nunca pode ocupar o host de um portal nem o de outro tenant: a rota é descartada e o log avisa.
 
 O proxy de IA (`AI_PROXY=1`) serve todos os tenants: a credencial do ambiente identifica o tenant, e o consumo de cada um vai para o
 banco dele.

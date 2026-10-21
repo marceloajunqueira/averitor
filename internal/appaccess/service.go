@@ -39,6 +39,10 @@ type Service struct {
 	OnChange func(orgID, appID string)
 	// ProviderName (opcional) diz quem controla o acesso: "cloudflare", "gateway" ou "" se ninguém.
 	ProviderName func(ctx context.Context, orgID string) string
+	// Reserved (multi-tenant) devolve os hosts de portal (central e tenants), que nenhum app pode ocupar; OnConflict (opcional)
+	// é avisado de cada rota descartada por conflito de host.
+	Reserved   func(ctx context.Context) map[string]bool
+	OnConflict func(host, tenantA, tenantB string)
 	// PollEvery é de quanto em quanto tempo a espera longa do snapshot reavalia o acesso (padrão 2 s).
 	PollEvery time.Duration
 
@@ -162,9 +166,16 @@ type TenantRoute struct {
 }
 
 // SnapshotAll une o acesso dos apps de todos os tenants e os hosts de portal (central e tenants) num snapshot só; a versão
-// sobe quando muda qualquer tenant. Um host repetido entre tenants fica com o primeiro (a lista deve vir ordenada por id).
+// sobe quando muda qualquer tenant. O host de um app nunca pode ser o de um portal (Reserved) nem o de um app de outro tenant:
+// em ambos os casos a rota é descartada (nos dois tenants, quando o conflito é entre apps) e OnConflict é avisado, para um tenant
+// não sequestrar o tráfego de outro nem da central.
 func (s *Service) SnapshotAll(ctx context.Context, tenants []TenantRoute, portals map[string]gateway.PortalRoute) (*gateway.Snapshot, string, error) {
 	all := &gateway.Snapshot{GeneratedAt: time.Now().UTC().Format(time.RFC3339), Routes: map[string]gateway.Route{}, Portals: portals}
+	var reserved map[string]bool
+	if s.Reserved != nil {
+		reserved = s.Reserved(ctx)
+	}
+	conflicts := map[string]bool{}
 	for _, t := range tenants {
 		tctx := orgctx.With(ctx, t.ID)
 		snap, err := s.build(tctx, t.ID)
@@ -178,14 +189,29 @@ func (s *Service) SnapshotAll(ctx context.Context, tenants []TenantRoute, portal
 			all.RevocationMinutes = snap.RevocationMinutes
 		}
 		for host, r := range snap.Routes {
-			if _, dup := all.Routes[host]; dup {
+			if reserved[host] {
+				s.conflict(host, t.ID, "portal")
+				continue
+			}
+			if prev, dup := all.Routes[host]; dup {
+				conflicts[host] = true
+				s.conflict(host, prev.TenantID, t.ID)
 				continue
 			}
 			r.TenantID, r.Suspended, r.Console = t.ID, t.Suspended, t.Console
 			all.Routes[host] = r
 		}
 	}
+	for host := range conflicts {
+		delete(all.Routes, host)
+	}
 	return s.stamp(all)
+}
+
+func (s *Service) conflict(host string, a, b string) {
+	if s.OnConflict != nil {
+		s.OnConflict(host, a, b)
+	}
 }
 
 func (s *Service) emails(ctx context.Context, q string, args ...any) ([]string, error) {

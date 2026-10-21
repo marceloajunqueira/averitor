@@ -28,6 +28,12 @@ func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 		return
 	}
+	// o gateway busca o snapshot e envia o heartbeat pelo endereço interno do Averitor (o Host não é o da central); as rotas
+	// exigem o bearer do gateway e só existem no roteador da central
+	if strings.HasPrefix(r.URL.Path, "/internal/gateway/") && d.Central != nil {
+		d.Central.ServeHTTP(w, r)
+		return
+	}
 	class, ref := d.Index.Classify(r.Host)
 	switch class {
 	case platform.ClassCentral:

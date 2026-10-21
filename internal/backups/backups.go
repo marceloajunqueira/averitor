@@ -152,9 +152,10 @@ func (s *Service) busyOp(appID string) string {
 	return s.busy[appID]
 }
 
-func (s *Service) record(orgID, actorID, action, appID string, details map[string]any) {
+// record audita no contexto de quem pediu, para a marca de "suporte da plataforma" não se perder no trabalho em segundo plano.
+func (s *Service) record(ctx context.Context, orgID, actorID, action, appID string, details map[string]any) {
 	if s.Audit != nil {
-		_ = s.Audit.Record(context.WithoutCancel(s.baseCtx(orgID)), audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, TargetType: "app", TargetID: appID, Details: details})
+		_ = s.Audit.Record(context.WithoutCancel(ctx), audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, TargetType: "app", TargetID: appID, Details: details})
 	}
 }
 
@@ -268,10 +269,13 @@ func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, erro
 }
 
 // run executa fn em segundo plano com o app marcado como ocupado; falha vira log e alerta.
-func (s *Service) run(app *apps.App, op string, fn func(ctx context.Context) error) {
+func (s *Service) run(req context.Context, app *apps.App, op string, fn func(ctx context.Context) error) {
+	bg := s.baseCtx(app.OrgID)
+	if email, ok := audit.SupportFrom(req); ok {
+		bg = audit.WithSupport(bg, email)
+	}
 	go func() {
 		defer s.end(app.ID)
-		bg := s.baseCtx(app.OrgID)
 		if err := fn(bg); err != nil && bg.Err() == nil {
 			s.log().Error("backup falhou", "app", app.Name, "op", op, "err", err)
 			s.alertFailed(bg, app)
@@ -288,12 +292,12 @@ func (s *Service) StartBackup(ctx context.Context, orgID, actorID, appID string)
 	if !s.begin(app.ID, OpBackup) {
 		return ErrBusy
 	}
-	s.run(app, OpBackup, func(ctx context.Context) error {
+	s.run(ctx, app, OpBackup, func(ctx context.Context) error {
 		b, err := s.create(ctx, app.ID, KindManual)
 		if err != nil {
 			return err
 		}
-		s.record(orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes})
+		s.record(ctx, orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes})
 		return nil
 	})
 	return nil
@@ -318,7 +322,7 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 	if !s.begin(app.ID, OpRestore) {
 		return ErrBusy
 	}
-	s.run(app, OpRestore, func(ctx context.Context) error {
+	s.run(ctx, app, OpRestore, func(ctx context.Context) error {
 		err := s.Stopper.WithStopped(ctx, orgID, actorID, app.ID, "backup_restore", func(ctx context.Context) error {
 			if _, err := s.create(ctx, app.ID, KindPreRestore); err != nil {
 				return fmt.Errorf("backup de segurança antes de restaurar: %w", err)
@@ -328,7 +332,7 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 		if err != nil {
 			return err
 		}
-		s.record(orgID, actorID, "backup.restore", app.ID, map[string]any{"name": name})
+		s.record(ctx, orgID, actorID, "backup.restore", app.ID, map[string]any{"name": name})
 		return nil
 	})
 	return nil
@@ -353,7 +357,7 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, appID, name string
 		}
 		return err
 	}
-	s.record(orgID, actorID, "backup.delete", app.ID, map[string]any{"name": name})
+	s.record(ctx, orgID, actorID, "backup.delete", app.ID, map[string]any{"name": name})
 	return nil
 }
 

@@ -45,7 +45,7 @@ type Service struct {
 	Ctx context.Context
 
 	mu       sync.Mutex
-	checking bool
+	checking map[string]bool // por organização: no multi-tenant a verificação de um tenant não bloqueia a dos outros
 }
 
 // ErrBusy indica que já há uma verificação em andamento.
@@ -87,40 +87,43 @@ func (s *Service) Status(ctx context.Context, orgID string) (Status, error) {
 		return Status{}, err
 	}
 	s.mu.Lock()
-	st.Checking = s.checking
+	st.Checking = s.checking[orgID]
 	s.mu.Unlock()
 	return st, nil
 }
 
-func (s *Service) begin() bool {
+func (s *Service) begin(orgID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.checking {
+	if s.checking[orgID] {
 		return false
 	}
-	s.checking = true
+	if s.checking == nil {
+		s.checking = map[string]bool{}
+	}
+	s.checking[orgID] = true
 	return true
 }
 
-func (s *Service) end() {
+func (s *Service) end(orgID string) {
 	s.mu.Lock()
-	s.checking = false
+	delete(s.checking, orgID)
 	s.mu.Unlock()
 }
 
 // Check baixa a versão mais recente de cada imagem em uso e grava o resultado. Os ambientes já ligados continuam com a
 // imagem antiga; os que ligarem depois usam a nova.
 func (s *Service) Check(ctx context.Context, orgID string) error {
-	if !s.begin() {
+	if !s.begin(orgID) {
 		return ErrBusy
 	}
-	defer s.end()
+	defer s.end(orgID)
 	return s.run(ctx, orgID)
 }
 
 // Trigger inicia a verificação em segundo plano e devolve false se já havia uma em andamento.
 func (s *Service) Trigger(orgID string) bool {
-	if !s.begin() {
+	if !s.begin(orgID) {
 		return false
 	}
 	ctx := s.Ctx
@@ -129,7 +132,7 @@ func (s *Service) Trigger(orgID string) bool {
 	}
 	ctx = orgctx.With(ctx, orgID) // a verificação grava no banco do tenant
 	go func() {
-		defer s.end()
+		defer s.end(orgID)
 		_ = s.run(ctx, orgID)
 	}()
 	return true

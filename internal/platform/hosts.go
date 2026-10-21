@@ -121,6 +121,20 @@ func (h *HostIndex) PrimaryFor(tenantID string) string {
 	return h.primary[tenantID]
 }
 
+// Hosts devolve todos os endereços de portal conhecidos: o da central e os dos tenants (inclusive os antigos que ainda redirecionam).
+func (h *HostIndex) Hosts() map[string]bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	out := make(map[string]bool, len(h.hosts)+1)
+	for host := range h.hosts {
+		out[host] = true
+	}
+	if h.central != "" {
+		out[h.central] = true
+	}
+	return out
+}
+
 // StateOf devolve o estado do tenant ("" se o índice não o conhece).
 func (h *HostIndex) StateOf(tenantID string) string {
 	h.mu.RLock()

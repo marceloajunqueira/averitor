@@ -524,6 +524,10 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		deps.TenantState = func(_ context.Context, id string) string { return rt.Hosts.StateOf(id) }
 		support := &platform.Support{DB: rt.Plat}
 		deps.Support, deps.Audit = support, auditRec
+		accessSvc.Reserved = func(context.Context) map[string]bool { return rt.Hosts.Hosts() }
+		accessSvc.OnConflict = func(host, a, b string) {
+			log.Warn("rota de app descartada do snapshot do gateway: o host é de um portal ou de outro tenant", "host", host, "tenant", a, "outro", b)
+		}
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}

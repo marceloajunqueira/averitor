@@ -12,6 +12,7 @@ import (
 
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/runtime/docker"
 	"github.com/averitor/averitor/internal/settings"
 )
@@ -32,7 +33,7 @@ type Collector struct {
 	mu        sync.Mutex
 	lastMin   map[string]string    // chave -> minuto da última amostra gravada
 	lastCPU   map[string]cpuSample // chave -> última leitura de CPU acumulada
-	lastPrune time.Time
+	lastPrune map[string]time.Time
 }
 
 type cpuSample struct {
@@ -64,6 +65,7 @@ func (c *Collector) Collect(ctx context.Context) error {
 	if c.lastMin == nil {
 		c.lastMin, c.lastCPU = map[string]string{}, map[string]cpuSample{}
 	}
+	tenant, _ := orgctx.ID(ctx) // no multi-tenant a amostra do servidor e a poda valem por tenant (cada banco tem as suas)
 	now := c.now().UTC()
 	minute := now.Format("2006-01-02T15:04")
 	ts := now.Format(time.RFC3339Nano)
@@ -74,8 +76,8 @@ func (c *Collector) Collect(ctx context.Context) error {
 	}
 	if rss, cpu, err := read(); err == nil {
 		m := c.millicores("server", cpu, now)
-		if c.lastMin["server"] != minute {
-			c.lastMin["server"] = minute
+		if c.lastMin["server/"+tenant] != minute {
+			c.lastMin["server/"+tenant] = minute
 			if _, err := c.DB.Write.ExecContext(ctx, `INSERT INTO metrics_samples (ts, scope, workspace_id, mem_bytes, cpu_millis, disk_bytes) VALUES (?, 'server', NULL, ?, ?, 0)`, ts, rss, m); err != nil {
 				return err
 			}
@@ -113,7 +115,7 @@ func (c *Collector) Collect(ctx context.Context) error {
 				return err
 			}
 		}
-		if err := c.prune(ctx, org, now); err != nil {
+		if err := c.prune(ctx, tenant, org, now); err != nil {
 			return err
 		}
 	}
@@ -121,8 +123,8 @@ func (c *Collector) Collect(ctx context.Context) error {
 }
 
 // prune apaga as amostras mais antigas que a retenção (no máximo uma vez por hora).
-func (c *Collector) prune(ctx context.Context, orgID string, now time.Time) error {
-	if now.Sub(c.lastPrune) < time.Hour {
+func (c *Collector) prune(ctx context.Context, tenant, orgID string, now time.Time) error {
+	if now.Sub(c.lastPrune[tenant]) < time.Hour {
 		return nil
 	}
 	st, err := c.Settings.Get(ctx, orgID)
@@ -133,7 +135,10 @@ func (c *Collector) prune(ctx context.Context, orgID string, now time.Time) erro
 	if _, err := c.DB.Write.ExecContext(ctx, `DELETE FROM metrics_samples WHERE ts < ?`, cutoff); err != nil {
 		return err
 	}
-	c.lastPrune = now
+	if c.lastPrune == nil {
+		c.lastPrune = map[string]time.Time{}
+	}
+	c.lastPrune[tenant] = now
 	return nil
 }
 
