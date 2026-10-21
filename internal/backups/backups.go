@@ -21,6 +21,7 @@ import (
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/settings"
 )
 
@@ -117,11 +118,13 @@ func (s *Service) log() *slog.Logger {
 	return slog.Default()
 }
 
-func (s *Service) baseCtx() context.Context {
+// baseCtx é o contexto do servidor com o tenant do app: o trabalho em segundo plano acessa o banco dele.
+func (s *Service) baseCtx(orgID string) context.Context {
+	base := context.Background()
 	if s.Ctx != nil {
-		return s.Ctx
+		base = s.Ctx
 	}
-	return context.Background()
+	return orgctx.With(base, orgID)
 }
 
 func (s *Service) begin(appID, op string) bool {
@@ -151,7 +154,7 @@ func (s *Service) busyOp(appID string) string {
 
 func (s *Service) record(orgID, actorID, action, appID string, details map[string]any) {
 	if s.Audit != nil {
-		_ = s.Audit.Record(context.WithoutCancel(s.baseCtx()), audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, TargetType: "app", TargetID: appID, Details: details})
+		_ = s.Audit.Record(context.WithoutCancel(s.baseCtx(orgID)), audit.Entry{OrgID: orgID, ActorID: actorID, Action: action, TargetType: "app", TargetID: appID, Details: details})
 	}
 }
 
@@ -268,9 +271,10 @@ func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, erro
 func (s *Service) run(app *apps.App, op string, fn func(ctx context.Context) error) {
 	go func() {
 		defer s.end(app.ID)
-		if err := fn(s.baseCtx()); err != nil && s.baseCtx().Err() == nil {
+		bg := s.baseCtx(app.OrgID)
+		if err := fn(bg); err != nil && bg.Err() == nil {
 			s.log().Error("backup falhou", "app", app.Name, "op", op, "err", err)
-			s.alertFailed(s.baseCtx(), app)
+			s.alertFailed(bg, app)
 		}
 	}()
 }

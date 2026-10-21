@@ -173,9 +173,16 @@ func TestConvertKeepsEveryRowAndGivesSuperAdminToWhoConvertedAndTheFixedList(t *
 	if apps != before["apps"] {
 		t.Errorf("backup: %d apps", apps)
 	}
-	// a instalação só sobe quando o modo estiver liberado (isso ainda não existe nesta versão)
-	if _, err := platform.Boot(ctx, e.cfg, slog.New(slog.NewTextHandler(io.Discard, nil))); !errors.Is(err, platform.ErrMultiTenantNotReady) {
-		t.Errorf("subir depois de converter = %v", err)
+	// depois de converter, a instalação sobe em multi-tenant com PUBLIC_URL apontando para a central
+	cfg := *e.cfg
+	cfg.PublicURL = "https://central.acme.com"
+	rt, err := platform.Boot(ctx, &cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("subir depois de converter = %v", err)
+	}
+	defer rt.Close()
+	if rt.Mode != platform.MultiTenant || len(rt.TenantIDs(ctx)) != 1 || rt.TenantIDs(ctx)[0] != e.inst.OrgID {
+		t.Errorf("modo %q, tenants %v", rt.Mode, rt.TenantIDs(ctx))
 	}
 }
 
@@ -233,14 +240,14 @@ func TestConvertDryRunAndGuards(t *testing.T) {
 		t.Fatalf("dry-run = %+v %v", rep, err)
 	}
 	e.untouched(t)
-	// de verdade, só quando esta versão souber subir o modo multi-tenant
+	// de verdade, só com a conversão liberada (Ready)
 	o.DryRun = false
 	if _, err := e.conv.Convert(ctx, o); !errors.Is(err, platform.ErrConvertNotReady) {
 		t.Fatalf("conversão de verdade sem o modo liberado = %v", err)
 	}
 	e.untouched(t)
-	if platform.MultiTenantSupported {
-		t.Error("MultiTenantSupported só pode virar verdadeiro junto com a subida do modo multi-tenant")
+	if !platform.MultiTenantSupported {
+		t.Error("esta versão sobe o modo multi-tenant: MultiTenantSupported deve ser verdadeiro")
 	}
 	// converter de novo uma instalação já convertida é recusado
 	e.conv.Ready = true

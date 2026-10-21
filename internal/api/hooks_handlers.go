@@ -25,6 +25,9 @@ import (
 type HooksAPI struct {
 	Apps      *apps.Repo
 	MasterKey []byte
+	// MasterKeysFor devolve as chaves que valem para o tenant do contexto (multi-tenant: a dele e, se veio de uma instalação
+	// standalone, a chave antiga com que os webhooks já cadastrados foram assinados); sem ele vale MasterKey.
+	MasterKeysFor func(ctx context.Context) [][]byte
 	// Pushes registra o push e a auditoria; Pubs abre e acompanha a publicação; Env detecta as variáveis novas (opcional).
 	Pushes *pushes.Service
 	Pubs   *publications.Service
@@ -57,11 +60,27 @@ func validSignature(secret string, body []byte, r *http.Request) bool {
 	return false
 }
 
-func (h *HooksAPI) ctx() context.Context {
-	if h.Ctx != nil {
-		return h.Ctx
+// validFor confere a assinatura com cada chave do tenant.
+func (h *HooksAPI) validFor(ctx context.Context, appID string, body []byte, r *http.Request) bool {
+	keys := [][]byte{h.MasterKey}
+	if h.MasterKeysFor != nil {
+		keys = h.MasterKeysFor(ctx)
 	}
-	return context.Background()
+	for _, k := range keys {
+		if validSignature(provisioning.HookSecret(k, appID), body, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// ctxFor devolve o contexto do servidor com o tenant da requisição: o acompanhamento da publicação continua depois da resposta.
+func (h *HooksAPI) ctxFor(orgID string) context.Context {
+	base := context.Background()
+	if h.Ctx != nil {
+		base = h.Ctx
+	}
+	return orgctx.With(base, orgID)
 }
 
 func (h *HooksAPI) warn(msg string, args ...any) {
@@ -82,7 +101,7 @@ func (h *HooksAPI) repoHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	appID := r.PathValue("appId")
-	if !validSignature(provisioning.HookSecret(h.MasterKey, appID), body, r) {
+	if !h.validFor(r.Context(), appID, body, r) {
 		apierr.Write(w, apierr.Unauthorized())
 		return
 	}
@@ -158,17 +177,18 @@ func (h *HooksAPI) publishPush(ctx context.Context, app *apps.App, t *publicatio
 			return
 		}
 	}
+	bg := h.ctxFor(app.OrgID)
 	go func() {
 		if deploy {
-			if err := t.Publisher.Deploy(h.ctx(), t.Remote); err != nil {
-				if h.ctx().Err() == nil {
+			if err := t.Publisher.Deploy(bg, t.Remote); err != nil {
+				if bg.Err() == nil {
 					h.warn("não foi possível pedir a publicação ao destino", "app", app.ID, "err", err)
-					h.Pubs.Fail(context.WithoutCancel(ctx), pub, providers.StageQueued, "Não foi possível pedir a publicação ao destino: "+providers.Redact(err.Error()))
+					h.Pubs.Fail(context.WithoutCancel(bg), pub, providers.StageQueued, "Não foi possível pedir a publicação ao destino: "+providers.Redact(err.Error()))
 				}
 				return
 			}
 		}
-		if err := h.Pubs.Track(h.ctx(), t, pub.ID, false); err != nil && !errors.Is(err, context.Canceled) && h.ctx().Err() == nil {
+		if err := h.Pubs.Track(bg, t, pub.ID, false); err != nil && !errors.Is(err, context.Canceled) && bg.Err() == nil {
 			h.warn("acompanhamento da publicação terminou com erro", "app", app.ID, "err", err)
 		}
 	}()

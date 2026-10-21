@@ -54,8 +54,10 @@ type HostIndex struct {
 	central string
 	now     func() time.Time
 
-	mu    sync.RWMutex
-	hosts map[string]hostEntry
+	mu      sync.RWMutex
+	hosts   map[string]hostEntry
+	primary map[string]string // tenant → endereço principal
+	states  map[string]string // tenant → estado
 }
 
 // NewHostIndex cria o índice; centralHost é o host da central (host de PUBLIC_URL), vazio no standalone.
@@ -83,6 +85,7 @@ func (h *HostIndex) Reload(ctx context.Context) error {
 	}
 	defer rows.Close()
 	next := map[string]hostEntry{}
+	primaries, states := map[string]string{}, map[string]string{}
 	for rows.Next() {
 		var host, kind, id, slug, name, state, primary string
 		var expires *string
@@ -97,14 +100,32 @@ func (h *HostIndex) Reload(ctx context.Context) error {
 			}
 		}
 		next[NormalizeHost(host)] = e
+		states[id] = state
+		if kind == "primary" {
+			primaries[id] = NormalizeHost(host)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	h.mu.Lock()
-	h.hosts = next
+	h.hosts, h.primary, h.states = next, primaries, states
 	h.mu.Unlock()
 	return nil
+}
+
+// PrimaryFor devolve o endereço principal do tenant ("" se não tiver).
+func (h *HostIndex) PrimaryFor(tenantID string) string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.primary[tenantID]
+}
+
+// StateOf devolve o estado do tenant ("" se o índice não o conhece).
+func (h *HostIndex) StateOf(tenantID string) string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.states[tenantID]
 }
 
 // Classify diz de quem é o host; para tenants devolve também a referência. Alias vencido conta como desconhecido.

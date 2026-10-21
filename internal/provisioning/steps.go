@@ -47,6 +47,10 @@ type StepDeps struct {
 	Users     *users.Store
 	PublicURL string // endereço do Averitor, usado no webhook de varredura
 	MasterKey []byte
+	// PublicURLFor e MasterKeyFor valem no lugar dos dois campos acima quando o tenant do contexto tem endereço e chave
+	// próprios (multi-tenant).
+	PublicURLFor func(ctx context.Context) string
+	MasterKeyFor func(ctx context.Context) []byte
 	// DefaultImage é a imagem do ambiente das Receitas que não definem a própria; ImageFor (opcional) escolhe a do agente.
 	DefaultImage string
 	ImageFor     func(suffix string) string
@@ -407,13 +411,20 @@ func (d *StepDeps) webhooks(ctx context.Context, env *Env) (map[string]any, erro
 		}
 	}
 	conn := repo.Name()
-	if d.PublicURL != "" {
-		scan := strings.TrimRight(d.PublicURL, "/") + "/hooks/repo/" + url.PathEscape(conn) + "/" + url.PathEscape(env.App.ID)
-		if err := repo.EnsureWebhook(ctx, rr, providers.Webhook{URL: scan, Secret: HookSecret(d.MasterKey, env.App.ID), Events: []string{"push"}}); err != nil {
+	publicURL, masterKey := d.PublicURL, d.MasterKey
+	if d.PublicURLFor != nil {
+		publicURL = d.PublicURLFor(ctx)
+	}
+	if d.MasterKeyFor != nil {
+		masterKey = d.MasterKeyFor(ctx)
+	}
+	if publicURL != "" {
+		scan := strings.TrimRight(publicURL, "/") + "/hooks/repo/" + url.PathEscape(conn) + "/" + url.PathEscape(env.App.ID)
+		if err := repo.EnsureWebhook(ctx, rr, providers.Webhook{URL: scan, Secret: HookSecret(masterKey, env.App.ID), Events: []string{"push"}}); err != nil {
 			return nil, err
 		}
 	}
-	return map[string]any{"deploy": deploy, "scan": d.PublicURL != ""}, nil
+	return map[string]any{"deploy": deploy, "scan": publicURL != ""}, nil
 }
 
 func (d *StepDeps) firstPublication(ctx context.Context, env *Env) (map[string]any, error) {

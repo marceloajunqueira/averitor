@@ -145,7 +145,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			sess, _ = s.Keys.VerifyCookie(c.Value, host, s.now())
 		}
 		if sess == nil {
-			s.askLogin(w, r, host)
+			s.askLogin(w, r, host, route.Console)
 			return
 		}
 		if !s.Store.Allowed(host, sess.Email) {
@@ -265,17 +265,20 @@ func wantsJSON(r *http.Request) bool {
 }
 
 // loginURL monta o endereço de login do Averitor para o host e o caminho pedidos.
-func (s *Server) loginURL(host, rd string) (string, error) {
+func (s *Server) loginURL(host, rd, console string) (string, error) {
 	st, err := s.Keys.SignState(host, rd, s.now())
 	if err != nil {
 		return "", err
 	}
 	q := url.Values{"host": {host}, "rd": {SafeRD(rd)}, "st": {st}}
-	return strings.TrimRight(s.ConsoleURL, "/") + "/apps-auth/start?" + q.Encode(), nil
+	if console == "" {
+		console = s.ConsoleURL
+	}
+	return strings.TrimRight(console, "/") + "/apps-auth/start?" + q.Encode(), nil
 }
 
-func (s *Server) askLogin(w http.ResponseWriter, r *http.Request, host string) {
-	login, err := s.loginURL(host, r.URL.RequestURI())
+func (s *Server) askLogin(w http.ResponseWriter, r *http.Request, host, console string) {
+	login, err := s.loginURL(host, r.URL.RequestURI(), console)
 	if err != nil {
 		http.Error(w, "", http.StatusInternalServerError)
 		return

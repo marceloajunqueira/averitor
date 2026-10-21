@@ -157,6 +157,8 @@ func (s *Service) build(ctx context.Context, orgID string) (*gateway.Snapshot, e
 type TenantRoute struct {
 	ID        string
 	Suspended bool
+	// Console é o endereço do portal do tenant, onde a pessoa faz o login dos apps dele.
+	Console string
 }
 
 // SnapshotAll une o acesso dos apps de todos os tenants e os hosts de portal (central e tenants) num snapshot só; a versão
@@ -179,7 +181,7 @@ func (s *Service) SnapshotAll(ctx context.Context, tenants []TenantRoute, portal
 			if _, dup := all.Routes[host]; dup {
 				continue
 			}
-			r.TenantID, r.Suspended = t.ID, t.Suspended
+			r.TenantID, r.Suspended, r.Console = t.ID, t.Suspended, t.Console
 			all.Routes[host] = r
 		}
 	}

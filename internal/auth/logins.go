@@ -108,6 +108,9 @@ const discoveryTimeout = 15 * time.Second
 type ConnLogins struct {
 	Conns       ConnectionSource
 	RedirectURL string // endereço de retorno do Averitor (/auth/callback)
+	// RedirectFor devolve o endereço de retorno do tenant do contexto (multi-tenant: cada tenant tem o próprio subdomínio);
+	// sem ele vale RedirectURL.
+	RedirectFor func(ctx context.Context) string
 	// ForApps marca a instância do login dos apps publicados (retorno em /apps-auth/callback, sem guardar o token do Git).
 	ForApps bool
 
@@ -157,7 +160,11 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 	}
 	sum := sha256.Sum256([]byte(secret))
 	keep := cfg.GitAccess && !l.ForApps
-	fp := c.Provider + "|" + cfg.Issuer + "|" + cfg.BaseURL + "|" + cfg.ClientID + "|" + hex.EncodeToString(sum[:]) + "|" + fmt.Sprint(keep)
+	redirect := l.RedirectURL
+	if l.RedirectFor != nil {
+		redirect = l.RedirectFor(ctx)
+	}
+	fp := redirect + "|" + c.Provider + "|" + cfg.Issuer + "|" + cfg.BaseURL + "|" + cfg.ClientID + "|" + hex.EncodeToString(sum[:]) + "|" + fmt.Sprint(keep)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -166,11 +173,11 @@ func (l *ConnLogins) Provider(ctx context.Context, orgID, id string) (IdentityPr
 	}
 	var idp IdentityProvider
 	if c.Provider == "github" {
-		idp = NewGitHubOAuth(cfg.ClientID, secret, cfg.BaseURL, l.RedirectURL)
+		idp = NewGitHubOAuth(cfg.ClientID, secret, cfg.BaseURL, redirect)
 	} else {
 		dctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 		defer cancel()
-		o, err := NewOIDC(dctx, config.OIDC{Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: secret}, l.RedirectURL)
+		o, err := NewOIDC(dctx, config.OIDC{Issuer: cfg.Issuer, ClientID: cfg.ClientID, ClientSecret: secret}, redirect)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/averitor/averitor/internal/alerts"
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/settings"
 )
@@ -69,11 +70,13 @@ func (s *Service) restartWait() time.Duration {
 	return 90 * time.Second
 }
 
-func (s *Service) ctx() context.Context {
+// ctxFor é o contexto do servidor com o tenant da publicação: o acompanhamento em segundo plano acessa o banco dele.
+func (s *Service) ctxFor(orgID string) context.Context {
+	base := context.Background()
 	if s.Ctx != nil {
-		return s.Ctx
+		base = s.Ctx
 	}
-	return context.Background()
+	return orgctx.With(base, orgID)
 }
 
 func (s *Service) logWarn(msg string, args ...any) {
@@ -122,8 +125,9 @@ func (s *Service) Fail(ctx context.Context, p *Publication, stage, message strin
 // Start acompanha a publicação em segundo plano até o resultado. restartOnly vale para reinício e aplicação de variáveis:
 // se o destino não abrir uma publicação, o reinício é dado por concluído.
 func (s *Service) Start(t *Target, p *Publication, restartOnly bool) {
+	bg := s.ctxFor(p.OrgID)
 	go func() {
-		if err := s.Track(s.ctx(), t, p.ID, restartOnly); err != nil && s.ctx().Err() == nil {
+		if err := s.Track(bg, t, p.ID, restartOnly); err != nil && bg.Err() == nil {
 			s.logWarn("acompanhamento da publicação terminou com erro", "app", p.AppID, "publication", p.ID, "err", err)
 		}
 	}()

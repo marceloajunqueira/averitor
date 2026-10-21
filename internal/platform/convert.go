@@ -16,14 +16,14 @@ import (
 	"github.com/averitor/averitor/internal/secrets"
 )
 
-// MultiTenantSupported diz se esta versão sobe uma instalação em modo multi-tenant. Enquanto for falso, a conversão só aceita
-// DryRun: converter de verdade deixaria a instalação num modo que ainda não inicia.
-const MultiTenantSupported = false
+// MultiTenantSupported diz se esta versão sobe uma instalação em modo multi-tenant. Se for falso, a conversão só aceita
+// DryRun: converter de verdade deixaria a instalação num modo que não inicia.
+const MultiTenantSupported = true
 
 // Erros da conversão; todos acontecem antes de qualquer gravação.
 var (
 	ErrAlreadyMulti    = errors.New("esta instalação já é multi-tenant")
-	ErrConvertNotReady = errors.New("o modo multi-tenant ainda não sobe nesta versão; só --dry-run está disponível")
+	ErrConvertNotReady = errors.New("esta versão não sobe o modo multi-tenant; só --dry-run está disponível")
 	ErrLoginNotTested  = errors.New("o login da central não passou no teste; nada foi alterado")
 	ErrCentralClash    = errors.New("o endereço da central não pode ser o do tenant nem o do endereço atual da instalação")
 	ErrNotOneTenant    = errors.New("a conversão exige uma instalação standalone com exatamente um tenant ativo")

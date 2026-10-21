@@ -84,6 +84,10 @@ type Config struct {
 	// AIProxy liga o proxy de IA (AI_PROXY=1): os ambientes que ligam depois recebem uma credencial do proxy no lugar da chave
 	// real, e o consumo de IA passa a ser medido. Desligado por padrão: nada muda para quem não o liga.
 	AIProxy bool
+	// PortalUpstream é o endereço, visto do gateway, do próprio Averitor (PORTAL_UPSTREAM, por exemplo http://averitor:8080). Com ele
+	// o snapshot do gateway inclui os hosts da central e dos tenants, e o gateway passa a encaminhá-los; sem ele o proxy do
+	// servidor (Traefik/Coolify) deve apontar esses domínios direto para o Averitor.
+	PortalUpstream string
 	// ServerProtectPercent é o valor inicial do limiar de proteção do servidor, em porcentagem de memória ou disco.
 	ServerProtectPercent int
 }
@@ -278,6 +282,14 @@ func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 		*errs = append(*errs, errors.New("TENANT_DB_OPEN deve ser um inteiro de pelo menos 2"))
 	} else {
 		c.TenantDBOpen = n
+	}
+
+	if u := strings.TrimRight(get("PORTAL_UPSTREAM", ""), "/"); u != "" {
+		if pu, err := url.Parse(u); err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" {
+			*errs = append(*errs, errors.New("PORTAL_UPSTREAM deve ser um endereço http:// ou https://"))
+		} else {
+			c.PortalUpstream = u
+		}
 	}
 
 	if p, err := strconv.Atoi(get("SERVER_PROTECT_PERCENT", "90")); err != nil || p < 50 || p > 99 {

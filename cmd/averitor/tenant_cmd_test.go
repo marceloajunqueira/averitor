@@ -185,7 +185,7 @@ func TestTenantExportAndImportCommandsRoundTripAStandaloneInstall(t *testing.T) 
 	}
 }
 
-func TestConvertCommandOnlyAllowsDryRunForNow(t *testing.T) {
+func TestConvertCommandValidatesTheCentralLoginBeforeChangingAnything(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	legacyfixture.Build(t, dir, bytes.Repeat([]byte{0x11}, 32))
@@ -220,8 +220,14 @@ func TestConvertCommandOnlyAllowsDryRunForNow(t *testing.T) {
 	if strings.Contains(out.String(), "s3gredo") {
 		t.Fatal("o relatório não pode conter o segredo do login")
 	}
-	if err := runConvert(ctx, args, &out, env); !errors.Is(err, platform.ErrConvertNotReady) {
-		t.Fatalf("a conversão de verdade deve ficar travada: %v", err)
+	// um login da central que não responde trava a conversão de verdade antes de qualquer gravação
+	badLogin := filepath.Join(t.TempDir(), "ruim.json")
+	if err := os.WriteFile(badLogin, []byte(`{"issuer":"http://127.0.0.1:1","clientId":"central","clientSecret":"s3gredo"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bad := []string{"--central-url", "https://admin.exemplo.com", "--slug", "matriz", "--by", "root@exemplo.com", "--login-provider", badLogin}
+	if err := runConvert(ctx, bad, &out, env); !errors.Is(err, platform.ErrLoginNotTested) {
+		t.Fatalf("a conversão com login que não responde deve ser recusada: %v", err)
 	}
 	if err := runConvert(ctx, []string{"--slug", "x"}, &out, env); err == nil || !strings.Contains(err.Error(), "uso:") {
 		t.Errorf("sem argumentos: %v", err)

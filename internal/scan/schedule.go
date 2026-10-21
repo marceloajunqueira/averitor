@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
 // ErrMemoryLimit indica que o subprocesso de análise passou do teto de memória e foi encerrado.
@@ -141,7 +143,7 @@ func (s *Service) Run(ctx context.Context, onError func(job string, err error)) 
 		case <-ctx.Done():
 			return
 		case j := <-s.queue:
-			err := s.Scan(ctx, j.orgID, j.appID, j.trigger)
+			err := s.Scan(orgctx.With(ctx, j.orgID), j.orgID, j.appID, j.trigger) // a análise acessa o banco do tenant
 			s.mu.Lock()
 			delete(s.pending, j.appID)
 			s.mu.Unlock()

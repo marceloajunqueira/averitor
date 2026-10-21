@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"testing"
 
 	"github.com/averitor/averitor/internal/config"
@@ -77,11 +78,68 @@ func TestBootIsIdempotentAcrossRestarts(t *testing.T) {
 	}
 }
 
-func TestBootRefusesMultiTenantModeForNow(t *testing.T) {
+func TestBootMultiTenantStartsWithoutATenantAndKnowsTheCentralHost(t *testing.T) {
 	cfg := testConfig(t.TempDir())
 	cfg.Mode = config.ModeMultiTenant
-	if _, err := Boot(context.Background(), cfg, quiet()); !errors.Is(err, ErrMultiTenantNotReady) {
-		t.Fatalf("erro = %v", err)
+	cfg.TenantDomain = "acme.com"
+	cfg.PublicURL = "https://central.acme.com"
+	rt, err := Boot(context.Background(), cfg, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	if rt.Mode != MultiTenant || rt.TenantID != "" {
+		t.Fatalf("modo = %q, tenant único = %q", rt.Mode, rt.TenantID)
+	}
+	if c, _ := rt.Hosts.Classify("central.acme.com"); c != ClassCentral {
+		t.Errorf("central = %v", c)
+	}
+	if _, err := rt.DB.Read.Query(`SELECT 1 FROM orgs`); err == nil {
+		t.Error("o banco roteado do multi-tenant não pode responder sem tenant no contexto")
+	}
+	if n := len(rt.TenantIDs(context.Background())); n != 0 {
+		t.Errorf("tenants ativos = %d", n)
+	}
+}
+
+func TestBootMultiTenantNeedsTheCentralAddressAndTheTenantDomain(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	cfg.Mode = config.ModeMultiTenant
+	cfg.TenantDomain = ""
+	if _, err := Boot(context.Background(), cfg, quiet()); err == nil {
+		t.Fatal("sem TENANT_DOMAIN deveria recusar")
+	}
+}
+
+func TestBootMultiTenantTakesAFailedMigrationOutWithoutStoppingTheOthers(t *testing.T) {
+	dir := t.TempDir()
+	cfg := testConfig(dir)
+	cfg.Mode = config.ModeMultiTenant
+	cfg.TenantDomain = "acme.com"
+	cfg.PublicURL = "https://central.acme.com"
+	rt, err := Boot(context.Background(), cfg, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"bom", "ruim"} {
+		if _, err := rt.Plat.Write.Exec(`INSERT INTO tenants (id, slug, name, state, created_at) VALUES (?, ?, ?, 'active', ?)`, id, id+"aaa", id, db.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(rt.Pool.Path("ruim"), 0o750); err != nil { // um diretório no lugar do arquivo do banco
+		t.Fatal(err)
+	}
+	_ = rt.Close()
+	again, err := Boot(context.Background(), cfg, quiet())
+	if err != nil {
+		t.Fatalf("um tenant com migração falha não pode derrubar a plataforma: %v", err)
+	}
+	defer again.Close()
+	var bom, ruim string
+	_ = again.Plat.Read.QueryRow(`SELECT state FROM tenants WHERE id = 'bom'`).Scan(&bom)
+	_ = again.Plat.Read.QueryRow(`SELECT state FROM tenants WHERE id = 'ruim'`).Scan(&ruim)
+	if bom != "active" || ruim != StateMigrationFailed {
+		t.Errorf("estados = %q e %q", bom, ruim)
 	}
 }
 

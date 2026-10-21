@@ -16,8 +16,8 @@ import (
 	"github.com/averitor/averitor/internal/secrets"
 )
 
-// ErrMultiTenantNotReady é devolvido enquanto o modo multi-tenant (central, subdomínios) não está disponível nesta versão.
-var ErrMultiTenantNotReady = errors.New("o modo multi-tenant ainda não está disponível nesta versão; use o modo standalone")
+// errNoCentralURL é devolvido quando o modo multi-tenant sobe sem domínio para os tenants.
+var errNoCentralURL = errors.New("o modo multi-tenant precisa de PUBLIC_URL (endereço da central) e TENANT_DOMAIN (domínio dos tenants)")
 
 // Runtime reúne o que o processo precisa da plataforma depois do arranque: os bancos, o modo, as chaves e os hosts.
 type Runtime struct {
@@ -62,9 +62,6 @@ func Boot(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Runtime, 
 	if rt.Mode, err = ResolveMode(ctx, plat, cfg.Mode); err != nil {
 		return fail(err)
 	}
-	if rt.Mode == MultiTenant {
-		return fail(ErrMultiTenantNotReady)
-	}
 	if rt.Keyring, err = secrets.NewKeyring(cfg.SecretKey); err != nil {
 		return fail(err)
 	}
@@ -74,6 +71,12 @@ func Boot(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Runtime, 
 	ids, err := rt.loadTenants(ctx)
 	if err != nil {
 		return fail(err)
+	}
+	if rt.Mode == MultiTenant {
+		if err := rt.bootMulti(ctx, ids, log); err != nil {
+			return fail(err)
+		}
+		return rt, nil
 	}
 	switch len(ids) {
 	case 0:
@@ -99,6 +102,42 @@ func Boot(ctx context.Context, cfg *config.Config, log *slog.Logger) (*Runtime, 
 		return fail(err)
 	}
 	return rt, nil
+}
+
+// bootMulti prepara o modo multi-tenant: migra o banco de cada tenant (um que falha vira migration_failed e sai do ar, sem
+// derrubar os outros), monta o banco roteado sem tenant padrão e o índice de hosts com o host da central.
+func (r *Runtime) bootMulti(ctx context.Context, ids []string, log *slog.Logger) error {
+	if r.Cfg.PublicURL == "" || r.Cfg.TenantDomain == "" {
+		return errNoCentralURL
+	}
+	for id, e := range r.Pool.MigrateAll(ctx, ids, 4) {
+		log.Error("a migração do banco do tenant falhou; ele fica fora do ar até ser corrigido", "tenant", id, "err", e)
+		if _, err := r.Plat.Write.ExecContext(ctx, `UPDATE tenants SET state = ? WHERE id = ? AND state IN ('active', 'suspended')`, StateMigrationFailed, id); err != nil {
+			return err
+		}
+	}
+	r.DB = r.Pool.DB()
+	r.Sealer = r.Keyring.Sealer()
+	_, centralHost := platformdb.DeriveSlugHost(r.Cfg.PublicURL)
+	r.Hosts = NewHostIndex(r.Plat, centralHost)
+	return r.Hosts.Reload(ctx)
+}
+
+// TenantIDs devolve os tenants ativos, que são os que recebem as tarefas periódicas.
+func (r *Runtime) TenantIDs(ctx context.Context) []string {
+	rows, err := r.Plat.Read.QueryContext(ctx, `SELECT id FROM tenants WHERE state = 'active' ORDER BY created_at`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // loadTenants lê os tenants vivos e as marcas de legado, e devolve os ids.

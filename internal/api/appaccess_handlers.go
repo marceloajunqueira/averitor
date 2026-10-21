@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -32,14 +33,18 @@ type AppAccessAPI struct {
 	// Syncer (opcional) leva a política ao provedor de acesso externo.
 	Syncer *appaccess.Syncer
 	// Token é o bearer das rotas internas; vazio desliga o fluxo inteiro (sem gateway configurado).
-	Token       string
-	Heartbeats  *appaccess.Heartbeats
-	PublicURL   string
-	Secure      bool
-	Audit       *audit.Recorder
-	Log         *slog.Logger
-	Now         func() time.Time
-	consoleName string
+	Token      string
+	Heartbeats *appaccess.Heartbeats
+	PublicURL  string
+	// Fetch monta o snapshot de todos os tenants (multi-tenant); sem ele o snapshot é o da organização da requisição.
+	Fetch func(ctx context.Context) (*gateway.Snapshot, string, error)
+	// PublicURLFor devolve o endereço do tenant do contexto (multi-tenant); sem ele vale PublicURL.
+	PublicURLFor func(ctx context.Context) string
+	Secure       bool
+	Audit        *audit.Recorder
+	Log          *slog.Logger
+	Now          func() time.Time
+	consoleName  string
 }
 
 // Enabled diz se o gateway foi configurado (token e chave).
@@ -73,6 +78,14 @@ func (a *AppAccessAPI) MountManage(mux *http.ServeMux, g Guards, pa *Publication
 func (a *AppAccessAPI) MountPublic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /apps-auth/start", a.start)
 	mux.HandleFunc("GET /apps-auth/callback", a.callback)
+	if a.Fetch == nil {
+		a.MountInternal(mux)
+	}
+}
+
+// MountInternal registra as rotas do gateway (snapshot e heartbeat). No multi-tenant elas vivem no host da central e o
+// snapshot (Fetch) une todos os tenants.
+func (a *AppAccessAPI) MountInternal(mux *http.ServeMux) {
 	mux.HandleFunc("GET /internal/gateway/snapshot", a.internal(a.snapshot))
 	mux.HandleFunc("POST /internal/gateway/heartbeat", a.internal(a.heartbeat))
 }
@@ -163,7 +176,7 @@ func (a *AppAccessAPI) syncNow(w http.ResponseWriter, r *http.Request, app *apps
 
 // ---- login dos apps ----
 
-func (a *AppAccessAPI) deniedURL(reason, app string) string {
+func (a *AppAccessAPI) deniedURL(r *http.Request, reason, app string) string {
 	q := url.Values{}
 	if reason != "" {
 		q.Set("reason", reason)
@@ -171,7 +184,11 @@ func (a *AppAccessAPI) deniedURL(reason, app string) string {
 	if app != "" {
 		q.Set("app", app)
 	}
-	u := strings.TrimRight(a.PublicURL, "/") + "/apps-auth/denied"
+	base := a.PublicURL
+	if a.PublicURLFor != nil {
+		base = a.PublicURLFor(r.Context())
+	}
+	u := strings.TrimRight(base, "/") + "/apps-auth/denied"
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
@@ -192,7 +209,7 @@ func (a *AppAccessAPI) warn(msg string, args ...any) {
 func (a *AppAccessAPI) start(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !a.Enabled() {
-		http.Redirect(w, r, a.deniedURL("unavailable", ""), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", ""), http.StatusFound)
 		return
 	}
 	q := r.URL.Query()
@@ -209,13 +226,13 @@ func (a *AppAccessAPI) start(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := a.Settings.Get(r.Context(), org)
 	if err != nil || cfg.AppLoginConnectionID == "" {
-		http.Redirect(w, r, a.deniedURL("unavailable", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", app.Name), http.StatusFound)
 		return
 	}
 	idp, _, err := a.Logins.Provider(r.Context(), org, cfg.AppLoginConnectionID)
 	if err != nil {
 		a.warn("login dos apps indisponível", "err", err)
-		http.Redirect(w, r, a.deniedURL("unavailable", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", app.Name), http.StatusFound)
 		return
 	}
 	state, err1 := auth.RandomToken(24)
@@ -238,7 +255,7 @@ func (a *AppAccessAPI) start(w http.ResponseWriter, r *http.Request) {
 func (a *AppAccessAPI) callback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !a.Enabled() {
-		http.Redirect(w, r, a.deniedURL("unavailable", ""), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", ""), http.StatusFound)
 		return
 	}
 	q := r.URL.Query()
@@ -260,31 +277,31 @@ func (a *AppAccessAPI) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q.Get("error") != "" || q.Get("code") == "" {
-		http.Redirect(w, r, a.deniedURL("login_failed", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "login_failed", app.Name), http.StatusFound)
 		return
 	}
 	cfg, err := a.Settings.Get(r.Context(), org)
 	if err != nil || cfg.AppLoginConnectionID == "" {
-		http.Redirect(w, r, a.deniedURL("unavailable", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", app.Name), http.StatusFound)
 		return
 	}
 	idp, domains, err := a.Logins.Provider(r.Context(), org, cfg.AppLoginConnectionID)
 	if err != nil {
-		http.Redirect(w, r, a.deniedURL("unavailable", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "unavailable", app.Name), http.StatusFound)
 		return
 	}
 	id, err := idp.Exchange(r.Context(), q.Get("code"), cc.Nonce)
 	if err != nil {
 		a.warn("troca do código do login dos apps falhou", "err", err)
-		http.Redirect(w, r, a.deniedURL("login_failed", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "login_failed", app.Name), http.StatusFound)
 		return
 	}
 	if !id.EmailVerified {
-		http.Redirect(w, r, a.deniedURL("email_unverified", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "email_unverified", app.Name), http.StatusFound)
 		return
 	}
 	if !auth.DomainAllowed(id.Email, domains) {
-		http.Redirect(w, r, a.deniedURL("domain", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "domain", app.Name), http.StatusFound)
 		return
 	}
 	ok, err := a.Svc.Authorize(r.Context(), org, app, id.Email)
@@ -293,7 +310,7 @@ func (a *AppAccessAPI) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		http.Redirect(w, r, a.deniedURL("", app.Name), http.StatusFound)
+		http.Redirect(w, r, a.deniedURL(r, "", app.Name), http.StatusFound)
 		return
 	}
 	jti, err := gateway.NewJTI()
@@ -342,7 +359,15 @@ func (a *AppAccessAPI) snapshot(w http.ResponseWriter, r *http.Request) {
 	if wait > 30 {
 		wait = 30
 	}
-	snap, tag, changed, err := a.Svc.Wait(r.Context(), orgOf(r), r.Header.Get("If-None-Match"), time.Duration(wait)*time.Second)
+	var snap *gateway.Snapshot
+	var tag string
+	var changed bool
+	var err error
+	if a.Fetch != nil {
+		snap, tag, changed, err = a.Svc.WaitFor(r.Context(), a.Fetch, r.Header.Get("If-None-Match"), time.Duration(wait)*time.Second)
+	} else {
+		snap, tag, changed, err = a.Svc.Wait(r.Context(), orgOf(r), r.Header.Get("If-None-Match"), time.Duration(wait)*time.Second)
+	}
 	if err != nil {
 		if r.Context().Err() == nil {
 			a.warn("não foi possível montar o snapshot de acesso", "err", err)

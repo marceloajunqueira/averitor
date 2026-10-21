@@ -26,7 +26,7 @@ vira um alias que redireciona), e quem converte mais a lista SUPER_ADMIN_EMAILS 
 não mudam. A conversão inversa não existe. Use --dry-run para validar e ver o que mudaria, sem gravar nada.
 
 O arquivo do login da central tem {"issuer": "...", "clientId": "...", "clientSecret": "..."} e é lido só de arquivo.
-Atenção: o modo multi-tenant ainda não sobe nesta versão; só --dry-run está disponível.`
+Depois de converter, pare o servidor, ponha PUBLIC_URL e TENANT_DOMAIN apontando para a central e os tenants e suba de novo.`
 
 // runConvert executa "averitor convert-to-multi-tenant".
 func runConvert(ctx context.Context, args []string, out io.Writer, getenv func(string) string) error {

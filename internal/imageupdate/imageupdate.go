@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
 const keyStatus = "image_update"
@@ -126,6 +127,7 @@ func (s *Service) Trigger(orgID string) bool {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	ctx = orgctx.With(ctx, orgID) // a verificação grava no banco do tenant
 	go func() {
 		defer s.end()
 		_ = s.run(ctx, orgID)

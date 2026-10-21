@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/averitor/averitor/internal/api"
+	"github.com/averitor/averitor/internal/appaccess"
+	"github.com/averitor/averitor/internal/auth"
+	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/gateway"
+	"github.com/averitor/averitor/internal/platform"
+	"github.com/averitor/averitor/internal/platformdb"
+	"github.com/averitor/averitor/internal/users"
+)
+
+// centralParts são as peças do host da central que o resto do arranque precisa: o roteador e os tenants (ciclo de vida).
+type centralParts struct {
+	Handler http.Handler
+	Tenants *platform.Tenants
+}
+
+// centralOptions reúne o que a central pega do grafo de serviços do tenant.
+type centralOptions struct {
+	Hooks platform.Hooks
+	// Ops é a operação global (servidor e ambientes de todos os tenants); nil não monta as rotas.
+	Ops *api.PlatformOpsAPI
+	// Gateway é o acesso aos apps (rotas internas do gateway); nil quando o gateway não está configurado.
+	Gateway *api.AppAccessAPI
+}
+
+// buildCentral monta o roteador do host da central (super admins, login próprio, tenants, auditoria) sobre o platform.db.
+func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config, log *slog.Logger, webFS fs.FS, opt centralOptions) (*centralParts, error) {
+	_, centralHost := platformdb.DeriveSlugHost(cfg.PublicURL)
+	audit := &platform.Audit{DB: rt.Plat}
+	admins := &platform.SuperAdmins{DB: rt.Plat, Audit: audit}
+	if err := admins.SyncFixed(ctx, cfg.SuperAdminEmails); err != nil {
+		return nil, err
+	}
+	login := &platform.CentralLogin{
+		DB: rt.Plat, Keyring: rt.Keyring, Admins: admins, RedirectURL: cfg.PublicURL + "/central/auth/callback",
+		Factory: func(ctx context.Context, c config.OIDC, redirect string) (auth.IdentityProvider, error) {
+			return auth.NewOIDC(ctx, c, redirect)
+		},
+	}
+	tenants := &platform.Tenants{
+		Plat: rt.Plat, Pool: rt.Pool, Domain: cfg.TenantDomain, Audit: audit, Hosts: rt.Hosts, Log: log, Hooks: opt.Hooks,
+		Slugs:   &platform.Slugs{DB: rt.Plat, CentralHost: centralHost},
+		Invites: &platform.Invites{DB: rt.Plat},
+		Users:   users.New(rt.DB),
+	}
+	scheme := "https"
+	if strings.HasPrefix(strings.ToLower(cfg.PublicURL), "http://") {
+		scheme = "http"
+	}
+	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Log: log, Scheme: scheme}
+	mounts := []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount}
+	if opt.Ops != nil {
+		mounts = append(mounts, opt.Ops.Mount)
+	}
+	deps := api.CentralDeps{
+		Log: log, PublicURL: cfg.PublicURL, Login: login, Admins: admins, Audit: audit,
+		SetupToken: cfg.BootstrapToken, SetupEmail: cfg.BootstrapAdminEmail, Web: webFS, Mounts: mounts,
+	}
+	if opt.Gateway != nil {
+		deps.Public = append(deps.Public, opt.Gateway.MountInternal)
+	}
+	return &centralParts{Handler: api.CentralRouter(deps), Tenants: tenants}, nil
+}
+
+// gatewayFetch monta o snapshot do gateway com os apps de todos os tenants (e, com PORTAL_UPSTREAM, os hosts da central e dos
+// tenants). Tenant suspenso ou em remoção entra como suspenso: o gateway responde "indisponível" até para app público.
+func gatewayFetch(rt *platform.Runtime, svc *appaccess.Service, portalUpstream string) func(ctx context.Context) (*gateway.Snapshot, string, error) {
+	return func(ctx context.Context) (*gateway.Snapshot, string, error) {
+		rows, err := rt.Plat.Read.QueryContext(ctx, `SELECT id, state FROM tenants WHERE state IN ('active', 'suspended', 'removing') ORDER BY id`)
+		if err != nil {
+			return nil, "", err
+		}
+		var tenants []appaccess.TenantRoute
+		for rows.Next() {
+			var t appaccess.TenantRoute
+			var state string
+			if err := rows.Scan(&t.ID, &state); err != nil {
+				rows.Close()
+				return nil, "", err
+			}
+			t.Suspended, t.Console = state != platform.StateActive, rt.TenantURL(t.ID)
+			tenants = append(tenants, t)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, "", err
+		}
+		portals, err := portalRoutes(ctx, rt, portalUpstream)
+		if err != nil {
+			return nil, "", err
+		}
+		return svc.SnapshotAll(ctx, tenants, portals)
+	}
+}
+
+// portalRoutes lista os hosts de portal: a central e cada endereço de tenant (inclusive os antigos que ainda redirecionam).
+func portalRoutes(ctx context.Context, rt *platform.Runtime, upstream string) (map[string]gateway.PortalRoute, error) {
+	if upstream == "" {
+		return nil, nil
+	}
+	out := map[string]gateway.PortalRoute{}
+	_, central := platformdb.DeriveSlugHost(rt.Cfg.PublicURL)
+	out[central] = gateway.PortalRoute{Kind: gateway.PortalCentral, Upstream: upstream}
+	rows, err := rt.Plat.Read.QueryContext(ctx, `
+		SELECT th.host, t.id, t.state FROM tenant_hosts th JOIN tenants t ON t.id = th.tenant_id
+		WHERE t.state != 'removed' AND (th.expires_at IS NULL OR th.expires_at = '' OR th.expires_at > ?)`, time.Now().UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var host, id, state string
+		if err := rows.Scan(&host, &id, &state); err != nil {
+			return nil, err
+		}
+		out[platform.NormalizeHost(host)] = gateway.PortalRoute{Kind: gateway.PortalTenant, TenantID: id, State: state, Upstream: upstream}
+	}
+	return out, rows.Err()
+}

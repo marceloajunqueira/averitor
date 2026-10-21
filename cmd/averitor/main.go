@@ -56,6 +56,7 @@ import (
 	"github.com/averitor/averitor/internal/scan"
 	"github.com/averitor/averitor/internal/scheduler"
 	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/tenantlife"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/workspaces"
 	"github.com/averitor/averitor/web"
@@ -120,12 +121,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	defer rt.Close()
 	d := rt.DB
-	org := orgctx.Single{OrgID: rt.TenantID}
-	ctx = orgctx.With(ctx, org.OrgID)
+	// No multi-tenant não há tenant único: cada requisição acha o seu pelo host, e o trabalho em segundo plano roda por tenant.
+	multi := rt.Mode == platform.MultiTenant
+	var org orgctx.Resolver = platform.HostResolver{Index: rt.Hosts}
+	singleOrg := rt.TenantID
+	if !multi {
+		org = orgctx.Single{OrgID: singleOrg}
+		ctx = orgctx.With(ctx, singleOrg)
+	}
 	sealer := rt.Sealer
 	us := users.New(d)
-	if cfg.BootstrapAdminEmail != "" {
-		if _, err := us.EnsureBootstrapAdmin(ctx, org.OrgID, cfg.BootstrapAdminEmail); err != nil {
+	if !multi && cfg.BootstrapAdminEmail != "" {
+		if _, err := us.EnsureBootstrapAdmin(ctx, singleOrg, cfg.BootstrapAdminEmail); err != nil {
 			return err
 		}
 	}
@@ -148,15 +155,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	alertSvc := alerts.New(d)
 	settingsSvc := settings.New(d)
 	aiKeySvc := aikeys.New(d, sealer, nil)
-	logins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/auth/callback"}
+	logins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/auth/callback",
+		RedirectFor: func(ctx context.Context) string { return rt.PublicURL(ctx) + "/auth/callback" }}
 	gitTokens := &gittokens.Store{DB: d, Sealer: sealer, Logins: logins, Conns: connSvc}
-	legacyDomains, err := settingsSvc.LegacyAllowedDomains(ctx, org.OrgID)
-	if err != nil {
-		return err
-	}
-	if cfg.OIDC.Configured() {
-		if err := logins.EnsureDefault(ctx, org.OrgID, cfg.OIDC, legacyDomains); err != nil {
-			return fmt.Errorf("criar o login padrão: %w", err)
+	if !multi {
+		legacyDomains, err := settingsSvc.LegacyAllowedDomains(ctx, singleOrg)
+		if err != nil {
+			return err
+		}
+		if cfg.OIDC.Configured() {
+			if err := logins.EnsureDefault(ctx, singleOrg, cfg.OIDC, legacyDomains); err != nil {
+				return fmt.Errorf("criar o login padrão: %w", err)
+			}
 		}
 	}
 	areaRepo, appRepo, recipeRepo := areas.NewRepo(d), apps.NewRepo(d), recipes.NewRepo(d)
@@ -174,7 +184,13 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			log.Error("não foi possível semear a Receita padrão", "err", err)
 		}
 	}
-	seedDefault(ctx, org.OrgID)
+	if multi {
+		for _, id := range rt.TenantIDs(ctx) {
+			seedDefault(orgctx.With(ctx, id), id)
+		}
+	} else {
+		seedDefault(ctx, singleOrg)
+	}
 	dockerClient, err := docker.New(docker.Config{
 		Host: cfg.DockerHost, DataDir: cfg.DataDir, HostPath: cfg.DataHostPath, HelperImage: cfg.WorkspaceImage, UID: cfg.WorkspaceUID, AIProxy: cfg.AIProxy,
 	})
@@ -198,6 +214,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	stepDeps := &provisioning.StepDeps{
 		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey, Brand: brandSvc,
+		PublicURLFor: rt.PublicURL, MasterKeyFor: rt.SecretKey,
 	}
 	queue := &jobs.Queue{
 		Limits: map[string]int{
@@ -208,6 +225,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	engine := &provisioning.Engine{
 		Queue: queue, DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Alerts: alertSvc, Log: log,
 		Pipeline: map[string][]provisioning.Step{provisioning.KindCreate: stepDeps.CreatePipeline()},
+	}
+	if multi {
+		engine.Tenants = rt.TenantIDs
 	}
 	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Starter: engine, Audit: auditRec}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
@@ -323,15 +343,17 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		TmpDir: filepath.Join(cfg.DataDir, "tmp", "scan"), Runner: scan.SubprocessRunner{}.Run,
 	}
 	securityAPI := &api.SecurityAPI{Scan: scanSvc}
-	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, Pushes: pushSvc, Pubs: pubSvc, Env: envSvc, Ctx: ctx, Log: log,
+	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, MasterKeysFor: rt.HookKeys, Pushes: pushSvc, Pubs: pubSvc, Env: envSvc, Ctx: ctx, Log: log,
 		OnPush: func(_ context.Context, orgID, appID string) { scanSvc.Enqueue(orgID, appID, scan.TriggerPush) }}
-	if err := wsSvc.Reconcile(ctx); err != nil {
-		log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
-	}
+	forTenants(ctx, multi, rt, func(tctx context.Context) {
+		if err := wsSvc.Reconcile(tctx); err != nil {
+			log.Warn("não foi possível reconciliar os ambientes com o Docker", "err", err)
+		}
+	})
 
 	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, AIKeys: aiKeySvc, Brand: brandSvc, Settings: settingsSvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
-		MasterKey: cfg.SecretKey, AfterConnectionCreated: seedDefault}
+		MasterKey: cfg.SecretKey, PublicURLFor: rt.PublicURL, MasterKeyFor: rt.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
 	publicationAPI := &api.PublicationAPI{Apps: appRepo, Areas: areaRepo, Env: envSvc, Pubs: pubSvc, External: externalAccess,
 		PushedBy: func(r *http.Request, pushID string) string {
@@ -340,7 +362,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 	// acesso aos apps publicados: login dos apps (instância própria, retorno em /apps-auth/callback), serviço e gateway
 	heartbeats := &appaccess.Heartbeats{}
-	appLogins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/apps-auth/callback", ForApps: true}
+	appLogins := &auth.ConnLogins{Conns: connSvc, RedirectURL: cfg.PublicURL + "/apps-auth/callback", ForApps: true,
+		RedirectFor: func(ctx context.Context) string { return rt.PublicURL(ctx) + "/apps-auth/callback" }}
 	appLoginConn := func(ctx context.Context, orgID string) *connections.Connection {
 		st, err := settingsSvc.Get(ctx, orgID)
 		if err != nil || st.AppLoginConnectionID == "" {
@@ -416,20 +439,37 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	accessSvc.OnChange = func(orgID, appID string) {
 		go func() {
-			if err := accessSyncer.SyncApp(ctx, orgID, appID); err != nil && ctx.Err() == nil {
+			tctx := orgctx.With(ctx, orgID)
+			if err := accessSyncer.SyncApp(tctx, orgID, appID); err != nil && ctx.Err() == nil {
 				log.Warn("não foi possível sincronizar o acesso do app", "app", appID, "err", err)
 			}
 		}()
 	}
 	deleter.AccessRemover = accessSyncer.Remove
 	accessAPI := &api.AppAccessAPI{Syncer: accessSyncer, Svc: accessSvc, Apps: appRepo, Settings: settingsSvc, Logins: appLogins, Keys: gwKeys, Token: cfg.GatewayToken,
-		Heartbeats: heartbeats, PublicURL: cfg.PublicURL, Secure: strings.HasPrefix(strings.ToLower(cfg.PublicURL), "https://"), Audit: auditRec, Log: log}
+		Heartbeats: heartbeats, PublicURL: cfg.PublicURL, PublicURLFor: rt.PublicURL, Secure: strings.HasPrefix(strings.ToLower(cfg.PublicURL), "https://"), Audit: auditRec, Log: log}
 	publicationAPI.Extra = append(publicationAPI.Extra, accessAPI.MountManage)
 	publicationAPI.Heartbeats = heartbeats
 
 	sched := scheduler.New(15*time.Second, log)
-	sched.Register("sincronizar-acesso", time.Minute, func(ctx context.Context) error { return accessSyncer.SyncAll(ctx, org.OrgID) })
-	sched.Register("saude-acesso-apps", time.Minute, (&scheduler.GatewayJob{
+	// per registra a tarefa de um tenant: uma vez no standalone e uma vez por tenant ativo no multi-tenant, cada uma com o contexto
+	// do tenant e com a falha isolada das outras.
+	per := func(name string, every, timeout time.Duration, run func(ctx context.Context) error) {
+		switch {
+		case multi:
+			sched.RegisterPerTenant(name, every, timeout, run)
+		case timeout > 0:
+			sched.RegisterTimeout(name, every, timeout, run)
+		default:
+			sched.Register(name, every, run)
+		}
+	}
+	if multi {
+		sched.SetTenants(rt.TenantIDs)
+		sched.SetRecorder(platform.JobRecorder{DB: rt.Plat})
+	}
+	per("sincronizar-acesso", time.Minute, 0, func(ctx context.Context) error { return accessSyncer.SyncAll(ctx, tenantOf(ctx)) })
+	per("saude-acesso-apps", time.Minute, 0, (&scheduler.GatewayJob{
 		DB: d, Alerts: alertSvc, External: externalAccess, GatewayAlive: heartbeats.Alive,
 		ProtectedApps: func(ctx context.Context, orgID string) (int, error) {
 			var n int
@@ -446,47 +486,89 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			}
 			return ""
 		}}).Run)
-	sched.Register("sessoes-expiradas", time.Hour, sessions.PurgeExpired)
+	per("sessoes-expiradas", time.Hour, 0, sessions.PurgeExpired)
 	sched.Register("reselar-segredos", time.Hour, rt.ResealLegacy)
-	sched.RegisterTimeout("imagens-ambiente", 6*time.Hour, 30*time.Minute, func(ctx context.Context) error {
-		if err := imageSvc.Check(ctx, org.OrgID); err != nil && !errors.Is(err, imageupdate.ErrBusy) {
+	per("imagens-ambiente", 6*time.Hour, 30*time.Minute, func(ctx context.Context) error {
+		if err := imageSvc.Check(ctx, tenantOf(ctx)); err != nil && !errors.Is(err, imageupdate.ErrBusy) {
 			return err
 		}
 		return nil
 	})
-	sched.RegisterTimeout("disco", 5*time.Minute, 30*time.Minute, scheduler.DiskJob(diskDeps))
-	sched.Register("janelas-e-ttl", 15*time.Second, wsSvc.Sweep)
-	sched.Register("metricas", 30*time.Second, collector.Collect)
-	sched.Register("chave-ia", time.Hour, aiProbe.Run)
-	sched.Register("varredura-diaria", time.Hour, scanSvc.Daily)
-	sched.Register("retencao-auditoria", 24*time.Hour, retention.Run)
-	sched.RegisterTimeout("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
-	sched.Register("sincronizar-areas", 5*time.Minute, func(ctx context.Context) error {
-		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{org.OrgID}, nil })
+	per("disco", 5*time.Minute, 30*time.Minute, scheduler.DiskJob(diskDeps))
+	per("janelas-e-ttl", 15*time.Second, 0, wsSvc.Sweep)
+	per("metricas", 30*time.Second, 0, collector.Collect)
+	per("chave-ia", time.Hour, 0, aiProbe.Run)
+	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
+	per("retencao-auditoria", 24*time.Hour, 0, retention.Run)
+	per("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
+	per("sincronizar-areas", 5*time.Minute, 0, func(ctx context.Context) error {
+		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{tenantOf(ctx)}, nil })
 	})
 
+	deps := api.Deps{
+		Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
+		Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
+		SessionTTL: sessionTTL, Mode: string(rt.Mode),
+		Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
+		Public:   []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
+		Proxy:    editorProxy,
+		Terminal: terminal,
+	}
+	var handler http.Handler
+	if multi {
+		// O primeiro acesso do tenant é por convite da central, e o token de instalação só vale na central.
+		deps.SetupToken, deps.BootstrapMail = "", ""
+		deps.Bootstrap = &platform.Invites{DB: rt.Plat}
+		deps.TenantState = func(_ context.Context, id string) string { return rt.Hosts.StateOf(id) }
+		if accessAPI.Enabled() {
+			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
+		}
+		opts := centralOptions{Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir,
+			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}).Hooks()}
+		if accessAPI.Enabled() {
+			opts.Gateway = accessAPI
+		}
+		opts.Ops = &api.PlatformOpsAPI{
+			DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Audit: &platform.Audit{DB: rt.Plat},
+			ProtectPercent: cfg.ServerProtectPercent, DataDir: cfg.DataDir,
+			Tenants: func(ctx context.Context) ([]api.PlatformTenant, error) { return listTenants(ctx, rt) },
+			Stop: func(ctx context.Context, tenantID, appID, reason string) error {
+				return wsSvc.RequestStop(ctx, tenantID, "", appID, reason)
+			},
+		}
+		central, err := buildCentral(ctx, rt, cfg, log, webFS, opts)
+		if err != nil {
+			return err
+		}
+		handler = api.HostDispatch{Index: rt.Hosts, Central: central.Handler, Tenant: api.Router(deps), Log: log}
+	} else {
+		handler = api.Router(deps)
+	}
 	inflight := &diag.Inflight{Log: log}
 	srv := &http.Server{
-		Addr: cfg.ListenAddr,
-		Handler: inflight.Wrap(api.Router(api.Deps{
-			Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
-			Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
-			SessionTTL: sessionTTL, Mode: string(rt.Mode),
-			Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
-			Public:   []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
-			Proxy:    editorProxy,
-			Terminal: terminal,
-		})),
+		Addr:              cfg.ListenAddr,
+		Handler:           inflight.Wrap(handler),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
 
 	queue.Start(ctx)
+	// o banco roteado do multi-tenant não responde sem tenant no contexto: as sondas usam o platform.db
+	probeDB := d
+	if multi {
+		probeDB = rt.Plat
+	}
 	go diag.Watch(ctx, log, diag.Options{
-		DBs: map[string]interface{ Stats() sql.DBStats }{"banco_leitura": d.Read, "banco_escrita": d.Write},
+		DBs: map[string]interface{ Stats() sql.DBStats }{"banco_leitura": probeDB.Read, "banco_escrita": probeDB.Write},
 		Probes: []diag.Probe{
-			{Name: "banco-leitura", Run: func(ctx context.Context) error { var n int; return d.Read.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
-			{Name: "banco-escrita", Run: func(ctx context.Context) error { var n int; return d.Write.QueryRowContext(ctx, `SELECT 1`).Scan(&n) }},
+			{Name: "banco-leitura", Run: func(ctx context.Context) error {
+				var n int
+				return probeDB.Read.QueryRowContext(ctx, `SELECT 1`).Scan(&n)
+			}},
+			{Name: "banco-escrita", Run: func(ctx context.Context) error {
+				var n int
+				return probeDB.Write.QueryRowContext(ctx, `SELECT 1`).Scan(&n)
+			}},
 			{Name: "docker", Run: dockerClient.Ping},
 			{Name: "http-local", Run: localProbe(cfg.ListenAddr)},
 		},
@@ -499,7 +581,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return out
 		},
 	})
-	stopAIProxy, err := startAIProxy(ctx, cfg, log, d, org.OrgID, aiKeySvc, lock, wsSvc, sched)
+	stopAIProxy, err := startAIProxy(ctx, cfg, log, d, rt, aiKeySvc, lock, wsSvc, sched, per)
 	if err != nil {
 		return err
 	}
@@ -612,4 +694,40 @@ func botLogin(repos *providers.Registry, rec *recipes.Repo, conns *connections.S
 		mu.Unlock()
 		return login
 	}
+}
+
+// tenantOf devolve o tenant do contexto (o tarefa por tenant do agendador e as requisições já o carregam).
+func tenantOf(ctx context.Context) string {
+	id, _ := orgctx.ID(ctx)
+	return id
+}
+
+// forTenants roda fn uma vez com o contexto atual no standalone (que já carrega o tenant único) ou uma vez por tenant ativo no
+// multi-tenant, cada vez com o contexto do tenant.
+func forTenants(ctx context.Context, multi bool, rt *platform.Runtime, fn func(ctx context.Context)) {
+	if !multi {
+		fn(ctx)
+		return
+	}
+	for _, id := range rt.TenantIDs(ctx) {
+		fn(orgctx.With(ctx, id))
+	}
+}
+
+// listTenants lista os tenants vivos para a operação global.
+func listTenants(ctx context.Context, rt *platform.Runtime) ([]api.PlatformTenant, error) {
+	rows, err := rt.Plat.Read.QueryContext(ctx, `SELECT id, slug, name, state FROM tenants WHERE state IN ('active', 'suspended') ORDER BY slug`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []api.PlatformTenant
+	for rows.Next() {
+		var t api.PlatformTenant
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Name, &t.State); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

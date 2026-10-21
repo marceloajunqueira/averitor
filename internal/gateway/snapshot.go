@@ -33,6 +33,9 @@ type Route struct {
 	Domains []string `json:"domains,omitempty"`
 	// TenantID é o tenant dono do app (multi-tenant); vazio no standalone.
 	TenantID string `json:"tenantId,omitempty"`
+	// Console é o endereço do portal do tenant, onde a pessoa faz o login do app (multi-tenant: cada tenant tem o próprio login);
+	// vazio usa o endereço do Averitor configurado no gateway.
+	Console string `json:"console,omitempty"`
 	// Suspended mostra "aplicativo indisponível", inclusive para rotas públicas (tenant suspenso).
 	Suspended bool `json:"suspended,omitempty"`
 }

@@ -36,6 +36,8 @@ type CentralDeps struct {
 	Web        fs.FS
 	// Mounts registram rotas em /api/v1/central/* (tenants, planos, auditoria...); passam pelo guarda CentralAuth.
 	Mounts []func(mux *http.ServeMux, auth func(http.Handler) http.Handler)
+	// Public registra rotas do host da central que não usam a sessão da central (as do gateway, por token).
+	Public []func(mux *http.ServeMux)
 }
 
 type centralKey struct{}
@@ -82,6 +84,9 @@ func CentralRouter(d CentralDeps) http.Handler {
 	}
 	api.HandleFunc("/api/v1/", func(w http.ResponseWriter, _ *http.Request) { apierr.Write(w, apierr.NotFound()) })
 	mux.Handle("/api/v1/", api)
+	for _, m := range d.Public {
+		m(mux)
+	}
 	mux.Handle("/", centralSPA(d.Web))
 	return harden(c.secure, d.Log, mux)
 }

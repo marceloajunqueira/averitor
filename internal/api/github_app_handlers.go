@@ -50,8 +50,11 @@ type GitHubAppAPI struct {
 	PublicURL string // endereço público, já com o prefixo de proxy, sem barra final
 	BasePath  string
 	MasterKey []byte
-	Client    *http.Client
-	Now       func() time.Time
+	// PublicURLFor e MasterKeyFor valem no lugar de PublicURL e MasterKey quando cada tenant tem endereço e chave próprios.
+	PublicURLFor func(ctx context.Context) string
+	MasterKeyFor func(ctx context.Context) []byte
+	Client       *http.Client
+	Now          func() time.Time
 	// AfterConnectionCreated roda depois de cadastrar a conexão (semeia a Receita padrão).
 	AfterConnectionCreated func(ctx context.Context, orgID string)
 }
@@ -77,19 +80,30 @@ type manifestState struct {
 	Exp   int64  `json:"e"`
 }
 
-func (a *GitHubAppAPI) mac(payload []byte) []byte {
-	m := hmac.New(sha256.New, append([]byte("averitor/github-app-manifest/"), a.MasterKey...))
+func (a *GitHubAppAPI) publicURL(ctx context.Context) string {
+	if a.PublicURLFor != nil {
+		return a.PublicURLFor(ctx)
+	}
+	return a.PublicURL
+}
+
+func (a *GitHubAppAPI) mac(ctx context.Context, payload []byte) []byte {
+	key := a.MasterKey
+	if a.MasterKeyFor != nil {
+		key = a.MasterKeyFor(ctx)
+	}
+	m := hmac.New(sha256.New, append([]byte("averitor/github-app-manifest/"), key...))
 	m.Write(payload)
 	return m.Sum(nil)
 }
 
-func (a *GitHubAppAPI) sign(s manifestState) string {
+func (a *GitHubAppAPI) sign(ctx context.Context, s manifestState) string {
 	raw, _ := json.Marshal(s)
 	enc := base64.RawURLEncoding
-	return enc.EncodeToString(raw) + "." + enc.EncodeToString(a.mac(raw))
+	return enc.EncodeToString(raw) + "." + enc.EncodeToString(a.mac(ctx, raw))
 }
 
-func (a *GitHubAppAPI) verify(state, actor string) (manifestState, bool) {
+func (a *GitHubAppAPI) verify(ctx context.Context, state, actor string) (manifestState, bool) {
 	var s manifestState
 	p, sig, ok := strings.Cut(state, ".")
 	if !ok {
@@ -98,7 +112,7 @@ func (a *GitHubAppAPI) verify(state, actor string) (manifestState, bool) {
 	enc := base64.RawURLEncoding
 	raw, err1 := enc.DecodeString(p)
 	mac, err2 := enc.DecodeString(sig)
-	if err1 != nil || err2 != nil || !hmac.Equal(mac, a.mac(raw)) || json.Unmarshal(raw, &s) != nil {
+	if err1 != nil || err2 != nil || !hmac.Equal(mac, a.mac(ctx, raw)) || json.Unmarshal(raw, &s) != nil {
 		return s, false
 	}
 	return s, a.now().Unix() < s.Exp && s.Actor == actor
@@ -124,14 +138,15 @@ func (a *GitHubAppAPI) register(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, connections.ErrInvalid)
 		return
 	}
-	state := a.sign(manifestState{Org: org, API: api, Actor: actorOf(r), Exp: a.now().Add(manifestStateTTL).Unix()})
+	state := a.sign(r.Context(), manifestState{Org: org, API: api, Actor: actorOf(r), Exp: a.now().Add(manifestStateTTL).Unix()})
+	base := a.publicURL(r.Context())
 	manifest, _ := json.Marshal(github.Manifest(newAppName(), github.ManifestURLs{
-		Home:       a.PublicURL,
-		Redirect:   a.PublicURL + "/api/v1/github-app/callback",
-		Login:      a.PublicURL + "/auth/callback",
-		AppsLogin:  a.PublicURL + "/apps-auth/callback",
-		Setup:      a.PublicURL + "/admin/integrations?github_installed=1",
-		Authorized: a.PublicURL + "/api/v1/github-app/authorized",
+		Home:       base,
+		Redirect:   base + "/api/v1/github-app/callback",
+		Login:      base + "/auth/callback",
+		AppsLogin:  base + "/apps-auth/callback",
+		Setup:      base + "/admin/integrations?github_installed=1",
+		Authorized: base + "/api/v1/github-app/authorized",
 	}, org == ""))
 	web := github.WebBase(api)
 	sum := sha256.Sum256([]byte(registerScript))
@@ -144,7 +159,7 @@ func (a *GitHubAppAPI) register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *GitHubAppAPI) callback(w http.ResponseWriter, r *http.Request) {
-	st, ok := a.verify(r.URL.Query().Get("state"), actorOf(r))
+	st, ok := a.verify(r.Context(), r.URL.Query().Get("state"), actorOf(r))
 	code := r.URL.Query().Get("code")
 	if !ok || code == "" {
 		a.fail(w, r, "estado inválido ou vencido", nil)
