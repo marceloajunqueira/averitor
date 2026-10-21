@@ -43,8 +43,12 @@ services:
       # libera, nesta instalação, um agente ainda em validação.
       WORKSPACE_IMAGE_OPENCODE: ${WORKSPACE_IMAGE_OPENCODE:-}
       ENABLE_AGENTS: ${ENABLE_AGENTS:-}
-      # Proxy de IA: 1 liga (os ambientes que ligarem depois falam com o proxy e o consumo de IA passa a ser medido); em branco, desligado.
-      AI_PROXY: ${AI_PROXY:-}
+      # Proxy de IA: 1 liga (os ambientes que ligarem depois falam com o proxy e o consumo de IA passa a ser medido); 0, desligado.
+      AI_PROXY: ${AI_PROXY:-0}
+      # Modo da instalação: "auto" (padrão) mantém o standalone de sempre; "multi-tenant" (só numa instalação nova, ou depois de
+      # converter) liga a central e os subdomínios. TENANT_DOMAIN é o sufixo dos tenants no multi-tenant ("auto" = o domínio de PUBLIC_URL).
+      AVERITOR_MODE: ${AVERITOR_MODE:-auto}
+      TENANT_DOMAIN: ${TENANT_DOMAIN:-auto}
       WORKSPACE_UID: ${WORKSPACE_UID:-1000}
       # Primeiro acesso: enquanto não houver provedor de login ativo, este token (16+ caracteres) abre a sessão do
       # admin para cadastrar o login em Integrações (por exemplo, o GitHub). Deixa de valer quando um login fica ativo.

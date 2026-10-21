@@ -99,3 +99,24 @@ func TestUpsertLoginCreatesUserWithoutAreasAndPromotesBootstrap(t *testing.T) {
 		t.Fatalf("e-mail da instalação deve entrar como admin: %+v", adm)
 	}
 }
+
+func TestSupportUserIsHiddenFromPeopleAndNeverCountsAsTheLastAdmin(t *testing.T) {
+	s, org := setup(t)
+	ctx := context.Background()
+	admin, _ := s.EnsureBootstrapAdmin(ctx, org, "admin@acme.com")
+	sup, err := s.EnsureSupport(ctx, org)
+	if err != nil || sup.Kind != KindSupport || sup.Role != RoleAdmin || sup.Name != SupportName {
+		t.Fatalf("EnsureSupport = %+v %v", sup, err)
+	}
+	again, _ := s.EnsureSupport(ctx, org)
+	if again.ID != sup.ID {
+		t.Error("o usuário virtual do suporte deve ser um só por tenant")
+	}
+	list, _ := s.List(ctx, org)
+	if len(list) != 1 || list[0].ID != admin.ID {
+		t.Errorf("a lista de pessoas não pode trazer o suporte: %+v", list)
+	}
+	if err := s.SetRole(ctx, org, admin.ID, RoleUser); !errors.Is(err, ErrLastAdmin) {
+		t.Errorf("o suporte não conta como admin do tenant: %v", err)
+	}
+}

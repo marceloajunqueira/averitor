@@ -67,9 +67,10 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `WORKSPACE_IMAGE_OPENCODE` | não | Imagem padrão do agente de conversa. Em branco, o nome é **derivado** de `WORKSPACE_IMAGE` inserindo o sufixo do agente antes da etiqueta (`ghcr.io/dono/averitor-workspace:latest` vira `ghcr.io/dono/averitor-workspace-opencode:latest`). A variável explícita vence a derivação, e o campo **Imagem do ambiente** da Receita vence as duas. O workflow `workspace-image.yml` publica as imagens. |
 | `ENABLE_AGENTS` | não | Lista (separada por vírgula) de agentes de conversa ainda em validação que o admin pode escolher nesta instalação, por exemplo `opencode`. Sem ela, só aparecem o Zoo Code e o GitHub Copilot. Memória de referência do OpenCode: cerca de 370 MB ocioso e 580 MB depois de uma sessão; o padrão de 2048 MB (ajustável em Configurações, em "Recursos padrão dos ambientes") comporta. |
 | `WORKSPACE_UID` | não | Padrão `1000`: o uid do usuário `averitor` dentro do ambiente. Precisa ser o mesmo da imagem do workspace. |
-| `AVERITOR_MODE` | não | `standalone` (padrão: um só tenant, no domínio principal, como sempre foi) ou `multi-tenant`. Só vale na **primeira** subida: o modo fica gravado em `platform.db`, e um valor que o contradiga impede a subida (o modo multi-tenant ainda não está disponível nesta versão). Veja "Modos de instalação". |
+| `AVERITOR_MODE` | não | `standalone` (padrão: um só tenant, no domínio principal, como sempre foi) ou `multi-tenant`. Só vale na **primeira** subida: o modo fica gravado em `platform.db`, e um valor que o contradiga impede a subida. No compose do Coolify o padrão é `auto` (vale como em branco). Veja "Modos de instalação". |
 | `SUPER_ADMIN_EMAILS` | não | Lista (separada por vírgula) dos super admins fixos do modo multi-tenant; `BOOTSTRAP_ADMIN_EMAIL` conta como o primeiro. Sem efeito no standalone, onde o admin da instalação acumula o perfil. |
-| `TENANT_DOMAIN` | não | Sufixo dos subdomínios dos tenants no multi-tenant; padrão: o host de `PUBLIC_URL`. |
+| `TENANT_DOMAIN` | não | Sufixo dos subdomínios dos tenants no multi-tenant (os tenants ficam em `<slug>.<TENANT_DOMAIN>`); padrão (`auto`): o host de `PUBLIC_URL`. |
+| `PORTAL_UPSTREAM` | não | Só multi-tenant com o gateway ligado: endereço do Averitor visto pelo gateway (por exemplo `http://averitor:8080`). Com ele o gateway também encaminha os domínios da central e dos tenants; sem ele esses domínios devem apontar direto para o Averitor no proxy do servidor. |
 | `TENANT_DB_OPEN` | não | Padrão `16`: quantos bancos de tenant ficam abertos ao mesmo tempo (os demais abrem sob demanda e fecham ao ficar ociosos). Mínimo 2. |
 | `AI_PROXY` | não | `1` liga o **proxy de IA**; em branco ou `0`, desligado (padrão: nada muda). Veja "Proxy de IA e consumo". |
 | `AI_PROXY_ADDR` | não | Padrão `:8090`: endereço do proxy de IA dos ambientes (não pode ser a porta do portal e nunca deve ser publicado no ingresso). |
@@ -85,8 +86,9 @@ O Averitor funciona em dois modos, escolhidos na instalação (spec 004):
 - **Standalone** (o padrão, e o modo de qualquer instalação que já existe): um **único tenant**, no domínio de `PUBLIC_URL`, sem
   subdomínios, sem DNS nem certificado curinga. O administrador da instalação acumula o perfil de **plataforma** e vê, no mesmo portal,
   o servidor, a fila e os ambientes (a tela **Operação**). Nada na interface fala em "tenant".
-- **Multi-tenant**: vários tenants, cada um num subdomínio, com uma central de super admins acima deles. Ainda não está disponível
-  nesta versão (as próximas fases da spec 004 a entregam).
+- **Multi-tenant**: vários tenants, cada um num subdomínio (`<slug>.<TENANT_DOMAIN>`), com uma **central** de super admins no
+  endereço de `PUBLIC_URL`. Veja "Instalar em multi-tenant". Cada tenant tem o próprio banco, a própria chave de segredos, o próprio
+  login e as próprias sessões; as tarefas periódicas rodam por tenant e a falha de um não afeta os outros.
 
 ### Atualizar uma instalação existente
 
@@ -126,8 +128,50 @@ troca numa única transação. O tenant passa a viver em `<slug>.<TENANT_DOMAIN>
 Quem converte e a lista `SUPER_ADMIN_EMAILS` viram super admins; as sessões são encerradas; os dados do tenant não mudam. **A conversão
 inversa não existe.**
 
-> **Atenção:** o modo multi-tenant ainda não sobe nesta versão, então só `--dry-run` funciona (a conversão de verdade é recusada). Use o
-> `--dry-run` para ver os avisos do que precisará ser feito (DNS curinga, certificados, endereços de retorno do login e `PUBLIC_URL`).
+Passo a passo (ensaie primeiro com `--dry-run`, que mostra os avisos sem gravar nada):
+
+1. Faça **cópia do `/data`**. Prepare o DNS curinga `*.<TENANT_DOMAIN>` e o certificado curinga (ou um certificado por tenant), e um
+   endereço novo para a **central**, diferente do endereço atual da instalação e do subdomínio do tenant.
+2. Cadastre, no provedor de login, os endereços de retorno: `https://<central>/central/auth/callback` (login dos super admins) e
+   `https://<slug>.<TENANT_DOMAIN>/auth/callback` (login do tenant). O arquivo `--login-provider` tem o OIDC da central.
+3. **Pare o Averitor** e rode o comando no contêiner (ele precisa de `DATA_DIR`, `SECRET_KEY`, `TENANT_DOMAIN` e das variáveis
+   de login que a instalação já tem). Se o login da central não responder, nada é alterado.
+4. Ajuste `PUBLIC_URL` para o endereço da **central**, ponha `TENANT_DOMAIN`, aponte o domínio da central e o curinga para o
+   Averitor e suba de novo. As sessões foram encerradas (o cookie é do endereço): todos entram de novo, com a mesma conta.
+5. Se o gateway estiver em uso, os webhooks e os endereços dos apps não mudam, mas os **webhooks de Git** apontavam para o endereço
+   antigo: recrie-os com `averitor tenant resync-webhooks --slug <slug>`. O endereço antigo redireciona (`GET`) por 30 dias e aceita
+   os webhooks no período.
+
+### Instalar em multi-tenant
+
+Para uma instalação **nova** (por exemplo, o ambiente de teste), suba o mesmo compose com `AVERITOR_MODE=multi-tenant`,
+`PUBLIC_URL=https://<central>`, `TENANT_DOMAIN=<domínio dos tenants>`, `BOOTSTRAP_ADMIN_EMAIL` (o primeiro super admin),
+`SECRET_KEY` e `BOOTSTRAP_TOKEN` (abre o primeiro acesso da central), mais `SUPER_ADMIN_EMAILS` se quiser outros fixos. O modo fica
+gravado em `platform.db` na primeira subida.
+
+1. **DNS e certificado:** `<central>` e `*.<TENANT_DOMAIN>` apontam para o servidor; o proxy (Traefik) precisa de um certificado
+   que cubra o curinga (desafio DNS) e de uma regra que mande a central e os subdomínios para a porta 8080 do Averitor, por exemplo
+   ``Host(`central.exemplo.com`) || HostRegexp(`^[a-z0-9-]+\.exemplo\.com$`)``. O Averitor decide pelo cabeçalho `Host`: host que não é
+   da central nem de um tenant recebe uma página neutra.
+2. **Central:** abra `https://<central>`, entre com o `BOOTSTRAP_TOKEN`, cadastre o **login da central** (OIDC) e confira em
+   **Super admins**. Depois de ativo, o token deixa de abrir a central.
+3. **Criar um tenant:** na central, **Tenants → Novo**, com nome, slug e os e-mails dos admins. A central mostra o **link do convite**
+   (uso único); quem abre o link no subdomínio do tenant entra para cadastrar o login do tenant (**Integrações**), com o endereço de
+   retorno `https://<slug>.<TENANT_DOMAIN>/auth/callback`.
+4. **Suspender, renomear, remover:** pela central. Suspender bloqueia o portal, a API, os webhooks, a fila e os apps do tenant (no
+   gateway, "aplicativo indisponível"); o outro tenant não é afetado.
+5. **Acompanhar:** `GET /api/v1/central/jobs` (com `?failing=1`) mostra a última execução de cada tarefa por tenant; a auditoria da
+   central registra cada ação de super admin.
+
+Com o **gateway**: o snapshot passa a juntar os apps de todos os tenants e cada rota leva o endereço do portal do tenant, onde a
+pessoa faz o login do app. O gateway lê o snapshot do endereço da central (`GATEWAY_CONTROL_URL`).
+
+O proxy de IA (`AI_PROXY=1`) serve todos os tenants: a credencial do ambiente identifica o tenant, e o consumo de cada um vai para o
+banco dele.
+
+Em multi-tenant **não** existe a tela de operação do servidor dentro do tenant: a operação global (servidor e ambientes de todos os
+tenants) é da central (`/api/v1/platform/*`, ainda sem tela). Limites por plano, fila justa entre tenants e cotas de IA da plataforma
+**ainda não existem**: todos os tenants dividem o servidor sem limite individual.
 
 ### Recriar os webhooks de um tenant
 
@@ -136,9 +180,6 @@ dele (também disponível como `--resync-webhooks` na importação). Os webhooks
 pendente no relatório, sem impedir os outros.
 
 ### Juntar várias instalações em uma só
-
-> O comando já existe, mas o **modo multi-tenant ainda não sobe** nesta versão (a subida o recusa até as fases finais da spec 004).
-> Esta seção descreve a ordem que valerá quando ele for liberado; até lá, **não há o que fazer** nas instalações atuais.
 
 `averitor tenant import-installation` traz uma instalação standalone existente como tenant de uma instalação multi-tenant, **sem
 alterar a origem** (ela pode ficar montada só para leitura) e sem recadastrar os segredos, desde que se informe a chave da origem.

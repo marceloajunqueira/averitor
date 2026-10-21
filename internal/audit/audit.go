@@ -19,6 +19,20 @@ type Entry struct {
 	Details    map[string]any
 }
 
+type supportKey struct{}
+
+// WithSupport marca o contexto como o de uma sessão de suporte da plataforma: toda ação auditada nele grava viaSupport e o
+// e-mail do super admin, que a API do tenant nunca mostra (só "Suporte da plataforma").
+func WithSupport(ctx context.Context, superAdminEmail string) context.Context {
+	return context.WithValue(ctx, supportKey{}, superAdminEmail)
+}
+
+// SupportFrom devolve o e-mail do super admin da sessão de suporte do contexto.
+func SupportFrom(ctx context.Context) (string, bool) {
+	e, ok := ctx.Value(supportKey{}).(string)
+	return e, ok && e != ""
+}
+
 // Recorder grava eventos no audit_log.
 type Recorder struct{ db *db.DB }
 
@@ -71,8 +85,13 @@ func (r *Recorder) Record(ctx context.Context, e Entry) error {
 	if e.ActorID != "" {
 		actor = e.ActorID
 	}
+	supportEmail, isSupport := SupportFrom(ctx)
+	via := 0
+	if isSupport {
+		via = 1
+	}
 	_, err := r.db.Write.ExecContext(ctx,
-		`INSERT INTO audit_log (id, org_id, ts, actor_user_id, action, target_type, target_id, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		db.NewID(), e.OrgID, db.Now(), actor, e.Action, e.TargetType, e.TargetID, details)
+		`INSERT INTO audit_log (id, org_id, ts, actor_user_id, action, target_type, target_id, details, via_support, support_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		db.NewID(), e.OrgID, db.Now(), actor, e.Action, e.TargetType, e.TargetID, details, via, supportEmail)
 	return err
 }

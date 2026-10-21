@@ -14,12 +14,17 @@ const (
 	SettingInviteHours      = "invite_hours"
 	SettingAliasDays        = "alias_days"
 	SettingRemovalDays      = "tenant_removal_days"
+	SettingSupportIdleMin   = "support_idle_minutes"
+	SettingSupportMaxHours  = "support_max_hours"
 	defaultInviteHours      = 72
 	defaultAliasDays        = 30
 	defaultTenantRemovalDay = 30
+	defaultSupportIdleMin   = 30
+	defaultSupportMaxHours  = 4
 )
 
-var settingDefaults = map[string]int{SettingInviteHours: defaultInviteHours, SettingAliasDays: defaultAliasDays, SettingRemovalDays: defaultTenantRemovalDay}
+var settingDefaults = map[string]int{SettingInviteHours: defaultInviteHours, SettingAliasDays: defaultAliasDays, SettingRemovalDays: defaultTenantRemovalDay,
+	SettingSupportIdleMin: defaultSupportIdleMin, SettingSupportMaxHours: defaultSupportMaxHours}
 
 // IntSetting lê uma configuração numérica da plataforma, com o padrão quando não há valor válido.
 func IntSetting(ctx context.Context, plat *db.DB, key string) int {

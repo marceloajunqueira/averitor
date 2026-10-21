@@ -520,10 +520,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		deps.SetupToken, deps.BootstrapMail = "", ""
 		deps.Bootstrap = &platform.Invites{DB: rt.Plat}
 		deps.TenantState = func(_ context.Context, id string) string { return rt.Hosts.StateOf(id) }
+		support := &platform.Support{DB: rt.Plat}
+		deps.Support, deps.Audit = support, auditRec
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}
-		opts := centralOptions{Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir,
+		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir,
 			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}).Hooks()}
 		if accessAPI.Enabled() {
 			opts.Gateway = accessAPI

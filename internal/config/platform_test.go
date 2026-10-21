@@ -89,3 +89,15 @@ func TestAIProxyIsOffByDefaultAndTurnsOnOnlyWhenAsked(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoMeansUnsetForTheModeAndTheTenantDomain(t *testing.T) {
+	m := validEnv()
+	m["AVERITOR_MODE"], m["TENANT_DOMAIN"] = "auto", "auto"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Mode != "" || c.TenantDomain != "averitor.example.com" {
+		t.Errorf("modo = %q, domínio = %q: auto deve valer como não definido", c.Mode, c.TenantDomain)
+	}
+}

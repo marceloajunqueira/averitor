@@ -84,6 +84,23 @@ func (s *Sessions) Create(ctx context.Context, userID, userAgent string) (string
 	return enc.EncodeToString(id) + "." + enc.EncodeToString(s.sign(ctx, id)), exp, nil
 }
 
+// CreateSupport abre uma sessão de suporte da plataforma para o usuário virtual do tenant; ela vale até expires (o fim da
+// sessão de suporte registrada na central) e só continua válida enquanto a central a mantiver.
+func (s *Sessions) CreateSupport(ctx context.Context, userID, supportSessionID string, expires time.Time) (string, error) {
+	id := make([]byte, 32)
+	if _, err := rand.Read(id); err != nil {
+		return "", err
+	}
+	now := s.now().UTC()
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT INTO sessions (id, user_id, created_at, expires_at, user_agent, support_session_id) VALUES (?, ?, ?, ?, 'suporte', ?)`,
+		hashID(id), userID, now.Format(time.RFC3339Nano), expires.UTC().Format(time.RFC3339Nano), supportSessionID); err != nil {
+		return "", err
+	}
+	enc := base64.RawURLEncoding
+	return enc.EncodeToString(id) + "." + enc.EncodeToString(s.sign(ctx, id)), nil
+}
+
 func (s *Sessions) parse(ctx context.Context, cookie string) ([]byte, error) {
 	idPart, sigPart, ok := strings.Cut(cookie, ".")
 	if !ok {
@@ -100,23 +117,29 @@ func (s *Sessions) parse(ctx context.Context, cookie string) ([]byte, error) {
 
 // Lookup devolve o id do usuário dono da sessão.
 func (s *Sessions) Lookup(ctx context.Context, cookie string) (string, error) {
+	userID, _, err := s.LookupFull(ctx, cookie)
+	return userID, err
+}
+
+// LookupFull devolve também o id da sessão de suporte da plataforma, quando a sessão é de suporte ("" nas demais).
+func (s *Sessions) LookupFull(ctx context.Context, cookie string) (userID, supportSessionID string, err error) {
 	id, err := s.parse(ctx, cookie)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	var userID, expires string
-	err = s.db.Read.QueryRowContext(ctx, `SELECT user_id, expires_at FROM sessions WHERE id = ?`, hashID(id)).Scan(&userID, &expires)
+	var expires string
+	err = s.db.Read.QueryRowContext(ctx, `SELECT user_id, expires_at, COALESCE(support_session_id, '') FROM sessions WHERE id = ?`, hashID(id)).Scan(&userID, &expires, &supportSessionID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNoSession
+		return "", "", ErrNoSession
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	exp, err := time.Parse(time.RFC3339Nano, expires)
 	if err != nil || !s.now().Before(exp) {
-		return "", ErrNoSession
+		return "", "", ErrNoSession
 	}
-	return userID, nil
+	return userID, supportSessionID, nil
 }
 
 // Delete encerra a sessão do cookie.

@@ -29,6 +29,8 @@ type centralOptions struct {
 	Hooks platform.Hooks
 	// Ops é a operação global (servidor e ambientes de todos os tenants); nil não monta as rotas.
 	Ops *api.PlatformOpsAPI
+	// Support abre as sessões de suporte (entrada de um super admin no portal de um tenant).
+	Support *platform.Support
 	// Gateway é o acesso aos apps (rotas internas do gateway); nil quando o gateway não está configurado.
 	Gateway *api.AppAccessAPI
 }
@@ -57,7 +59,7 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 	if strings.HasPrefix(strings.ToLower(cfg.PublicURL), "http://") {
 		scheme = "http"
 	}
-	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Log: log, Scheme: scheme}
+	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Support: opt.Support, Log: log, Scheme: scheme}
 	mounts := []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount}
 	if opt.Ops != nil {
 		mounts = append(mounts, opt.Ops.Mount)

@@ -247,6 +247,7 @@ func Load(getenv func(string) string) (*Config, error) {
 // loadPlatform lê as variáveis da spec 004 (modo, super admins, domínio dos tenants, bancos abertos, proxy de IA).
 func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 	switch m := strings.ToLower(get("AVERITOR_MODE", "")); m {
+	case "auto": // o compose do Coolify usa "auto" no lugar de em branco (variável em branco o Coolify trata como obrigatória)
 	case "", ModeStandalone, ModeMultiTenant:
 		c.Mode = m
 	default:
@@ -269,6 +270,9 @@ func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 	}
 
 	c.TenantDomain = strings.ToLower(strings.TrimPrefix(get("TENANT_DOMAIN", ""), "."))
+	if c.TenantDomain == "auto" {
+		c.TenantDomain = ""
+	}
 	if c.TenantDomain == "" {
 		if u, err := url.Parse(c.PublicURL); err == nil {
 			c.TenantDomain = strings.ToLower(u.Hostname())

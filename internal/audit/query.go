@@ -22,7 +22,14 @@ type Event struct {
 	// TargetName é o nome atual do alvo; se ele foi excluído, o último nome registrado nos detalhes dos eventos.
 	TargetName string         `json:"targetName,omitempty"`
 	Details    map[string]any `json:"details,omitempty"`
+	// ViaSupport marca a ação feita em sessão de suporte da plataforma; SupportName é o único nome mostrado (o e-mail do super
+	// admin fica só na auditoria da central).
+	ViaSupport  bool   `json:"viaSupport,omitempty"`
+	SupportName string `json:"supportName,omitempty"`
 }
+
+// SupportLabel é o nome mostrado no lugar de quem atua em sessão de suporte.
+const SupportLabel = "Suporte da plataforma"
 
 // Filter restringe a consulta; campos vazios não filtram. From e To são RFC3339.
 type Filter struct {
@@ -38,7 +45,7 @@ const MaxLimit = 500
 
 // Query devolve os eventos da organização, do mais novo para o mais antigo.
 func Query(ctx context.Context, d *db.DB, orgID string, f Filter) ([]Event, error) {
-	q := `SELECT a.id, a.ts, COALESCE(a.actor_user_id, ''), COALESCE(u.email, ''), a.action, a.target_type, a.target_id, a.details
+	q := `SELECT a.id, a.ts, COALESCE(a.actor_user_id, ''), COALESCE(u.email, ''), a.action, a.target_type, a.target_id, a.details, a.via_support
 		FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id WHERE a.org_id = ?`
 	args := []any{orgID}
 	if f.From != "" {
@@ -76,10 +83,14 @@ func Query(ctx context.Context, d *db.DB, orgID string, f Filter) ([]Event, erro
 	for rows.Next() {
 		var e Event
 		var details string
-		if err := rows.Scan(&e.ID, &e.TS, &e.ActorID, &e.ActorEmail, &e.Action, &e.TargetType, &e.TargetID, &details); err != nil {
+		var via int
+		if err := rows.Scan(&e.ID, &e.TS, &e.ActorID, &e.ActorEmail, &e.Action, &e.TargetType, &e.TargetID, &details, &via); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(details), &e.Details)
+		if via == 1 {
+			e.ViaSupport, e.SupportName, e.ActorEmail = true, SupportLabel, ""
+		}
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {

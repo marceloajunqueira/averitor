@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/platform"
@@ -15,6 +16,8 @@ import (
 type CentralTenants struct {
 	Tenants *platform.Tenants
 	Audit   *platform.Audit
+	// Support abre as sessões de suporte (entrada de um super admin no portal de um tenant); nil desliga as rotas.
+	Support *platform.Support
 	Log     *slog.Logger
 	// Scheme é "https" ou "http", para montar o link do convite.
 	Scheme string
@@ -39,6 +42,10 @@ func (c *CentralTenants) Mount(mux *http.ServeMux, guard func(http.Handler) http
 	mux.Handle("POST /api/v1/central/tenants/{id}/cancel-removal", h(c.cancelRemoval))
 	mux.Handle("GET /api/v1/central/audit", h(c.audit))
 	mux.Handle("GET /api/v1/central/jobs", h(c.jobs))
+	if c.Support != nil {
+		mux.Handle("POST /api/v1/central/tenants/{id}/support-session", h(c.startSupport))
+		mux.Handle("DELETE /api/v1/central/support-sessions/{id}", h(c.endSupport))
+	}
 }
 
 func tenantErr(err error) error {
@@ -70,12 +77,15 @@ func (c *CentralTenants) log() *slog.Logger {
 	return slog.Default()
 }
 
-func (c *CentralTenants) link(host, token string) string {
-	scheme := c.Scheme
-	if scheme == "" {
-		scheme = "https"
+func (c *CentralTenants) scheme() string {
+	if c.Scheme == "" {
+		return "https"
 	}
-	return scheme + "://" + host + "/auth/invite?token=" + token
+	return c.Scheme
+}
+
+func (c *CentralTenants) link(host, token string) string {
+	return c.scheme() + "://" + host + "/auth/invite?token=" + token
 }
 
 func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
@@ -385,4 +395,53 @@ func (c *CentralTenants) jobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+// startSupport abre uma sessão de suporte no tenant e devolve o endereço de entrada (ticket de uso único, 120 s). O motivo é
+// obrigatório e fica na auditoria da central; as ações feitas dentro vão para a auditoria do tenant como "Suporte da plataforma".
+func (c *CentralTenants) startSupport(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		apierr.Write(w, apierr.BadRequest("reason_required", nil))
+		return
+	}
+	id := r.PathValue("id")
+	tn, err := c.Tenants.Get(r.Context(), id)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	sid, ticket, exp, err := c.Support.Start(r.Context(), id, a.Email, reason)
+	switch {
+	case errors.Is(err, platform.ErrSupportTenantState):
+		apierr.Write(w, apierr.New(http.StatusConflict, "support.tenant_not_active", nil))
+		return
+	case err != nil:
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	c.Tenants.Record(r.Context(), a.Email, "support.start", id, reason, map[string]any{"sessionId": sid, "expiresAt": exp.UTC().Format(time.RFC3339)})
+	apierr.WriteJSON(w, http.StatusCreated, map[string]any{
+		"sessionId": sid, "expiresAt": exp.UTC().Format(time.RFC3339),
+		"url": c.scheme() + "://" + tn.Host + "/auth/support?ticket=" + ticket,
+	})
+}
+
+// endSupport encerra uma sessão de suporte (de qualquer super admin); a sessão no portal do tenant deixa de valer na hora.
+func (c *CentralTenants) endSupport(w http.ResponseWriter, r *http.Request) {
+	a, _ := CentralAdmin(r.Context())
+	tenantID, err := c.Support.End(r.Context(), r.PathValue("id"), a.Email)
+	if err != nil {
+		apierr.Write(w, tenantErr(err))
+		return
+	}
+	c.Tenants.Record(r.Context(), a.Email, "support.end", tenantID, "", map[string]any{"sessionId": r.PathValue("id")})
+	w.WriteHeader(http.StatusNoContent)
 }

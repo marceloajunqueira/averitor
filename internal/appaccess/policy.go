@@ -63,7 +63,7 @@ func (s *Service) Desired(ctx context.Context, orgID string) (map[string]*AppAcc
 	if err != nil {
 		return nil, err
 	}
-	admins, err := s.emails(ctx, `SELECT email FROM users WHERE org_id = ? AND role = 'admin'`, orgID)
+	admins, err := s.emails(ctx, `SELECT email FROM users WHERE org_id = ? AND role = 'admin' AND kind != 'support'`, orgID)
 	if err != nil {
 		return nil, err
 	}

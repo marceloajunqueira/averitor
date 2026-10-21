@@ -213,6 +213,59 @@ func TestMultiTenantServerIsolatesTenantsAndRunsPerTenantJobs(t *testing.T) {
 		t.Errorf("host desconhecido = %d/%d, corpos iguais=%v", code1, code2, body1 == body2)
 	}
 
+	// sessão de suporte: o super admin entra no beta com um ticket de uso único, aparece como "Suporte da plataforma" e é auditado
+	if code, _, _ := m.do(t, "POST", central, "/api/v1/central/tenants/"+idB+"/support-session", `{"reason":""}`, root); code != 400 {
+		t.Errorf("suporte sem motivo = %d", code)
+	}
+	code, body, _ := m.do(t, "POST", central, "/api/v1/central/tenants/"+idB+"/support-session", `{"reason":"ajudar o admin com o login"}`, root)
+	if code != 201 {
+		t.Fatalf("abrir suporte = %d %s", code, body)
+	}
+	var sup struct{ SessionID, URL string }
+	_ = json.Unmarshal([]byte(body), &sup)
+	entry := strings.TrimPrefix(sup.URL, "http://beta.acme.test")
+	if !strings.HasPrefix(entry, "/auth/support?ticket=") {
+		t.Fatalf("url do suporte = %q", sup.URL)
+	}
+	if code, _, h := m.do(t, "GET", m.host("alfa"), entry, ""); code != 302 || !strings.Contains(h.Get("Location"), "login_error") {
+		t.Errorf("o ticket do beta no alfa = %d %q", code, h.Get("Location"))
+	}
+	code, _, h = m.do(t, "GET", m.host("beta"), entry, "")
+	var supportCookie *http.Cookie
+	for _, c := range (&http.Response{Header: h}).Cookies() {
+		if c.Name == auth.CookieName {
+			supportCookie = c
+		}
+	}
+	if code != 302 || supportCookie == nil {
+		t.Fatalf("entrar com o ticket = %d %v", code, h)
+	}
+	if code, _, _ := m.do(t, "GET", m.host("beta"), entry, ""); code != 302 {
+		t.Errorf("o ticket usado de novo = %d", code)
+	}
+	if code, body, _ := m.do(t, "GET", m.host("beta"), "/api/v1/me", "", supportCookie); code != 200 || !strings.Contains(body, "Suporte da plataforma") || !strings.Contains(body, `"role":"admin"`) {
+		t.Fatalf("/me do suporte = %d %s", code, body)
+	}
+	if code, body, _ := m.do(t, "GET", m.host("beta"), "/api/v1/users", "", cookieB); code != 200 || strings.Contains(body, "Suporte da plataforma") || strings.Contains(body, "plataforma.averitor.invalid") {
+		t.Errorf("o usuário virtual do suporte não pode aparecer nas pessoas: %d %.300s", code, body)
+	}
+	if code, body, _ := m.do(t, "POST", m.host("beta"), "/api/v1/areas", `{"name":"Criada pelo suporte"}`, supportCookie); code/100 != 2 {
+		t.Fatalf("o suporte cria uma área = %d %s", code, body)
+	}
+	code, body, _ = m.do(t, "GET", m.host("beta"), "/api/v1/audit", "", cookieB)
+	if code != 200 || !strings.Contains(body, `"viaSupport":true`) || !strings.Contains(body, "Suporte da plataforma") || strings.Contains(body, "root@acme.test") {
+		t.Errorf("auditoria do tenant = %d %.600s", code, body)
+	}
+	if code, body, _ := m.do(t, "GET", central, "/api/v1/central/audit?action=support.start", "", root); code != 200 || !strings.Contains(body, "support.start") || !strings.Contains(body, "ajudar o admin com o login") {
+		t.Errorf("auditoria da central = %d %.400s", code, body)
+	}
+	if code, _, _ := m.do(t, "DELETE", central, "/api/v1/central/support-sessions/"+sup.SessionID, "", root); code != 204 {
+		t.Errorf("encerrar o suporte = %d", code)
+	}
+	if code, _, _ := m.do(t, "GET", m.host("beta"), "/api/v1/me", "", supportCookie); code != 401 {
+		t.Errorf("a sessão de suporte encerrada = %d", code)
+	}
+
 	// suspender o alfa bloqueia o alfa e não toca o beta
 	if code, body, _ := m.do(t, "POST", central, "/api/v1/central/tenants/"+idA+"/suspend", `{"reason":"teste de suspensão"}`, root); code != 200 && code != 202 && code != 204 {
 		t.Fatalf("suspender = %d %s", code, body)

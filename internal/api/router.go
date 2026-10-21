@@ -15,6 +15,7 @@ import (
 	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/areas"
+	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/auth"
 	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/platform"
@@ -52,6 +53,10 @@ type Deps struct {
 	Mode string
 	// Bootstrap habilita o primeiro acesso por convite (multi-tenant): GET /auth/invite e a sessão restrita ao cadastro do login.
 	Bootstrap *platform.Invites
+	// Support habilita a entrada do suporte da plataforma (GET /auth/support com o ticket da central); só no multi-tenant.
+	Support SupportAccess
+	// Audit registra a entrada do suporte na auditoria do tenant (opcional).
+	Audit *audit.Recorder
 	// TenantState devolve o estado do tenant (active, suspended...); sem ele vale "active".
 	TenantState func(ctx context.Context, tenantID string) string
 
@@ -97,6 +102,9 @@ func Router(d Deps) http.Handler {
 	}
 	h := &handlers{Deps: d, secure: strings.HasPrefix(strings.ToLower(d.PublicURL), "https://")}
 	authn := &auth.Authenticator{Sessions: d.Sessions, Users: d.Users}
+	if d.Support != nil {
+		authn.Support = d.Support
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -111,6 +119,9 @@ func Router(d Deps) http.Handler {
 	mux.HandleFunc("POST /auth/logout", h.logout)
 	if d.Bootstrap != nil {
 		mux.HandleFunc("GET /auth/invite", h.invite)
+	}
+	if d.Support != nil {
+		mux.HandleFunc("GET /auth/support", h.supportEntry)
 	}
 
 	api := http.NewServeMux()

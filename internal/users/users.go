@@ -39,18 +39,32 @@ type User struct {
 	LastLoginAt string
 	// Language é o idioma preferido da pessoa (pt-BR ou en-US); vazio enquanto ela não escolheu um.
 	Language string
+	// Kind é "person" (padrão) ou "support": o usuário virtual da sessão de suporte da plataforma, que não aparece nas listas.
+	Kind string
 }
+
+// Tipos de usuário.
+const (
+	KindPerson  = "person"
+	KindSupport = "support"
+)
+
+// SupportEmail e SupportName identificam o usuário virtual do suporte da plataforma (o domínio .invalid nunca recebe login).
+const (
+	SupportEmail = "suporte@plataforma.averitor.invalid"
+	SupportName  = "Suporte da plataforma"
+)
 
 // Store acessa a tabela users.
 type Store struct{ db *db.DB }
 
 func New(d *db.DB) *Store { return &Store{db: d} }
 
-const cols = `id, org_id, email, name, role, created_at, COALESCE(last_login_at, ''), language`
+const cols = `id, org_id, email, name, role, created_at, COALESCE(last_login_at, ''), language, kind`
 
 func scan(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
-	if err := row.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.LastLoginAt, &u.Language); err != nil {
+	if err := row.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt, &u.LastLoginAt, &u.Language, &u.Kind); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -72,7 +86,7 @@ func (s *Store) GetByEmail(ctx context.Context, orgID, email string) (*User, err
 
 // List devolve todos os usuários da organização, os mais antigos primeiro.
 func (s *Store) List(ctx context.Context, orgID string) ([]User, error) {
-	rows, err := s.db.Read.QueryContext(ctx, `SELECT `+cols+` FROM users WHERE org_id = ? ORDER BY created_at, email`, orgID)
+	rows, err := s.db.Read.QueryContext(ctx, `SELECT `+cols+` FROM users WHERE org_id = ? AND kind != 'support' ORDER BY created_at, email`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,7 +189,7 @@ func (s *Store) SetRole(ctx context.Context, orgID, userID, role string) error {
 	}
 	if current == RoleAdmin && role != RoleAdmin {
 		var admins int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE org_id = ? AND role = 'admin'`, orgID).Scan(&admins); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE org_id = ? AND role = 'admin' AND kind != 'support'`, orgID).Scan(&admins); err != nil {
 			return err
 		}
 		if admins <= 1 {
@@ -186,4 +200,20 @@ func (s *Store) SetRole(ctx context.Context, orgID, userID, role string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// EnsureSupport devolve o usuário virtual do suporte da plataforma, criando-o na primeira vez. Ele é admin, não aparece nas
+// listas de pessoas, não conta como admin do tenant e não tem login próprio: só entra por uma sessão de suporte.
+func (s *Store) EnsureSupport(ctx context.Context, orgID string) (*User, error) {
+	if u, err := s.GetByEmail(ctx, orgID, SupportEmail); err == nil {
+		return u, nil
+	} else if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	if _, err := s.db.Write.ExecContext(ctx,
+		`INSERT OR IGNORE INTO users (id, org_id, email, name, role, kind, created_at) VALUES (?, ?, ?, ?, 'admin', 'support', ?)`,
+		db.NewID(), orgID, SupportEmail, SupportName, db.Now()); err != nil {
+		return nil, err
+	}
+	return s.GetByEmail(ctx, orgID, SupportEmail)
 }
