@@ -5,7 +5,7 @@ import { dialog, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, type RemovalSummary, type TenantDetail } from './api';
 
-type Action = 'suspend' | 'rename' | 'remove' | 'invite' | 'admins' | null;
+type Action = 'suspend' | 'rename' | 'remove' | 'invite' | 'admins' | 'support' | null;
 
 /** Um tenant: dados, admins, convites, endereços e as ações (suspender, reativar, renomear e remover). */
 @customElement('central-tenant-page')
@@ -48,6 +48,7 @@ export class CentralTenantPage extends LitElement {
   @state() private summary: RemovalSummary | null = null;
   @state() private busy = false;
   @state() private link = '';
+  @state() private linkKey = 'central.tenant.invite_link';
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -78,6 +79,7 @@ export class CentralTenantPage extends LitElement {
     this.busy = true;
     this.notice = '';
     this.link = '';
+    this.linkKey = 'central.tenant.invite_link';
     try {
       await fn();
       this.error = '';
@@ -112,6 +114,23 @@ export class CentralTenantPage extends LitElement {
               ?disabled=${this.busy || !this.reason.trim()}
               @click=${() => void this.run(() => centralApi.suspend(tn.id, this.reason))}
               >${t('central.tenant.suspend')}</md-filled-button
+            >`,
+          this.close,
+        );
+      case 'support':
+        return dialog(
+          t('central.tenant.support'),
+          html`<p class="hint">${t('central.tenant.support_hint')}</p>${reasonField}`,
+          html`${cancel}<md-filled-button
+              ?disabled=${this.busy || !this.reason.trim()}
+              @click=${() =>
+                void this.run(async () => {
+                  const s = await centralApi.startSupport(tn.id, this.reason);
+                  this.link = s.url;
+                  this.linkKey = 'central.tenant.support_link';
+                  window.open(s.url, '_blank', 'noopener');
+                })}
+              >${t('central.tenant.support_start')}</md-filled-button
             >`,
           this.close,
         );
@@ -193,7 +212,7 @@ export class CentralTenantPage extends LitElement {
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
       ${this.link
-        ? html`<div class="card" role="status"><strong>${t('central.tenant.invite_link')}</strong><code>${this.link}</code></div>`
+        ? html`<div class="card" role="status"><strong>${t(this.linkKey)}</strong><code>${this.link}</code></div>`
         : nothing}
       <div class="card">
         <header>
@@ -215,6 +234,9 @@ export class CentralTenantPage extends LitElement {
             : nothing}
           ${tn.state === 'active'
             ? html`<md-outlined-button @click=${() => (this.action = 'suspend')}>${t('central.tenant.suspend')}</md-outlined-button>`
+            : nothing}
+          ${tn.state === 'active'
+            ? html`<md-outlined-button @click=${() => (this.action = 'support')}>${t('central.tenant.support')}</md-outlined-button>`
             : nothing}
           ${tn.state === 'suspended'
             ? html`<md-filled-button @click=${() => void this.run(() => centralApi.reactivate(tn.id))}>${t('central.tenant.reactivate')}</md-filled-button>`

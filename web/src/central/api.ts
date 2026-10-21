@@ -97,6 +97,9 @@ export const centralApi = {
     del<void>(`${base}/tenants/${enc(id)}/invites/${enc(inviteId)}`),
   resume: (id: string) => post<TenantRow>(`${base}/tenants/${enc(id)}/resume`),
   suspend: (id: string, reason: string) => post<void>(`${base}/tenants/${enc(id)}/suspend`, { reason }),
+  startSupport: (id: string, reason: string) =>
+    post<{ sessionId: string; url: string; expiresAt: string }>(`${base}/tenants/${enc(id)}/support-session`, { reason }),
+  endSupport: (sessionId: string) => del<void>(`${base}/support-sessions/${enc(sessionId)}`),
   reactivate: (id: string) => post<void>(`${base}/tenants/${enc(id)}/reactivate`),
   rename: (id: string, slug: string) =>
     post<{ tenant: TenantRow; oldHost: string; aliasDays: number; warning: string }>(
