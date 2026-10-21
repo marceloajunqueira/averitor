@@ -128,6 +128,9 @@ troca numa única transação. O tenant passa a viver em `<slug>.<TENANT_DOMAIN>
 Quem converte e a lista `SUPER_ADMIN_EMAILS` viram super admins; as sessões são encerradas; os dados do tenant não mudam. **A conversão
 inversa não existe.**
 
+A central pode ficar no **mesmo endereço que a instalação tem hoje** (o tenant passa para `<slug>.<TENANT_DOMAIN>`): nesse caso o endereço antigo
+não redireciona para o tenant, porque passa a ser da central. Ela só não pode ser o endereço do tenant.
+
 Passo a passo (ensaie primeiro com `--dry-run`, que mostra os avisos sem gravar nada):
 
 1. Faça **cópia do `/data`**. Prepare o DNS curinga `*.<TENANT_DOMAIN>` e o certificado curinga (ou um certificado por tenant), e um
@@ -228,6 +231,28 @@ apps publicados"):
    ser `acme.com`). O `GATEWAY_CONTROL_URL=http://averitor:8080` do compose continua valendo. Cada tenant preenche, na conexão de
    publicação dele, o sufixo `apps.acme.com` e o **Endereço do destino para o gateway** `http://coolify-proxy:80`. Siga o resto de
    "Com o gateway e o Traefik do Coolify, sem túnel" (o login dos apps de cada tenant abre no portal dele).
+   **Apps no formato com hífen** (`nome-avt1.acme.com`, sufixo `-avt1.acme.com` na conexão de publicação, um nível só): o certificado
+   curinga `*.acme.com` já os cobre, mas as etiquetas `GATEWAY_TRAEFIK` só servem ao formato com ponto. Nesse caso **não** ligue
+   `GATEWAY_TRAEFIK` e acrescente ao mesmo arquivo dinâmico um roteador para o gateway, com prioridade acima da dos tenants:
+   ```yaml
+       averitor-apps:
+         rule: "HostRegexp(`^[^.]+-avt[0-9]+\\.acme\\.com$`)"
+         entryPoints: [https]
+         priority: 10000
+         service: averitor-gateway
+         tls:
+           certResolver: letsencrypt
+           domains:
+             - main: acme.com
+               sans: ["*.acme.com"]
+     services:
+       averitor-gateway:
+         loadBalancer:
+           servers:
+             - url: "http://gateway:8081"
+   ```
+   (`routers:` e `services:` já existem no arquivo: junte os blocos em vez de repetir as chaves.) Um slug de tenant que termine em
+   `-avt1` casaria com essa regra: com este formato, evite slugs assim.
 6. **Feche a porta 80 para a internet** só depois de validar, como pede a seção do gateway: aberta, a rota HTTP dos apps pula o login.
    Os portais não dependem dela (a 443 serve tudo; o redirecionamento HTTP→HTTPS é só conveniência).
 

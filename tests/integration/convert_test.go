@@ -195,7 +195,6 @@ func TestConvertIsRefusedOrRolledBackWithoutChangingAnything(t *testing.T) {
 		"slug inválido":           {func(_ *convEnv, o *platform.ConvertOptions) { o.Slug = "Ab" }, platform.ErrSlugInvalid},
 		"slug reservado":          {func(_ *convEnv, o *platform.ConvertOptions) { o.Slug = "admin" }, platform.ErrSlugReserved},
 		"central igual ao tenant": {func(_ *convEnv, o *platform.ConvertOptions) { o.CentralURL = "https://matriz.acme.com" }, platform.ErrCentralClash},
-		"central igual ao antigo": {func(_ *convEnv, o *platform.ConvertOptions) { o.CentralURL = "https://averitor.acme.com" }, platform.ErrCentralClash},
 		"sem domínio dos tenants": {func(_ *convEnv, o *platform.ConvertOptions) { o.TenantDomain = "" }, platform.ErrNoTenantDomain},
 		"login sem segredo":       {func(_ *convEnv, o *platform.ConvertOptions) { o.Login.ClientSecret = "" }, nil},
 		"quem converte inválido":  {func(_ *convEnv, o *platform.ConvertOptions) { o.Executor = "nao-e-email" }, platform.ErrInvalidEmail},
@@ -257,5 +256,33 @@ func TestConvertDryRunAndGuards(t *testing.T) {
 	}
 	if _, err := e.conv.Convert(ctx, o); !errors.Is(err, platform.ErrAlreadyMulti) {
 		t.Errorf("segunda conversão = %v", err)
+	}
+}
+
+// A central pode ficar no endereço que a instalação tem hoje: o tenant vai para o subdomínio e o endereço antigo não vira alias.
+func TestConvertCanReuseTheCurrentAddressAsTheCentral(t *testing.T) {
+	ctx := context.Background()
+	e := newConvEnv(t)
+	o := e.opts()
+	o.CentralURL = "https://averitor.acme.com"
+	rep, err := e.conv.Convert(ctx, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.CentralHost != "averitor.acme.com" || rep.NewHost != "matriz.acme.com" || len(rep.Warnings) < 7 {
+		t.Fatalf("relatório = %+v", rep)
+	}
+	hosts := platform.NewHostIndex(e.plat, "averitor.acme.com")
+	must(t, hosts.Reload(ctx))
+	if c, _ := hosts.Classify("averitor.acme.com"); c != platform.ClassCentral {
+		t.Errorf("o endereço antigo deve ser da central: %v", c)
+	}
+	if c, ref := hosts.Classify("matriz.acme.com"); c != platform.ClassTenant || ref.Alias {
+		t.Errorf("tenant: %v %+v", c, ref)
+	}
+	var n int
+	must(t, e.plat.Read.QueryRow(`SELECT COUNT(*) FROM tenant_hosts WHERE host = 'averitor.acme.com'`).Scan(&n))
+	if n != 0 {
+		t.Errorf("o endereço da central não pode continuar nos hosts do tenant (%d)", n)
 	}
 }

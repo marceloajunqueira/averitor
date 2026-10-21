@@ -125,6 +125,9 @@ func portalRoutes(ctx context.Context, rt *platform.Runtime, upstream string) (m
 		if err := rows.Scan(&host, &id, &state); err != nil {
 			return nil, err
 		}
+		if platform.NormalizeHost(host) == central {
+			continue // o endereço da central nunca é de um tenant
+		}
 		out[platform.NormalizeHost(host)] = gateway.PortalRoute{Kind: gateway.PortalTenant, TenantID: id, State: state, Upstream: upstream}
 	}
 	return out, rows.Err()

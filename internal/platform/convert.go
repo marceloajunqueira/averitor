@@ -25,7 +25,7 @@ var (
 	ErrAlreadyMulti    = errors.New("esta instalação já é multi-tenant")
 	ErrConvertNotReady = errors.New("esta versão não sobe o modo multi-tenant; só --dry-run está disponível")
 	ErrLoginNotTested  = errors.New("o login da central não passou no teste; nada foi alterado")
-	ErrCentralClash    = errors.New("o endereço da central não pode ser o do tenant nem o do endereço atual da instalação")
+	ErrCentralClash    = errors.New("o endereço da central não pode ser o do tenant")
 	ErrNotOneTenant    = errors.New("a conversão exige uma instalação standalone com exatamente um tenant ativo")
 )
 
@@ -135,9 +135,12 @@ func (c *Converter) Convert(ctx context.Context, opt ConvertOptions) (*ConvertRe
 	newHost := slug + "." + domain
 	var oldHost string
 	_ = c.Plat.Read.QueryRowContext(ctx, `SELECT host FROM tenant_hosts WHERE tenant_id = ? AND kind = 'primary'`, tenantID).Scan(&oldHost)
-	if centralHost == newHost || centralHost == NormalizeHost(oldHost) {
+	if centralHost == newHost {
 		return nil, ErrCentralClash
 	}
+	// a central pode ficar no endereço que a instalação tem hoje: ele deixa de ser do tenant (que passa para o subdomínio) e não
+	// vira alias, porque a central responde nele
+	reuseOldHost := centralHost == NormalizeHost(oldHost)
 	login := opt
 	login.Login.Issuer = strings.TrimRight(strings.TrimSpace(login.Login.Issuer), "/")
 	if login.Login.Issuer == "" || login.Login.ClientID == "" || login.Login.ClientSecret == "" {
@@ -158,6 +161,9 @@ func (c *Converter) Convert(ctx context.Context, opt ConvertOptions) (*ConvertRe
 			"recrie os webhooks de Git dos apps com o endereço novo (averitor tenant resync-webhooks --slug " + slug + "); o endereço antigo redireciona por " + fmt.Sprint(days) + " dias",
 			"as sessões abertas serão encerradas: todos entram de novo",
 		}}
+	if reuseOldHost {
+		rep.Warnings = append(rep.Warnings, "o endereço atual ("+oldHost+") passa a ser da central: ele não redireciona para o tenant; avise as pessoas do endereço novo "+newHost)
+	}
 	if opt.DryRun {
 		return rep, nil
 	}
@@ -189,8 +195,12 @@ func (c *Converter) Convert(ctx context.Context, opt ConvertOptions) (*ConvertRe
 		{`UPDATE tenants SET slug = ? WHERE id = ?`, []any{slug, tenantID}},
 	}
 	if oldHost != newHost {
+		retire := stmt{`UPDATE tenant_hosts SET kind = 'alias', expires_at = ? WHERE tenant_id = ? AND kind = 'primary'`, []any{until, tenantID}}
+		if reuseOldHost {
+			retire = stmt{`DELETE FROM tenant_hosts WHERE tenant_id = ? AND kind = 'primary'`, []any{tenantID}}
+		}
 		steps = append(steps,
-			stmt{`UPDATE tenant_hosts SET kind = 'alias', expires_at = ? WHERE tenant_id = ? AND kind = 'primary'`, []any{until, tenantID}},
+			retire,
 			stmt{`INSERT INTO tenant_hosts (host, tenant_id, kind, created_at) VALUES (?, ?, 'primary', ?)`, []any{newHost, tenantID, stamp}},
 			stmt{`INSERT INTO slug_reservations (slug, tenant_id, reserved_until) VALUES (?, ?, ?) ON CONFLICT(slug) DO NOTHING`, []any{slug, tenantID, until}},
 		)
