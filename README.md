@@ -6,6 +6,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 ## Executar
 
 - Produção: veja [deploy/README.md](deploy/README.md) (`deploy/compose.coolify.yaml`).
+- Multi-tenant (central de super admins e um subdomínio por tenant): [deploy/README.md](deploy/README.md) ("Instalar em multi-tenant") e o roteiro de teste [docs/roteiro-multi-tenant.md](docs/roteiro-multi-tenant.md).
 - Teste local: `./run.sh` (sobe o Averitor com um login de teste, `cmd/devidp`; porta 8081). Exige Docker.
 - Build: `make build` (frontend + binário em `bin/averitor`); imagens: `make image`.
 
@@ -15,7 +16,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 - `make lint` (go vet + lint do frontend); `make fmt`; frontend: `cd web && npm test`
 - `make test-e2e`: Playwright (`tests/e2e`, com a API simulada; instala o Chromium)
 - `make test-remote`: testes contra uma instância instalada (a VPS de testes), veja [tests/remote/README.md](tests/remote/README.md)
-- Orçamento de memória: `tests/memory`
+- Orçamento de memória e servidor real (incluindo o multi-tenant e a conversão de uma instalação antiga): `tests/memory`
 - CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) roda frontend, Go, Go com Docker e e2e a cada push e pull request.
 - Lista de entrega: [docs/release-checklist.md](docs/release-checklist.md)
 
@@ -23,7 +24,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 
 `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, `BOOTSTRAP_TOKEN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
 `OIDC_CLIENT_SECRET`, `PROVISION_CONCURRENCY`, `START_CONCURRENCY`, `STOP_CONCURRENCY`, `DATA_DIR`, `DATA_HOST_PATH`,
-`DOCKER_HOST`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `ENABLE_AGENTS`, `WORKSPACE_UID` e as do gateway
+`DOCKER_HOST`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `ENABLE_AGENTS`, `WORKSPACE_UID`, `AI_PROXY`, as do multi-tenant (`AVERITOR_MODE`, `TENANT_DOMAIN`, `SUPER_ADMIN_EMAILS`, `TENANT_DB_OPEN`, `PORTAL_UPSTREAM`) e as do gateway
 (`GATEWAY_*`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`). Significado de cada uma em [deploy/README.md](deploy/README.md).
 
 ## Estrutura
@@ -35,7 +36,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 | `web/` | Frontend (embutido no binário) |
 | `workspace-image/` | Imagem e entrypoints do ambiente de edição |
 | `deploy/` | Dockerfile e composes de instalação |
-| `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes) |
+| `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes), 004 (multi-tenant e central) |
 | `tests/` | `contract`, `integration`, `e2e`, `memory`, `remote` (contra uma instância instalada) |
 | `docs/` | Requisitos, manual de uso, integrações e guias técnicos |
 

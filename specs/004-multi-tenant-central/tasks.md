@@ -246,6 +246,7 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
       página neutra sem tocar o plano de controle; host de tenant e da central são encaminhados com o `Host` intacto; rota
       `Suspended` mostra "aplicativo indisponível" até para `public`; gateway antigo ignora os campos novos
 - [ ] T043 [P] [US2] Test: `tests/integration/isolation_test.go` (Cenário 3): cookie copiado entre subdomínios e na central
+      > Feito em 2026-10-21: coberto por `tests/memory/multi_tenant_boot_test.go` (servidor real): cookie do alfa no beta e na central dá 401, convite do alfa no beta é recusado; falta o teste dedicado em `tests/integration`.
       não vale; cookie forjado não vale; admin de tenant na central recebe `403` sem listar tenants;
       `/api/v1/central/*` no host do tenant é `404`; identificador de app de outro tenant é `404` e a tentativa é registrada
       (FR-028)
@@ -283,17 +284,19 @@ mostram só os próprios dados e marcas; host desconhecido mostra a página neut
 - [x] T052 [US2] Em `internal/appaccess/service.go` e `internal/api/appaccess_handlers.go`: `SnapshotAll` une os snapshots
       de todos os tenants e os hosts de portal; a versão sobe a cada mudança de qualquer tenant; `GET /internal/gateway/snapshot`
       e o *long poll* passam a usar a união
-- [ ] T053 [US2] Em `internal/auth/` e `internal/api/auth_handlers.go`: sessões válidas só no host em que foram criadas (e
+- [x] T053 [US2] Em `internal/auth/` e `internal/api/auth_handlers.go`: sessões válidas só no host em que foram criadas (e
       a da central só na central): o cookie é `host-only` e a assinatura é por tenant (T024); o login de cada tenant mantém o
       próprio provedor e as contas independentes por tenant para o mesmo e-mail (FR-013)
-- [ ] T054 [US2] Sessão de suporte: `internal/platformdb/migrations/0003_support.sql` (`support_sessions(id PK, tenant_id,
+- [x] T054 [US2] Sessão de suporte: `internal/platformdb/migrations/0003_support.sql` (`support_sessions(id PK, tenant_id,
+      > Feito em 2026-10-21: a migração da plataforma é `0004_support.sql` (a `0003` já era dos convites); o esquema do tenant (`users.kind`, `sessions.support_session_id`, `audit_log.via_support`) já vinha da `0024`. Ticket, expiração, `POST /central/tenants/{id}/support-session`, `DELETE /central/support-sessions/{id}`, entrada `GET /auth/support`, botão na central e testes (`support_test.go`, servidor real).
       super_admin_email, started_at, last_seen_at, expires_at, ended_at, ended_by, ticket_hash, ticket_used_at)`),
       `internal/platform/support.go` (ticket de uso único de 120 s; expira por inatividade de 30 min e por 4 h, valores de
       `platform_settings`), `POST /central/tenants/{id}/support-session` e `DELETE /central/support-sessions/{id}`, e a
       troca do ticket no host do tenant em `internal/api/support_handlers.go`, que cria um usuário virtual `kind='support'`
       (papel `admin`, oculto das listas de pessoas) com sessão `support_session_id`; limites, plano e estado do tenant não
       existem nesse host; teste em `support_test.go`
-- [ ] T055 [US2] Em `internal/audit/audit.go`, `internal/audit/query.go` e `internal/api/audit_handlers.go`: toda ação em
+- [x] T055 [US2] Em `internal/audit/audit.go`, `internal/audit/query.go` e `internal/api/audit_handlers.go`: toda ação em
+      > Feito em 2026-10-21: a auditoria grava `via_support` e o e-mail; a API do tenant mostra `viaSupport`/`supportName` e esconde o e-mail; testes em `audit_test.go` e no servidor real.
       sessão de suporte grava `via_support=1` e o e-mail, e a API mostra `viaSupport` e `supportName` ("Suporte da
       plataforma"); a gravação de auditoria nunca expõe apagar; teste em `audit_support_test.go`
 - [x] T056 [P] [US2] Em `internal/platform/audit.go`: escritor de `platform_audit` usado por **todos** os handlers de super
@@ -633,13 +636,16 @@ outro; exportar `acme` gera pacote sem segredos; falha de migração ou de taref
 - [ ] T126 [US6] Em `internal/api/central_export_handlers.go`: `POST /central/tenants/{id}/export` (trabalho em segundo
       plano), `GET /central/exports/{jobId}` e `…/download`, com `tenant.export_failed`; auditoria na central
 - [ ] T127 [US6] Em `internal/platform/migrate.go`: a falha de migração de um tenant o marca `migration_failed`, alerta a
+      > Feito em 2026-10-21: parcial: a falha de migração marca `migration_failed` e mantém os demais no ar (`platform.bootMulti`, testado). Faltam o alerta `migration_failed` na central e refazer a migração por um comando.
       central (`migration_failed`), mantém os demais no ar e permite refazer a migração; teste em `migrate_test.go`
-- [ ] T128 [US6] Em `cmd/averitor/main.go`: registrar com `RegisterPerTenant` as tarefas por tenant (`sincronizar-acesso`,
+- [x] T128 [US6] Em `cmd/averitor/main.go`: registrar com `RegisterPerTenant` as tarefas por tenant (`sincronizar-acesso`,
+      > Feito em 2026-10-21: as tarefas por tenant rodam com `RegisterPerTenant` e gravam `job_runs`; `GET /api/v1/central/jobs` existe. A tela é a T132; `metricas` e `imagens-ambiente` seguem por tenant (não globais) por enquanto.
       `saude-acesso-apps`, `janelas-e-ttl`, `disco`, `chave-ia`, `varredura-diaria`, `retencao-auditoria`, `backup-diario`,
       `sincronizar-areas`, `sessoes-expiradas`) e manter as globais (`metricas`, `imagens-ambiente`, `limites-tenant`,
       `reservas`, retenções da plataforma, `suspensao-apps`, remoção de tenants vencidos); `internal/api/central_jobs_handlers.go`
       expõe `GET /central/jobs` com o estado da última execução por tenant (FR-044)
 - [ ] T129 [US6] Em `internal/api/hooks_handlers.go` e nos retornos de login: webhooks de Git, ganchos de publicação e
+      > Feito em 2026-10-21: parcial: webhooks, retornos de login e ganchos são atribuídos ao tenant pelo host, os endereços gerados usam o host do tenant e tenant suspenso responde 403; falta o teste `hooks_tenant_test.go` e o registro da chamada rejeitada.
       retornos de login são atribuídos ao tenant pelo host; chamada para tenant inexistente, suspenso, removido ou diferente
       do esperado é rejeitada sem alterar dados e registrada (FR-043, SC-018); os endereços gerados no provisionamento usam o
       host do tenant; teste em `hooks_tenant_test.go`
@@ -740,6 +746,7 @@ várias instalações existentes numa só estão cobertos.
 - [ ] T146 Em `internal/platform/retention.go`: retenções da plataforma (auditoria da central 12 meses, `server_samples` 7
       dias, `platform_alerts`, consumo de IA 12 meses) em tarefa global; teste em `retention_test.go`
 - [ ] T147 [P] Em `deploy/compose.coolify.yaml`, `deploy/compose.coolify.gateway.yaml` e `deploy/README.md`: `expose` de
+      > Feito em 2026-10-21: parcial: `deploy/README.md` ganhou "Instalar em multi-tenant", e os composes repassam `AVERITOR_MODE`/`TENANT_DOMAIN`. Faltam o `expose` de `8090`, o backup por tenant e a recuperação do último super admin.
       `8090` (nunca `ports`), variáveis novas, multi-tenant exige o gateway e o curinga `*.<TENANT_DOMAIN>` (DNS e
       certificado), rede do proxy de IA, backup por tenant, conversão e importação, e a recuperação do último super admin
 - [ ] T148 Em `tests/memory/rss_test.go` e `docs/release-checklist.md`: cenário multi-tenant com 50 tenants cadastrados e
