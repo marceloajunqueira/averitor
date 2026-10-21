@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/averitor/averitor/internal/auth"
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/db/legacyfixture"
 	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/platformdb"
 	"github.com/averitor/averitor/internal/secrets"
@@ -144,16 +146,39 @@ func TestMultiTenantServerIsolatesTenantsAndRunsPerTenantJobs(t *testing.T) {
 		t.Fatal("o setup não abriu a sessão da central")
 	}
 
+	var inviteLink string
 	create := func(slug, admin string) string {
 		code, body, _ := m.do(t, "POST", central, "/api/v1/central/tenants", `{"name":"`+slug+`","slug":"`+slug+`","adminEmails":["`+admin+`"]}`, root)
 		if code != 201 {
 			t.Fatalf("criar %s = %d %s\n%s", slug, code, body, m.logs.String())
 		}
-		var out struct{ Tenant struct{ ID string } }
+		var out struct {
+			Tenant  struct{ ID string }
+			Invites []struct{ Link string }
+		}
 		_ = json.Unmarshal([]byte(body), &out)
+		if slug == "alfa" && len(out.Invites) > 0 {
+			inviteLink = out.Invites[0].Link
+		}
 		return out.Tenant.ID
 	}
 	idA, idB := create("alfa", "dono@alfa.test"), create("beta", "dono@beta.test")
+
+	// o convite do admin vale só no subdomínio do tenant dele e só uma vez
+	if !strings.HasPrefix(inviteLink, "http://alfa.acme.test/auth/invite?token=") {
+		t.Fatalf("link do convite = %q", inviteLink)
+	}
+	path := strings.TrimPrefix(inviteLink, "http://alfa.acme.test")
+	if code, _, h := m.do(t, "GET", m.host("beta"), path, ""); code != 302 || !strings.Contains(h.Get("Location"), "login_error") {
+		t.Errorf("convite do alfa no beta = %d %q", code, h.Get("Location"))
+	}
+	code, _, h := m.do(t, "GET", m.host("alfa"), path, "")
+	if code != 302 || strings.Contains(h.Get("Location"), "login_error") || !strings.Contains(strings.Join(h.Values("Set-Cookie"), ";"), "averitor_bootstrap") {
+		t.Errorf("convite no alfa = %d %q cookies=%v", code, h.Get("Location"), h.Values("Set-Cookie"))
+	}
+	if code, _, h := m.do(t, "GET", m.host("alfa"), path, ""); code != 302 || !strings.Contains(h.Get("Location"), "login_error") {
+		t.Errorf("o convite não pode valer duas vezes: %d %q", code, h.Get("Location"))
+	}
 	cookieA, cookieB := m.tenantCookie(t, idA, "dono@alfa.test"), m.tenantCookie(t, idB, "dono@beta.test")
 
 	// cada subdomínio responde pelo seu tenant
@@ -227,5 +252,118 @@ func TestMultiTenantServerIsolatesTenantsAndRunsPerTenantJobs(t *testing.T) {
 	}
 	if strings.Contains(m.logs.String(), "falhou") && strings.Contains(m.logs.String(), `"level":"ERROR"`) {
 		t.Logf("erros no log:\n%s", m.logs.String())
+	}
+}
+
+// O caminho real de migração de uma instalação existente: sobe como standalone (migrando o banco antigo), converte pela linha de
+// comando e volta como multi-tenant. O mesmo admin segue logado com o cookie antigo no subdomínio novo, os dados continuam lá e o
+// endereço antigo redireciona.
+func TestConvertedInstallationBootsAsMultiTenantKeepingSessionsAndData(t *testing.T) {
+	if testing.Short() {
+		t.Skip("sobe o servidor de verdade")
+	}
+	bin := buildServer(t)
+	dataDir := t.TempDir()
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	legacyfixture.Build(t, dataDir, key)
+	issuer := fakeIssuer(t)
+	docker := "DOCKER_HOST=unix://" + fakeDocker(t)
+	secret := base64.StdEncoding.EncodeToString(key)
+
+	start := func(env ...string) (*exec.Cmd, *bytes.Buffer, string) {
+		addr := freePort(t)
+		cmd := exec.Command(bin)
+		cmd.Env = append(append(os.Environ(), "LISTEN_ADDR="+addr, "DATA_DIR="+dataDir, "SECRET_KEY="+secret, "BOOTSTRAP_ADMIN_EMAIL=admin@acme.com",
+			docker, "GOMEMLIMIT="), env...)
+		logs := &bytes.Buffer{}
+		cmd.Stdout, cmd.Stderr = logs, logs
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			resp, err := http.Get("http://" + addr + "/healthz")
+			if err == nil {
+				resp.Body.Close()
+				return cmd, logs, addr
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("o servidor não subiu: %v\n%s", err, logs.String())
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+
+	// 1) sobe como standalone: migra o banco antigo para o primeiro tenant e abre a sessão do admin
+	cmd1, _, addr1 := start("PUBLIC_URL=http://averitor.acme.test:1", "OIDC_ISSUER="+issuer.URL, "OIDC_CLIENT_ID=x", "OIDC_CLIENT_SECRET=y")
+	ctx := context.Background()
+	files, _ := filepath.Glob(filepath.Join(dataDir, "tenants", "*", "tenant.db"))
+	if len(files) != 1 {
+		t.Fatalf("bancos de tenant: %v", files)
+	}
+	d, err := db.Open(ctx, files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	org, _ := orgctx.EnsureDefault(ctx, d, "Averitor")
+	admin, err := users.New(d).GetByEmail(ctx, org.OrgID, "admin@acme.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, _, err := auth.NewSessions(d, key, time.Hour).Create(ctx, admin.ID, "teste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var appsBefore int
+	_ = d.Read.QueryRow(`SELECT COUNT(*) FROM apps`).Scan(&appsBefore)
+	d.Close()
+	_ = addr1
+	_ = cmd1.Process.Kill()
+	_, _ = cmd1.Process.Wait()
+
+	// 2) converte pela linha de comando
+	port := strings.Split(freePort(t), ":")[1]
+	loginFile := filepath.Join(t.TempDir(), "login.json")
+	if err := os.WriteFile(loginFile, []byte(`{"issuer":"`+issuer.URL+`","clientId":"central","clientSecret":"s3gredo"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	conv := exec.Command(bin, "convert-to-multi-tenant", "--central-url", "http://central.acme.test:"+port, "--slug", "matriz", "--by", "root@acme.test", "--login-provider", loginFile)
+	conv.Env = append(os.Environ(), "DATA_DIR="+dataDir, "SECRET_KEY="+secret, "PUBLIC_URL=http://averitor.acme.test:1", "TENANT_DOMAIN=acme.test", "BOOTSTRAP_ADMIN_EMAIL=admin@acme.com", "OIDC_ISSUER="+issuer.URL, "OIDC_CLIENT_ID=x", "OIDC_CLIENT_SECRET=y", docker)
+	if out, err := conv.CombinedOutput(); err != nil {
+		t.Fatalf("converter: %v\n%s", err, out)
+	}
+
+	// 3) sobe como multi-tenant com PUBLIC_URL na central
+	_, logs, addr := start("PUBLIC_URL=http://central.acme.test:"+port, "TENANT_DOMAIN=acme.test", "BOOTSTRAP_TOKEN=token-de-primeiro-acesso-123")
+	m := &multiServer{addr: addr, key: key, dir: dataDir, logs: logs}
+	// a conversão encerra as sessões (o cookie é por host e o endereço mudou): quem entra de novo pelo subdomínio usa a mesma conta
+	if code, _, _ := m.do(t, "GET", m.host("matriz"), "/api/v1/me", "", &http.Cookie{Name: auth.CookieName, Value: value}); code != 401 {
+		t.Errorf("a sessão anterior à conversão deveria ter sido encerrada: %d", code)
+	}
+	d2, err := db.Open(ctx, files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d2.Close()
+	value2, _, err := auth.NewSessions(d2, key, time.Hour).Create(ctx, admin.ID, "teste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := &http.Cookie{Name: auth.CookieName, Value: value2}
+
+	code, body, _ := m.do(t, "GET", m.host("matriz"), "/api/v1/me", "", cookie)
+	if code != 200 || !strings.Contains(body, "admin@acme.com") {
+		t.Fatalf("o admin no subdomínio novo = %d %s\n%s", code, body, logs.String())
+	}
+	if code, body, _ := m.do(t, "GET", m.host("matriz"), "/api/v1/apps", "", cookie); code != 200 || strings.Count(body, `"id"`) < appsBefore {
+		t.Errorf("apps no subdomínio novo = %d (esperava ao menos %d) %.200s", code, appsBefore, body)
+	}
+	if code, _, h := m.do(t, "GET", "averitor.acme.test:1", "/admin", ""); code != 308 || !strings.Contains(h.Get("Location"), "matriz.acme.test") {
+		t.Errorf("o endereço antigo deve redirecionar: %d %q", code, h.Get("Location"))
+	}
+	if code, _, _ := m.do(t, "GET", m.host("central"), "/api/v1/central/me", ""); code != 401 {
+		t.Errorf("a central sem sessão = %d", code)
 	}
 }

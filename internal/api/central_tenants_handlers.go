@@ -38,6 +38,7 @@ func (c *CentralTenants) Mount(mux *http.ServeMux, guard func(http.Handler) http
 	mux.Handle("POST /api/v1/central/tenants/{id}/remove", h(c.remove))
 	mux.Handle("POST /api/v1/central/tenants/{id}/cancel-removal", h(c.cancelRemoval))
 	mux.Handle("GET /api/v1/central/audit", h(c.audit))
+	mux.Handle("GET /api/v1/central/jobs", h(c.jobs))
 }
 
 func tenantErr(err error) error {
@@ -339,4 +340,49 @@ func (c *CentralTenants) audit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": rows, "page": page})
+}
+
+// jobs mostra a última execução de cada tarefa periódica por tenant (platform.db, job_runs); com ?failing=1 só as que falharam.
+func (c *CentralTenants) jobs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	query := `SELECT j.tenant_id, t.slug, j.job, j.last_started_at, COALESCE(j.last_ok_at, ''), j.last_error, j.duration_ms
+		FROM job_runs j JOIN tenants t ON t.id = j.tenant_id WHERE 1 = 1`
+	var args []any
+	if tenant := q.Get("tenant"); tenant != "" {
+		query += ` AND (j.tenant_id = ? OR t.slug = ?)`
+		args = append(args, tenant, tenant)
+	}
+	if q.Get("failing") == "1" {
+		query += ` AND j.last_error != ''`
+	}
+	query += ` ORDER BY t.slug, j.job LIMIT 1000`
+	rows, err := c.Tenants.Plat.Read.QueryContext(r.Context(), query, args...)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	defer rows.Close()
+	type jobRun struct {
+		TenantID   string `json:"tenantId"`
+		TenantSlug string `json:"tenantSlug"`
+		Job        string `json:"job"`
+		StartedAt  string `json:"lastStartedAt"`
+		OKAt       string `json:"lastOkAt"`
+		Error      string `json:"lastError"`
+		DurationMS int64  `json:"durationMs"`
+	}
+	out := []jobRun{}
+	for rows.Next() {
+		var j jobRun
+		if err := rows.Scan(&j.TenantID, &j.TenantSlug, &j.Job, &j.StartedAt, &j.OKAt, &j.Error, &j.DurationMS); err != nil {
+			apierr.Write(w, err)
+			return
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": out})
 }

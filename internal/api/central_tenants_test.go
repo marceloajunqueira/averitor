@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/averitor/averitor/internal/auth"
 	"github.com/averitor/averitor/internal/db"
@@ -169,4 +171,30 @@ func TestCentralTenantsRequireASuperAdminSession(t *testing.T) {
 func toJSON(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+func TestCentralJobsShowsTheLastRunPerTenantAndFiltersFailures(t *testing.T) {
+	e := newTenantsEnv(t)
+	code, m := e.call("POST", "/api/v1/central/tenants", `{"name":"Acme","slug":"acme","adminEmails":["dono@acme.com"]}`)
+	if code != 201 {
+		t.Fatalf("criar = %d %v", code, m)
+	}
+	id := m["tenant"].(map[string]any)["id"].(string)
+	rec := platform.JobRecorder{DB: e.tenants.Plat}
+	ctx := context.Background()
+	rec.Record(ctx, id, "backup-diario", time.Now(), time.Second, nil)
+	rec.Record(ctx, id, "disco", time.Now(), time.Second, errors.New("sem espaço"))
+
+	code, m = e.call("GET", "/api/v1/central/jobs", "")
+	if items, _ := m["items"].([]any); code != 200 || len(items) != 2 {
+		t.Fatalf("jobs = %d %v", code, m)
+	}
+	code, m = e.call("GET", "/api/v1/central/jobs?failing=1&tenant=acme", "")
+	items, _ := m["items"].([]any)
+	if code != 200 || len(items) != 1 || items[0].(map[string]any)["job"] != "disco" || items[0].(map[string]any)["lastError"] != "sem espaço" {
+		t.Fatalf("só as que falharam = %d %v", code, m)
+	}
+	if code, m = e.call("GET", "/api/v1/central/jobs?tenant=outro", ""); len(m["items"].([]any)) != 0 {
+		t.Errorf("tenant inexistente = %v", m)
+	}
 }
