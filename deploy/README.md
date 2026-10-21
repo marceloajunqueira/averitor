@@ -173,11 +173,63 @@ gravado em `platform.db` na primeira subida.
 2. No Coolify, o campo **Domains** do Averitor leva **só a central**, com `http://` (`http://central.acme.com`): o túnel já entrega
    por HTTP, e `https://` faria o Traefik redirecionar em laço. `PUBLIC_URL` continua `https://central.acme.com` (é ele que define o
    esquema dos links e dos cookies).
-3. Os subdomínios dos tenants não precisam entrar no campo Domains: o compose já cria, no Traefik, um roteador de prioridade
-   mínima para `^[^.]+\.<TENANT_DOMAIN>$` na entrada `http`, que só vale quando nenhum outro roteador do servidor casa com o host. Com mais de
-   um Averitor no servidor, dê um `INSTANCE` diferente a cada um.
+3. Os subdomínios dos tenants não precisam entrar no campo Domains: defina `TENANT_TUNNEL_DOMAIN=<TENANT_DOMAIN>` e o compose cria,
+   no Traefik, um roteador de prioridade mínima para `^[^.]+\.<domínio>$` na entrada `http`, que só vale quando nenhum outro roteador
+   do servidor casa com o host. Com mais de um Averitor no servidor, dê um `INSTANCE` diferente a cada um. **Não defina essa variável
+   sem túnel**: ela serviria os tenants em HTTP puro.
 4. Um curinga no túnel recebe **todo** `*.<TENANT_DOMAIN>` que não tenha entrada mais específica antes dele: ponha-o por último na
    lista de hostnames do túnel e confira que apps e painéis que já usam esse domínio seguem abrindo.
+
+**Sem túnel, com o Traefik do Coolify** (o Coolify gera os certificados; é o caminho do gateway sem túnel descrito em "Acesso aos
+apps publicados"):
+
+1. **DNS** (no Cloudflare, ou onde estiver): `central.acme.com` e o curinga `*.acme.com` com registro `A` para o IP do servidor. Com o
+   proxy do Cloudflare ligado (nuvem laranja), use o modo SSL **Full (strict)**; com "somente DNS" (nuvem cinza) o certificado do
+   servidor é o que o navegador vê.
+2. **Certificado curinga** do Traefik por **DNS-01** (o curinga não sai por HTTP-01): em *Servers → Proxy → Configuration* do
+   Coolify, o resolvedor `letsencrypt` com o provedor `cloudflare` e o token de API do Cloudflare (só a permissão de editar DNS da
+   zona) nas variáveis do proxy. É a mesma configuração que o curinga dos apps (`*.apps.acme.com`) já exige; um resolvedor serve aos dois.
+3. **Central:** no campo **Domains** do Averitor no Coolify, `https://central.acme.com` (o Coolify trata esse domínio como qualquer outro).
+   `PUBLIC_URL=https://central.acme.com` e `TENANT_DOMAIN=acme.com`. **Não** defina `TENANT_TUNNEL_DOMAIN`.
+4. **Tenants:** o Coolify não aceita curinga no campo Domains, então o roteador dos tenants vai num arquivo de configuração dinâmica
+   do Traefik (*Servers → Proxy → Dynamic Configurations*; o nome do arquivo termina em `.yaml`). Ajuste o domínio:
+   ```yaml
+   http:
+     routers:
+       averitor-tenants:
+         rule: "HostRegexp(`^[^.]+\\.acme\\.com$`)"
+         entryPoints: [https]
+         priority: 1
+         service: averitor-tenants
+         tls:
+           certResolver: letsencrypt
+           domains:
+             - main: acme.com
+               sans: ["*.acme.com"]
+       averitor-tenants-http:
+         rule: "HostRegexp(`^[^.]+\\.acme\\.com$`)"
+         entryPoints: [http]
+         priority: 1
+         middlewares: [averitor-https]
+         service: averitor-tenants
+     middlewares:
+       averitor-https:
+         redirectScheme: { scheme: https, permanent: true }
+     services:
+       averitor-tenants:
+         loadBalancer:
+           servers:
+             - url: "http://averitor:8080"
+   ```
+   `averitor` é o nome do serviço na rede `coolify` (o compose já põe o Averitor nela); confira com
+   `docker exec coolify-proxy wget -qO- http://averitor:8080/healthz`. Com mais de um Averitor no servidor esse nome é ambíguo: dê um
+   alias de rede diferente a cada um. A sintaxe `HostRegexp` é a do Traefik v3; confira a versão do seu proxy.
+5. **Gateway:** `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK=true` e `APPS_DOMAIN=apps.acme.com` (o domínio dos apps **não** pode
+   ser `acme.com`). O `GATEWAY_CONTROL_URL=http://averitor:8080` do compose continua valendo. Cada tenant preenche, na conexão de
+   publicação dele, o sufixo `apps.acme.com` e o **Endereço do destino para o gateway** `http://coolify-proxy:80`. Siga o resto de
+   "Com o gateway e o Traefik do Coolify, sem túnel" (o login dos apps de cada tenant abre no portal dele).
+6. **Feche a porta 80 para a internet** só depois de validar, como pede a seção do gateway: aberta, a rota HTTP dos apps pula o login.
+   Os portais não dependem dela (a 443 serve tudo; o redirecionamento HTTP→HTTPS é só conveniência).
 
 Com o **gateway**: o snapshot passa a juntar os apps de todos os tenants e cada rota leva o endereço do portal do tenant, onde a
 pessoa faz o login do app. O gateway continua lendo o snapshot pelo endereço interno (`GATEWAY_CONTROL_URL=http://averitor:8080`): as rotas `/internal/gateway/*` respondem em qualquer host (exigem o token). Um app nunca pode ocupar o host de um portal nem o de outro tenant: a rota é descartada e o log avisa.

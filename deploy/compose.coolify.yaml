@@ -61,10 +61,11 @@ services:
     networks: [default, coolify]
     labels:
       - traefik.docker.network=coolify
-      # Multi-tenant: manda ao Averitor os subdomínios <slug>.TENANT_DOMAIN (o domínio da central é o do campo Domains do Coolify).
-      # Roteador de prioridade mínima, na entrada http (atrás de um túnel o TLS termina no Cloudflare): qualquer outro roteador do
-      # servidor tem preferência. Sem TENANT_DOMAIN ("auto") a regra não casa com nada. O nome é global no Traefik: use INSTANCE.
-      - "traefik.http.routers.${INSTANCE:-averitor}-tenants.rule=HostRegexp(`^[^.]+\\.${TENANT_DOMAIN:-auto}$$`)"
+      # Multi-tenant ATRÁS DE UM TÚNEL (o TLS termina no Cloudflare): com TENANT_TUNNEL_DOMAIN definido, manda ao Averitor os
+      # subdomínios <slug>.TENANT_TUNNEL_DOMAIN pela entrada http, com prioridade mínima (qualquer outro roteador tem preferência).
+      # Sem ele ("auto") a regra não casa com nada. Sem túnel NÃO use isto: veja deploy/README.md ("Multi-tenant com o Traefik do
+      # Coolify"). O nome é global no Traefik: com mais de um Averitor no servidor, use um INSTANCE diferente em cada um.
+      - "traefik.http.routers.${INSTANCE:-averitor}-tenants.rule=HostRegexp(`^[^.]+\\.${TENANT_TUNNEL_DOMAIN:-auto}$$`)"
       - traefik.http.routers.${INSTANCE:-averitor}-tenants.priority=1
       - traefik.http.routers.${INSTANCE:-averitor}-tenants.entrypoints=http
       - traefik.http.routers.${INSTANCE:-averitor}-tenants.service=${INSTANCE:-averitor}-tenants
