@@ -548,7 +548,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		handler = api.HostDispatch{Index: rt.Hosts, Central: central.Handler, Tenant: api.Router(deps), Log: log}
+		handler = api.HostDispatch{Index: rt.Hosts, Central: central.Handler, Tenant: api.Router(deps), Log: log,
+			Scheme: strings.ToLower(strings.SplitN(cfg.PublicURL, ":", 2)[0])}
 	} else {
 		handler = api.Router(deps)
 	}

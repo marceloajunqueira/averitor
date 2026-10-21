@@ -20,6 +20,9 @@ type HostDispatch struct {
 	// Neutral responde hosts desconhecidos e tenants removidos; vazio usa a página padrão.
 	Neutral http.Handler
 	Log     *slog.Logger
+	// Scheme ("https" ou "http") é o esquema público das instalações; atrás de um túnel ou balanceador o Averitor recebe HTTP
+	// puro, então o redirecionamento do endereço antigo usa este valor quando o cabeçalho X-Forwarded-Proto não vem.
+	Scheme string
 }
 
 func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +46,7 @@ func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case ref.State == "removed":
 		case ref.Alias && ref.Primary != "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-			redirectToPrimary(w, r, ref.Primary)
+			redirectToPrimary(w, r, ref.Primary, d.Scheme)
 			return
 		case ref.Alias:
 			// webhooks e outras chamadas com corpo não seguem redirecionamento: valem no alias, para o mesmo tenant
@@ -64,9 +67,9 @@ func (d HostDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	NeutralPage(w, r)
 }
 
-func redirectToPrimary(w http.ResponseWriter, r *http.Request, primary string) {
+func redirectToPrimary(w http.ResponseWriter, r *http.Request, primary, configured string) {
 	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+	if configured == "https" || r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
 		scheme = "https"
 	}
 	u := url.URL{Scheme: scheme, Host: primary, Path: r.URL.Path, RawQuery: r.URL.RawQuery}

@@ -163,6 +163,22 @@ gravado em `platform.db` na primeira subida.
 5. **Acompanhar:** `GET /api/v1/central/jobs` (com `?failing=1`) mostra a última execução de cada tarefa por tenant; a auditoria da
    central registra cada ação de super admin.
 
+**Com um túnel do Cloudflare** (o servidor não fica exposto, o TLS termina no Cloudflare):
+
+1. No Cloudflare, o DNS precisa de um registro **curinga** `*` (CNAME, com proxy) apontando para `<id-do-túnel>.cfargotunnel.com`, e o túnel
+   de um *public hostname* `*.<TENANT_DOMAIN>` (e outro para `central.<TENANT_DOMAIN>`, se a central ficar nesse domínio) para o
+   **mesmo destino que hoje atende o Averitor** (normalmente o Traefik do Coolify, `http://localhost:80`). O certificado universal do
+   Cloudflare cobre `*.<domínio>` de **um** nível: `central.acme.com` e `slug.acme.com` servem; `slug.averitor.acme.com` (dois níveis) exige
+   o Advanced Certificate Manager, que é pago. Prefira `TENANT_DOMAIN=acme.com`.
+2. No Coolify, o campo **Domains** do Averitor leva **só a central**, com `http://` (`http://central.acme.com`): o túnel já entrega
+   por HTTP, e `https://` faria o Traefik redirecionar em laço. `PUBLIC_URL` continua `https://central.acme.com` (é ele que define o
+   esquema dos links e dos cookies).
+3. Os subdomínios dos tenants não precisam entrar no campo Domains: o compose já cria, no Traefik, um roteador de prioridade
+   mínima para `^[^.]+\.<TENANT_DOMAIN>$` na entrada `http`, que só vale quando nenhum outro roteador do servidor casa com o host. Com mais de
+   um Averitor no servidor, dê um `INSTANCE` diferente a cada um.
+4. Um curinga no túnel recebe **todo** `*.<TENANT_DOMAIN>` que não tenha entrada mais específica antes dele: ponha-o por último na
+   lista de hostnames do túnel e confira que apps e painéis que já usam esse domínio seguem abrindo.
+
 Com o **gateway**: o snapshot passa a juntar os apps de todos os tenants e cada rota leva o endereço do portal do tenant, onde a
 pessoa faz o login do app. O gateway continua lendo o snapshot pelo endereço interno (`GATEWAY_CONTROL_URL=http://averitor:8080`): as rotas `/internal/gateway/*` respondem em qualquer host (exigem o token). Um app nunca pode ocupar o host de um portal nem o de outro tenant: a rota é descartada e o log avisa.
 

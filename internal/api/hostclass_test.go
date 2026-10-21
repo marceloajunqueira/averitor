@@ -65,6 +65,12 @@ func TestHostDispatchByClass(t *testing.T) {
 			t.Errorf("%s = %d %q", host, rr.Code, rr.Body)
 		}
 	}
+	// atrás de um túnel o Averitor recebe HTTP puro: o esquema configurado vale para o redirecionamento do endereço antigo
+	h.Scheme = "https"
+	if rr := get("antigo.exemplo.com", "/a"); rr.Header().Get("Location") != "https://acme.exemplo.com/a" {
+		t.Errorf("alias com esquema configurado = %q", rr.Header().Get("Location"))
+	}
+	h.Scheme = ""
 	// o gateway fala com o Averitor pelo endereço interno: as rotas dele vão à central em qualquer host
 	if rr := get("averitor:8080", "/internal/gateway/snapshot"); rr.Body.String() != "central" {
 		t.Errorf("rota do gateway por host interno = %d %q", rr.Code, rr.Body)
