@@ -69,8 +69,8 @@ export class CentralTenantsPage extends LitElement {
       this.error = '';
       void this.load();
     } catch (e) {
+      // sem recarregar a lista: nada mudou, e o load() limparia a mensagem que acabou de aparecer
       this.error = errorMessage(e);
-      void this.load();
     } finally {
       this.busy = false;
     }
