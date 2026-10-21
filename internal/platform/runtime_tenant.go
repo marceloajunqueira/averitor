@@ -65,3 +65,12 @@ func (r *Runtime) HookKeys(ctx context.Context) [][]byte {
 	}
 	return keys
 }
+
+// Refresh relê os tenants e os endereços do platform.db. Serve para o servidor em execução enxergar um tenant criado por outro
+// processo (a importação de uma instalação pela linha de comando, por exemplo) sem precisar reiniciar.
+func (r *Runtime) Refresh(ctx context.Context) error {
+	if _, err := r.loadTenants(ctx); err != nil {
+		return err
+	}
+	return r.Hosts.Reload(ctx)
+}

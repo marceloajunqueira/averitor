@@ -467,6 +467,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if multi {
 		sched.SetTenants(rt.TenantIDs)
 		sched.SetRecorder(platform.JobRecorder{DB: rt.Plat})
+		// um tenant criado por outro processo (a importação pela linha de comando) passa a valer sem reiniciar o servidor
+		sched.Register("recarregar-tenants", 30*time.Second, rt.Refresh)
 	}
 	per("sincronizar-acesso", time.Minute, 0, func(ctx context.Context) error { return accessSyncer.SyncAll(ctx, tenantOf(ctx)) })
 	per("saude-acesso-apps", time.Minute, 0, (&scheduler.GatewayJob{

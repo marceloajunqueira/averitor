@@ -171,3 +171,37 @@ func TestBootRefusesAModeThatContradictsTheStoredOne(t *testing.T) {
 		t.Fatalf("erro = %v", err)
 	}
 }
+
+func TestRefreshMakesATenantCreatedByAnotherProcessVisible(t *testing.T) {
+	cfg := testConfig(t.TempDir())
+	cfg.Mode = config.ModeMultiTenant
+	cfg.TenantDomain = "acme.com"
+	cfg.PublicURL = "https://central.acme.com"
+	rt, err := Boot(context.Background(), cfg, quiet())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rt.Close()
+	if c, _ := rt.Hosts.Classify("novo.acme.com"); c != ClassUnknown {
+		t.Fatalf("antes: %v", c)
+	}
+	// outro processo grava o tenant e o endereço no platform.db
+	if _, err := rt.Plat.Write.Exec(`INSERT INTO tenants (id, slug, name, state, created_at, legacy_sessions) VALUES ('novo', 'novo', 'Novo', 'active', ?, 1)`, db.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.Plat.Write.Exec(`INSERT INTO tenant_hosts (host, tenant_id, kind, created_at) VALUES ('novo.acme.com', 'novo', 'primary', ?)`, db.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := rt.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if c, ref := rt.Hosts.Classify("novo.acme.com"); c != ClassTenant || ref.ID != "novo" {
+		t.Errorf("depois: %v %+v", c, ref)
+	}
+	if got := len(rt.HookKeys(orgctx.With(context.Background(), "novo"))); got != 2 {
+		t.Errorf("o tenant vindo de uma instalação antiga aceita a chave dele e a antiga nos webhooks: %d chaves", got)
+	}
+	if rt.PublicURL(orgctx.With(context.Background(), "novo")) != "https://novo.acme.com" {
+		t.Errorf("endereço do tenant = %q", rt.PublicURL(orgctx.With(context.Background(), "novo")))
+	}
+}

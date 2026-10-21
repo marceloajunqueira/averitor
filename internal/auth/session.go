@@ -115,9 +115,12 @@ func (s *Sessions) parse(ctx context.Context, cookie string) ([]byte, error) {
 	return id, nil
 }
 
-// Lookup devolve o id do usuário dono da sessão.
+// Lookup devolve o id do usuário dono da sessão (as sessões de suporte da plataforma não valem aqui: veja LookupFull).
 func (s *Sessions) Lookup(ctx context.Context, cookie string) (string, error) {
-	userID, _, err := s.LookupFull(ctx, cookie)
+	userID, supportID, err := s.LookupFull(ctx, cookie)
+	if supportID != "" {
+		return "", ErrNoSession // a sessão de suporte só vale pelo Authenticator, que a confere com a central
+	}
 	return userID, err
 }
 
