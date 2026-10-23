@@ -190,8 +190,16 @@ apps publicados"):
    proxy do Cloudflare ligado (nuvem laranja), use o modo SSL **Full (strict)**; com "somente DNS" (nuvem cinza) o certificado do
    servidor é o que o navegador vê.
 2. **Certificado curinga** do Traefik por **DNS-01** (o curinga não sai por HTTP-01): em *Servers → Proxy → Configuration* do
-   Coolify, o resolvedor `letsencrypt` com o provedor `cloudflare` e o token de API do Cloudflare (só a permissão de editar DNS da
-   zona) nas variáveis do proxy. É a mesma configuração que o curinga dos apps (`*.apps.acme.com`) já exige; um resolvedor serve aos dois.
+   Coolify, o resolvedor `letsencrypt` com o provedor `cloudflare` e o token de API do Cloudflare nas variáveis do proxy
+   (`CF_DNS_API_TOKEN`, com as permissões **Zone / Zone / Read** e **Zone / DNS / Edit**, limitado à zona do domínio). Na
+   configuração do proxy, troque as duas linhas `--certificatesresolvers.letsencrypt.acme.httpchallenge…` por
+   `--certificatesresolvers.letsencrypt.acme.dnschallenge=true` e `--certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare`,
+   salve e use **Restart Proxy**. É a mesma configuração que o curinga dos apps (`*.apps.acme.com`) já exige; um resolvedor serve aos dois.
+   Para pedir o curinga, crie em *Dynamic Configurations* o arquivo do Coolify (`wildcard-acme-com.yaml`, roteador de prioridade 1 com
+   `tls.domains` principal `acme.com` e `*.acme.com`) e acompanhe *Proxy → Logs* até a emissão. Se o navegador mostrar
+   `ERR_CERT_AUTHORITY_INVALID`, o Traefik está servindo o certificado padrão dele ("TRAEFIK DEFAULT CERT"): a emissão falhou ou o
+   domínio não tem roteador com `certResolver`; o motivo está no log do proxy. Fonte: documentação do Coolify (DNS challenge e Wildcard
+   certificates) e do lego (provedor Cloudflare).
 3. **Central:** no campo **Domains** do Averitor no Coolify, `https://central.acme.com` (o Coolify trata esse domínio como qualquer outro).
    `PUBLIC_URL=https://central.acme.com` e `TENANT_DOMAIN=acme.com`. **Não** defina `TENANT_TUNNEL_DOMAIN`.
 4. **Tenants:** o Coolify não aceita curinga no campo Domains, então o roteador dos tenants vai num arquivo de configuração dinâmica
