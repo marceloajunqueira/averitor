@@ -99,3 +99,23 @@ func TestInviteGivesAScopedFirstAccessSession(t *testing.T) {
 		t.Errorf("a sessão não ressuscita: %d", rr.Code)
 	}
 }
+
+func TestBootstrapScopeReachesTheGitHubAppRegistrationButNothingElse(t *testing.T) {
+	for _, c := range []struct {
+		method, path string
+		want         bool
+	}{
+		{"GET", "/api/v1/github-app/register", true},
+		{"GET", "/api/v1/github-app/callback", true},
+		{"GET", "/api/v1/github-app/authorized", true},
+		{"POST", "/api/v1/github-app/register", false},
+		{"GET", "/api/v1/github-app/outra", false},
+		{"GET", "/api/v1/apps", false},
+		{"GET", "/api/v1/users", false},
+		{"GET", "/api/v1/connections", true},
+	} {
+		if got := bootstrapAllowed(c.method, c.path); got != c.want {
+			t.Errorf("%s %s = %v, esperava %v", c.method, c.path, got, c.want)
+		}
+	}
+}

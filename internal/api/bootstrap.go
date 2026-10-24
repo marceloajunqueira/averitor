@@ -25,6 +25,9 @@ func bootstrapAllowed(method, path string) bool {
 		return true
 	case path == "/api/v1/connections" || strings.HasPrefix(path, "/api/v1/connections/"):
 		return true
+	// o cadastro do GitHub App (o login do tenant que usa GitHub): o admin vai ao GitHub e volta pelo callback
+	case method == http.MethodGet && (path == "/api/v1/github-app/register" || path == "/api/v1/github-app/callback" || path == "/api/v1/github-app/authorized"):
+		return true
 	case path == "/api/v1/settings" && (method == http.MethodGet || method == http.MethodPut):
 		return true
 	}
