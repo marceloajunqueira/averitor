@@ -161,4 +161,44 @@ describe('central', () => {
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('auth/support?ticket=abc'));
     expect(opened).toHaveBeenCalledWith('https://acme.exemplo.com/auth/support?ticket=abc', '_blank', 'noopener');
   });
+
+  it('edita o nome e os dados da empresa do tenant', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+    Element.prototype.animate = function () { return { finished: Promise.resolve(), cancel() {} } as unknown as Animation; };
+    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const bodies: unknown[] = [];
+    const detail = {
+      tenant: { id: 't1', slug: 'avt1', name: 'Craftero', state: 'active', host: 'avt1.exemplo.com', company: { legalName: 'Antiga SA' }, appsStopped: false },
+      admins: ['dono@acme.com'],
+      invites: [],
+      hosts: [{ host: 'avt1.exemplo.com', kind: 'primary', expiresAt: '' }],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          bodies.push(JSON.parse(String(init.body)));
+          return new Response(JSON.stringify(detail.tenant), { status: 200 });
+        }
+        return new Response(JSON.stringify(detail), { status: 200 });
+      }),
+    );
+    const el = document.createElement('central-tenant-page');
+    el.tenantId = 't1';
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Editar nome e dados'));
+    const open = [...el.shadowRoot!.querySelectorAll('md-outlined-button')].find((b) => b.textContent?.includes('Editar nome e dados')) as HTMLElement;
+    open.click();
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelectorAll('md-outlined-text-field').length).toBeGreaterThan(1));
+    const name = el.shadowRoot!.querySelector('md-outlined-text-field') as HTMLElement & { value: string };
+    expect(name.value).toBe('Craftero');
+    name.value = 'Marcelo Tenant 1';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    const save = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) => b.textContent?.includes('Salvar')) as HTMLElement;
+    await vi.waitFor(() => expect((save as HTMLElement & { disabled: boolean }).disabled).toBe(false));
+    save.click();
+    await vi.waitFor(() => expect(bodies.length).toBe(1));
+    expect(bodies[0]).toMatchObject({ name: 'Marcelo Tenant 1', company: { legalName: 'Antiga SA' } });
+  });
 });

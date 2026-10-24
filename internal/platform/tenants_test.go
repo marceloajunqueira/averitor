@@ -429,3 +429,27 @@ func sorted(in []string) []string {
 	}
 	return out
 }
+
+func TestUpdateRenamesTheTenantInThePlatformAndInItsOwnDatabase(t *testing.T) {
+	e := newTenantEnv(t)
+	ctx := context.Background()
+	tn, _ := e.create(t, "acme", "dono@acme.com")
+	if _, err := e.t.Update(ctx, "ana@x.com", tn.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	name, company := "Acme Indústria", &Company{LegalName: "Acme SA", Contact: "contato@acme.com"}
+	got, err := e.t.Update(ctx, "ana@x.com", tn.ID, &name, company)
+	if err != nil || got.Name != name || got.Company.LegalName != "Acme SA" {
+		t.Fatalf("Update = %+v %v", got, err)
+	}
+	var inPlatform, inOrg string
+	_ = e.t.Plat.Read.QueryRow(`SELECT name FROM tenants WHERE id = ?`, tn.ID).Scan(&inPlatform)
+	_ = e.t.Pool.DB().Read.QueryRowContext(orgctx.With(ctx, tn.ID), `SELECT name FROM orgs WHERE id = ?`, tn.ID).Scan(&inOrg)
+	if inPlatform != name || inOrg != name {
+		t.Errorf("platform = %q, organização = %q; os dois devem ter o nome novo", inPlatform, inOrg)
+	}
+	blank := "   "
+	if _, err := e.t.Update(ctx, "ana@x.com", tn.ID, &blank, nil); err == nil {
+		t.Error("nome em branco deve ser recusado")
+	}
+}

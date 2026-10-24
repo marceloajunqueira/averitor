@@ -1126,6 +1126,8 @@
   "central.tenant.suspend": "Suspender",
   "central.tenant.suspend_hint": "O tenant é bloqueado na hora: os ambientes são desligados, os apps publicados são parados e todos veem \"Ambiente suspenso\". Os dados são mantidos.",
   "central.tenant.reactivate": "Reativar",
+  "central.tenant.edit": "Editar nome e dados",
+  "central.tenant.edited": "Dados salvos.",
   "central.tenant.rename": "Renomear endereço",
   "central.tenant.rename_hint": "O endereço antigo continua redirecionando por um tempo. Depois, atualize o endereço de retorno do login e os webhooks.",
   "central.tenant.renamed": "Novo endereço: {host}. O antigo ({old}) redireciona por {days} dias; atualize o login e os webhooks.",

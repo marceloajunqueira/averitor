@@ -5,7 +5,7 @@ import { dialog, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, type RemovalSummary, type TenantDetail } from './api';
 
-type Action = 'suspend' | 'rename' | 'remove' | 'invite' | 'admins' | 'support' | null;
+type Action = 'suspend' | 'rename' | 'remove' | 'invite' | 'admins' | 'support' | 'edit' | null;
 
 /** Um tenant: dados, admins, convites, endereços e as ações (suspender, reativar, renomear e remover). */
 @customElement('central-tenant-page')
@@ -47,6 +47,7 @@ export class CentralTenantPage extends LitElement {
   @state() private reason = '';
   @state() private summary: RemovalSummary | null = null;
   @state() private busy = false;
+  @state() private edit = { name: '', legalName: '', document: '', contact: '', notes: '' };
   @state() private link = '';
   @state() private linkKey = 'central.tenant.invite_link';
 
@@ -117,6 +118,31 @@ export class CentralTenantPage extends LitElement {
             >`,
           this.close,
         );
+      case 'edit': {
+        const e = this.edit;
+        const set = (k: keyof typeof e) => (v: string) => (this.edit = { ...this.edit, [k]: v });
+        return dialog(
+          t('central.tenant.edit'),
+          html`${textField(t('central.tenants.name'), e.name, set('name'), { required: true })}
+            ${textField(t('central.tenants.legal_name'), e.legalName, set('legalName'))}
+            ${textField(t('central.tenants.document'), e.document, set('document'))}
+            ${textField(t('central.tenants.contact'), e.contact, set('contact'))}
+            ${textField(t('central.tenants.notes'), e.notes, set('notes'), { rows: 2 })}`,
+          html`${cancel}<md-filled-button
+              ?disabled=${this.busy || !e.name.trim()}
+              @click=${() =>
+                void this.run(async () => {
+                  await centralApi.updateTenant(tn.id, {
+                    name: e.name,
+                    company: { legalName: e.legalName, document: e.document, contact: e.contact, notes: e.notes },
+                  });
+                  this.notice = t('central.tenant.edited');
+                })}
+              >${t('central.save')}</md-filled-button
+            >`,
+          this.close,
+        );
+      }
       case 'support':
         return dialog(
           t('central.tenant.support'),
@@ -240,6 +266,21 @@ export class CentralTenantPage extends LitElement {
             : nothing}
           ${tn.state === 'suspended'
             ? html`<md-filled-button @click=${() => void this.run(() => centralApi.reactivate(tn.id))}>${t('central.tenant.reactivate')}</md-filled-button>`
+            : nothing}
+          ${['active', 'suspended', 'migration_failed', 'provisioning'].includes(tn.state)
+            ? html`<md-outlined-button
+                @click=${() => {
+                  this.edit = {
+                    name: tn.name,
+                    legalName: tn.company.legalName ?? '',
+                    document: tn.company.document ?? '',
+                    contact: tn.company.contact ?? '',
+                    notes: tn.company.notes ?? '',
+                  };
+                  this.action = 'edit';
+                }}
+                >${t('central.tenant.edit')}</md-outlined-button
+              >`
             : nothing}
           ${tn.state === 'active' || tn.state === 'suspended'
             ? html`<md-outlined-button @click=${() => (this.action = 'rename')}>${t('central.tenant.rename')}</md-outlined-button>`

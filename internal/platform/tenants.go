@@ -209,6 +209,13 @@ func (t *Tenants) Update(ctx context.Context, actor, id string, name *string, co
 	if _, err := t.Plat.Write.ExecContext(ctx, `UPDATE tenants SET name = ?, company = ? WHERE id = ?`, cur.Name, string(raw), id); err != nil {
 		return nil, err
 	}
+	// o nome também fica na organização do banco do tenant (usado no pacote de exportação)
+	if name != nil && t.Pool != nil {
+		_ = t.Pool.With(ctx, id, func(tc context.Context) error {
+			_, err := t.Pool.DB().Write.ExecContext(orgctx.With(tc, id), `UPDATE orgs SET name = ? WHERE id = ?`, cur.Name, id)
+			return err
+		})
+	}
 	t.record(ctx, actor, "tenant.update", id, "", nil)
 	t.reload(ctx)
 	return cur, nil

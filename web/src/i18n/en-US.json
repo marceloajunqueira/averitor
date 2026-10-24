@@ -1126,6 +1126,8 @@
   "central.tenant.suspend": "Suspend",
   "central.tenant.suspend_hint": "The tenant is blocked immediately: workspaces are shut down, published apps are stopped and everyone sees \"Environment suspended\". Data is kept.",
   "central.tenant.reactivate": "Reactivate",
+  "central.tenant.edit": "Edit name and details",
+  "central.tenant.edited": "Details saved.",
   "central.tenant.rename": "Rename address",
   "central.tenant.rename_hint": "The old address keeps redirecting for a while. Afterwards, update the login return address and the webhooks.",
   "central.tenant.renamed": "New address: {host}. The old one ({old}) redirects for {days} days; update the login and the webhooks.",
