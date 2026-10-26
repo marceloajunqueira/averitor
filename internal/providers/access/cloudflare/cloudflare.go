@@ -1,5 +1,5 @@
 // Package cloudflare implementa AccessProvider sobre o Cloudflare Zero Trust (Access): uma aplicação autoalojada por host de
-// app, com uma política "Averitor" que libera os e-mails calculados pelo Averitor ou, no modo público, todo mundo.
+// app, com uma política "Averitor: <app>" que libera os e-mails calculados pelo Averitor ou, no modo público, todo mundo.
 // O túnel, o domínio e o provedor de identidade continuam sendo configurados no Cloudflare.
 package cloudflare
 
@@ -17,7 +17,7 @@ import (
 const (
 	name        = "cloudflare"
 	defaultBase = "https://api.cloudflare.com/client/v4"
-	policyName  = "Averitor"
+	policyName  = "Averitor" // nome antigo, igual para todos os apps; ainda é reconhecido para adotar e renomear o que já existe
 	maxPages    = 20
 )
 
@@ -142,8 +142,21 @@ func (a *Adapter) findApp(ctx context.Context, host, id string) (string, error) 
 	return "", nil
 }
 
+// policyLabel é o nome da política no Cloudflare: o do app (por exemplo "Averitor: orcamento"), para saber de quem ela é na lista de
+// políticas da conta.
+func policyLabel(spec providers.AccessSpec) string {
+	n := []rune(strings.TrimSpace(spec.Name))
+	if len(n) == 0 {
+		return policyName
+	}
+	if len(n) > 200 {
+		n = n[:200]
+	}
+	return string(n)
+}
+
 func policyBody(spec providers.AccessSpec) map[string]any {
-	body := map[string]any{"name": policyName, "precedence": 1}
+	body := map[string]any{"name": policyLabel(spec), "precedence": 1}
 	switch {
 	case spec.Public:
 		body["decision"], body["include"] = "bypass", []any{map[string]any{"everyone": map[string]any{}}}
@@ -162,7 +175,8 @@ func policyBody(spec providers.AccessSpec) map[string]any {
 	return body
 }
 
-// Ensure cria ou atualiza a aplicação do host e a política única "Averitor" dela.
+// Ensure cria ou atualiza a aplicação do host e a política única dela, que leva o nome do app. Uma política criada por versões
+// anteriores (chamada só "Averitor") é adotada e renomeada, nunca duplicada.
 func (a *Adapter) Ensure(ctx context.Context, spec providers.AccessSpec, cur providers.RemoteAccess) (providers.RemoteAccess, error) {
 	appID, err := a.findApp(ctx, spec.Host, cur.AppID)
 	if err != nil {
@@ -193,8 +207,9 @@ func (a *Adapter) Ensure(ctx context.Context, spec providers.AccessSpec, cur pro
 			return cur, err
 		}
 		if ok {
+			label := policyLabel(spec)
 			for _, p := range env.Result {
-				if p.Name == policyName {
+				if p.Name == label || p.Name == policyName {
 					cur.PolicyID = p.ID
 					break
 				}

@@ -118,6 +118,28 @@ func TestSyncSendsTheAreaMembersAndOnlyWhenSomethingChanged(t *testing.T) {
 	}
 }
 
+// Um app já sincronizado por uma versão que dava à política o nome "Averitor" para todos é sincronizado de novo uma vez, para a
+// política ser renomeada pelo nome do app.
+func TestSyncResendsAnAppWhoseStoredHashComesFromAnOlderVersion(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if err := e.sync.SyncApp(ctx, e.org, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.Write.ExecContext(ctx, `UPDATE app_access_sync SET hash = 'hash-da-versao-antiga' WHERE app_id = ?`, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.sync.SyncAll(ctx, e.org); err != nil || e.prov.ensures != 2 {
+		t.Fatalf("ensures = %d err = %v", e.prov.ensures, err)
+	}
+	if e.prov.last.Name != "Averitor: orcamento" {
+		t.Fatalf("nome enviado = %q", e.prov.last.Name)
+	}
+	if err := e.sync.SyncAll(ctx, e.org); err != nil || e.prov.ensures != 2 {
+		t.Fatalf("depois de ressincronizar não repete: ensures = %d err = %v", e.prov.ensures, err)
+	}
+}
+
 func TestSyncPublicEmailsModeAndFailureRetry(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

@@ -419,7 +419,8 @@ Quem executa a política é o **Cloudflare Zero Trust** (recomendado) ou, opcion
 ### Cloudflare Zero Trust (Access)
 
 O Cloudflare cuida do login e do certificado; o Averitor só cria e mantém a política de cada app (uma *Access application* por
-endereço de app, com uma política "Averitor" que libera os e-mails calculados, ou `bypass` para os públicos).
+endereço de app, com uma política chamada "Averitor: <nome do app>" que libera os e-mails e os domínios calculados, ou `bypass` para os públicos).
+As políticas criadas por versões antigas (todas só "Averitor") são renomeadas sozinhas na próxima sincronização, sem duplicar nada).
 
 1. No Cloudflare, o túnel, o *public hostname* dos apps (por exemplo `*.apps.exemplo.com`, ou um por app) e o provedor de login do
    Zero Trust (Google, Microsoft, e-mail com código...) continuam sendo feitos por você, uma vez.

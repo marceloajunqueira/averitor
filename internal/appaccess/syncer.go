@@ -80,7 +80,8 @@ func specHash(provider string, spec providers.AccessSpec) string {
 	sort.Strings(emails)
 	domains := append([]string(nil), spec.Domains...)
 	sort.Strings(domains)
-	sum := sha256.Sum256([]byte(provider + "\n" + spec.Name + "\n" + spec.Host + "\n" + boolStr(spec.Public) + "\n" + strings.Join(emails, ",") + "\n" + strings.Join(domains, ",")))
+	// o "v2" força uma nova sincronização de tudo quando muda o que o provedor guarda além da política (aqui, o nome dela por app)
+	sum := sha256.Sum256([]byte("v2\n" + provider + "\n" + spec.Name + "\n" + spec.Host + "\n" + boolStr(spec.Public) + "\n" + strings.Join(emails, ",") + "\n" + strings.Join(domains, ",")))
 	return hex.EncodeToString(sum[:])
 }
 

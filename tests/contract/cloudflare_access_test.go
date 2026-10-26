@@ -247,3 +247,48 @@ func TestCloudflareRemoveAndErrors(t *testing.T) {
 		t.Fatal("o token não pode aparecer nas chamadas registradas")
 	}
 }
+
+// A política leva o nome do app, para saber de quem ela é na lista do Cloudflare; as criadas por versões antigas (todas "Averitor")
+// são adotadas e renomeadas, nunca duplicadas.
+func TestCloudflareNamesThePolicyAfterTheAppAndRenamesTheOldOnes(t *testing.T) {
+	f, srv := newFakeCloudflare()
+	defer srv.Close()
+	p := cfAdapter(t, srv.URL, "tok")
+	ctx := context.Background()
+	spec := providers.AccessSpec{Name: "Averitor: orcamento", Host: "orcamento.apps.acme.com", Emails: []string{"admin@acme.com"}}
+	cur, err := p.Ensure(ctx, spec, providers.RemoteAccess{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.policies[cur.AppID][0]["name"]; got != "Averitor: orcamento" {
+		t.Fatalf("nome da política = %v", got)
+	}
+
+	// uma política antiga, só "Averitor", conhecida pelo id: é renomeada no lugar
+	f.policies[cur.AppID][0]["name"] = "Averitor"
+	if _, err := p.Ensure(ctx, spec, cur); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.policies[cur.AppID][0]["name"]; got != "Averitor: orcamento" || len(f.policies[cur.AppID]) != 1 {
+		t.Fatalf("depois de renomear: %v (%d políticas)", got, len(f.policies[cur.AppID]))
+	}
+
+	// sem o id guardado, a política antiga é achada pelo nome antigo e renomeada, sem criar outra
+	f.policies[cur.AppID][0]["name"] = "Averitor"
+	adopted, err := p.Ensure(ctx, spec, providers.RemoteAccess{AppID: cur.AppID})
+	if err != nil || adopted.PolicyID != cur.PolicyID {
+		t.Fatalf("adotar: %+v %v", adopted, err)
+	}
+	if got := f.policies[cur.AppID][0]["name"]; got != "Averitor: orcamento" || len(f.policies[cur.AppID]) != 1 {
+		t.Fatalf("depois de adotar: %v (%d políticas)", got, len(f.policies[cur.AppID]))
+	}
+
+	// dois apps ficam com nomes diferentes
+	other, err := p.Ensure(ctx, providers.AccessSpec{Name: "Averitor: relatorio", Host: "relatorio.apps.acme.com", Emails: []string{"a@acme.com"}}, providers.RemoteAccess{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.policies[other.AppID][0]["name"]; got != "Averitor: relatorio" {
+		t.Fatalf("segundo app = %v", got)
+	}
+}
