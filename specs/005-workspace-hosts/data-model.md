@@ -62,6 +62,7 @@ Sem regra → sem restrição. Vale só para colocações novas (FR-009); a tela
 | from_host, to_host | TEXT | |
 | state | TEXT | `copying` \| `verifying` \| `awaiting_cleanup` \| `done` \| `failed` \| `canceled` |
 | files, bytes, sha256 | | manifesto conferido |
+| copied_bytes | INTEGER | progresso exibido na tela |
 | actor_id, error, started_at, finished_at | | |
 
 Um movimento ativo por ambiente (índice único parcial em `state IN ('copying','verifying')`).

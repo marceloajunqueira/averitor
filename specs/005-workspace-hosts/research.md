@@ -96,7 +96,7 @@ imagem) resolvem o host do app; erro `HostUnavailable` é pulado e contado, sem 
   colocação passa ao destino e a origem fica `aguardando limpeza` (`host_moves`). O super admin confirma e a central
   chama `DELETE /v1/apps/{id}/data` na origem. Falha ou interrupção: o destino apaga o preparo, a origem não muda.
   Os backups ficam no host de origem enquanto existirem e são mostrados como "no servidor X"; o backup diário passa a ser
-  criado no novo host. O tráfego da cópia passa pela central (relay); aceito pela raridade da operação.
+  criado no novo host. O tráfego da cópia passa pela central (relay, em *streaming*, sem armazenar); aceito pela raridade da operação. Roda como tarefa em segundo plano com progresso (bytes) e cancelamento; interrupção (inclusive reinício da central) apaga o preparo no destino e o movimento vai a `failed`, recomeçando do zero (sem retomada parcial).
 - **Perdido**: confirmação + motivo; ambientes → `perdido` (some a colocação, o registro e a auditoria ficam); no
   próximo start o ambiente é colocado em outro host e recriado vazio a partir do repositório, pelo mesmo caminho de
   "primeiro start" de um app novo com repositório existente (verificar na implementação que o clone inicial cobre apps
@@ -131,7 +131,7 @@ de cada ambiente; host indisponível adia a remoção do que ficou lá (estado v
 `GET /v1/status` informa a imagem do ambiente presente (referência e digest) e a versão/`apiVersion` do agente. A central
 exige `apiVersion` compatível (faixa mínima/máxima) para colocar ambientes; o job de atualização de imagem passa a rodar
 por host e a ação "atualizar imagem" existe por host. Atualizar o agente é feito pelo operador (puxar a imagem do Averitor
-e recriar); a central mostra a versão e alerta incompatibilidade.
+e recriar); a central mostra a versão e alerta incompatibilidade. Host com `apiVersion` fora da faixa: não recebe colocações novas, os super admins são alertados (versão esperada × encontrada), os ambientes ligados seguem e as rotas básicas (`status`, `containers`, `stop`) continuam sendo tentadas; volta a receber ambientes sozinho quando a versão for compatível. As rotas básicas ficam estáveis entre versões (contrato do agente só cresce).
 
 ## R10. Compatibilidade com instalações atuais
 

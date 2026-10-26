@@ -31,9 +31,14 @@ Fora do escopo desta versão (e por quê):
 - Q: O super admin pode desativar o servidor local para novos ambientes, deixando a central só como painel? → A: Sim, com a mesma regra dos outros hosts (só impede novas colocações; os ambientes que já estão nele seguem até desligarem). O padrão continua o de hoje: o servidor local recebe ambientes.
 - Q: Se um host for perdido de vez, o que acontece com os ambientes dele e onde ficam os backups? → A: Os backups ficam no próprio host (a cópia externa é do operador, com guia). O super admin pode declarar o host **perdido**: os ambientes dele passam a "perdidos" (o registro é mantido) e cada app pode ser **recriado vazio em outro host**, clonando de novo o repositório da empresa; perde-se só o que não foi enviado ao Git e o estado do editor.
 - Q: Os ambientes podem rodar no mesmo servidor da central, com novos servidores acrescentados só quando a demanda crescer? → A: Sim. O servidor local é o único host no começo e recebe ambientes por padrão; o super admin acrescenta hosts depois, sem reinstalar nem reiniciar, e os ambientes que já existem continuam no servidor local (nada é movido sozinho).
-- Q: Como os ambientes de um host remoto alcançam o proxy de IA da central, que só responde dentro da rede do compose/Coolify dela? → A: Por **HTTPS, num domínio próprio do proxy de IA da central** (cadastrado em Domains do Coolify, como os demais endereços), aceito só com a credencial do ambiente; nenhuma porta é publicada e a chave real da IA continua fora do ambiente. O servidor local segue alcançando o proxy pela rede do compose, como hoje.
-- Q: Qual canal a central usa para comandar um host remoto? → A: **HTTPS** para um agente do Averitor publicado no domínio do próprio host (pelo Coolify/proxy reverso dele, com certificado válido), autenticado por um token por host; não há SSH, API do Docker exposta nem certificado fixado. O agente oferece só as operações que o Averitor já usa.
 - Q: Quando o uso real de um host passa do limite de segurança com ambientes ligados, o Averitor só impede novos ambientes e alerta, ou também desliga os que rodam? → A: Só impede novas colocações e alerta o super admin; nunca desliga um ambiente ligado por causa disso.
+
+### Session 2026-10-26
+
+- Q: Como os ambientes de um host remoto alcançam o proxy de IA da central? → A: Por HTTPS, num domínio próprio do proxy de IA (Domains do Coolify), só com a credencial do ambiente (ver Assumptions: Rede).
+- Q: Qual canal a central usa para comandar um host remoto? → A: HTTPS para o agente no domínio do host, com token por host (FR-003).
+- Q: O que fazer com um host cujo agente ficou incompatível com a central depois de uma atualização? → A: Ele deixa de receber ambientes novos e gera alerta; os ambientes já ligados seguem e as operações básicas (ver, desligar) continuam sendo tentadas até o agente ser atualizado.
+- Q: Como tratar o movimento de ambientes grandes, que passa pela central? → A: Sem tamanho máximo além do limite de disco do app; roda em segundo plano com progresso visível e cancelamento, e se for interrompido recomeça do zero com o original intacto (sem retomada parcial).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -167,6 +172,7 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 - Um host com arquitetura de CPU diferente da das imagens publicadas: o teste de conexão acusa e o host não é ativado.
 - A central reinicia no meio de uma colocação ou de um movimento: ao subir, a operação é retomada ou revertida de forma segura, sem deixar um ambiente "sem dono".
 - O super admin desativa um host com ambientes ligados: eles seguem até desligarem por inatividade ou ação do admin; nada é derrubado de surpresa.
+- A central é atualizada e o agente de um host fica numa versão incompatível: o host deixa de receber ambientes novos e os super admins são alertados, com a versão esperada e a do agente; os ambientes já ligados seguem e ver ou desligar um ambiente continua sendo tentado; ao atualizar o agente, o host volta a receber ambientes sozinho.
 - O limite de ambientes ligados por tenant (spec 004) é contado **somando todos os hosts**.
 
 ## Requirements *(mandatory)*
@@ -211,7 +217,7 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 
 **Mover ambientes**
 
-- **FR-020**: O super admin MUST poder **mover um ambiente desligado** para outro host. A cópia MUST ser conferida (contagem de arquivos e tamanho) antes de o ambiente passar ao novo host; a cópia antiga MUST só ser apagada depois de confirmação explícita; se o movimento falhar ou for interrompido, o ambiente MUST continuar intacto no host original.
+- **FR-020**: O super admin MUST poder **mover um ambiente desligado** para outro host. A cópia MUST ser conferida (contagem de arquivos e tamanho) antes de o ambiente passar ao novo host; a cópia antiga MUST só ser apagada depois de confirmação explícita; se o movimento falhar ou for interrompido, o ambiente MUST continuar intacto no host original. O movimento MUST rodar em segundo plano, mostrar progresso (bytes copiados do total) e poder ser cancelado; não há tamanho máximo além do limite de disco do app, e um movimento interrompido recomeça do zero.
 - **FR-021**: Mover MUST ser recusado para ambiente ligado, para destino sem espaço ou sem a imagem, e para ambiente com backup ou restauração em andamento.
 
 **Backups e ciclo de vida do tenant**
