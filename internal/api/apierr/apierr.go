@@ -64,6 +64,8 @@ const (
 	CodeAccessEmailInvalid         = "access.email_invalid"
 	CodeAccessDomainNotAllowed     = "access.domain_not_allowed"
 	CodeAccessExternal             = "access.external"
+	CodeAppResourcesInvalid        = "app.resources_invalid"
+	CodeAppResourcesExceedHost     = "app.resources_exceed_host"
 	CodeAccessPublicAdminOnly      = "access.public_admin_only"
 	CodeAccessNoDomains            = "access.no_domains"
 	CodeAccessAreaInvalid          = "access.area_invalid"

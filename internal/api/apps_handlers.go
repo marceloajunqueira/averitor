@@ -10,6 +10,7 @@ import (
 	"github.com/averitor/averitor/internal/areas"
 	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/jobs"
+	"github.com/averitor/averitor/internal/metrics"
 	"github.com/averitor/averitor/internal/provisioning"
 	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/workspaces"
@@ -30,29 +31,34 @@ type AppsAPI struct {
 	KeyAreas interface {
 		UsableInArea(ctx context.Context, keyID, areaID string) (bool, error)
 	}
+	// HostMemory lê a memória do servidor (padrão: /proc/meminfo); serve para recusar um limite maior que a memória física.
+	HostMemory func() (total, available uint64, err error)
 }
 
 type appDTO struct {
-	ID                     string                `json:"id"`
-	Name                   string                `json:"name"`
-	AreaID                 string                `json:"areaId"`
-	AreaName               string                `json:"areaName"`
-	FolderID               string                `json:"folderId,omitempty"`
-	AIKeyID                string                `json:"aiKeyId,omitempty"`
-	RecipeID               string                `json:"recipeId"`
-	Agent                  string                `json:"agent"`
-	PublicURL              string                `json:"publicUrl"`
-	TerminalEnabled        bool                  `json:"terminalEnabled"`
-	PublicationMgmtEnabled bool                  `json:"publicationMgmtEnabled"`
-	Visibility             string                `json:"visibility"`
-	PinnedCommit           string                `json:"pinnedCommit,omitempty"`
-	WorkspaceState         string                `json:"workspaceState"`
-	InUseBy                string                `json:"inUseBy,omitempty"`
-	LastPublicationStatus  string                `json:"lastPublicationStatus"`
-	LastPublicationAt      string                `json:"lastPublicationAt,omitempty"`
-	CreatedAt              string                `json:"createdAt"`
-	Run                    *provisioning.RunView `json:"run,omitempty"`
-	Activity               *jobs.Activity        `json:"activity,omitempty"`
+	ID                     string `json:"id"`
+	Name                   string `json:"name"`
+	AreaID                 string `json:"areaId"`
+	AreaName               string `json:"areaName"`
+	FolderID               string `json:"folderId,omitempty"`
+	AIKeyID                string `json:"aiKeyId,omitempty"`
+	RecipeID               string `json:"recipeId"`
+	Agent                  string `json:"agent"`
+	PublicURL              string `json:"publicUrl"`
+	TerminalEnabled        bool   `json:"terminalEnabled"`
+	PublicationMgmtEnabled bool   `json:"publicationMgmtEnabled"`
+	// MemoryMB e DiskMB são os limites próprios do app (0 = segue a Receita).
+	MemoryMB              int                   `json:"memoryMB"`
+	DiskMB                int                   `json:"diskMB"`
+	Visibility            string                `json:"visibility"`
+	PinnedCommit          string                `json:"pinnedCommit,omitempty"`
+	WorkspaceState        string                `json:"workspaceState"`
+	InUseBy               string                `json:"inUseBy,omitempty"`
+	LastPublicationStatus string                `json:"lastPublicationStatus"`
+	LastPublicationAt     string                `json:"lastPublicationAt,omitempty"`
+	CreatedAt             string                `json:"createdAt"`
+	Run                   *provisioning.RunView `json:"run,omitempty"`
+	Activity              *jobs.Activity        `json:"activity,omitempty"`
 }
 
 // Mount registra as rotas.
@@ -62,6 +68,9 @@ func (a *AppsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/apps/{id}", g.AppManager(http.HandlerFunc(a.get)))
 	mux.Handle("PATCH /api/v1/apps/{id}", g.AppManager(http.HandlerFunc(a.patch)))
 	mux.Handle("POST /api/v1/apps/{id}/retry", g.AppManager(http.HandlerFunc(a.retry)))
+	// só quem opera a plataforma (no standalone, o admin) muda a memória e o disco de um app: no multi-tenant isso tiraria
+	// capacidade dos outros tenants, e os limites por tenant ainda não existem
+	mux.Handle("PUT /api/v1/apps/{id}/resources", g.Platform(http.HandlerFunc(a.resources)))
 	mux.Handle("GET /api/v1/runs/{runId}", g.Manager(http.HandlerFunc(a.run)))
 	mux.Handle("GET /api/v1/apps/{id}/log", g.AppManager(http.HandlerFunc(a.log)))
 }
@@ -70,6 +79,7 @@ func (a *AppsAPI) dto(r *http.Request, app apps.App, areaNames map[string]string
 	d := appDTO{
 		ID: app.ID, Name: app.Name, AreaID: app.AreaID, AreaName: areaNames[app.AreaID], FolderID: app.FolderID, AIKeyID: app.AIKeyID, RecipeID: app.RecipeID,
 		PublicURL: app.PublicURL, TerminalEnabled: app.TerminalEnabled, PublicationMgmtEnabled: app.PublicationMgmtEnabled,
+		MemoryMB: app.MemoryMB, DiskMB: app.DiskMB,
 		Visibility: app.Visibility, PinnedCommit: app.PinnedCommit, LastPublicationStatus: app.LastPublicationStatus,
 		LastPublicationAt: app.LastPublicationAt, CreatedAt: app.CreatedAt,
 	}
@@ -304,6 +314,61 @@ func (a *AppsAPI) patch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Limites aceitos para a memória e o disco de um app (os mesmos dos padrões da instalação); 0 volta a seguir a Receita.
+const (
+	minAppMemoryMB = 256
+	maxAppMemoryMB = 262144
+	minAppDiskMB   = 100
+	maxAppDiskMB   = 4194304
+)
+
+// resources define a memória e o disco só deste app. Vale na próxima vez que o ambiente liga: um ambiente ligado segue com os
+// limites com que subiu, e a resposta avisa quando é preciso desligá-lo e ligá-lo de novo.
+func (a *AppsAPI) resources(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		MemoryMB int `json:"memoryMB"`
+		DiskMB   int `json:"diskMB"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if (in.MemoryMB != 0 && (in.MemoryMB < minAppMemoryMB || in.MemoryMB > maxAppMemoryMB)) ||
+		(in.DiskMB != 0 && (in.DiskMB < minAppDiskMB || in.DiskMB > maxAppDiskMB)) {
+		apierr.Write(w, apierr.BadRequest(apierr.CodeAppResourcesInvalid, map[string]any{
+			"minMemoryMB": minAppMemoryMB, "maxMemoryMB": maxAppMemoryMB, "minDiskMB": minAppDiskMB, "maxDiskMB": maxAppDiskMB}))
+		return
+	}
+	app, err := a.Svc.Repo.Get(r.Context(), orgOf(r), r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	// um limite maior que a memória física do servidor nunca seria atingido e só esconderia o problema
+	if in.MemoryMB > 0 {
+		read := a.HostMemory
+		if read == nil {
+			read = metrics.ReadHostMemory
+		}
+		if total, _, err := read(); err == nil && total > 0 && uint64(in.MemoryMB) > total>>20 {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeAppResourcesExceedHost, map[string]any{"hostMB": total >> 20}))
+			return
+		}
+	}
+	if err := a.Svc.Repo.SetResources(r.Context(), app.ID, in.MemoryMB, in.DiskMB); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if a.Svc.Audit != nil {
+		_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "app.resources", TargetType: "app", TargetID: app.ID,
+			Details: map[string]any{"memoryMB": in.MemoryMB, "diskMB": in.DiskMB, "previousMemoryMB": app.MemoryMB, "previousDiskMB": app.DiskMB}})
+	}
+	restart := false
+	if ws, err := a.Svc.Repo.WorkspaceByApp(r.Context(), app.ID); err == nil {
+		restart = ws.State == apps.StateRunning || ws.State == apps.StateStarting
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"memoryMB": in.MemoryMB, "diskMB": in.DiskMB, "restartNeeded": restart})
 }
 
 type appLogResponse struct {

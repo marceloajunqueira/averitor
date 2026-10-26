@@ -665,6 +665,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
+	res = res.WithOverride(app.MemoryMB, app.DiskMB)
 	cfg, err := recipes.ParseEditorConfig(ver.EditorConfig)
 	if err != nil {
 		return fail(err)

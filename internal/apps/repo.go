@@ -63,6 +63,9 @@ type App struct {
 	Visibility             string // protected, public ou unmanaged
 	PinnedCommit           string // vazio = segue o ramo publicado
 	AccessMode             string // areas, emails ou domain (quem entra no app protegido); público é Visibility = public
+	// MemoryMB e DiskMB sobrepõem os limites da Receita só neste app (0 = segue a Receita e os padrões da instalação).
+	MemoryMB int
+	DiskMB   int
 }
 
 // Workspace é o ambiente de edição único do app.
@@ -88,14 +91,14 @@ func NewRepo(d *db.DB) *Repo { return &Repo{db: d} }
 const appCols = `id, org_id, area_id, COALESCE(folder_id, ''), COALESCE(ai_key_id, ''), recipe_id, recipe_version_id, name, repo_ref, publisher_ref,
 	public_url, terminal_enabled, last_publication_status, COALESCE(last_publication_at, ''), COALESCE(created_by, ''), created_at,
 	publication_mgmt_enabled, visibility, pinned_commit,
-	CASE WHEN access_domain = 1 THEN 'domain' ELSE access_mode END`
+	CASE WHEN access_domain = 1 THEN 'domain' ELSE access_mode END, memory_mb, disk_mb`
 
 func scanApp(row interface{ Scan(...any) error }) (*App, error) {
 	var a App
 	var term, mgmt int
 	if err := row.Scan(&a.ID, &a.OrgID, &a.AreaID, &a.FolderID, &a.AIKeyID, &a.RecipeID, &a.RecipeVersionID, &a.Name, &a.RepoRef,
 		&a.PublisherRef, &a.PublicURL, &term, &a.LastPublicationStatus, &a.LastPublicationAt, &a.CreatedBy, &a.CreatedAt,
-		&mgmt, &a.Visibility, &a.PinnedCommit, &a.AccessMode); err != nil {
+		&mgmt, &a.Visibility, &a.PinnedCommit, &a.AccessMode, &a.MemoryMB, &a.DiskMB); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -228,6 +231,12 @@ func (r *Repo) SetVisibility(ctx context.Context, id, visibility string) error {
 }
 
 // SetPinnedCommit fixa o commit publicado; vazio volta a seguir o ramo publicado.
+// SetResources grava os limites próprios do app (0 = volta a seguir a Receita). Vale na próxima vez que o ambiente liga.
+func (r *Repo) SetResources(ctx context.Context, id string, memoryMB, diskMB int) error {
+	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET memory_mb = ?, disk_mb = ? WHERE id = ?`, memoryMB, diskMB, id)
+	return err
+}
+
 func (r *Repo) SetPinnedCommit(ctx context.Context, id, sha string) error {
 	_, err := r.db.Write.ExecContext(ctx, `UPDATE apps SET pinned_commit = ? WHERE id = ?`, sha, id)
 	return err

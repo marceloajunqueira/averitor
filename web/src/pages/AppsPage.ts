@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { api, del, errorMessage, get, post, type Me } from '../api/client';
+import { api, canOperatePlatform, del, errorMessage, get, post, type Me } from '../api/client';
 import type { AIKey, Area, AppInfo, Folder, Recipe, StepView } from '../api/types';
 import { icon, type IconName } from '../components/icons';
 import { stepError, stepIcon } from '../components/steps';
@@ -25,6 +25,8 @@ interface EditDraft {
   recipeId: string;
   terminalEnabled: boolean;
   publicationMgmtEnabled: boolean;
+  memoryMB: string;
+  diskMB: string;
 }
 
 interface DeleteDraft {
@@ -217,12 +219,18 @@ export class AppsPage extends LitElement {
     typed: string;
   } | null = null;
   @state() private error = '';
+  @state() private notice = '';
   @state() private cardError: { appId: string; message: string } | null = null;
   @state() private retrying = '';
   @state() private loading = true;
   private timer: number | undefined;
 
   /** O admin de área não muda Receita, terminal nem gestão da publicação dos apps (só o admin). */
+  /** Memória e disco do app só quem opera a plataforma muda (no standalone, o admin). */
+  private get canResources(): boolean {
+    return !!this.me && canOperatePlatform(this.me);
+  }
+
   private get orgAdmin(): boolean {
     return !this.me || this.me.user.role === 'admin';
   }
@@ -313,6 +321,8 @@ export class AppsPage extends LitElement {
             recipeId: a.recipeId,
             terminalEnabled: a.terminalEnabled,
             publicationMgmtEnabled: a.publicationMgmtEnabled,
+            memoryMB: a.memoryMB ? String(a.memoryMB) : '',
+            diskMB: a.diskMB ? String(a.diskMB) : '',
           };
   }
 
@@ -326,6 +336,7 @@ export class AppsPage extends LitElement {
   private async submitEdit(a: AppInfo): Promise<void> {
     const d = this.edit;
     if (!d) return;
+    this.notice = '';
     await this.run(async () => {
       if (d.areaId !== a.areaId || d.folderId !== (a.folderId ?? ''))
         await post(`/api/v1/apps/${a.id}/move`, { areaId: d.areaId, folderId: d.folderId });
@@ -339,6 +350,13 @@ export class AppsPage extends LitElement {
         await api('PATCH', `/api/v1/apps/${a.id}`, {
           publicationMgmtEnabled: d.publicationMgmtEnabled,
         });
+      if (this.canResources && (d.memoryMB !== (a.memoryMB ? String(a.memoryMB) : '') || d.diskMB !== (a.diskMB ? String(a.diskMB) : ''))) {
+        const r = await api<{ restartNeeded: boolean }>('PUT', `/api/v1/apps/${a.id}/resources`, {
+          memoryMB: Number(d.memoryMB) || 0,
+          diskMB: Number(d.diskMB) || 0,
+        });
+        this.notice = r.restartNeeded ? t('apps.resources_restart') : '';
+      }
     });
     if (!this.error) this.edit = null;
   }
@@ -501,6 +519,7 @@ export class AppsPage extends LitElement {
         >
       </div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
       <div class="filters">
         ${filterSelect(t('apps.filter_area'), this.areaFilter, [['', t('apps.all_areas')], ...this.areas.map((a) => [a.id, a.name] as [string, string])], (v) => this.setArea(v))}
         ${filterSelect(t('apps.filter_folder'), this.folderFilter, folderOptions, (v) => (this.folderFilter = v))}
@@ -966,6 +985,15 @@ export class AppsPage extends LitElement {
                 >${t('apps.publication_mgmt')}</label
               >
               <span class="muted">${t('apps.publication_mgmt_hint')}</span>`
+          : nothing
+      }
+      ${
+        this.canResources
+          ? html`<div class="row">
+                ${textField(t('apps.memory_mb'), d.memoryMB, (v) => (this.edit = { ...d, memoryMB: v }), { type: 'number' })}
+                ${textField(t('apps.disk_mb'), d.diskMB, (v) => (this.edit = { ...d, diskMB: v }), { type: 'number' })}
+              </div>
+              <span class="muted">${t('apps.resources_hint')}</span>`
           : nothing
       }
       <div class="toolbar">

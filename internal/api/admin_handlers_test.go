@@ -106,7 +106,8 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	}
 	appSvc := &apps.Service{Repo: e.apps, Areas: e.areas, Recipes: e.rec, AIKeys: aiKeys, Starter: e.eng, Audit: au}
 	auapi := &AreasUsersAPI{Areas: areaSvc, Users: us}
-	apapi := &AppsAPI{Svc: appSvc, Areas: e.areas, Engine: e.eng, KeyAreas: aiKeys}
+	apapi := &AppsAPI{Svc: appSvc, Areas: e.areas, Engine: e.eng, KeyAreas: aiKeys,
+		HostMemory: func() (uint64, uint64, error) { return 22 << 30, 6 << 30, nil }}
 	e.alerts = alerts.New(d)
 	e.d = d
 	e.lock = &workspaces.Lock{DB: d}

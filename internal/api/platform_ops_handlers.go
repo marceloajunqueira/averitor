@@ -175,6 +175,7 @@ func (a *PlatformOpsAPI) collect(ctx context.Context) ([]platformEnv, error) {
 			}
 			if ver, err := a.Recipes.GetVersion(tctx, app.RecipeVersionID); err == nil {
 				if res, err := recipes.ParseResourcesWith(ver.Resources, recipes.Resources{MemoryMB: st.DefaultMemoryMB, CPUs: st.DefaultCPUs, DiskMB: st.DefaultDiskMB}); err == nil {
+					res = res.WithOverride(app.MemoryMB, app.DiskMB)
 					row.MemLimitBytes, row.CPULimitMillis, row.DiskLimitBytes = int64(res.MemoryMB)<<20, int64(res.CPUs*1000), int64(res.DiskMB)<<20
 				}
 			}

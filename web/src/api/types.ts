@@ -187,6 +187,9 @@ export interface AppInfo {
   areaName: string;
   folderId?: string;
   aiKeyId?: string;
+  /** Limites próprios do app em MB (0 = segue a Receita). */
+  memoryMB?: number;
+  diskMB?: number;
   recipeId: string;
   /** Agente de código da versão da Receita em que o app está. */
   agent?: AgentId;

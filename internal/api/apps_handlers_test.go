@@ -312,3 +312,59 @@ func TestPublisherConnectionValidatesGatewayUpstream(t *testing.T) {
 		t.Fatalf("válido = %d %s", ok.Code, ok.Body)
 	}
 }
+
+func TestAppResourcesAreSetByTheAdminValidatedAuditedAndAppliedToTheLimits(t *testing.T) {
+	e, areaID, recipeID := setupAppEnv(t)
+	res := decodeJSON[idJSON](t, e.call("POST", "/api/v1/apps", e.admin, map[string]any{"name": "orcamento", "areaId": areaID, "recipeId": recipeID}))
+	if err := e.eng.Process(context.Background(), res.RunID); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/apps/" + res.ID + "/resources"
+	if detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil); !strings.Contains(detail.Body.String(), `"memoryMB":0`) || !strings.Contains(detail.Body.String(), `"diskMB":0`) {
+		t.Fatalf("por padrão o app segue a Receita: %s", detail.Body)
+	}
+	if rr := e.call("PUT", path, e.user, map[string]any{"memoryMB": 4096}); rr.Code != http.StatusForbidden {
+		t.Fatalf("quem não é admin = %d", rr.Code)
+	}
+	for name, body := range map[string]map[string]any{
+		"memória abaixo do mínimo": {"memoryMB": 100},
+		"disco abaixo do mínimo":   {"diskMB": 50},
+		"disco acima do máximo":    {"diskMB": 5000000},
+		"passa da memória do host": {"memoryMB": 30000},
+	} {
+		if rr := e.call("PUT", path, e.admin, body); rr.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s", name, rr.Code, rr.Body)
+		}
+	}
+	if rr := e.call("PUT", path, e.admin, map[string]any{"memoryMB": 30000}); !strings.Contains(rr.Body.String(), "app.resources_exceed_host") {
+		t.Errorf("o motivo deve dizer que passa da memória do servidor: %s", rr.Body)
+	}
+	rr := e.call("PUT", path, e.admin, map[string]any{"memoryMB": 6144, "diskMB": 8192})
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"restartNeeded":false`) {
+		t.Fatalf("admin = %d %s", rr.Code, rr.Body)
+	}
+	if detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil); !strings.Contains(detail.Body.String(), `"memoryMB":6144`) || !strings.Contains(detail.Body.String(), `"diskMB":8192`) {
+		t.Errorf("os limites do app = %s", detail.Body)
+	}
+	// os limites aparecem na tela de Operação (que mostra o que vale para o ambiente)
+	ws, _ := e.apps.WorkspaceByApp(context.Background(), res.ID)
+	if err := e.apps.SetWorkspaceRuntime(context.Background(), ws.ID, "running", "c1", "n1"); err != nil {
+		t.Fatal(err)
+	}
+	if op := e.call("GET", "/api/v1/operations", e.admin, nil); !strings.Contains(op.Body.String(), `"memLimitBytes":6442450944`) || !strings.Contains(op.Body.String(), `"diskLimitBytes":8589934592`) {
+		t.Errorf("a Operação deve mostrar os limites do app: %s", op.Body)
+	}
+	if rr := e.call("PUT", path, e.admin, map[string]any{"memoryMB": 8192}); !strings.Contains(rr.Body.String(), `"restartNeeded":true`) {
+		t.Errorf("com o ambiente ligado, avisa que vale na próxima vez que ligar: %s", rr.Body)
+	}
+	// 0 volta a seguir a Receita
+	if rr := e.call("PUT", path, e.admin, map[string]any{}); rr.Code != http.StatusOK {
+		t.Fatalf("zerar = %d", rr.Code)
+	}
+	if detail := e.call("GET", "/api/v1/apps/"+res.ID, e.admin, nil); !strings.Contains(detail.Body.String(), `"memoryMB":0`) {
+		t.Errorf("voltou a seguir a Receita: %s", detail.Body)
+	}
+	if audit := e.call("GET", "/api/v1/audit?action=app.resources", e.admin, nil); !strings.Contains(audit.Body.String(), "app.resources") {
+		t.Errorf("a mudança deve ficar na auditoria: %s", audit.Body)
+	}
+}

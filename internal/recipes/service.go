@@ -33,6 +33,17 @@ type Resources struct {
 // DefaultResources é usado quando a Receita não define limites.
 var DefaultResources = Resources{MemoryMB: 2048, CPUs: 1, DiskMB: 2048}
 
+// WithOverride aplica os limites próprios de um app sobre os da Receita; 0 mantém o valor da Receita.
+func (r Resources) WithOverride(memoryMB, diskMB int) Resources {
+	if memoryMB > 0 {
+		r.MemoryMB = memoryMB
+	}
+	if diskMB > 0 {
+		r.DiskMB = diskMB
+	}
+	return r
+}
+
 // ParseResources lê o JSON da versão e completa o que faltar com os padrões da instalação (DefaultResources).
 func ParseResources(raw string) (Resources, error) { return ParseResourcesWith(raw, DefaultResources) }
 

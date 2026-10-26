@@ -49,7 +49,7 @@ func (d *DiskDeps) limitBytes(ctx context.Context, app *apps.App) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	return int64(res.DiskMB) << 20, nil
+	return int64(res.WithOverride(app.MemoryMB, app.DiskMB).DiskMB) << 20, nil
 }
 
 // MeasureApp mede um ambiente, guarda a amostra e gera o alerta disk_limit se passou do limite.
