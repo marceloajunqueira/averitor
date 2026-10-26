@@ -39,6 +39,7 @@ Fora do escopo desta versão (e por quê):
 - Q: Qual canal a central usa para comandar um host remoto? → A: HTTPS para o agente no domínio do host, com token por host (FR-003).
 - Q: O que fazer com um host cujo agente ficou incompatível com a central depois de uma atualização? → A: Ele deixa de receber ambientes novos e gera alerta; os ambientes já ligados seguem e as operações básicas (ver, desligar) continuam sendo tentadas até o agente ser atualizado.
 - Q: Como tratar o movimento de ambientes grandes, que passa pela central? → A: Sem tamanho máximo além do limite de disco do app; roda em segundo plano com progresso visível e cancelamento, e se for interrompido recomeça do zero com o original intacto (sem retomada parcial).
+- Q: Se o host escolhido não tem a imagem exigida pela receita, a central a baixa ou pula o host? → A: Baixa a imagem no host escolhido na hora (a primeira abertura demora mais, com o aviso "preparando o servidor") e só pula o host se o download falhar, alertando o super admin.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -168,7 +169,7 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 - O mesmo servidor cadastrado duas vezes, ou o servidor local cadastrado como remoto: o cadastro é recusado.
 - Um tenant é **suspenso** ou **removido**: os ambientes dele são desligados e, na remoção definitiva, as pastas são apagadas **no host correto**, inclusive em hosts remotos.
 - Um host é **perdido de vez** (disco morto, servidor apagado): o super admin o declara perdido; os ambientes dele ficam "perdidos" (não "indisponíveis"), nada é recriado sozinho, e cada app pode ser recriado vazio em outro host a pedido do admin do tenant ou do super admin, com aviso claro do que se perde (o que não foi enviado ao Git e o estado do editor).
-- Os hosts têm versões diferentes da imagem do ambiente: a central mostra a versão por host, e um ambiente novo nunca nasce num host sem a imagem exigida pela receita (o host é pulado ou a imagem é baixada, com o resultado visível).
+- Os hosts têm versões diferentes da imagem do ambiente: a central mostra a versão por host, e um ambiente novo nunca nasce num host sem a imagem exigida pela receita: ela é baixada na hora no host escolhido (FR-007b) e, se falhar, o host é pulado e o super admin é alertado.
 - Um host com arquitetura de CPU diferente da das imagens publicadas: o teste de conexão acusa e o host não é ativado.
 - A central reinicia no meio de uma colocação ou de um movimento: ao subir, a operação é retomada ou revertida de forma segura, sem deixar um ambiente "sem dono".
 - O super admin desativa um host com ambientes ligados: eles seguem até desligarem por inatividade ou ação do admin; nada é derrubado de surpresa.
@@ -190,8 +191,9 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 **Colocação**
 
 - **FR-006**: Cada ambiente MUST pertencer a **um único host**, definido na primeira vez em que é ligado, e MUST voltar sempre a esse host, pois os dados dele estão lá. Mudar de host só ocorre pela ação explícita de mover (FR-020).
-- **FR-007**: A escolha do host MUST considerar apenas hosts disponíveis, com a imagem exigida, e que **respeitem o limite de segurança do host** (FR-007a). Entre os que servem, MUST preferir o de **maior folga**, com desempate estável.
+- **FR-007**: A escolha do host MUST considerar apenas hosts disponíveis, que tenham a imagem exigida ou consigam baixá-la na hora (FR-007b), e que **respeitem o limite de segurança do host** (FR-007a). Entre os que servem, MUST preferir o de **maior folga**, com desempate estável.
 - **FR-007a**: Cada host MUST ter um **limite de segurança configurável em %** (de 50 a 99), separado para memória e para disco, com um padrão herdado da instalação (o limiar de proteção do servidor que já existe). Um ambiente MUST NOT ser ligado num host se a **soma dos limites de memória** dos ambientes ligados nele mais o do novo passar desse % da memória útil do host, ou se o **uso real** de memória ou disco do host já estiver nesse %. A soma dos limites MUST NEVER ultrapassar a memória física do host, qualquer que seja o limite configurado (não há excesso de reserva). O limite de segurança **só impede novas colocações e gera alerta**: o Averitor MUST NOT desligar um ambiente que já está ligado por causa dele.
+- **FR-007b**: Se o host escolhido não tiver a imagem exigida, a central MUST baixá-la nele na hora; a pessoa vê o aviso "preparando o servidor" enquanto o ambiente abre. Se o download falhar, o host MUST ser pulado nessa colocação, com o motivo visível ao super admin e um alerta.
 - **FR-008**: Quando nenhum host servir, o ambiente MUST NOT ser ligado; a pessoa vê uma mensagem clara de "sem capacidade", o super admin recebe um alerta, e nenhum dado é alterado.
 - **FR-009**: Super admins MUST poder **restringir um tenant** a um conjunto de hosts e marcar um host como **exclusivo** de certos tenants. A restrição vale para colocações novas; ambientes já colocados fora dela continuam onde estão, e a tela MUST informar quantos são.
 - **FR-010**: Pessoas e admins de tenant MUST NOT ver nomes, endereços ou capacidade dos hosts; só a central e a operação global os mostram.

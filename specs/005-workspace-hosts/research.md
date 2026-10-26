@@ -133,6 +133,11 @@ exige `apiVersion` compatível (faixa mínima/máxima) para colocar ambientes; o
 por host e a ação "atualizar imagem" existe por host. Atualizar o agente é feito pelo operador (puxar a imagem do Averitor
 e recriar); a central mostra a versão e alerta incompatibilidade. Host com `apiVersion` fora da faixa: não recebe colocações novas, os super admins são alertados (versão esperada × encontrada), os ambientes ligados seguem e as rotas básicas (`status`, `containers`, `stop`) continuam sendo tentadas; volta a receber ambientes sozinho quando a versão for compatível. As rotas básicas ficam estáveis entre versões (contrato do agente só cresce).
 
+**Imagem ausente na colocação** (FR-007b): o candidato sem a imagem continua elegível; o `start` chama `POST /v1/images/refresh`
+no agente (puxa a imagem da receita) antes de criar o contêiner, com o estado `preparing` exibido à pessoa (mesmo caminho
+da mensagem de início lento de hoje). Falha de download: a reserva é liberada, o host entra como "sem imagem" nessa
+colocação, tenta-se o próximo candidato e o alerta `host.image_failed` é emitido.
+
 ## R10. Compatibilidade com instalações atuais
 
 Migração só do `platform.db` (tabelas novas, nenhuma coluna alterada); imagem anterior ignora as tabelas. Sem linha em
