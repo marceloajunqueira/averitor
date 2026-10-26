@@ -64,7 +64,7 @@ falha na imagem do ambiente.
 token da sua conta é regravado ao abrir.
 
 **Aparece "Remote Extension host terminated unexpectedly".** O editor ficou sem memória e o sistema matou o processo.
-Feche a janela e abra de novo; o admin deve aumentar a memória da Receita ou o padrão em **Configurações** (2048 MB ou mais); vale na próxima vez
+Feche a janela e abra de novo; o admin deve aumentar a memória da Receita ou o padrão em **Configurações** (2048 MB ou mais), ou só a do app em **Apps → Editar → Memória deste app** (só no modo standalone); vale na próxima vez
 que o ambiente ligar, então desligue e abra de novo. No painel **Operação**,
 a barra de memória do app mostra se ele está perto do limite.
 

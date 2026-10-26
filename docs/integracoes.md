@@ -12,6 +12,7 @@ Nunca grave valores de segredo no código nem neste arquivo: só os nomes das va
 | Provedores de login (OIDC) | Login único | OpenID Connect (Google, Entra ID, Keycloak, Okta, Gitea…) | **Provedores de login**; `BOOTSTRAP_TOKEN` para o primeiro acesso |
 | Modelo de IA | Agente nos ambientes | API compatível com OpenAI (endereço, modelo, chave) | **Chaves de IA** (UI) |
 | Docker | Ambientes de edição | `docker-socket-proxy` (sem o socket direto) | `DOCKER_HOST`, `DATA_HOST_PATH`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_UID` |
+| Cloudflare Access (opcional) | Acesso aos apps publicados, no lugar do gateway | Token de API (*Access: Apps and Policies → Edit*) e ID da conta; opcionalmente a lista de domínios de e-mail da opção "Aberto para o domínio" | **Integrações → Acesso aos apps** (UI) |
 | Gateway (opcional) | Acesso aos apps publicados | Token e chave compartilhados | `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_*` |
 
 Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.

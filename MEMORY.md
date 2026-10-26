@@ -49,6 +49,19 @@ O código é da empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), spe
   50 tenants (T148), revisão de segurança (T150). Em multi-tenant ainda não há limite por tenant.
 - Pendências com servidor real: Coolify stop/start, caminhos do OpenCode, Docker/Azure/Foundry, apelido `averitor-ai`.
 
+## Instâncias e novidades recentes (2026-10-26)
+
+- Instância de **teste** (dev, deploy da `main`): já convertida para multi-tenant (central `test-averitor.marcelojunqueira.com.br`, tenants
+  `avt1`/`avt2`; central em Google, tenant em GitHub; Coolify com Domains por host e certificado Let's Encrypt HTTP-01). Instância **antiga** (outro
+  servidor, Cloudflare sem gateway) segue **sempre standalone** na tag `v2026.10.21`; atualizar para a `main` é aditivo (migrações tenant 0026 e
+  platform 0004; reverter a imagem para a tag funciona, o migrador ignora migrações a mais).
+- **Memória e disco por app** (`apps.memory_mb/disk_mb`, `PUT /api/v1/apps/{id}/resources`, guarda Platform = admin só no standalone; vale no próximo start).
+- **Cloudflare Access**: a integração ganhou `allowedEmailDomains` (opção "Aberto para o domínio"); `cmd/averitor/access_domains.go` escolhe a fonte.
+- O compose **não** tem etiquetas do Traefik para tenants: o Coolify não substitui `${VAR}` em etiquetas (vira texto literal); o roteador de curinga vai em
+  *Dynamic Configurations* (ver README). Coolify: Domains separados por vírgula **sem espaço**; túnel Cloudflare ativo no DNS (nuvem laranja) quebra o ACME.
+- **Spec 005 (hosts de ambientes)**: `specs/005-workspace-hosts/` com spec e esclarecimentos prontos (meta 10 hosts sem limite rígido, trava de segurança em %
+  por host, servidor local desativável, host "perdido" com recriação a partir do Git, backups no próprio host); falta `/speckit-plan` e `/speckit-tasks`.
+
 ## Contexto de negócio (IA)
 
 DeepSeek-V4.1-Flash no Azure Foundry (sem visão) + Fireworks (2M TPM global, ~300k por chave de área). Decidido: **sem** controle de

@@ -176,10 +176,26 @@ gravado em `platform.db` na primeira subida.
 2. No Coolify, o campo **Domains** do Averitor leva **só a central**, com `http://` (`http://central.acme.com`): o túnel já entrega
    por HTTP, e `https://` faria o Traefik redirecionar em laço. `PUBLIC_URL` continua `https://central.acme.com` (é ele que define o
    esquema dos links e dos cookies).
-3. Os subdomínios dos tenants não precisam entrar no campo Domains: defina `TENANT_TUNNEL_DOMAIN=<TENANT_DOMAIN>` e o compose cria,
-   no Traefik, um roteador de prioridade mínima para `^[^.]+\.<domínio>$` na entrada `http`, que só vale quando nenhum outro roteador
-   do servidor casa com o host. Com mais de um Averitor no servidor, dê um `INSTANCE` diferente a cada um. **Não defina essa variável
-   sem túnel**: ela serviria os tenants em HTTP puro.
+3. Os subdomínios dos tenants não entram no campo Domains (o Coolify não aceita curinga): o roteador deles vai num arquivo em
+   *Servers → Proxy → Dynamic Configurations* do Coolify, na entrada `http` e sem TLS (o Cloudflare já o terminou). O compose **não**
+   traz etiquetas do Traefik para isso: o Coolify não substitui `${VARIÁVEL}` nas etiquetas, então elas chegariam ao Traefik com o texto
+   literal. Troque `acme.com` pelo seu domínio:
+   ```yaml
+   http:
+     routers:
+       averitor-tenants-tunnel:
+         rule: "HostRegexp(`^[^.]+\\.acme\\.com$`)"
+         entryPoints: [http]
+         priority: 1
+         service: averitor-tenants-tunnel
+     services:
+       averitor-tenants-tunnel:
+         loadBalancer:
+           servers:
+             - url: "http://averitor:8080"
+   ```
+   Confira antes com `docker exec coolify-proxy wget -qO- http://averitor:8080/healthz`. A prioridade 1 só vale quando nenhum outro roteador do
+   servidor casa com o host.
 4. Um curinga no túnel recebe **todo** `*.<TENANT_DOMAIN>` que não tenha entrada mais específica antes dele: ponha-o por último na
    lista de hostnames do túnel e confira que apps e painéis que já usam esse domínio seguem abrindo.
 
@@ -201,7 +217,7 @@ apps publicados"):
    domínio não tem roteador com `certResolver`; o motivo está no log do proxy. Fonte: documentação do Coolify (DNS challenge e Wildcard
    certificates) e do lego (provedor Cloudflare).
 3. **Central:** no campo **Domains** do Averitor no Coolify, `https://central.acme.com` (o Coolify trata esse domínio como qualquer outro).
-   `PUBLIC_URL=https://central.acme.com` e `TENANT_DOMAIN=acme.com`. **Não** defina `TENANT_TUNNEL_DOMAIN`.
+   `PUBLIC_URL=https://central.acme.com` e `TENANT_DOMAIN=acme.com`.
 4. **Tenants:** o Coolify não aceita curinga no campo Domains, então o roteador dos tenants vai num arquivo de configuração dinâmica
    do Traefik (*Servers → Proxy → Dynamic Configurations*; o nome do arquivo termina em `.yaml`). Ajuste o domínio:
    ```yaml
@@ -410,6 +426,10 @@ endereço de app, com uma política "Averitor" que libera os e-mails calculados,
 2. Crie um **token de API** com a permissão **Account → Access: Apps and Policies → Edit** e anote o **ID da conta** (32 caracteres).
 3. No Averitor, em **Integrações → Acesso aos apps**, escolha **Cloudflare** e informe o ID da conta, o token e (opcional) a duração
    da sessão. Use **Testar** para validar o token.
+   Para a opção **Aberto para o domínio** (qualquer e-mail de um domínio entra, sem lista), preencha também **Domínios de e-mail autorizados**
+   nessa integração (por exemplo, `acme.com`): o Averitor os envia ao Cloudflare como a regra `email_domain`. Em branco, a opção não aparece nos
+   apps. Sem o gateway, o login dos apps não existe, então essa lista é a única fonte dos domínios. Se a integração do Cloudflare não estiver
+   cadastrada, o Averitor trata o acesso como controlado fora dele (a aba **Acesso** só informa isso e nada é enviado ao Cloudflare).
 4. Pronto: ao salvar a política de um app, o Averitor a sincroniza com o Cloudflare (o estado aparece na aba **Acesso**, com **Tentar de
    novo** em caso de falha). Uma tarefa do agendador (`sincronizar-acesso`, a cada minuto) reaplica o que mudou sem passar pelo portal,
    como a entrada ou saída de membros das áreas. Excluir o app remove a aplicação do Cloudflare.
@@ -533,6 +553,15 @@ O limite da Receita é aplicado por **medição**: o Averitor mede o diretório 
 parar), gera um alerta e recusa novo início acima do limite, sem derrubar quem está usando. Se quiser um limite duro,
 aplique uma quota de projeto do sistema de arquivos (XFS/ext4 `prjquota`) em `/data/workspaces`; isso fica **fora**
 do Averitor.
+
+## Memória e disco de um app
+
+A Receita (ou os padrões em **Configurações**) define a memória e o disco dos ambientes, mas um app com necessidade maior pode ter o
+**seu próprio limite**, sem mudar a Receita dos outros: em **Apps → Editar** (só o admin, e só no modo standalone, porque no multi-tenant
+isso tiraria capacidade dos outros tenants), preencha **Memória deste app** e **Disco deste app** em MB. Em branco ou 0, o app volta a seguir
+a Receita. O valor vale na **próxima vez que o ambiente liga** (um ambiente ligado segue com os limites com que subiu: desligue e ligue de novo),
+é auditado (`app.resources`) e aparece na tela **Operação**. Limites aceitos: memória de 256 a 262144 MB e disco de 100 a 4194304 MB; a memória
+não pode passar da memória física do servidor.
 
 ## Imagem do workspace publicada (sem build no servidor)
 

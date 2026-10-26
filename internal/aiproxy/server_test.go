@@ -619,6 +619,14 @@ func TestProxyRecordsWhatExplainsARateLimit(t *testing.T) {
 	<-second
 	close(release)
 	<-first
+	// o evento é gravado depois de a resposta chegar ao cliente: espera os dois entrarem, senão o stop pode passar na frente
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		var n int
+		_ = e.d.Read.QueryRow(`SELECT COUNT(*) FROM ai_usage_events`).Scan(&n)
+		if n >= 2 {
+			break
+		}
+	}
 
 	e.stop()
 	e.rec.Wait()
