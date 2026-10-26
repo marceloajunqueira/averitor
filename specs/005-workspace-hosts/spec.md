@@ -31,13 +31,15 @@ Fora do escopo desta versão (e por quê):
 - Q: O super admin pode desativar o servidor local para novos ambientes, deixando a central só como painel? → A: Sim, com a mesma regra dos outros hosts (só impede novas colocações; os ambientes que já estão nele seguem até desligarem). O padrão continua o de hoje: o servidor local recebe ambientes.
 - Q: Se um host for perdido de vez, o que acontece com os ambientes dele e onde ficam os backups? → A: Os backups ficam no próprio host (a cópia externa é do operador, com guia). O super admin pode declarar o host **perdido**: os ambientes dele passam a "perdidos" (o registro é mantido) e cada app pode ser **recriado vazio em outro host**, clonando de novo o repositório da empresa; perde-se só o que não foi enviado ao Git e o estado do editor.
 - Q: Os ambientes podem rodar no mesmo servidor da central, com novos servidores acrescentados só quando a demanda crescer? → A: Sim. O servidor local é o único host no começo e recebe ambientes por padrão; o super admin acrescenta hosts depois, sem reinstalar nem reiniciar, e os ambientes que já existem continuam no servidor local (nada é movido sozinho).
+- Q: Como os ambientes de um host remoto alcançam o proxy de IA da central, que só responde dentro da rede do compose/Coolify dela? → A: Por **HTTPS, num domínio próprio do proxy de IA da central** (cadastrado em Domains do Coolify, como os demais endereços), aceito só com a credencial do ambiente; nenhuma porta é publicada e a chave real da IA continua fora do ambiente. O servidor local segue alcançando o proxy pela rede do compose, como hoje.
+- Q: Qual canal a central usa para comandar um host remoto? → A: **HTTPS** para um agente do Averitor publicado no domínio do próprio host (pelo Coolify/proxy reverso dele, com certificado válido), autenticado por um token por host; não há SSH, API do Docker exposta nem certificado fixado. O agente oferece só as operações que o Averitor já usa.
 - Q: Quando o uso real de um host passa do limite de segurança com ambientes ligados, o Averitor só impede novos ambientes e alerta, ou também desliga os que rodam? → A: Só impede novas colocações e alerta o super admin; nunca desliga um ambiente ligado por causa disso.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Cadastrar um host e vê-lo pronto para receber ambientes (Priority: P1)
 
-O super admin prepara um servidor novo (Docker e rede privada até a central), cadastra-o na central e confere se ele está apto. Em minutos o servidor aparece com a capacidade total e livre, pronto para receber ambientes, sem reiniciar o Averitor.
+O super admin prepara um servidor novo (Docker e um domínio HTTPS para o agente), cadastra-o na central e confere se ele está apto. Em minutos o servidor aparece com a capacidade total e livre, pronto para receber ambientes, sem reiniciar o Averitor.
 
 **Why this priority**: sem cadastrar hosts não existe nada mais; é a porta de entrada de toda a escala.
 
@@ -175,7 +177,7 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 
 - **FR-001**: Super admins MUST poder cadastrar, editar, desativar para novos ambientes, pôr em esvaziamento e remover hosts de ambientes pela central, sem reiniciar o Averitor. Um host só pode ser removido se não tiver ambientes.
 - **FR-002**: Cada host MUST ter um nome único e visível só para super admins. Um **teste de conexão** MUST rodar antes de o host ser ativado e mostrar: versão do Docker, arquitetura, memória total, disco livre, se a imagem do ambiente está presente e se o acesso tem apenas as permissões necessárias. Host que falhar no teste MUST ficar inativo.
-- **FR-003**: As credenciais de acesso a cada host MUST ser guardadas cifradas, nunca devolvidas por nenhuma API nem aparecer em logs, auditoria ou mensagens de erro, e MUST dar ao Averitor somente as operações que ele já usa no servidor local (nenhum privilégio extra).
+- **FR-003**: A central MUST falar com cada host remoto somente por HTTPS (certificado válido do domínio do host) e MUST autenticar-se com um token por host, rotacionável pelo super admin. As credenciais de acesso a cada host MUST ser guardadas cifradas, nunca devolvidas por nenhuma API nem aparecer em logs, auditoria ou mensagens de erro, e MUST dar ao Averitor somente as operações que ele já usa no servidor local (nenhum privilégio extra).
 - **FR-004**: O servidor onde o Averitor roda MUST existir sempre como o host "servidor local", sem cadastro, **recebendo ambientes por padrão**. O super admin MUST poder **desativá-lo para novos ambientes** (deixando a central só como painel), com a mesma regra dos demais hosts: os ambientes que já estão nele continuam até desligarem, e o servidor local MUST NOT ser removido. Uma instalação sem nenhum host remoto MUST se comportar exatamente como se comporta hoje, e os ambientes existentes MUST passar a pertencer ao servidor local sem nenhuma ação.
 - **FR-005**: Cada host MUST ter um estado visível: **disponível**, **desativado**, **em esvaziamento**, **indisponível** (com o motivo e desde quando) ou **perdido** (declarado pelo super admin, sem volta automática).
 
@@ -221,7 +223,7 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 **Instalação e compatibilidade**
 
 - **FR-025**: Instalações atuais MUST atualizar sem nenhuma ação, sem mudar endereço, login, ambientes ou dados, e sem pedir nenhum host. A funcionalidade só aparece (na central ou na operação do admin da instalação) para quem cadastra o primeiro host remoto.
-- **FR-026**: A documentação MUST trazer o guia de preparo de um host (requisitos, rede privada, acesso mínimo, imagem, teste), os limites conhecidos e a recuperação de um host perdido.
+- **FR-026**: A documentação MUST trazer o guia de preparo de um host (requisitos, domínio HTTPS do agente e do proxy de IA, acesso mínimo, imagem, teste), os limites conhecidos e a recuperação de um host perdido.
 - **FR-027**: O plano de controle do Averitor MUST continuar abaixo de 512 MB de memória com 10 hosts cadastrados e a carga máxima já medida da versão vigente, sem ambientes ligados. O produto MUST NOT recusar um host por causa da quantidade já cadastrada, e o trabalho periódico da central por host (saúde e reconciliação) MUST ser limitado e independente do número de hosts, de modo que o custo total cresça de forma proporcional.
 
 ### Key Entities *(include if feature involves data)*
@@ -252,11 +254,11 @@ O super admin marca um host como "em esvaziamento" (não recebe novos ambientes)
 
 ## Assumptions
 
-- **Rede:** o operador fornece uma rede privada e cifrada entre a central e cada host (VPN ou rede privada do provedor). O Averitor não cria nem gerencia essa rede, e o guia explica o requisito.
+- **Rede:** não há VPN obrigatória. A central e os hosts remotos se falam por **HTTPS** (domínio de cada lado, publicado pelo Coolify/proxy reverso do operador), nunca por porta publicada nem por API do Docker exposta. O Averitor não cria nem gerencia a rede nem o DNS; o guia explica o requisito. O proxy de IA da central passa a ter um endereço HTTPS próprio, usado só pelos hosts remotos (FR-011).
 - **Preparo do host:** o super admin instala o Docker e prepara o servidor seguindo o guia; o Averitor não instala software em servidores nem cria VPS (diferente do Coolify, que usa acesso remoto para instalar). O host precisa ter a mesma arquitetura de CPU das imagens publicadas.
 - **Perda de host:** a recuperação do pior caso é recriar o ambiente vazio a partir do repositório (FR-014a); não há backup fora do host nesta versão.
 - **Onde ficam os dados:** os arquivos de cada ambiente ficam **no host onde ele roda**, e os backups ficam **no mesmo host** por padrão. A central **não** guarda uma cópia dos arquivos dos ambientes; a cópia externa ao host (para o caso de o servidor ser perdido) é responsabilidade do operador e fica documentada. Essa é uma decisão de escopo desta versão e pode ser revista (por exemplo, enviar backups para um armazenamento externo) em uma funcionalidade própria.
-- **Tráfego do editor:** continua passando pela central (portal e proxy do editor), que alcança o ambiente pela rede privada. Não foi medido o custo disso; vale acompanhar quando houver muitos editores simultâneos.
+- **Tráfego do editor:** continua passando pela central (portal e proxy do editor), que alcança o ambiente pelo agente do host, por HTTPS. Não foi medido o custo disso; vale acompanhar quando houver muitos editores simultâneos.
 - **Escopo do painel:** o painel, os bancos dos tenants, o login, o gateway e o proxy de IA continuam num lugar só (a central). A central única é um ponto de falha aceito nesta versão; a recuperação dela é por backup.
 - **Colocação:** o critério é a **reserva** de memória e disco (limites da receita dos ambientes ligados) somada ao ambiente novo, comparada ao **limite de segurança em %** do host (nunca acima da memória física), e também o uso real do host; a tela mostra reserva, uso real e limite lado a lado. O padrão do limite é o limiar de proteção que a instalação já tem (90%), e o super admin ajusta por host.
 - **Mover:** só ambiente **desligado**, sem mover enquanto o app está em uso; mover ambiente ligado fica fora desta versão.

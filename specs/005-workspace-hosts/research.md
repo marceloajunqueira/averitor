@@ -22,15 +22,16 @@ Custo de memória: o agente é ~20–30 MB (Go, sem o resto do Averitor carregad
 
 ## R2. Autenticação e transporte
 
-**Decisão**: a central gera, por host, um **par de chaves + certificado autoassinado** e um **token** de 32 bytes. O
-cadastro mostra uma única vez o comando de instalação com o certificado, a chave e o token (variáveis do contêiner). A
-central guarda a impressão digital (SHA-256 do certificado) e cifra chave e token no `platform.db` (`secrets.Keyring`,
-FR-003). O cliente fixa a impressão digital (sem CA, sem resolver DNS confiável) e envia o token; o agente compara em
-tempo constante e limita tentativas. A rotação de credenciais (rota própria) gera tudo de novo.
+**Decisão** (clarificação de 2026-10-26): o agente é publicado por **HTTPS no domínio do próprio host**, pelo
+Coolify/proxy reverso do operador (certificado válido, como qualquer app). A central chama o agente com
+`Authorization: Bearer <token>`; o token (32 bytes aleatórios) é gerado pela central por host, mostrado uma única vez no
+comando de instalação e guardado cifrado (`secrets.Keyring`, FR-003). O agente compara o token em tempo constante e
+limita tentativas por origem. Rotação: a central gera um novo token e o comando de reinstalação; o antigo deixa de valer
+quando o agente reinicia com o novo.
 
-**Alternativas**: CA interna com certificados de cliente (mais peças: emissão, revogação); token sem TLS (rejeitada:
-segredos e o túnel do editor em claro). A **rede privada** continua sendo requisito (Assumptions), mas um vazamento de
-rede não basta para operar o host.
+**Alternativas**: certificado autoassinado com impressão digital fixada (rejeitada pelo usuário: exige IP/porta aberta
+fora do proxy e gestão manual); SSH (rejeitada: instala/guarda chave com acesso total); CA interna (mais peças).
+O proxy reverso do host termina o TLS; o agente escuta só na rede do compose dele (sem `ports:`).
 
 ## R3. Arquivos de execução e abstração de runtime
 
@@ -101,17 +102,19 @@ imagem) resolvem o host do app; erro `HostUnavailable` é pulado e contado, sem 
   "primeiro start" de um app novo com repositório existente (verificar na implementação que o clone inicial cobre apps
   com repositório; ver tasks).
 
-## R7. Alcance de rede do editor, da prévia e do proxy de IA
+## R7. Alcance do editor, da prévia e do proxy de IA (tudo por HTTPS)
 
-- **Central → editor/terminal/prévia**: o agente expõe um túnel `CONNECT averitor-ws-{id}:{porta}` (porta do editor ou
-  da prévia; recusa qualquer outro nome). O `proxy.Proxy`, a prévia e a sonda `portOpen` passam a obter conexões por
-  `Dial(ctx, appID, host:porta)` do host do app (no local, o `net.Dialer` de hoje). O terminal usa
-  `POST /v1/apps/{id}/tty` com *upgrade* (stdin/stdout brutos + redimensionamento).
-- **Ambiente → proxy de IA**: no local, o Averitor se conecta à rede do ambiente com o apelido `averitor-ai`. No remoto,
-  é o **agente** que se conecta (`connectSelf`) e atende `averitor-ai:8090` como *forwarder* HTTP para o proxy de IA da
-  central (`AI_UPSTREAM`, endereço privado do listener `:8090`). A credencial é por ambiente e continua sendo a única
-  coisa que o ambiente conhece (a chave real nunca sai da central). O listener de IA precisa ser alcançável pela rede
-  privada (documentar; padrão continua `:8090` na rede do compose).
+- **Central → editor/terminal/prévia**: o agente expõe `ANY /v1/apps/{id}/web/{porta}/...` como *reverse proxy* para
+  `averitor-ws-{id}:{porta}` (HTTP e WebSocket), só para a porta do editor e as de prévia permitidas pelo `start`. O
+  `proxy.Proxy`, a prévia e a sonda `portOpen` passam a obter o transporte por `Transport(appID)` do host do app (no
+  local, o `net.Dialer` de hoje; no remoto, o cliente do agente com o token). O terminal usa `GET /v1/apps/{id}/tty`
+  com *upgrade* para WebSocket. O Traefik/Coolify repassa WebSocket normalmente.
+- **Ambiente → proxy de IA**: no local nada muda (apelido `averitor-ai` na rede do ambiente). No remoto, o **agente**
+  se conecta à rede do ambiente com o apelido `averitor-ai` e atende `:8090` como *forwarder* HTTP para o
+  **domínio HTTPS do proxy de IA da central** (`AI_UPSTREAM`, por exemplo `https://ai.<domínio>`), cadastrado em Domains
+  do Coolify da central apontando à porta 8090. Só a credencial do ambiente é aceita; a chave real nunca sai da central.
+  Por ser endpoint público, o proxy de IA passa a **limitar falhas de autenticação por origem** e responder 401 uniforme.
+  Sem `AI_UPSTREAM` o host remoto fica sem IA e o teste de conexão avisa.
 - **Rede entre tenants**: igual ao local, uma rede bridge por app; o agente só conecta a si próprio, nunca dois
   ambientes entre si (FR-012).
 

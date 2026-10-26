@@ -1,6 +1,6 @@
 # Contrato: API do agente (central → host)
 
-HTTPS, certificado do host com impressão digital fixada pela central. Toda chamada leva `Authorization: Bearer <token>`.
+HTTPS pelo domínio do host (certificado válido, publicado pelo Coolify/proxy reverso do operador; o agente escuta só na rede interna). Toda chamada leva `Authorization: Bearer <token>`.
 Prefixo `/v1`. Erros: JSON `{"code": "...", "message": "..."}` com os mesmos códigos de `docker.StartError` e
 `UnavailableError` quando aplicável. Ids validados por `idPattern` (`^[a-z0-9]{8,64}$`); nomes de backup por `backupNameRe`.
 O agente **não** tem rota de passagem para o Docker.
@@ -16,7 +16,7 @@ O agente **não** tem rota de passagem para o Docker.
 | `GET /v1/apps/{id}/tty` | terminal | *upgrade* para fluxo bruto; `resize` por `POST /v1/apps/{id}/tty/resize` |
 | `GET /v1/apps/{id}/stats` | `Stats` | memória e CPU |
 | `GET /v1/apps/{id}/disk` | `DiskUsage` | bytes |
-| `CONNECT averitor-ws-{id}:{porta}` | túnel TCP | só nomes `averitor-ws-*` e portas: do editor e as de prévia permitidas pela central na chamada anterior de `start` |
+| `ANY /v1/apps/{id}/web/{porta}/...` | *reverse proxy* HTTP e WebSocket até `averitor-ws-{id}:{porta}` | só a porta do editor e as de prévia declaradas no `start`; qualquer outra, 403 |
 | `POST /v1/apps/{id}/attach` | reconecta o agente à rede do ambiente | usado após reiniciar o agente |
 | `POST /v1/images/refresh` | `RefreshImage` | corpo: ref; devolve `{updated, present}` |
 | `GET /v1/apps/{id}/backups` | lista | nome, bytes, data |
@@ -28,8 +28,7 @@ O agente **não** tem rota de passagem para o Docker.
 | `DELETE /v1/apps/{id}/data` | `RemoveDataDir` | |
 
 Limites: corpo máx. 1 MiB (exceto `import`), prazo por rota; `import`/`export` em *streaming*, sem armazenar na memória.
-Rotação de credenciais: o agente aceita o novo token/certificado por reinício com as novas variáveis (a central gera o
-comando).
+Rotação de credenciais: o agente passa a aceitar o novo token ao reiniciar com a nova variável (a central gera o comando).
 
 ## Interface Go
 

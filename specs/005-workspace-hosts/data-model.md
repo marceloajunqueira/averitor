@@ -9,10 +9,9 @@ Migração `internal/platformdb/migrations/0005_workspace_hosts.sql` (só `platf
 | id | TEXT PK | `local` (fixo) ou id gerado |
 | kind | TEXT | `local` \| `remote` |
 | name | TEXT UNIQUE | nome visível só a super admins |
-| address | TEXT | `host:porta` do agente (remoto) |
-| fingerprint | TEXT | SHA-256 do certificado do agente (remoto) |
-| secret_enc | BLOB | chave privada, certificado e token cifrados (nunca devolvidos) |
-| ai_upstream | TEXT | endereço privado do proxy de IA visto pelo host (remoto) |
+| address | TEXT | URL HTTPS do agente (domínio do host; remoto) |
+| secret_enc | BLOB | token cifrado (nunca devolvido) |
+| ai_upstream | TEXT | URL HTTPS do proxy de IA da central, usada pelo agente do host (remoto) |
 | state | TEXT | `available` \| `disabled` \| `draining` \| `lost` (a indisponibilidade é derivada, ver `unreachable_since`) |
 | accepts_new | INTEGER | 0/1 (host local desativável; derivado do `state` nos demais) |
 | mem_limit_pct, disk_limit_pct | INTEGER | 50–99; padrão = limiar de proteção da instalação |
@@ -70,5 +69,4 @@ Um movimento ativo por ambiente (índice único parcial em `state IN ('copying',
 ## Chaves de configuração (instalação)
 
 `hosts.health_interval` (30 s), `hosts.fail_threshold` (3), `hosts.reconcile_interval` (5 min), `hosts.workers` (8) com os
-padrões acima; sem variável de ambiente nova obrigatória. O agente usa: `AGENT_LISTEN`, `AGENT_CERT`, `AGENT_KEY`,
-`AGENT_TOKEN`, `AI_UPSTREAM`, `DOCKER_HOST`, `DATA_DIR`, `WORKSPACE_IMAGE` (e `AGENT_IMAGE_PREFIX` opcional para restringir imagens).
+padrões acima; sem variável de ambiente nova obrigatória. O agente usa: `AGENT_LISTEN` (porta interna), `AGENT_TOKEN`, `AI_UPSTREAM`, `DOCKER_HOST`, `DATA_DIR`, `WORKSPACE_IMAGE` (e `AGENT_IMAGE_PREFIX` opcional para restringir imagens).

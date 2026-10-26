@@ -1,11 +1,11 @@
 # Quickstart: validar Hosts de Ambientes
 
-Pré-requisitos: uma central (multi-tenant ou standalone) e uma segunda VPS Linux com Docker, na mesma rede privada.
+Pré-requisitos: uma central (multi-tenant ou standalone) com um domínio HTTPS para o proxy de IA (Domains do Coolify → porta 8090), e uma segunda VPS Linux com Docker e Coolify/proxy reverso que publique o domínio do agente.
 
 1. **Compatibilidade**: atualizar uma instalação existente. Esperado: nenhum host novo exigido, nenhuma tela nova,
    ambientes existentes iguais; `GET /platform/hosts` mostra só o servidor local.
-2. **Cadastrar** (US1): em Operação → Servidores, "Adicionar servidor" com nome, endereço e endereço do proxy de IA.
-   Copiar o comando e rodá-lo na VPS (docker-socket-proxy + `averitor agent`). "Testar conexão": Docker, arquitetura,
+2. **Cadastrar** (US1): em Operação → Servidores, "Adicionar servidor" com nome e URL HTTPS do agente.
+   Copiar o comando/compose e subi-lo na VPS (docker-socket-proxy + `averitor agent`, domínio no Domains do Coolify). "Testar conexão": Docker, arquitetura,
    memória, disco, imagem e permissões ok → "Ativar".
 3. **Colocação** (US2): com o local ativo, abrir ambientes até passar do limite de segurança; os seguintes nascem no
    remoto sem a pessoa notar. Verificar que editor, terminal, prévia, janelas, IA (pelo proxy, sem chave real) e
