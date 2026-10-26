@@ -216,6 +216,12 @@ export const CATALOG: Integration[] = [
         placeholder: '24h',
       },
       {
+        key: 'allowedEmailDomains',
+        label: 'integrations.field.allowed_domains',
+        hint: 'integrations.hint.allowed_domains_cloudflare',
+        list: true,
+      },
+      {
         key: 'credentials',
         label: 'integrations.field.token',
         hint: 'integrations.hint.cloudflare_token',

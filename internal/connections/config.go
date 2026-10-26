@@ -91,6 +91,12 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 			return nil, &FieldError{Field: "sessionDuration"}
 		}
 		cfg["sessionDuration"] = dur
+		// domínios de e-mail liberados pela opção "Aberto para o domínio" dos apps (a regra email_domain do Cloudflare Access)
+		domains, err := emailDomains(cfg)
+		if err != nil {
+			return nil, err
+		}
+		cfg["allowedEmailDomains"] = domains
 		if _, set := cfg["enabled"].(bool); !set {
 			cfg["enabled"] = true
 		}
@@ -105,18 +111,9 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 		if str("clientId") == "" {
 			return nil, &FieldError{Field: "clientId"}
 		}
-		domains := []string{}
-		list, _ := cfg["allowedEmailDomains"].([]any)
-		for _, v := range list {
-			s, _ := v.(string)
-			d := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
-			if d == "" {
-				continue
-			}
-			if len(d) > 253 || !emailRe.MatchString(d) {
-				return nil, &FieldError{Field: "allowedEmailDomains"}
-			}
-			domains = append(domains, d)
+		domains, err := emailDomains(cfg)
+		if err != nil {
+			return nil, err
 		}
 		cfg["allowedEmailDomains"] = domains
 		if _, set := cfg["enabled"].(bool); !set {
@@ -149,4 +146,22 @@ func validScheme(s string) bool {
 		}
 	}
 	return s != ""
+}
+
+// emailDomains lê allowedEmailDomains da configuração: minúsculas, sem "@" e sem vazios; um item que não é domínio recusa tudo.
+func emailDomains(cfg map[string]any) ([]string, error) {
+	domains := []string{}
+	list, _ := cfg["allowedEmailDomains"].([]any)
+	for _, v := range list {
+		s, _ := v.(string)
+		d := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "@"))
+		if d == "" {
+			continue
+		}
+		if len(d) > 253 || !emailRe.MatchString(d) {
+			return nil, &FieldError{Field: "allowedEmailDomains"}
+		}
+		domains = append(domains, d)
+	}
+	return domains, nil
 }

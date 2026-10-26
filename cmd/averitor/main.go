@@ -383,17 +383,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return c
 	}
 	accessSvc := &appaccess.Service{External: externalAccess, Repo: appaccess.NewRepo(d), DB: d, Apps: appRepo, Areas: areaRepo, Users: us, Settings: settingsSvc, Audit: auditRec,
-		Domains: func(ctx context.Context, orgID string) ([]string, error) {
-			c := appLoginConn(ctx, orgID)
-			if c == nil {
-				return nil, nil
-			}
-			var lc struct {
-				Domains []string `json:"allowedEmailDomains"`
-			}
-			_ = json.Unmarshal(c.Config, &lc)
-			return lc.Domains, nil
-		},
+		Domains:         accessDomains(accessConn, appLoginConn),
 		LoginConfigured: func(ctx context.Context, orgID string) bool { return appLoginConn(ctx, orgID) != nil },
 		Upstream: func(ctx context.Context, orgID string, app *apps.App) string {
 			ver, err := recipeRepo.GetVersion(ctx, app.RecipeVersionID)

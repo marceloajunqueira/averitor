@@ -139,3 +139,30 @@ func TestPublisherDomainSchemeIsNormalizedAndValidated(t *testing.T) {
 		t.Fatalf("esquema inválido: %v", err)
 	}
 }
+
+func TestCloudflareAccessKeepsTheDomainsForOpenDomainApps(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	acct := `"accountId":"0123456789abcdef0123456789abcdef"`
+	var fe *FieldError
+	if _, err := s.Create(ctx, org, Input{Kind: KindAccess, Provider: "cloudflare", Name: "ruim", Credentials: "t",
+		Config: json.RawMessage(`{` + acct + `,"allowedEmailDomains":["sem ponto"]}`)}); !errors.As(err, &fe) || fe.Field != "allowedEmailDomains" {
+		t.Fatalf("domínio inválido: %v", err)
+	}
+	c, err := s.Create(ctx, org, Input{Kind: KindAccess, Provider: "cloudflare", Name: "cf", Credentials: "t",
+		Config: json.RawMessage(`{` + acct + `,"allowedEmailDomains":["@ACME.com"," ","filial.acme.com"]}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doms, _ := cfgOf(t, c)["allowedEmailDomains"].([]any); len(doms) != 2 || doms[0] != "acme.com" || doms[1] != "filial.acme.com" {
+		t.Fatalf("domínios = %v", doms)
+	}
+	// sem domínios, a integração segue válida e a lista fica vazia (a opção "Aberto para o domínio" não aparece)
+	c2, err := s.Create(ctx, org, Input{Kind: KindAccess, Provider: "cloudflare", Name: "cf2", Credentials: "t", Config: json.RawMessage(`{` + acct + `}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doms, _ := cfgOf(t, c2)["allowedEmailDomains"].([]any); len(doms) != 0 {
+		t.Fatalf("sem domínios = %v", doms)
+	}
+}

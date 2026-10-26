@@ -216,7 +216,7 @@ export class AccessPanel extends LitElement {
           ><strong>${t(`access.mode.${m}`)}</strong>
           <span class="muted">${t(`access.mode.${m}.hint`)}</span></label
         >
-        ${locked ? html`<span class="muted">${t(this.lockedKey(m))}</span>` : nothing}
+        ${locked ? html`<span class="muted">${t(this.lockedKey(m, v))}</span>` : nothing}
         ${selected && m === 'areas' ? this.renderAreas(v) : nothing}
         ${selected && m === 'emails' ? this.renderEmails(v) : nothing}
         ${selected && m === 'domain' && v.domains.length > 0 ? html`<span class="muted">${t('access.domain_list', { domains: v.domains.join(', ') })}</span>` : nothing}
@@ -224,8 +224,9 @@ export class AccessPanel extends LitElement {
     </div>`;
   }
 
-  private lockedKey(m: AccessMode): string {
-    return m === 'domain' ? 'access.domain_unavailable' : 'access.public_admin_only';
+  private lockedKey(m: AccessMode, v: AccessView): string {
+    if (m === 'domain') return v.provider === 'cloudflare' ? 'access.domain_unavailable_cloudflare' : 'access.domain_unavailable';
+    return 'access.public_admin_only';
   }
 
   private renderAreas(v: AccessView) {
