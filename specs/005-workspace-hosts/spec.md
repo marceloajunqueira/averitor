@@ -30,6 +30,7 @@ Fora do escopo desta versão (e por quê):
 - Q: A soma dos limites de memória dos ambientes ligados num host pode passar da memória física dele? → A: Nunca. Cada host tem um **limite de segurança configurável em %** (por exemplo 95%) de memória e de disco; nenhum ambiente é ligado se a soma dos limites dos ligados mais o dele passar desse limite, nem se o uso real já estiver nele.
 - Q: O super admin pode desativar o servidor local para novos ambientes, deixando a central só como painel? → A: Sim, com a mesma regra dos outros hosts (só impede novas colocações; os ambientes que já estão nele seguem até desligarem). O padrão continua o de hoje: o servidor local recebe ambientes.
 - Q: Se um host for perdido de vez, o que acontece com os ambientes dele e onde ficam os backups? → A: Os backups ficam no próprio host (a cópia externa é do operador, com guia). O super admin pode declarar o host **perdido**: os ambientes dele passam a "perdidos" (o registro é mantido) e cada app pode ser **recriado vazio em outro host**, clonando de novo o repositório da empresa; perde-se só o que não foi enviado ao Git e o estado do editor.
+- Q: Os ambientes podem rodar no mesmo servidor da central, com novos servidores acrescentados só quando a demanda crescer? → A: Sim. O servidor local é o único host no começo e recebe ambientes por padrão; o super admin acrescenta hosts depois, sem reinstalar nem reiniciar, e os ambientes que já existem continuam no servidor local (nada é movido sozinho).
 - Q: Quando o uso real de um host passa do limite de segurança com ambientes ligados, o Averitor só impede novos ambientes e alerta, ou também desliga os que rodam? → A: Só impede novas colocações e alerta o super admin; nunca desliga um ambiente ligado por causa disso.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -65,6 +66,7 @@ Ao criar ou ligar um ambiente pela primeira vez, o Averitor escolhe um host com 
 2. **Given** um ambiente que já rodou num host, **When** ele é desligado e religado, **Then** volta **no mesmo host**, com todos os arquivos e o estado do editor como estavam.
 3. **Given** nenhum host com folga, **When** alguém tenta ligar um ambiente, **Then** vê uma mensagem clara de "sem capacidade agora, tente mais tarde", o super admin recebe um alerta, e nenhum dado é alterado.
 4. **Given** um ambiente num host remoto, **When** a pessoa usa o terminal, a prévia e o assistente de IA, **Then** funcionam como no servidor local, e a chave real de IA não entra no ambiente (quando o proxy de IA está ligado).
+5. **Given** uma instalação que só tem o servidor local, com ambientes ligados, **When** o super admin cadastra o primeiro host remoto, **Then** os ambientes existentes seguem onde estão (no servidor local), e os novos passam a ir para o host com maior folga, sem reiniciar o Averitor.
 
 ---
 
