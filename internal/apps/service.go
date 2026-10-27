@@ -114,6 +114,14 @@ type Service struct {
 	Audit        *audit.Recorder
 	// DefaultVisibility (opcional) escolhe a visibilidade dos apps novos; vazio = protegido.
 	DefaultVisibility func(ctx context.Context, orgID string) string
+	// Limits (opcional, multi-tenant) admite a criação pela cota do tenant: AdmitCreate devolve release, executado depois de o app ser
+	// gravado (o bloqueio por tenant cobre a contagem e a gravação).
+	Limits CreateLimiter
+}
+
+// CreateLimiter recusa a criação de apps acima da cota do tenant ou durante a manutenção dele.
+type CreateLimiter interface {
+	AdmitCreate(ctx context.Context, tenantID string) (release func(), err error)
 }
 
 // CreateInput é o que o admin informa.
@@ -221,6 +229,14 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 	ver, err := s.Recipes.LatestVersion(ctx, rec.ID)
 	if err != nil {
 		return nil, err
+	}
+
+	if s.Limits != nil {
+		release, err := s.Limits.AdmitCreate(ctx, orgID)
+		if err != nil {
+			return nil, err
+		}
+		defer release() // vale até o app estar gravado (a função inteira é curta: o provisionamento roda em segundo plano)
 	}
 
 	app := &App{

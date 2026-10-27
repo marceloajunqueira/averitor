@@ -1425,5 +1425,15 @@
   "hosts.tenants_none": "No tenant uses this server.",
   "hosts.tenants_open": "Tenants",
   "hosts.tenant_envs": "{running} running of {apps}",
-  "hosts.has_tenants": "Move this server's tenants before removing it."
+  "hosts.has_tenants": "Move this server's tenants before removing it.",
+  "quota.limit.memory": "memory",
+  "quota.limit.cpu": "CPU",
+  "quota.limit.disk": "disk",
+  "quota.limit.running": "running workspaces",
+  "quota.limit.created": "created apps",
+  "alert.tenant_limit_80": "Usage of {limit} reached 80% of this tenant's quota limit.",
+  "alert.tenant_limit_100": "The {limit} limit of this tenant's quota was reached. New workspaces or apps may be refused.",
+  "hosts.alert.tenant_over_limit": "Tenant quota",
+  "hosts.alert.limits_overcommit": "Overcommit",
+  "hosts.alert.server_capacity": "Server capacity"
 }

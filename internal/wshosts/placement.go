@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/averitor/averitor/internal/tenantlimits"
 	"log/slog"
 	"sort"
 	"sync"
@@ -174,6 +175,14 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 		if h.Valid && h.String != "" {
 			tenantHost = h.String
 		}
+	}
+
+	// a cota do tenant vale antes de gastar a capacidade de qualquer servidor, na mesma transação da reserva (sem pedidos que a
+	// ultrapassem por corrida); sem linha de limites nada muda
+	if l, u, err := tenantlimits.LoadTx(ctx, tx, req.TenantID, req.AppID); err != nil {
+		return nil, err
+	} else if lerr := tenantlimits.Admit(l, u, tenantlimits.Request{Kind: tenantlimits.Start, AppID: req.AppID, MemBytes: req.MemBytes, CPUMillis: req.CPUMillis, DiskBytes: req.DiskBytes}); lerr != nil {
+		return nil, lerr
 	}
 
 	// já colocado: volta ao mesmo host

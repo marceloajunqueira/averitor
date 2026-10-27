@@ -240,6 +240,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		engine.Tenants = rt.TenantIDs
 	}
 	appSvc := &apps.Service{Repo: appRepo, Areas: areaRepo, Recipes: recipeRepo, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Starter: engine, Audit: auditRec}
+	limitsStore := &tenantlimits.Store{DB: rt.Plat}
+	if multi { // a cota do tenant vale também ao criar apps (spec 006); o standalone não tem cota
+		appSvc.Limits = &tenantlimits.Guard{Store: limitsStore,
+			CountApps: func(ctx context.Context, id string) (int, error) {
+				list, err := appRepo.List(ctx, id)
+				return len(list), err
+			},
+			Moving: func(ctx context.Context, id string) bool {
+				moving, _ := hosts.Store.TenantMoving(ctx, id)
+				return moving
+			}}
+	}
 	syncer := &areas.Syncer{Areas: areaRepo, Users: us, Mirrors: appRepo, Repos: registry, Log: log}
 	areaSvc := &areas.Service{Repo: areaRepo, Audit: auditRec}
 	areasUsersAPI := &api.AreasUsersAPI{Areas: areaSvc, Users: us, Audit: auditRec}
@@ -522,6 +534,34 @@ func serve(ctx context.Context, log *slog.Logger) error {
 				return len(list), err
 			}}
 		per("uso-tenants", 30*time.Second, 0, usageJob.Run)
+		tenantName := func(ctx context.Context, id string) string {
+			var n string
+			_ = rt.Plat.Read.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, id).Scan(&n)
+			return n
+		}
+		limitsJob := &tenantlimits.AlertsJob{Store: limitsStore, TenantOf: tenantOf,
+			TenantAlert: func(ctx context.Context, id, kind, limit string, band int) error {
+				sev := alerts.SeverityMedium
+				if band >= 100 {
+					sev = alerts.SeverityHigh
+				}
+				return alertSvc.Create(ctx, alerts.Alert{OrgID: id, Kind: kind, Severity: sev, MessageKey: "alert." + kind, Params: map[string]any{"limit": limit}})
+			},
+			PlatformAlert: func(ctx context.Context, id, limit string, band int) error {
+				sev := "medium"
+				if band >= 100 {
+					sev = "high"
+				}
+				_, err := hosts.Alerts.Create(ctx, platform.Alert{Kind: "tenant_over_limit", TenantID: id, Severity: sev, MessageKey: "alert.tenant_over_limit",
+					Params: map[string]any{"tenant": tenantName(ctx, id), "limit": limit, "band": band}})
+				return err
+			}}
+		per("limites-tenant", time.Minute, 0, limitsJob.Run)
+		overcommit := &tenantlimits.OvercommitJob{Store: limitsStore, Alert: func(ctx context.Context, o tenantlimits.Overcommit) error {
+			_, err := hosts.Alerts.Create(ctx, platform.Alert{Kind: "limits_overcommit", Severity: "medium", MessageKey: "alert.limits_overcommit", Params: map[string]any{"host": o.HostName}})
+			return err
+		}}
+		sched.Register("limites-sobrealocacao", time.Hour, overcommit.Run)
 	}
 	per("chave-ia", time.Hour, 0, aiProbe.Run)
 	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
@@ -594,7 +634,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			}
 			return tenantMoves.CleanupPending(ctx, tenantID)
 		}
-		opts := centralOptions{Support: support, Hooks: hooks, Moves: tenantMoves, Servers: wshosts.TenantHosts{Store: hosts.Store},
+		opts := centralOptions{Support: support, Hooks: hooks, Moves: tenantMoves, Limits: limitsStore, Alerts: hosts.Alerts, Servers: wshosts.TenantHosts{Store: hosts.Store},
 			Guard: func(ctx context.Context, tenantID string) error {
 				if moving, err := hosts.Store.TenantMoving(ctx, tenantID); err != nil {
 					return err

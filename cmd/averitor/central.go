@@ -15,6 +15,7 @@ import (
 	"github.com/averitor/averitor/internal/gateway"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
+	"github.com/averitor/averitor/internal/tenantlimits"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/wshosts"
 )
@@ -38,7 +39,10 @@ type centralOptions struct {
 	Gateway *api.AppAccessAPI
 	// Moves, Servers e Guard são o servidor por tenant (spec 006): movimentação do tenant, escolha do servidor e recusa de suspender e
 	// remover durante a manutenção; nil quando o multi-tenant não tem esse recurso.
-	Moves   *wshosts.TenantMoveService
+	Moves *wshosts.TenantMoveService
+	// Limits e Alerts são a cota do tenant (spec 006) e os alertas da central (aviso de sobrealocação ao salvar).
+	Limits  *tenantlimits.Store
+	Alerts  *platform.Alerts
 	Servers platform.HostChooser
 	Guard   func(ctx context.Context, tenantID string) error
 }
@@ -67,13 +71,22 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 	if strings.HasPrefix(strings.ToLower(cfg.PublicURL), "http://") {
 		scheme = "http"
 	}
-	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Support: opt.Support, Log: log, Scheme: scheme, Moves: opt.Moves}
+	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Support: opt.Support, Log: log, Scheme: scheme, Moves: opt.Moves, Limits: opt.Limits}
 	mounts := []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount}
 	if opt.Ops != nil {
 		mounts = append(mounts, opt.Ops.Mount)
 	}
 	if opt.Hosts != nil {
 		mounts = append(mounts, opt.Hosts.Mount)
+	}
+	if opt.Limits != nil {
+		cl := &api.CentralLimits{Limits: opt.Limits, Tenants: tenants}
+		if opt.Alerts != nil {
+			cl.Overcommit = func(r *http.Request, o tenantlimits.Overcommit) {
+				_, _ = opt.Alerts.Create(r.Context(), platform.Alert{Kind: "limits_overcommit", Severity: "medium", MessageKey: "alert.limits_overcommit", Params: map[string]any{"host": o.HostName}})
+			}
+		}
+		mounts = append(mounts, cl.Mount)
 	}
 	if opt.Moves != nil {
 		mounts = append(mounts, (&api.CentralMoves{Moves: opt.Moves, Tenants: tenants}).Mount)

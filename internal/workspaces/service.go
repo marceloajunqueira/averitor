@@ -824,14 +824,19 @@ func (s *Service) placementStopped(ctx context.Context, appID string) {
 }
 
 // asSoftFailure reconhece as falhas de colocação em que o ambiente só continua desligado: a falta de capacidade (devolve o erro de
-// capacidade que a pessoa já conhece, sem nomes de servidor) e o host do ambiente fora do ar ou perdido. Outro erro: nil.
+// capacidade que a pessoa já conhece, sem nomes de servidor), o host do ambiente fora do ar ou perdido, o tenant em manutenção e a
+// cota do tenant. Outro erro: nil.
 func asSoftFailure(err error) error {
 	var nc interface{ NoCapacity() bool }
 	if errors.As(err, &nc) && nc.NoCapacity() {
 		return ErrCapacityFull
 	}
 	var down interface{ HostDown() bool }
-	if errors.As(err, &down) && down.HostDown() {
+	if errors.As(err, &down) && down.HostDown() { // inclui o tenant em manutenção (MovingError)
+		return err
+	}
+	var over interface{ LimitExceeded() bool } // cota do tenant: o código e o uso vão à pessoa, sem nomes de servidor
+	if errors.As(err, &over) && over.LimitExceeded() {
 		return err
 	}
 	return nil

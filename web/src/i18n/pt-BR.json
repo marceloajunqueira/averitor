@@ -1425,5 +1425,15 @@
   "hosts.tenants_none": "Nenhum tenant usa este servidor.",
   "hosts.tenants_open": "Tenants",
   "hosts.tenant_envs": "{running} ligado(s) de {apps}",
-  "hosts.has_tenants": "Mova os tenants deste servidor antes de removê-lo."
+  "hosts.has_tenants": "Mova os tenants deste servidor antes de removê-lo.",
+  "quota.limit.memory": "memória",
+  "quota.limit.cpu": "CPU",
+  "quota.limit.disk": "disco",
+  "quota.limit.running": "ambientes ligados",
+  "quota.limit.created": "apps criados",
+  "alert.tenant_limit_80": "O consumo de {limit} chegou a 80% do limite da cota deste tenant.",
+  "alert.tenant_limit_100": "O limite de {limit} da cota deste tenant foi atingido. Novos ambientes ou apps podem ser recusados.",
+  "hosts.alert.tenant_over_limit": "Cota do tenant",
+  "hosts.alert.limits_overcommit": "Sobrealocação",
+  "hosts.alert.server_capacity": "Capacidade do servidor"
 }

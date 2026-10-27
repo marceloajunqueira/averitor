@@ -12,6 +12,7 @@ import (
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
+	"github.com/averitor/averitor/internal/tenantlimits"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/wshosts"
 	"github.com/averitor/averitor/internal/wshosts/wshoststest"
@@ -25,6 +26,8 @@ type movesEnv struct {
 	a, b   *wshosts.Host
 	fa, fb *wshoststest.Fake
 	plat   *db.DB
+	// overcommits são os avisos de sobrealocação que o PUT dos limites disparou.
+	overcommits []tenantlimits.Overcommit
 }
 
 type stubMoveEnv struct{ plat *db.DB }
@@ -82,11 +85,13 @@ func newMovesEnv(t *testing.T) *movesEnv {
 			return nil
 		},
 	}
-	ct := &CentralTenants{Tenants: tenants, Audit: audit, Moves: e.svc}
+	lim := &tenantlimits.Store{DB: plat}
+	ct := &CentralTenants{Tenants: tenants, Audit: audit, Moves: e.svc, Limits: lim}
+	cl := &CentralLimits{Limits: lim, Tenants: tenants, Overcommit: func(_ *http.Request, o tenantlimits.Overcommit) { e.overcommits = append(e.overcommits, o) }}
 	cm := &CentralMoves{Moves: e.svc, Tenants: tenants}
 	hosts := &HostsAPI{PerTenant: true}
 	idp := &fakeIDP{id: auth.Identity{Email: "ana@acme.com", EmailVerified: true}}
-	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, hosts.Mount})
+	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, cl.Mount, hosts.Mount})
 	e.h, e.sess = h, centralLogin(t, h, "ana@acme.com")
 	return e
 }

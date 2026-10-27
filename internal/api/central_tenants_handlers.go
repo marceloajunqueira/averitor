@@ -22,7 +22,9 @@ type CentralTenants struct {
 	Support *platform.Support
 	// Moves (opcional, multi-tenant) traz a movimentação de servidor para a lista e o detalhe do tenant.
 	Moves *wshosts.TenantMoveService
-	Log   *slog.Logger
+	// Limits (opcional, multi-tenant) traz a cota do tenant para o detalhe e aceita `limits` na criação.
+	Limits *tenantlimits.Store
+	Log    *slog.Logger
 	// Scheme é "https" ou "http", para montar o link do convite.
 	Scheme string
 }
@@ -149,12 +151,13 @@ func (c *CentralTenants) attachMoves(r *http.Request, items []tenantItem) {
 }
 
 type createBody struct {
-	Name        string           `json:"name"`
-	Slug        string           `json:"slug"`
-	Company     platform.Company `json:"company"`
-	PlanID      string           `json:"planId"`
-	AdminEmails []string         `json:"adminEmails"`
-	HostID      string           `json:"hostId"`
+	Name        string               `json:"name"`
+	Slug        string               `json:"slug"`
+	Company     platform.Company     `json:"company"`
+	PlanID      string               `json:"planId"`
+	AdminEmails []string             `json:"adminEmails"`
+	HostID      string               `json:"hostId"`
+	Limits      *tenantlimits.Limits `json:"limits"`
 }
 
 func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +166,12 @@ func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
+	if in.Limits != nil {
+		if err := in.Limits.Validate(); err != nil {
+			apierr.Write(w, tenantErr(err))
+			return
+		}
+	}
 	tn, invites, err := c.Tenants.Create(r.Context(), a.Email, platform.CreateInput{Name: in.Name, Slug: in.Slug, Company: in.Company, PlanID: in.PlanID, AdminEmails: in.AdminEmails, HostID: in.HostID})
 	if err != nil {
 		if !isDomainErr(err) {
@@ -170,6 +179,13 @@ func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
 		}
 		apierr.Write(w, tenantErr(err))
 		return
+	}
+	if in.Limits != nil && !in.Limits.Empty() && c.Limits != nil {
+		if err := c.Limits.Put(r.Context(), tn.ID, *in.Limits, a.Email); err != nil {
+			c.log().Warn("o tenant foi criado, mas a cota não foi gravada", "tenant", tn.ID, "err", err)
+		} else {
+			c.Tenants.Record(r.Context(), a.Email, "tenant.limits", tn.ID, "", limitsDetails(*in.Limits))
+		}
 	}
 	out := make([]inviteDTO, 0, len(invites))
 	for _, i := range invites {
@@ -201,6 +217,11 @@ func (c *CentralTenants) get(w http.ResponseWriter, r *http.Request) {
 	}
 	hosts, _ := c.Tenants.HostList(r.Context(), id)
 	out := map[string]any{"tenant": tn, "admins": admins, "invites": dto, "hosts": hosts}
+	if c.Limits != nil {
+		if v, err := c.Limits.View(r.Context(), id); err == nil {
+			out["limits"], out["usage"] = v.Limits, v
+		}
+	}
 	if c.Moves != nil {
 		if mv, err := c.Moves.Latest(r.Context(), id); err == nil {
 			out["move"] = mv

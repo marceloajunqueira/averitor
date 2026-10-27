@@ -53,6 +53,7 @@ export class AlertsPage extends LitElement {
       return `${t(a.messageKey)} ${t(`alert.app_login_reason.${params.reason}`)}`;
     if (a.messageKey === 'alert.agent_incompatible' && params.reason)
       return `${t(a.messageKey, params)} ${t(`alert.agent_incompatible_reason.${params.reason}`)}`;
+    if (a.messageKey.startsWith('alert.tenant_limit_') && params.limit) params.limit = t(`quota.limit.${params.limit}`);
     return t(a.messageKey, params);
   }
 

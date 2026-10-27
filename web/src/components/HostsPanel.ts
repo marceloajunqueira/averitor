@@ -391,6 +391,16 @@ export class HostsPanel extends LitElement {
     }
   }
 
+  /** O limite ou recurso do alerta (memória, CPU, disco…) vem traduzido do catálogo. */
+  private alertText(a: PlatformAlert): string {
+    const params: Record<string, string | number> = { ...(a.params ?? {}) };
+    for (const k of ['limit', 'resource']) {
+      const v = params[k];
+      if (typeof v === 'string') params[k] = t(`quota.limit.${v}`);
+    }
+    return t(a.messageKey, params);
+  }
+
   private renderTenants() {
     const h = this.tenantsOf!;
     const list = h.tenants ?? [];
@@ -488,7 +498,7 @@ export class HostsPanel extends LitElement {
               ${this.alerts.map(
                 (a) => html`<li>
                   <span class="chip ${a.severity === 'high' ? 'bad' : 'busy'}">${t(`hosts.alert.${a.kind}`)}</span>
-                  <span class="grow">${t(a.messageKey, a.params ?? {})}</span>
+                  <span class="grow">${this.alertText(a)}</span>
                   <md-text-button @click=${() => void this.readAlert(a)}>${t('hosts.alert_read')}</md-text-button>
                 </li>`,
               )}
