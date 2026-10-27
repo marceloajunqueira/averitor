@@ -41,7 +41,10 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     Receita) e o **Chromium** (com `chromedriver`, `pytest`, Playwright e Selenium para Python) já vem na imagem
     do ambiente, sem baixar outro navegador. O comando de testes comuns roda sem pedir aprovação na política segura.
 15. **Agentes de conversa**: Zoo Code, GitHub Copilot e OpenCode (opt-in com `ENABLE_AGENTS`); uso visível e
-    controlável pelo admin.
+    controlável pelo admin. Cada ambiente é **totalmente isolado** dos outros: nada da conversa nem do estado da
+    interface de um ambiente aparece em outro, nem no navegador (todos os ambientes do portal dividem a origem; o
+    proxy separa `localStorage`, `sessionStorage` e IndexedDB pelo ID do app). As conversas ficam no disco do próprio
+    ambiente e **sobrevivem ao desligamento**: no dia seguinte a pessoa volta e a última conversa abre onde parou.
 16. **Hosts de ambientes (spec 005)**: os ambientes de edição podem rodar em vários servidores Docker além do local; o
     super admin (central) ou o admin do standalone cadastra, testa, ativa, esvazia, remove ou declara perdido cada
     servidor. A colocação é automática, por capacidade (memória reservada e disco, com trava de segurança por host,

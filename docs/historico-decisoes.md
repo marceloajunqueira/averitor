@@ -157,3 +157,13 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
   relatório de importação (T143), `suspensao-apps` repetindo a parada (T069), retenções da plataforma (T146), medição de memória com
   50 tenants (T148), revisão de segurança (T150). Em multi-tenant ainda não há limite por tenant.
 - Pendências com servidor real: Coolify stop/start, caminhos do OpenCode, Docker/Azure/Foundry, apelido `averitor-ai`.
+
+## 2026-10-27 — Isolamento do OpenCode no navegador
+
+- **Bug:** a conversa de um ambiente aparecia em outro. Causa: todos os ambientes do portal estão na mesma origem (`/w/{slug}/`) e o shim
+  faz a interface ver a raiz; para o OpenCode 1.18 todos são o mesmo "servidor" (`/server/<base64 da origem>/...`) e a lista de projetos,
+  a última sessão, os rascunhos (IndexedDB `opencode-drafts`) e o layout ficavam compartilhados no `localStorage`/IndexedDB.
+- **Correção:** `internal/proxy/chatshim.js` troca `localStorage`/`sessionStorage` por versões com prefixo `averitor:<appId>:` e prefixa os
+  nomes de banco do IndexedDB; `rewriteChat` recebe o ID do app (não o slug, que pode ser reaproveitado). O estado no servidor já era por
+  app (`/data/workspaces/{appId}/home`, persistente). Dados antigos sem prefixo ficam no navegador sem uso (as conversas estão no servidor).
+- **Testes:** `internal/proxy/chat_test.go`, `tests/e2e/chat_isolation.spec.ts` (sonda + OpenCode real com `OPENCODE_BIN`).

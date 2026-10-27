@@ -15,7 +15,8 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 
 - `make test` (Go: `./cmd/... ./internal/... ./tests/...`; use `TEST_DOCKER=1` para os testes com Docker)
 - `make lint` (go vet + lint do frontend); `make fmt`; frontend: `cd web && npm test`
-- `make test-e2e`: Playwright (`tests/e2e`, com a API simulada; instala o Chromium)
+- `make test-e2e`: Playwright (`tests/e2e`, com a API simulada; instala o Chromium). O isolamento do OpenCode entre ambientes
+  (`chat_isolation.spec.ts`) roda também com o OpenCode de verdade se `OPENCODE_BIN` apontar para o binário da versão do `Dockerfile.opencode`.
 - `make test-remote`: testes contra uma instância instalada (a VPS de testes), veja [tests/remote/README.md](tests/remote/README.md)
 - Orçamento de memória e servidor real (incluindo o multi-tenant e a conversão de uma instalação antiga): `tests/memory`
 - CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) roda frontend, Go, Go com Docker e e2e a cada push e pull request.

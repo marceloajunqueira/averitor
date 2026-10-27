@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
@@ -69,8 +70,9 @@ func readCapped(resp *http.Response) (raw []byte, whole bool, err error) {
 	return raw, true, nil
 }
 
-// rewriteChat ajusta a resposta do agente de conversa para viver sob prefix (por exemplo, /w/orcamento).
-func rewriteChat(resp *http.Response, prefix string) error {
+// rewriteChat ajusta a resposta do agente de conversa para viver sob prefix (por exemplo, /w/orcamento). appID separa o
+// armazenamento do navegador (localStorage, sessionStorage, IndexedDB) de cada app, já que todos dividem a origem.
+func rewriteChat(resp *http.Response, prefix, appID string) error {
 	if resp.Header.Get("Content-Encoding") != "" || resp.StatusCode != http.StatusOK {
 		return nil
 	}
@@ -87,7 +89,12 @@ func rewriteChat(resp *http.Response, prefix string) error {
 	switch {
 	case html:
 		body = htmlAbsAttr.ReplaceAllString(body, `$1="`+prefix+`/$2`)
-		shim := "<script>" + strings.ReplaceAll(chatShim, "__PREFIX__", prefix) + "</script>"
+		ns, err := json.Marshal(appID) // json.Marshal escapa <, > e &: o ID não fecha o <script>
+		if err != nil {
+			return err
+		}
+		shim := strings.ReplaceAll(chatShim, "__PREFIX__", prefix)
+		shim = "<script>" + strings.ReplaceAll(shim, `"__APP__"`, string(ns)) + "</script>"
 		if loc := headOpen.FindStringIndex(body); loc != nil {
 			body = body[:loc[1]] + shim + body[loc[1]:]
 		} else {

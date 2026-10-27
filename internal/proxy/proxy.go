@@ -263,7 +263,7 @@ func (p *Proxy) forward(app *apps.App, slug string, chat bool) http.Handler {
 			}
 			resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
 			if chat {
-				return rewriteChat(resp, p.Base+prefix)
+				return rewriteChat(resp, p.Base+prefix, app.ID)
 			}
 			return nil
 		},

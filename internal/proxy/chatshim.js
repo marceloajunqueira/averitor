@@ -2,6 +2,107 @@
   var P = '__PREFIX__';
   var O = location.origin;
 
+  // Todos os ambientes do portal dividem a mesma origem (só muda o prefixo /w/{slug}) e o navegador separa o
+  // armazenamento por origem: sem isto, a interface de um ambiente lê a lista de projetos, a última sessão e os
+  // rascunhos de outro. O espaço de nomes é o ID do app (o slug pode ser reaproveitado por outro app depois).
+  var NS = 'averitor:' + "__APP__" + ':';
+
+  function scopedStorage(native) {
+    function names() {
+      var out = [];
+      for (var i = 0; i < native.length; i++) {
+        var k = native.key(i);
+        if (k !== null && k.indexOf(NS) === 0) out.push(k.slice(NS.length));
+      }
+      return out;
+    }
+    var api = {
+      getItem: function (k) {
+        return native.getItem(NS + k);
+      },
+      setItem: function (k, v) {
+        native.setItem(NS + k, String(v));
+      },
+      removeItem: function (k) {
+        native.removeItem(NS + k);
+      },
+      clear: function () {
+        names().forEach(function (k) {
+          native.removeItem(NS + k);
+        });
+      },
+      key: function (i) {
+        var all = names();
+        return i >= 0 && i < all.length ? all[i] : null;
+      },
+    };
+    var own = function (p) {
+      return typeof p === 'string' && !Object.prototype.hasOwnProperty.call(api, p) && native.getItem(NS + p) !== null;
+    };
+    return new Proxy(api, {
+      get: function (t, p) {
+        if (p === 'length') return names().length;
+        if (Object.prototype.hasOwnProperty.call(t, p)) return t[p];
+        if (own(p)) return native.getItem(NS + p);
+        return Storage.prototype[p];
+      },
+      set: function (t, p, v) {
+        if (typeof p === 'string') native.setItem(NS + p, String(v));
+        return true;
+      },
+      deleteProperty: function (t, p) {
+        if (typeof p === 'string') native.removeItem(NS + p);
+        return true;
+      },
+      has: function (t, p) {
+        return p === 'length' || p in t || own(p);
+      },
+      ownKeys: function () {
+        return names();
+      },
+      getOwnPropertyDescriptor: function (t, p) {
+        if (!own(p)) return undefined;
+        return { value: native.getItem(NS + p), writable: true, enumerable: true, configurable: true };
+      },
+    });
+  }
+
+  ['localStorage', 'sessionStorage'].forEach(function (name) {
+    try {
+      var scoped = scopedStorage(window[name]);
+      Object.defineProperty(window, name, { configurable: true, enumerable: true, get: function () { return scoped; } });
+    } catch (e) {
+      /* sem armazenamento: a interface trata a falta como de costume */
+    }
+  });
+
+  // Rascunhos e anexos ficam no IndexedDB (opencode-drafts): o nome do banco também leva o app.
+  try {
+    var idb = window.indexedDB;
+    var nOpen = idb.open, nDelete = idb.deleteDatabase, nList = idb.databases;
+    idb.open = function (name, version) {
+      return version === undefined ? nOpen.call(idb, NS + name) : nOpen.call(idb, NS + name, version);
+    };
+    idb.deleteDatabase = function (name) {
+      return nDelete.call(idb, NS + name);
+    };
+    if (nList) {
+      idb.databases = function () {
+        return nList.call(idb).then(function (list) {
+          return list
+            .filter(function (d) {
+              return d.name.indexOf(NS) === 0;
+            })
+            .map(function (d) {
+              return { name: d.name.slice(NS.length), version: d.version };
+            });
+        });
+      };
+    }
+  } catch (e) {
+    /* sem IndexedDB */
+  }
+
   // O agente de conversa foi feito para a raiz do domínio: prefixa os caminhos absolutos de mesma origem.
   function fx(u) {
     if (typeof u !== 'string') return u;

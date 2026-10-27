@@ -85,6 +85,8 @@ Testes remotos (`tests/remote`): `AVERITOR_TEST_URL`, `AVERITOR_TEST_SESSION_COO
 - O portal devolve o SPA para qualquer GET desconhecido: testes checam o conteúdo, não o status.
 - Mudança nas Receitas/AGENTS.md vale na próxima vez que o ambiente liga; só ambientes ligados depois usam o proxy de IA.
 - Não criar arquivo e rodar comando dependente na mesma leva paralela; não usar `pkill`.
+- Ambientes do portal dividem a origem (`/w/{slug}/`): todo armazenamento do navegador dos agentes de conversa passa pelo prefixo
+  `averitor:<appId>:` do `chatshim.js` (corrigido o vazamento de conversa do OpenCode entre ambientes em 2026-10-27).
 
 ## Integrações e documentação
 

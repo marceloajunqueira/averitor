@@ -69,6 +69,10 @@ func TestProxyRewritesTheRealOpenCodeInterface(t *testing.T) {
 	if page.Code != 200 || !strings.Contains(html, "var P = '/w/orcamento'") {
 		t.Fatalf("página = %d\n%.400s", page.Code, html)
 	}
+	// o armazenamento do navegador fica separado por app (todos os ambientes dividem a origem)
+	if want := `var NS = 'averitor:' + "` + e.app.ID + `" + ':'`; !strings.Contains(html, want) {
+		t.Errorf("o shim não separa o armazenamento pelo app: falta %q", want)
+	}
 	// nenhuma referência de src/href na raiz do domínio sobrou
 	var left []string
 	for _, ref := range regexp.MustCompile(`\s(?:src|href)="(/[^"]*)"`).FindAllStringSubmatch(html, -1) {
