@@ -21,9 +21,20 @@ Esta funcionalidade fecha essas lacunas, reaproveitando o que a 004 e a 005 já 
 Fora do escopo desta versão (e por quê):
 - **Fila global e justa de processos pesados** (004, US5): é outro assunto; a fila continua como hoje.
 - **Cota de IA por tenant e cobrança** (004, US7): continuam previstas na 004.
+- **Planos reutilizáveis de cota** (catálogo de conjuntos de limites atribuídos a vários tenants): ficam para quando houver cobrança; esta versão define a cota direto em cada tenant.
 - **Limite rígido de 98% por ambiente** (004, FR-020a e FR-020b, o "vigia"): continua previsto na 004; esta versão só recusa ligar e criar acima da cota, sem desligar nada à força.
 - **Mover um ambiente avulso entre servidores em instalações multi-tenant**: deixa de ser oferecido; o tenant é a unidade. Em instalações standalone, a colocação por ambiente da 005 continua como está.
 - **Várias centrais, alta disponibilidade e provisionar servidores sozinho**: seguem fora, como na 005.
+
+## Clarifications
+
+### Session 2026-10-27
+
+- Q: Depois de mover um tenant, os ambientes que estavam ligados devem ser religados sozinhos? → A: Não. Ficam desligados e cada pessoa abre de novo o que precisar; nada é ligado por conta da movimentação.
+- Q: A cota de CPU conta o limite reservado pelos ambientes ligados ou o uso real do instante? → A: O limite reservado pelos ambientes ligados; o uso real só aparece nos medidores e na Operação, nunca decide uma recusa.
+- Q: As regras "permitir" e "exclusivo" por tenant da 005 continuam no multi-tenant? → A: Não. O servidor do tenant as substitui; um servidor dedicado a um cliente é aquele em que só esse tenant vive. As regras e a tela delas saem do multi-tenant (os dados antigos são ignorados) e continuam só no standalone, se existirem lá.
+- Q: Os planos reutilizáveis de cota entram agora? → A: Não. Ficam fora desta versão; a cota é definida diretamente em cada tenant.
+- Q: A restrição do agente às origens autorizadas é opcional ou obrigatória? → A: Opcional e desligada por padrão (não derruba servidores já cadastrados); a tela de cadastro recomenda ligá-la e mostra o valor pronto, e o teste de conexão explica a causa quando a origem estiver errada.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -41,8 +52,8 @@ Ao criar um tenant, o super admin escolhe em qual servidor ele vai viver. Todos 
 2. **Given** só o servidor local (nenhum servidor remoto cadastrado), **When** o super admin cria um tenant, **Then** o formulário não pergunta o servidor e o comportamento é o de hoje.
 3. **Given** um tenant vinculado a um servidor, **When** alguém liga um ambiente dele, **Then** o ambiente roda nesse servidor, nunca em outro, mesmo que outro tenha mais folga.
 4. **Given** um servidor sem capacidade para ligar mais um ambiente do tenant, **When** alguém tenta ligar, **Then** a ação é recusada com a mensagem de capacidade, o super admin é alertado e nada é colocado em outro servidor.
-5. **Given** um tenant com ambientes ligados, **When** o super admin pede para movê-lo, **Then** o sistema confere a capacidade do destino para o tenant inteiro e mostra o resumo (quantos ambientes, quanto de disco, quais estão ligados) antes de pedir a confirmação.
-6. **Given** a movimentação confirmada, **When** ela roda, **Then** os ambientes ligados são desligados de forma ordenada (preservando o que foi salvo), o tenant fica em manutenção (ninguém liga nem cria ambientes, e quem tenta vê uma mensagem clara), cada pasta é copiada e conferida, e só no fim, com tudo conferido, o tenant passa ao novo servidor.
+5. **Given** um tenant com ambientes ligados, **When** o super admin pede para movê-lo, **Then** o sistema confere o espaço em disco do destino para o tenant inteiro e mostra o resumo (quantos ambientes, quanto de disco, quais estão ligados) antes de pedir a confirmação.
+6. **Given** a movimentação confirmada, **When** ela roda, **Then** os ambientes ligados são desligados de forma ordenada (preservando o que foi salvo), o tenant fica em manutenção (ninguém liga nem cria ambientes, e quem tenta vê uma mensagem clara), cada pasta é copiada e conferida, e só no fim, com tudo conferido, o tenant passa ao novo servidor; ao terminar, todos os ambientes ficam desligados e voltam a ligar sob demanda, quando alguém os abrir.
 7. **Given** uma falha ou o cancelamento no meio da movimentação, **When** ela termina, **Then** o tenant continua no servidor de origem com todos os ambientes intactos e volta a funcionar normalmente; nada do destino é considerado.
 8. **Given** a movimentação concluída, **When** o super admin confirma a limpeza, **Then** as cópias antigas (pastas e backups) saem do servidor de origem; sem a confirmação elas permanecem.
 9. **Given** o servidor de um tenant declarado perdido, **When** o super admin o atribui a outro servidor, **Then** os ambientes são recriados vazios a partir do Git no novo servidor, como já ocorre na 005.
@@ -127,7 +138,7 @@ Em instalações multi-tenant, a tela de operação do admin do tenant mostra s�
 
 O menu superior da central vira um **menu lateral esquerdo**, no mesmo padrão visual e de comportamento do menu dos tenants: marca no topo, itens com ícone, seções, item atual destacado, e embaixo a pessoa logada, o idioma e o botão de sair; em telas estreitas o menu desliza.
 
-**Why this priority**: a central ganha várias telas (Operação, Servidores, planos...) e o menu superior não comporta; a consistência com os tenants reduz o aprendizado. É visual e não depende das outras.
+**Why this priority**: a central ganha várias telas (Operação, Servidores...) e o menu superior não comporta; a consistência com os tenants reduz o aprendizado. É visual e não depende das outras.
 
 **Independent Test**: abrir a central em tela larga e estreita, navegar por todas as seções só com o teclado e conferir o mesmo padrão visual do menu dos tenants, nos temas claro e escuro.
 
@@ -157,22 +168,6 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 
 ---
 
-### User Story 8 - Planos reutilizáveis de cota (Priority: P3)
-
-O super admin mantém um catálogo de **planos** (conjunto de limites), atribui um plano a cada tenant e ainda pode ajustar valores por tenant. Mudar um plano vale para os tenants que o usam e não têm ajuste próprio.
-
-**Why this priority**: evita repetir os mesmos valores em muitos tenants e prepara a cobrança, mas com poucos tenants a cota direta da US2 basta.
-
-**Independent Test**: criar um plano, atribuí-lo a dois tenants, ajustar a memória de um deles e mudar o plano; conferir que só o tenant sem ajuste muda.
-
-**Acceptance Scenarios**:
-
-1. **Given** um plano atribuído a um tenant, **When** o super admin altera um limite do plano, **Then** o tenant passa a ter o novo limite, exceto nos itens que ele ajustou.
-2. **Given** um plano em uso, **When** o super admin tenta arquivá-lo, **Then** o sistema pede outro plano de destino ou recusa, sem deixar tenants sem referência.
-3. **Given** um plano arquivado, **When** o super admin cria um tenant, **Then** o plano não é oferecido.
-
----
-
 ### Edge Cases
 
 - **Tenant com ambientes em mais de um servidor** (de antes desta versão): o servidor inicial do tenant é onde estão os ambientes; se houver mistura, os fora do lugar aparecem marcados e a ação de mover o tenant os junta.
@@ -197,9 +192,10 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 - **FR-001**: Em instalações multi-tenant com mais de um servidor ativo, o formulário de criação de tenant MUST pedir o servidor do tenant, sugerindo o de maior folga; com só o servidor local, MUST NOT perguntar.
 - **FR-002**: Todos os ambientes de um tenant, existentes e futuros, MUST rodar no servidor do tenant; o sistema MUST NOT colocar um ambiente do tenant em outro servidor por conta própria.
 - **FR-003**: Se o servidor do tenant não tiver capacidade (trava de segurança da 005) para ligar um ambiente, o sistema MUST recusar com a mensagem de capacidade e alertar o super admin, sem usar outro servidor.
-- **FR-004**: O super admin MUST poder mover o tenant inteiro para outro servidor ativo; antes de iniciar, o sistema MUST conferir a capacidade do destino para todos os ambientes do tenant e mostrar o resumo para confirmação.
+- **FR-004**: O super admin MUST poder mover o tenant inteiro para outro servidor ativo; antes de iniciar, o sistema MUST conferir se o destino tem espaço em disco (dentro do limite de segurança) para as pastas de todos os ambientes do tenant e mostrar o resumo para confirmação; a memória não entra nessa conferência porque nada fica ligado após a movimentação, e vale na hora de ligar.
 - **FR-005**: Durante a movimentação o tenant MUST ficar em manutenção: os ambientes ligados são desligados de forma ordenada preservando o trabalho salvo, e ligar ou criar ambientes é recusado com uma mensagem clara.
 - **FR-006**: A cópia de cada ambiente MUST ser conferida (arquivos, tamanho e integridade) como na 005, e o tenant só MUST passar ao novo servidor quando **todos** os ambientes estiverem copiados e conferidos.
+- **FR-006a**: Ao concluir a movimentação o sistema MUST NOT religar nenhum ambiente por conta própria; os ambientes ficam desligados e voltam a ligar quando uma pessoa os abrir, já sujeitos à capacidade do novo servidor e à cota do tenant.
 - **FR-007**: Falha ou cancelamento MUST deixar o tenant no servidor de origem, com todos os ambientes intactos e a manutenção encerrada.
 - **FR-008**: As cópias antigas (pastas e backups) MUST ser apagadas do servidor de origem somente depois da confirmação explícita do super admin, e MUST ser apagadas também se o tenant for removido antes disso.
 - **FR-009**: O progresso da movimentação (por ambiente e total) MUST ser visível e a movimentação MUST poder ser cancelada enquanto copia.
@@ -209,12 +205,12 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 - **FR-013**: As pessoas de um tenant MUST NOT ver nem escolher o servidor; a informação é exclusiva da central.
 - **FR-014**: Instalações standalone MUST manter a colocação por ambiente da 005 e a tela de ambientes por servidor, sem mudança de comportamento.
 - **FR-015**: Tenants que já existem MUST receber como servidor inicial aquele onde seus ambientes já estão, sem mover nada; ambientes fora desse servidor MUST aparecer marcados até que o tenant seja movido.
-- **FR-016**: As regras "permitir" e "exclusivo" por tenant da 005 MUST deixar de ser usadas em instalações multi-tenant, substituídas pelo servidor do tenant.
+- **FR-016**: As regras "permitir" e "exclusivo" por tenant da 005 MUST deixar de ser usadas e de ser oferecidas em instalações multi-tenant (o servidor do tenant as substitui); os registros antigos MUST ser ignorados sem apagar dados.
 
 **Cotas por tenant**
 
 - **FR-020**: O super admin MUST poder definir, por tenant, limites globais de memória total, CPU total, disco total, ambientes ligados ao mesmo tempo e ambientes criados; cada limite MUST poder ficar sem valor.
-- **FR-021**: O uso para cada limite MUST ser contado assim: memória e CPU somam o que cada ambiente ligado reserva; disco soma a última medição de cada app do tenant, ligado ou não; ligados são os que estão iniciando ou rodando; criados são os apps do tenant.
+- **FR-021**: O uso para cada limite MUST ser contado assim: memória e CPU somam o que cada ambiente ligado reserva (o uso real de CPU nunca decide uma recusa); disco soma a última medição de cada app do tenant, ligado ou não; ligados são os que estão iniciando ou rodando; criados são os apps do tenant.
 - **FR-022**: Os limites do tenant MUST valer junto com os limites de cada ambiente (receita e app); vale sempre o mais restritivo.
 - **FR-023**: O sistema MUST recusar ligar e criar acima de um limite, com mensagem que diga qual limite, o uso atual e o máximo, inclusive em pedidos simultâneos (o limite nunca é ultrapassado).
 - **FR-024**: Reduzir um limite abaixo do uso atual MUST NOT desligar nada; MUST apenas impedir novas ligações e criações e marcar o tenant "acima do limite".
@@ -222,7 +218,6 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 - **FR-026**: A central MUST avisar quando a soma das cotas dos tenants de um servidor superar a capacidade dele, sem impedir o salvamento.
 - **FR-027**: A cota MUST ser editada na página do tenant na central e MUST poder ser informada na criação do tenant.
 - **FR-028**: Sem nenhum limite definido, MUST valer só o comportamento atual (limites do ambiente e trava de segurança do servidor).
-- **FR-029**: O super admin MUST poder manter um catálogo de planos de cota, atribuir um plano a cada tenant e ajustar valores por tenant (o ajuste vence o plano); plano em uso MUST NOT ser arquivado sem destino.
 
 **Operação da central**
 
@@ -247,7 +242,7 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 
 - **FR-060**: A central MUST usar um menu lateral esquerdo com o mesmo padrão visual e de comportamento do menu dos tenants (marca, itens com ícone, seções, item atual destacado, pessoa, idioma e sair; deslizante em telas estreitas).
 - **FR-061**: O menu MUST ser totalmente operável por teclado, com foco visível e item atual anunciado, e respeitar os temas claro e escuro.
-- **FR-062**: O menu MUST listar as seções Tenants, Operação, Servidores, Super admins, Auditoria e Login (e Planos, quando houver o catálogo).
+- **FR-062**: O menu MUST listar as seções Tenants, Operação, Servidores, Super admins, Auditoria e Login.
 
 **Proteção do agente**
 
@@ -258,7 +253,7 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 **Compatibilidade e qualidade**
 
 - **FR-080**: Nenhuma mudança MUST alterar o comportamento de instalações standalone nem de instalações multi-tenant sem servidores remotos, além do que esta especificação descreve para a central.
-- **FR-081**: As ações de super admin desta funcionalidade (mover tenant, cota, plano, desligar ambiente, origens do agente) MUST ser registradas na auditoria da central, sem segredos.
+- **FR-081**: As ações de super admin desta funcionalidade (mover tenant, cota, desligar ambiente, origens do agente) MUST ser registradas na auditoria da central, sem segredos.
 - **FR-082**: As telas novas MUST ser acessíveis (teclado, leitor de tela, contraste) nos temas claro e escuro e estar nos idiomas do produto.
 - **FR-083**: A funcionalidade MUST caber no orçamento de memória do Averitor (menos de 512 MB) com a central de dezenas de tenants e 10 servidores.
 
@@ -266,8 +261,7 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 
 - **Servidor do tenant**: o servidor de ambientes onde todos os ambientes de um tenant vivem; escolhido na criação, mudado por movimentação ou, num servidor perdido, por atribuição.
 - **Movimentação de tenant**: operação que leva o tenant inteiro de um servidor a outro: origem, destino, estado (copiando, conferindo, aguardando limpeza, concluída, falhou, cancelada), progresso por ambiente e total, quem pediu, quando.
-- **Cota do tenant**: limites de memória, CPU, disco, ambientes ligados e ambientes criados, cada um opcional, mais o estado "acima do limite" e o uso atual de cada item.
-- **Plano**: conjunto nomeado de limites reutilizável; um tenant tem no máximo um plano e pode ter ajustes que vencem o plano.
+- **Cota do tenant**: limites de memória, CPU, disco, ambientes ligados e ambientes criados, cada um opcional, mais o estado "acima do limite" e o uso atual de cada item; definida diretamente em cada tenant.
 - **Consumo do tenant**: soma de memória, CPU e disco dos ambientes do tenant, com ambientes ligados e criados, exposta na lista de tenants e na Operação.
 - **Origem autorizada do agente**: endereço ou faixa de endereços de onde o agente de um servidor aceita pedidos.
 
@@ -288,13 +282,13 @@ O super admin mantém um catálogo de **planos** (conjunto de limites), atribui 
 
 ## Assumptions
 
-- Esta funcionalidade entrega, para o multi-tenant, as partes pendentes da spec 004 que o super admin pediu (limites globais por tenant, FR-014 a FR-020 e FR-020c; tela de operação global, FR-021 a FR-023) e reutiliza a colocação, os servidores e a movimentação com conferência da spec 005. O limite rígido de 98%, a fila global e a cota de IA seguem na 004.
+- Esta funcionalidade entrega, para o multi-tenant, as partes pendentes da spec 004 que o super admin pediu (limites globais por tenant, FR-014 a FR-020 e FR-020c, sem o catálogo de planos; tela de operação global, FR-021 a FR-023) e reutiliza a colocação, os servidores e a movimentação com conferência da spec 005. O limite rígido de 98%, a fila global e a cota de IA seguem na 004.
 - O servidor do tenant substitui a colocação automática por ambiente **somente** em instalações multi-tenant; em standalone a 005 continua valendo.
 - Mover um tenant exige tempo de inatividade dele (os ambientes são desligados); isso é aceito e comunicado na confirmação, e as pessoas do tenant veem "em manutenção".
 - Os tenants atuais estão todos no servidor local; nenhum precisa ser movido para adotar esta funcionalidade.
-- As regras "permitir/exclusivo" da 005 são descartadas no multi-tenant: quem quer um servidor dedicado a um cliente coloca só aquele tenant nele.
-- A cota de CPU conta o limite de CPU reservado pelos ambientes ligados (não o uso instantâneo); o medidor da lista mostra o uso real e, quando há cota, também a proporção da reserva.
-- Sem plano e sem limite definido, vale "sem limite" por padrão; um padrão da instalação para novos tenants é decidido no plano de implementação.
-- A restrição por origem do agente é opcional e desligada por padrão para não quebrar servidores já cadastrados; a recomendação de ligá-la fica na tela e na documentação. A origem da central é informada pelo super admin (o sistema não a descobre sozinho).
+- As regras "permitir/exclusivo" da 005 são descartadas no multi-tenant (confirmado em esclarecimento): quem quer um servidor dedicado a um cliente coloca só aquele tenant nele.
+- A cota de CPU conta o limite de CPU reservado pelos ambientes ligados (confirmado em esclarecimento); o medidor da lista mostra o uso real e, quando há cota, também a proporção da reserva.
+- Sem limite definido, vale "sem limite" por padrão; um padrão da instalação para novos tenants é decidido no plano de implementação.
+- A restrição por origem do agente é opcional e desligada por padrão (confirmado em esclarecimento); a recomendação de ligá-la fica na tela e na documentação. A origem da central é informada pelo super admin (o sistema não a descobre sozinho).
 - O consumo real (memória, CPU e disco) usa as medições que a operação já coleta; esta funcionalidade não cria uma coleta nova mais pesada.
 - Reaproveita a autenticação, a auditoria, os alertas e o catálogo de idiomas existentes da central; nenhuma integração externa nova.

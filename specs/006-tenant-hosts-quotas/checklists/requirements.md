@@ -32,5 +32,5 @@
 ## Notes
 
 - A spec não tem marcadores de esclarecimento: as lacunas viraram suposições documentadas (seção Assumptions) para serem confirmadas no `/speckit-clarify`.
-- Pontos que mais merecem confirmação: (1) o fim das regras "permitir/exclusivo" no multi-tenant (FR-016); (2) a cota de CPU contar o reservado e não o uso instantâneo; (3) planos (US8) entrarem agora ou depois; (4) a restrição de origem do agente ser opcional.
+- Os quatro pontos principais (regras permitir/exclusivo, CPU reservada, planos e origem do agente) e o religar após mover foram confirmados no `/speckit-clarify` de 2026-10-27 e estão em *Clarifications*.
 - O limite rígido de 98%, a fila global e a cota de IA ficam fora do escopo e seguem na spec 004.
