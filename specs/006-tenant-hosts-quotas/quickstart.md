@@ -47,3 +47,5 @@ cd ../.. && go test ./tests/memory -run "Hosts|Quota|TenantMove" -v     # orçam
 14. **Origem do agente** (US7). No servidor remoto, definir `AGENT_ALLOW_CIDR` com a origem da central: "Testar conexão" passa. Chamar o agente de outra origem com o token
     certo (`curl`): `403 origin_forbidden`. Definir um valor errado de propósito: o teste diz "origem não autorizada". Sem a variável, tudo como antes.
 15. **Desempenho e memória** (SC-004, SC-010). Anotar o tempo da lista com 50 tenants e a memória do Averitor com 20 tenants e 11 servidores; registrar no `MEMORY.md`.
+16. **Colocação mista** (FR-015). Num tenant de teste com um ambiente em cada servidor (ligar um deles no outro servidor antes da atualização), conferir que a página do tenant marca
+    o ambiente "fora do servidor do tenant", que ele continua funcionando onde está e que mover o tenant copia cada ambiente a partir de onde ele está e os deixa todos no destino.

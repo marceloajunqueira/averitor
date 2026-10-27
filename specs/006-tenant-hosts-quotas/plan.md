@@ -19,7 +19,7 @@ em [research.md](research.md):
   reservas em memória. O disco usa a última medição agregada (`tenant_usage`, atualizada a cada 30 s) e os apps criados são contados ao vivo
   sob um bloqueio por tenant, no mesmo ponto de admissão. Mensagens de recusa dizem qual limite, o uso e o máximo.
 - **Mover o tenant inteiro** (R6/R7/R8): um orquestrador (`TenantMoveService`) sobre a cópia conferida da 005, com **fila global de uma
-  movimentação por vez**, manutenção do tenant, desligamento ordenado, cópia de **dados e backups** de cada app, **troca atômica** do servidor
+  movimentação por vez**, manutenção do tenant, desligamento ordenado, cópia de **dados e backups** de cada app (a partir do servidor onde ele está), **troca atômica** do servidor
   só quando tudo conferiu, limpeza só após confirmação e recuperação na subida.
 - **Operação da central** (R9/R10): servidores com CPU e histórico de 24 h (`host_samples`, gravado pela verificação de saúde de 30 s) e
   tenants com consumo agregado (`tenant_usage`); o detalhe por ambiente reaproveita a API de operação global existente.

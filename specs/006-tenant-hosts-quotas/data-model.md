@@ -8,7 +8,7 @@ imagem funciona). Os bancos dos tenants não mudam. Tempos em RFC 3339; tamanhos
 | Tabela | Coluna | Tipo | Observação |
 |--------|--------|------|------------|
 | `tenants` | `host_id` | `TEXT` nulo | servidor do tenant; `NULL` = local. Sem `REFERENCES` (limite do `ADD COLUMN` no SQLite). Backfill: servidor mais frequente nas colocações do tenant, senão `local`. Só é usada no multi-tenant. |
-| `host_placements` | `cpu_millis` | `INTEGER NOT NULL DEFAULT 0` | CPU reservada do ambiente (limite efetivo da receita × 1000), gravada em `Place`; base da cota de CPU. Linhas antigas ficam 0 até o próximo start. |
+| `host_placements` | `cpu_millis` | `INTEGER NOT NULL DEFAULT 0` | CPU reservada do ambiente (limite efetivo da receita × 1000), gravada em `Place`; base da cota de CPU. As colocações existentes são preenchidas **na subida** a partir dos recursos efetivos do app (como o backfill da 005); até lá contam 0. |
 | `workspace_hosts` | `cpus` | `INTEGER NOT NULL DEFAULT 0` | núcleos do servidor (do status) |
 | `workspace_hosts` | `cpu_percent` | `REAL NOT NULL DEFAULT 0` | uso de CPU da máquina, 0–100 (do status) |
 | `workspace_hosts` | `allowed_origins` | `TEXT NOT NULL DEFAULT ''` | origens autorizadas informadas ao cadastrar (só para montar `AGENT_ALLOW_CIDR`; o agente é quem impõe) |
@@ -66,7 +66,7 @@ nova movimentação até a limpeza (checado no serviço).
 
 ### `tenant_move_apps` — andamento por app
 
-`(move_id, app_id) PRIMARY KEY`; `state ∈ {pending, copying, copied, switched, failed, canceled}`; `data_bytes`, `backup_bytes`, `files`, `error`.
+`(move_id, app_id) PRIMARY KEY`; `from_host TEXT NOT NULL` (o servidor **onde o app está**, que pode diferir do servidor do tenant em tenants com colocação mista); `state ∈ {pending, copying, copied, switched, failed, canceled}`; `data_bytes`, `backup_bytes`, `files`, `error`.
 `copied` = pasta já gravada no destino mas **ainda não ativa** (a colocação segue na origem); é o que a recuperação e a falha precisam limpar.
 
 ### `host_samples` — histórico de servidor (R9)
@@ -102,7 +102,7 @@ host_placements.state: placed ─► moving (enquanto o tenant tem movimentaçã
 - **Servidor do tenant**: só um servidor `available` (ou o local) pode ser escolhido na criação ou como destino; `draining`, `disabled`, `lost` e
   indisponível são recusados como **destino** (FR-011), mas **continuam servindo** o tenant que já vive neles, exceto `lost`/indisponível/incompatível, que
   seguem as recusas da 005.
-- **Mover**: tenant `active` ou `suspended`; destino diferente da origem e com espaço em disco (limite de segurança) para dados + backups de todos os apps,
+- **Mover**: tenant `active` ou `suspended`; destino diferente da origem (apps já no destino não são copiados) e com espaço em disco (limite de segurança) para dados + backups de todos os apps (cada um medido no servidor onde está),
   já descontando o que as movimentações ativas e na fila ainda vão ocupar no mesmo destino; nenhuma movimentação ativa ou aguardando limpeza para o tenant.
 - **Reatribuir** (servidor perdido, sem cópia): só quando o servidor atual do tenant está `lost`; destino `available`; as colocações no servidor perdido são
   apagadas (`Forget`) para os ambientes serem recriados vazios a partir do Git (comportamento da 005 por app), e `tenants.host_id` muda.

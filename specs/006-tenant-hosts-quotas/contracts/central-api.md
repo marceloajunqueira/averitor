@@ -31,7 +31,7 @@ com mensagem pelo catálogo de idiomas. Datas em RFC 3339, tamanhos em bytes, CP
   "state": "queued|stopping|copying|awaiting_cleanup|done|failed|canceled",
   "position": 2,                       // só em queued: 1 = próxima
   "appsTotal": 3, "appsDone": 1, "bytesTotal": 12345, "bytesCopied": 6000,
-  "apps": [{ "appId": "…", "appName": "…", "state": "pending|copying|copied|switched|failed|canceled", "bytes": 1234 }],
+  "apps": [{ "appId": "…", "appName": "…", "from": "<hostId onde o app está>", "state": "pending|copying|copied|switched|failed|canceled", "bytes": 1234 }],
   "error": "", "queuedAt": "…", "startedAt": "…", "finishedAt": "…"
 }
 ```
@@ -60,7 +60,7 @@ Corpo (campos novos opcionais): `{ …atuais, "hostId": "<id>", "limits": { /* L
 
 ### `GET /api/v1/central/tenants/{id}`
 
-`TenantDetail` ganha `hostId`, `hostName`, `usage`, `limits` (os valores definidos), `move` (a movimentação ativa ou a última) e `moveHistory` (últimas 5).
+`TenantDetail` ganha `hostId`, `hostName`, `usage`, `limits` (os valores definidos), `move` (a movimentação ativa ou a última), `moveHistory` (últimas 5) e `misplaced` (apps cujo ambiente está fora do servidor do tenant, `[{ appId, appName, hostId, hostName }]`, vazio na maioria dos casos).
 
 ## Cota
 
@@ -94,6 +94,7 @@ Corpo `{ "limits": Limits }` (substitui; campo ausente/null remove o limite). Re
 {
   "from": { "id": "…", "name": "…" }, "to": { "id": "…", "name": "…" },
   "apps": 3, "running": 1, "dataBytes": 1, "backupBytes": 2, "needBytes": 3,
+  "misplaced": [{ "appId": "…", "appName": "…", "hostId": "…" }],   // apps hoje fora do servidor do tenant; serão copiados de onde estão
   "destFreeBytes": 9, "destAfterBytes": 6,            // espaço livre dentro do limite de segurança, já descontando a fila
   "position": 1,                                       // 1 = começa agora
   "ok": true, "reason": ""                             // reason: disk, same_host, dest_state, active_move, tenant_state, agent_outdated

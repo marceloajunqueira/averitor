@@ -28,10 +28,10 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
 ## R3. A cota entra na transação de reserva
 
 - **Decisão**: tabela `tenant_limits(tenant_id PK, memory_mb, cpu_millis, disk_mb, max_running, max_created, …)` com `NULL` = sem limite.
-  `host_placements` ganha `cpu_millis` (preenchido em `Place`). Na **mesma transação** de `reserve`, antes de gravar a reserva:
+  `host_placements` ganha `cpu_millis` (preenchido em `Place` e, para as colocações existentes, no *backfill* da subida a partir dos recursos efetivos do app). Na **mesma transação** de `reserve`, antes de gravar a reserva:
   `reservadoMem = Σ mem_bytes`, `reservadoCPU = Σ cpu_millis` e `ligados = COUNT(*)` das colocações `state='placed'` do tenant com `running=1`
   ou reserva pendente, **excluindo o próprio app**; compara com `tenant_limits` (função pura `tenantlimits.Admit`). O disco usa
-  `tenant_usage.disk_bytes` (R4): recusa se o uso medido já está acima do limite, ou se somar o limite de disco do app que vai ligar passa do limite.
+  `tenant_usage.disk_bytes` (R4) e **não é reservado**: recusa só quando o total medido já atingiu o limite (`medido ≥ max`), coerente com FR-021 e com "o excesso só impede novas ligações"; o disco do app que vai ligar não é somado de novo porque a pasta dele já está no total medido.
   Os apps **criados** são contados ao vivo (`SELECT COUNT(*) FROM apps` no banco do tenant) sob um `sync.Mutex` por tenant em `tenantlimits.Guard.AdmitCreate`,
   chamado por `apps.Service.Create` (o mesmo ponto checa a manutenção).
 - **Racional**: a conexão de escrita do SQLite é única e `reserve` já serializa a escolha; colocar a cota ali dá "nunca ultrapassa" (FR-023) sem
@@ -43,7 +43,8 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
 
 ## R4. Uso agregado por tenant (`tenant_usage`)
 
-- **Decisão**: um job do agendador, `uso-tenants` (30 s, por tenant, no mesmo ritmo da coleta `metricas`), grava em `platform.db` uma linha por
+- **Decisão**: um job do agendador, `uso-tenants` (30 s), registrado com o `per(...)` de `cmd/averitor/main.go` (que no multi-tenant já executa a função **uma vez por tenant**, com o
+  `ctx` do tenant; o `Run` trata só o tenant do `ctx`, sem percorrer os demais), grava em `platform.db` uma linha por
   tenant: `mem_bytes` e `cpu_millis` reais (soma das últimas amostras dos ambientes ligados), `disk_bytes` (soma da última medição de cada app, ligado
   ou não), `running`, `created`, `measured_at`. A lista de tenants, o card de cota, o alerta de faixas e a admissão de disco leem essa linha.
   O reservado (memória, CPU, ligados) vem de `host_placements` **na hora** (uma agregação por tenant).
@@ -53,9 +54,9 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
 
 ## R5. Alertas de cota e sobrealocação
 
-- **Decisão**: job `limites-tenant` (60 s) compara, por tenant com limite, uso/limite em **faixas** (0, 80, 100) e grava a faixa em
+- **Decisão**: job `limites-tenant` (60 s, registrado com `per(...)`, ou seja, uma execução por tenant com o `ctx` dele) compara, por tenant com limite, uso/limite em **faixas** (0, 80, 100) e grava a faixa em
   `tenant_limit_state(tenant_id, limit, band)`; só alerta ao **subir** de faixa. Alerta ao admin do tenant (serviço de alertas do tenant, sob
-  `orgctx`) e ao super admin (`platform_alerts` com `kind='tenant_over_limit'` e `params.band`). Sobrealocação: ao salvar um limite e a cada hora, a soma
+  `orgctx`) e ao super admin (`platform_alerts` com `kind='tenant_over_limit'` e `params.band`). Sobrealocação (job **global** `sched.Register`, porque olha todos os tenants de cada servidor): ao salvar um limite e a cada hora, a soma
   dos limites de memória dos tenants de cada servidor contra a capacidade dele (`mem_total × limite%`) gera `limits_overcommit`, sem bloquear.
 - **Racional**: `tenant_over_limit` e `limits_overcommit` já existem no `CHECK` de `platform_alerts`; evita reconstruir a tabela outra vez. A
   desduplicação de 24 h de `platform.Alerts` complementa a de faixa.
@@ -72,7 +73,8 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
      recusam (`tenant.moving`, FR-009b). As colocações passam a `state='moving'`.
   3. **Desligar** os ambientes ligados reaproveitando a lógica de `tenantlife.Env.suspend` (extraída como `StopTenantEnvs`) e esperando até 10 min que
      todos fiquem parados; senão a movimentação falha antes de copiar.
-  4. **Copiar** cada app em sequência (`tenant_move_apps`); progresso em bytes. Pastas já com `CommitImport` no destino **não** são ativas (a colocação
+  4. **Copiar** cada app em sequência (`tenant_move_apps`), **a partir do servidor onde o app está** (`tenant_move_apps.from_host`, que pode diferir do servidor do tenant
+     em tenants com colocação mista; apps já no destino não são copiados); progresso em bytes. Pastas já com `CommitImport` no destino **não** são ativas (a colocação
      ainda é a origem).
   5. **Trocar** numa única transação: `host_placements.host_id` de todos os apps, `tenants.host_id`, `tenant_moves.state='awaiting_cleanup'`, linhas
      `host_moves` por app (reaproveita a tela e a limpeza da 005). Tudo desligado, sem religar (FR-006a).
@@ -105,8 +107,9 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
 
 - **Decisão**: o status do agente (e do servidor local) ganha `cpus` e `cpuPercent` (aditivos; agente antigo omite e a tela mostra "—"), gravados em
   `workspace_hosts.cpus/cpu_percent` por `RecordStatus`. `Health.Run` grava uma linha em `host_samples(host_id, ts, mem_used, mem_total, disk_used,
-  disk_total, cpu_percent)` a cada verificação; a tela lê as últimas 24 h; um expurgo diário apaga o que passa de 7 dias (retenção de métricas da
-  constituição).
+  disk_total, cpu_percent)` a cada verificação; a tela lê as últimas 24 h; um expurgo diário apaga o que passa de 7 dias (a retenção padrão de métricas da
+  constituição, fixa no `platform.db`; é o que o FR-034 diz). A mesma verificação alerta o super admin (`platform_alerts` `server_capacity`, desduplicação de 24 h)
+  quando a memória ou o disco usado passa de `mem_limit_pct`/`disk_limit_pct` do servidor; admins de tenants não recebem.
 - **Racional**: reaproveita a verificação de 30 s da 005; nada novo roda. A CPU do host vem de `/proc/stat` por diferença entre leituras (`metrics.HostCPU`,
   já usado), guardada no processo do agente e no do Averitor.
 

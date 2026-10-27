@@ -79,7 +79,7 @@ O super admin define, na página de cada tenant, os limites **globais** dele: me
 
 1. **Given** um tenant com limite de 2 ambientes ligados e 2 já ligados, **When** uma pessoa tenta ligar o 3º, **Then** a ação é recusada, nada é iniciado e a mensagem diz o limite, o uso atual e o máximo.
 2. **Given** um tenant com o limite de ambientes criados atingido, **When** alguém cria um app, **Then** a criação é recusada com a explicação do limite.
-3. **Given** limites de memória, CPU e disco do tenant, **When** a soma do que os ambientes ligados reservam (ou do que as pastas ocupam, no caso do disco) passaria do limite, **Then** a ligação é recusada, mesmo que o limite individual do ambiente permita.
+3. **Given** limites de memória, CPU e disco do tenant, **When** a soma do que os ambientes ligados reservam passaria do limite (ou, no caso do disco, o que as pastas ocupam já atingiu o limite), **Then** a ligação é recusada, mesmo que o limite individual do ambiente permita.
 4. **Given** pedidos simultâneos de ligação que juntos passariam do limite, **When** são processados, **Then** só os que cabem são aceitos e os demais são recusados; o limite nunca é ultrapassado.
 5. **Given** um tenant já acima de um limite recém-reduzido, **When** o super admin salva, **Then** nada é desligado à força; o excesso só impede novas ligações e criações e o tenant aparece "acima do limite".
 6. **Given** o consumo de um tenant chegando a 80% e depois a 100% de um limite, **When** a faixa muda, **Then** o admin do tenant e o super admin recebem um alerta por faixa, sem repetir enquanto a faixa não mudar.
@@ -177,7 +177,7 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 
 ### Edge Cases
 
-- **Tenant com ambientes em mais de um servidor** (de antes desta versão): o servidor inicial do tenant é onde estão os ambientes; se houver mistura, os fora do lugar aparecem marcados e a ação de mover o tenant os junta.
+- **Tenant com ambientes em mais de um servidor** (de antes desta versão): o servidor inicial do tenant é onde está a maioria dos ambientes; os que estão em outro servidor continuam onde estão, aparecem marcados "fora do servidor do tenant" e são juntados pela movimentação do tenant, que copia cada um a partir de onde está.
 - **Servidor do tenant indisponível ou perdido**: vale a 005 (indisponível, perdido, recriar); o tenant não é atribuído a outro servidor sozinho. Ao declarar perdido, o super admin precisa atribuir o tenant a outro servidor para recriar.
 - **Mover um tenant sem nenhum ambiente**: só troca o servidor do tenant, sem cópia.
 - **Suspender ou remover o tenant durante a movimentação**: recusado até ela terminar ou ser cancelada.
@@ -214,16 +214,16 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 - **FR-011**: Um servidor MUST NOT poder ser removido enquanto for o servidor de algum tenant; esvaziar um servidor MUST impedir apenas novos tenants e movimentações de tenants para esse servidor, sem mover ninguém e sem restringir os tenants que já vivem nele (que continuam criando e ligando ambientes normalmente).
 - **FR-012**: A central MUST mostrar, por servidor, os tenants que ele hospeda (com a quantidade de ambientes de cada um) e a ação de mover o tenant; a central MUST NOT oferecer mover ambientes avulsos em instalações multi-tenant.
 - **FR-013**: As pessoas de um tenant MUST NOT ver nem escolher o servidor; a informação é exclusiva da central.
-- **FR-014**: Instalações standalone MUST manter a colocação por ambiente da 005 e a tela de ambientes por servidor, sem mudança de comportamento.
-- **FR-015**: Tenants que já existem MUST receber como servidor inicial aquele onde seus ambientes já estão, sem mover nada; ambientes fora desse servidor MUST aparecer marcados até que o tenant seja movido.
+- **FR-014**: Instalações standalone MUST manter a colocação por ambiente da 005 e a tela de ambientes por servidor, sem mudança de comportamento visível; a única mudança, interna e aditiva, é que a cópia por ambiente passa a levar também os **backups** do ambiente (antes só a pasta de dados), para que a limpeza da cópia antiga não os perca.
+- **FR-015**: Tenants que já existem MUST receber como servidor inicial aquele onde seus ambientes já estão, sem mover nada; ambientes fora desse servidor MUST aparecer marcados "fora do servidor do tenant" e continuar onde estão até que o tenant seja movido; a movimentação do tenant MUST juntá-los, copiando cada ambiente a partir do servidor onde ele está.
 - **FR-016**: As regras "permitir" e "exclusivo" por tenant da 005 MUST deixar de ser usadas e de ser oferecidas em instalações multi-tenant (o servidor do tenant as substitui); os registros antigos MUST ser ignorados sem apagar dados.
 
 **Cotas por tenant**
 
 - **FR-020**: O super admin MUST poder definir, por tenant, limites globais de memória total, CPU total, disco total, ambientes ligados ao mesmo tempo e ambientes criados; cada limite MUST poder ficar sem valor.
-- **FR-021**: O uso para cada limite MUST ser contado assim: memória e CPU somam o que cada ambiente ligado reserva (o uso real de CPU nunca decide uma recusa); disco soma a última medição de cada app do tenant, ligado ou não; ligados são os que estão iniciando ou rodando; criados são os apps do tenant.
+- **FR-021**: O uso para cada limite MUST ser contado assim: memória e CPU somam o que cada ambiente ligado reserva (o uso real de CPU nunca decide uma recusa); disco soma a última medição de cada app do tenant, ligado ou não, e **não é reservado**: ligar e criar são recusados quando esse total medido já atingiu o limite de disco; ligados são os que estão iniciando ou rodando; criados são os apps do tenant.
 - **FR-022**: Os limites do tenant MUST valer junto com os limites de cada ambiente (receita e app); vale sempre o mais restritivo.
-- **FR-023**: O sistema MUST recusar ligar e criar acima de um limite, com mensagem que diga qual limite, o uso atual e o máximo, inclusive em pedidos simultâneos (o limite nunca é ultrapassado).
+- **FR-023**: O sistema MUST recusar ligar e criar acima de um limite, com mensagem que diga qual limite, o uso atual e o máximo, inclusive em pedidos simultâneos (o limite nunca é ultrapassado); a mensagem mostrada a quem edita MUST usar linguagem simples e indicar o próximo passo (avisar o administrador).
 - **FR-024**: Reduzir um limite abaixo do uso atual MUST NOT desligar nada; MUST apenas impedir novas ligações e criações e marcar o tenant "acima do limite".
 - **FR-025**: O sistema MUST alertar o admin do tenant e o super admin quando o uso de um limite chegar a 80% e a 100%, uma vez por faixa.
 - **FR-026**: A central MUST avisar quando a soma das cotas dos tenants de um servidor superar a capacidade dele, sem impedir o salvamento.
@@ -236,7 +236,7 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 - **FR-031**: A tela MUST permitir filtrar por tenant e por servidor e ordenar por memória, CPU e disco, e MUST se atualizar sozinha a cada 30 segundos, sem recarregar a página.
 - **FR-032**: O super admin MUST poder desligar de forma ordenada um ambiente de qualquer tenant informando um motivo obrigatório; a ação MUST ser registrada na auditoria da central e na do tenant e o admin do tenant MUST ser alertado.
 - **FR-033**: Em instalações multi-tenant, o card do servidor MUST aparecer só na central; em standalone, MUST continuar na operação da instalação.
-- **FR-034**: A central MUST mostrar o histórico das últimas 24 horas de memória e disco de cada servidor (a coleta atual de 30 segundos e a retenção já configurada são reaproveitadas) e o alerta quando ele passar do limiar de proteção.
+- **FR-034**: A central MUST mostrar o histórico das últimas 24 horas de memória e disco de cada servidor (coletado a cada 30 segundos e guardado por 7 dias, a retenção padrão de métricas) e MUST alertar o super admin, sem repetir o mesmo alerta em 24 horas, quando a memória ou o disco de um servidor passar do limite de segurança dele; os admins dos tenants não recebem esse alerta.
 
 **Lista de tenants**
 
@@ -296,7 +296,7 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 - Esta funcionalidade entrega, para o multi-tenant, as partes pendentes da spec 004 que o super admin pediu (limites globais por tenant, FR-014 a FR-020 e FR-020c, sem o catálogo de planos; tela de operação global, FR-021 a FR-023) e reutiliza a colocação, os servidores e a movimentação com conferência da spec 005. O limite rígido de 98%, a fila global e a cota de IA seguem na 004.
 - O servidor do tenant substitui a colocação automática por ambiente **somente** em instalações multi-tenant; em standalone a 005 continua valendo.
 - Mover um tenant exige tempo de inatividade dele (os ambientes são desligados); isso é aceito e comunicado na confirmação, e as pessoas do tenant veem "em manutenção".
-- Os tenants atuais estão todos no servidor local; nenhum precisa ser movido para adotar esta funcionalidade.
+- Os tenants atuais estão todos no servidor local; nenhum precisa ser movido para adotar esta funcionalidade. As colocações já existentes recebem a CPU reservada, a partir dos recursos efetivos de cada app, na subida da nova versão; até lá contam zero.
 - As regras "permitir/exclusivo" da 005 são descartadas no multi-tenant (confirmado em esclarecimento): quem quer um servidor dedicado a um cliente coloca só aquele tenant nele.
 - A cota de CPU conta o limite de CPU reservado pelos ambientes ligados (confirmado em esclarecimento); o medidor da lista mostra o uso real e, quando há cota, também a proporção da reserva.
 - Sem limite definido, vale "sem limite" por padrão; um padrão da instalação para novos tenants é decidido no plano de implementação.
