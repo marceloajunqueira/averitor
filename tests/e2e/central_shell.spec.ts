@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { FakeCentral } from "./central_support";
+import { FakeCentral, localHost } from "./central_support";
 
 const SECTIONS = ["Tenants", "Operação", "Servidores", "Super admins", "Auditoria", "Login da central"];
 
@@ -100,6 +100,32 @@ test.describe("Menu lateral da central", () => {
       await expect(page.getByLabel("Nome", { exact: true })).toBeVisible();
       const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), "diálogo").toEqual([]);
+    });
+  }
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`tema ${scheme}: o diálogo de mover tenant, a lista com medidores e a cota não têm violações`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const c = await setup(page);
+      c.hosts = [localHost, { ...localHost, id: "h1", kind: "remote", name: "vps-2" }];
+      c.tenants[0]!.limits = { memoryMb: 4096, maxRunning: 3 };
+      c.tenants[0]!.used = { memory: 3.5 * 1024 ** 3, cpu: 500, disk: 1024 ** 3, running: 3, created: 2 };
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const axe = async (label: string) => {
+        const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`), label).toEqual([]);
+      };
+      await page.goto("/#/tenants");
+      await expect(page.getByRole("row").filter({ hasText: "Acme" }).getByRole("meter").first()).toBeVisible();
+      await axe("lista com medidores");
+      await page.goto("/#/tenants/t1");
+      await expect(page.locator("quota-card").getByRole("meter").first()).toBeVisible();
+      await axe("cota do tenant");
+      await page.getByRole("button", { name: "Mover tenant", exact: true }).click();
+      await page.getByRole("combobox", { name: "Servidor de destino" }).click();
+      await page.getByRole("option", { name: "vps-2" }).click();
+      await expect(page.getByText("Começa agora")).toBeVisible();
+      await axe("diálogo de mover tenant");
     });
   }
 });

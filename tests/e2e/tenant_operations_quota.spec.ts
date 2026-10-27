@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { admin, mockApi, state } from "./support";
 
@@ -53,4 +54,15 @@ test.describe("Operação do tenant com cota", () => {
     await expect(page.getByRole("heading", { name: "Servidor", exact: true })).toBeVisible();
     await expect(page.locator("quota-card")).toHaveCount(0);
   });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`tema ${scheme}: o card de cota da Operação do tenant não tem violações de acessibilidade`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await multiTenant(page, true);
+      await page.goto("/admin/operations");
+      await expect(page.locator("quota-card").getByRole("meter").first()).toBeVisible();
+      const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+    });
+  }
 });
