@@ -44,16 +44,25 @@ de segurança (tarefas T0xx em `specs/004-.../tasks.md`). Roteiro real: [docs/ro
 - **Pendências:** gate T004 (Traefik do Coolify repassa WebSocket/streaming ao agente?), T083 (validação manual com 2 VPS, `quickstart.md`), testes
   T045/T047/T049/T034/T056, botão de atualizar imagem por host. Não colocar ambientes reais em host remoto antes disso.
 
-## Instâncias e novidades recentes (2026-10-26)
+## Migração para a central (2026-10-27, feita)
 
-- Instância de **teste** (dev, deploy da `main`): já convertida para multi-tenant (central `test-averitor.marcelojunqueira.com.br`, tenants
-  `avt1`/`avt2`; central em Google, tenant em GitHub; Coolify com Domains por host e certificado Let's Encrypt HTTP-01). Instância **antiga** (outro
-  servidor, Cloudflare sem gateway) segue **sempre standalone** na tag `v2026.10.21`; atualizar para a `main` é aditivo (migrações tenant 0026 e
-  platform 0004; reverter a imagem para a tag funciona, o migrador ignora migrações a mais).
-- **Memória e disco por app** (`apps.memory_mb/disk_mb`, `PUT /api/v1/apps/{id}/resources`, guarda Platform = admin só no standalone; vale no próximo start).
-- **Cloudflare Access**: a integração ganhou `allowedEmailDomains` (opção "Aberto para o domínio"); `cmd/averitor/access_domains.go` escolhe a fonte.
-- O compose **não** tem etiquetas do Traefik para tenants: o Coolify não substitui `${VAR}` em etiquetas (vira texto literal); o roteador de curinga vai em
-  *Dynamic Configurations* (ver README). Coolify: Domains separados por vírgula **sem espaço**; túnel Cloudflare ativo no DNS (nuvem laranja) quebra o ACME.
+- Central `averitor.marcelojunqueira.com.br` (`TENANT_DOMAIN=marcelojunqueira.com.br`, multi-tenant) recebeu por `tenant import-installation` os tenants
+  **growth, benati e dev** (mesmos endereços de antes). Os apps antigos ficam **parados, não apagados**, por alguns dias (caminho de volta); depois,
+  remover do Coolify. Backups dos bancos de origem em `/root/backups` do servidor. A instância `test-averitor` ficou de fora.
+- Este ambiente de edição (dev) **agora roda dentro da central**, não mais no app Dev antigo.
+- Armadilhas: o tenant só nasce como `<slug>.<TENANT_DOMAIN>` (para manter os endereços, `TENANT_DOMAIN` = domínio-pai); importar como root (`--user 0`) e
+  devolver o dono (`chown 10001`) de `platform.db*`/`tenants`; o **Stop do Coolify remove o contêiner** (a `SECRET_KEY` vem do `.env` do Coolify ou de
+  arquivo); depois de um redeploy a etiqueta `averitor:latest` pode sumir (usar o **ID** da imagem); a origem precisa estar parada e sem `-wal` pendente;
+  sockets nas pastas dos ambientes (`code-server-ipc.sock`) eram recusados (corrigido em `e77268d`); `docker run … alpine chown x*` sem `sh -c` não expande `*`.
+- Pendente: tirar os domínios dos apps antigos no Coolify quando confirmado; Cloudflare/webhooks conferidos só no Growth e no Benati.
+
+## Instâncias e novidades (2026-10-26)
+
+- Instância de **teste** (`test-averitor…`, deploy da `main`) já é multi-tenant (tenants `avt1`/`avt2`). A instância **antiga** segue standalone na tag
+  `v2026.10.21`; atualizar para a `main` é aditivo e reverter a imagem funciona.
+- **Memória e disco por app** (`PUT /api/v1/apps/{id}/resources`, vale no próximo start); **Cloudflare Access** com `allowedEmailDomains`.
+- Coolify: o compose **não** leva etiquetas do Traefik para tenants (`${VAR}` vira texto literal; roteador curinga em *Dynamic Configurations*);
+  Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare no DNS quebra o ACME.
 
 ## Contexto de negócio (IA)
 
