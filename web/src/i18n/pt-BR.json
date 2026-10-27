@@ -1494,5 +1494,6 @@
   "central.tenants.sort.name": "Nome",
   "central.tenants.sort.memory": "Maior memória",
   "central.tenants.sort.cpu": "Maior CPU",
-  "central.tenants.sort.disk": "Maior disco"
+  "central.tenants.sort.disk": "Maior disco",
+  "central.role": "Super admin"
 }

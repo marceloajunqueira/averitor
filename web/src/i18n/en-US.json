@@ -1494,5 +1494,6 @@
   "central.tenants.sort.name": "Name",
   "central.tenants.sort.memory": "Most memory",
   "central.tenants.sort.cpu": "Most CPU",
-  "central.tenants.sort.disk": "Most disk"
+  "central.tenants.sort.disk": "Most disk",
+  "central.role": "Super admin"
 }

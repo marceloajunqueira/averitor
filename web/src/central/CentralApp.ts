@@ -4,17 +4,19 @@ import '@material/web/button/filled-button.js';
 import '@material/web/button/text-button.js';
 import { ApiError, errorMessage } from '../api/client';
 import { textField } from '../components/ui';
-import { detectLocale, setLocale, t } from '../i18n';
+import { keyed } from 'lit/directives/keyed.js';
+import { currentLocale, detectLocale, setLocale, t } from '../i18n';
 import { centralApi, parseCentralRoute, type CentralMe } from './api';
 import './CentralAuditPage';
 import './CentralHostsPage';
 import './CentralLoginPage';
 import './CentralOperationsPage';
+import './CentralShell';
 import './CentralSuperAdminsPage';
 import './CentralTenantPage';
 import './CentralTenantsPage';
 
-const NAV = ['tenants', 'operations', 'hosts', 'super-admins', 'audit', 'login'] as const;
+const NAV = ['tenants', 'operations', 'hosts', 'super-admins', 'audit', 'login'] as const; // espelha CENTRAL_NAV
 
 /** Central de administração (spec 004): só existe no endereço da central e só para super admins. */
 @customElement('averitor-central')
@@ -57,42 +59,6 @@ export class CentralApp extends LitElement {
     }
     .error {
       color: var(--md-sys-color-error);
-    }
-    header {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      padding: 12px 24px;
-      background: var(--md-sys-color-surface-container);
-      flex-wrap: wrap;
-    }
-    header strong {
-      font-weight: 500;
-      font-size: 1.1rem;
-    }
-    nav {
-      display: flex;
-      gap: 4px;
-      flex: 1;
-      flex-wrap: wrap;
-    }
-    nav a {
-      padding: 8px 14px;
-      border-radius: 20px;
-      color: var(--md-sys-color-on-surface);
-      text-decoration: none;
-    }
-    nav a[aria-current='page'] {
-      background: var(--md-sys-color-secondary-container);
-      color: var(--md-sys-color-on-secondary-container);
-    }
-    nav a:focus-visible {
-      outline: 2px solid var(--md-sys-color-primary);
-    }
-    main {
-      padding: 24px;
-      max-width: 1100px;
-      margin: 0 auto;
     }
   `;
 
@@ -203,19 +169,18 @@ export class CentralApp extends LitElement {
     if (this.loading) return html`<div class="center" role="status"><p>${t('app.loading')}</p></div>`;
     if (!this.me) return this.renderLogin();
     const current = NAV.includes(this.route.view as (typeof NAV)[number]) ? this.route.view : 'tenants';
-    return html`
-      <header>
-        <strong>${t('central.name')}</strong>
-        <nav aria-label=${t('central.nav')}>
-          ${NAV.map(
-            (n) => html`<a href=${`#/${n}`} aria-current=${current === n ? 'page' : 'false'}>${t(`central.nav.${n}`)}</a>`,
-          )}
-        </nav>
-        <span>${this.me.email}</span>
-        <md-text-button @click=${() => void this.logout()}>${t('central.logout')}</md-text-button>
-      </header>
-      <main>${this.renderView()}</main>
-    `;
+    return html`<central-shell
+      .current=${current}
+      .email=${this.me.email}
+      .locale=${currentLocale()}
+      @logout=${() => void this.logout()}
+      @language=${(e: CustomEvent<string>) => {
+        setLocale(e.detail);
+        document.title = t('central.name');
+        this.requestUpdate();
+      }}
+      >${keyed(currentLocale(), this.renderView())}</central-shell
+    >`;
   }
 }
 

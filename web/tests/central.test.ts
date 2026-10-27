@@ -91,9 +91,12 @@ describe('central', () => {
     });
     const el = document.createElement('averitor-central');
     document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('ana@acme.com'));
-    const links = [...el.shadowRoot!.querySelectorAll('nav a')].map((a) => a.textContent);
-    expect(links).toEqual(['Tenants', 'Servidores', 'Super admins', 'Auditoria', 'Login da central']);
+    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('central-shell')).not.toBeNull());
+    const shell = el.shadowRoot!.querySelector('central-shell')!;
+    await vi.waitFor(() => expect(shell.shadowRoot?.querySelectorAll('nav a').length).toBe(6));
+    const links = [...shell.shadowRoot!.querySelectorAll('nav a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Tenants', 'Operação', 'Servidores', 'Super admins', 'Auditoria', 'Login da central']);
+    expect(shell.shadowRoot!.querySelector('nav a[aria-current="page"]')?.textContent?.trim()).toBe('Tenants');
     const page = el.shadowRoot!.querySelector('central-tenants-page')!;
     await vi.waitFor(() => expect(page.shadowRoot?.textContent).toContain('beta.exemplo.com'));
     const text = page.shadowRoot!.textContent!;

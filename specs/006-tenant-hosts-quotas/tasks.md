@@ -213,13 +213,13 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 
 ### Tests for User Story 6 (escrever primeiro; devem falhar)
 
-- [ ] T075 [P] [US6] Test: e2e `tests/e2e/central_shell.spec.ts` — menu fixo em tela larga com as seções (Tenants, Operação, Servidores, Super admins, Auditoria, Login) e o item atual com `aria-current="page"`; em tela estreita o menu desliza, fecha ao escolher e devolve o foco; navegação só por teclado e foco visível; pessoa, idioma e sair no rodapé; temas claro e escuro; e as rotas da central entram em `tests/e2e/accessibility.spec.ts` (axe) com o diálogo de criar tenant aberto
+- [X] T075 [P] [US6] Test: e2e `tests/e2e/central_shell.spec.ts` — menu fixo em tela larga com as seções (Tenants, Operação, Servidores, Super admins, Auditoria, Login) e o item atual com `aria-current="page"`; em tela estreita o menu desliza, fecha ao escolher e devolve o foco; navegação só por teclado e foco visível; pessoa, idioma e sair no rodapé; temas claro e escuro; e as rotas da central entram em `tests/e2e/accessibility.spec.ts` (axe) com o diálogo de criar tenant aberto
 
 ### Implementation for User Story 6
 
-- [ ] T076 [US6] Extrair o CSS do menu (`aside`, `.brand`, `nav`, `.headline`, itens, gaveta, rodapé) de `web/src/components/AdminShell.ts` para `web/src/components/shell-styles.ts` e fazer o `AdminShell` importá-lo; nenhuma mudança visual (os e2e do admin e `accessibility.spec.ts` continuam verdes)
-- [ ] T077 [US6] `web/src/central/CentralShell.ts`: mesma estrutura do `AdminShell` (marca, seções, ícones do `icons.ts`, item atual, pessoa/idioma/sair, gaveta em tela estreita, `aria-label` e `aria-current`); itens Tenants, Operação, Servidores, Super admins, Auditoria e Login; `web/src/central/CentralApp.ts` troca o `<header>` pelo shell e remove o CSS antigo; as rotas por *hash* continuam
-- [ ] T078 [US6] Textos do menu (`central.nav.operations` e demais) e rótulos de acessibilidade nos dois catálogos; `npm run build`, `npm test`, `npm run i18n-lint` e a T075 verdes
+- [X] T076 [US6] Extrair o CSS do menu (`aside`, `.brand`, `nav`, `.headline`, itens, gaveta, rodapé) de `web/src/components/AdminShell.ts` para `web/src/components/shell-styles.ts` e fazer o `AdminShell` importá-lo; nenhuma mudança visual (os e2e do admin e `accessibility.spec.ts` continuam verdes)
+- [X] T077 [US6] `web/src/central/CentralShell.ts`: mesma estrutura do `AdminShell` (marca, seções, ícones do `icons.ts`, item atual, pessoa/idioma/sair, gaveta em tela estreita, `aria-label` e `aria-current`); itens Tenants, Operação, Servidores, Super admins, Auditoria e Login; `web/src/central/CentralApp.ts` troca o `<header>` pelo shell e remove o CSS antigo; as rotas por *hash* continuam
+- [X] T078 [US6] Textos do menu (`central.nav.operations` e demais) e rótulos de acessibilidade nos dois catálogos; `npm run build`, `npm test`, `npm run i18n-lint` e a T075 verdes
 
 **Checkpoint**: US6 entregue, independente das outras.
 
