@@ -108,6 +108,22 @@ func (r *Router) RuntimeOfHost(ctx context.Context, hostID string) (HostRuntime,
 	return r.runtimeOf(h)
 }
 
+// HostError devolve o erro de host do ambiente (indisponível ou perdido) ou nil quando o host está bem: o serviço de ambientes
+// o usa para mostrar o estado "indisponível", para não decidir TTL durante a queda e para não marcar erro ao desligar.
+func (r *Router) HostError(ctx context.Context, appID string) error {
+	h, err := r.HostOf(ctx, appID)
+	if err != nil {
+		return nil
+	}
+	switch {
+	case h.State == StateLost:
+		return &LostError{HostID: h.ID}
+	case h.UnreachableSince != "":
+		return &HostUnavailableError{HostID: h.ID}
+	}
+	return nil
+}
+
 // forApp devolve o runtime do host do ambiente. Host perdido e host indisponível recusam logo, sem esperar o prazo da rede.
 func (r *Router) forApp(ctx context.Context, appID string) (HostRuntime, error) {
 	h, err := r.HostOf(ctx, appID)

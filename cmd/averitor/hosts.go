@@ -6,9 +6,13 @@ import (
 	"log/slog"
 
 	"github.com/averitor/averitor/internal/agentclient"
+	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/config"
+	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/platform"
+	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/wshosts"
 )
 
@@ -17,6 +21,7 @@ type hostsWiring struct {
 	Store   *wshosts.Store
 	Router  *wshosts.Router
 	Placer  *wshosts.Placer
+	Health  *wshosts.Health
 	Service workspacesPlacer
 	Alerts  *platform.Alerts
 }
@@ -48,5 +53,52 @@ func newHostsWiring(ctx context.Context, cfg *config.Config, log *slog.Logger, r
 		},
 		Log: log,
 	}
-	return &hostsWiring{Store: store, Router: router, Placer: placer, Service: wshosts.ServiceAdapter{P: placer}, Alerts: alerts}, nil
+	health := &wshosts.Health{Store: store, Router: router, Alert: placer.Alert, Log: log, Workers: cfg.Hosts.Workers, Interval: cfg.Hosts.HealthInterval, FailThreshold: cfg.Hosts.FailThreshold}
+	health.OnRecovered = func(ctx context.Context, h *wshosts.Host) { health.ReconcileHost(ctx, h) }
+	return &hostsWiring{Store: store, Router: router, Placer: placer, Health: health, Service: wshosts.ServiceAdapter{P: placer}, Alerts: alerts}, nil
+}
+
+// backfillPlacements cria a colocação, no servidor local, dos ambientes que já existiam antes dos hosts (FR-004): com os limites
+// efetivos de hoje e o estado atual, para a reserva do servidor local incluir o que já roda. Não altera colocações existentes.
+func (h *hostsWiring) backfillPlacements(ctx context.Context, multi bool, rt *platform.Runtime, appRepo *apps.Repo, recipeRepo *recipes.Repo, settingsSvc *settings.Service) error {
+	var list []wshosts.BackfillApp
+	var firstErr error
+	forTenants(ctx, multi, rt, func(ctx context.Context) {
+		org, ok := orgctx.ID(ctx)
+		if !ok {
+			return
+		}
+		wss, err := appRepo.Workspaces(ctx, org)
+		if err != nil {
+			firstErr = err
+			return
+		}
+		st, err := settingsSvc.Get(ctx, org)
+		if err != nil {
+			firstErr = err
+			return
+		}
+		def := recipes.Resources{MemoryMB: st.DefaultMemoryMB, CPUs: st.DefaultCPUs, DiskMB: st.DefaultDiskMB}
+		for _, ws := range wss {
+			if ws.State != apps.StateRunning && ws.LastActivityAt == "" {
+				continue // nunca ligou: o host dele ainda será escolhido no primeiro start
+			}
+			app, err := appRepo.Get(ctx, org, ws.AppID)
+			if err != nil {
+				continue
+			}
+			res := def
+			if ver, err := recipeRepo.GetVersion(ctx, app.RecipeVersionID); err == nil {
+				if r, err := recipes.ParseResourcesWith(ver.Resources, def); err == nil {
+					res = r
+				}
+			}
+			res = res.WithOverride(app.MemoryMB, app.DiskMB)
+			list = append(list, wshosts.BackfillApp{TenantID: org, AppID: app.ID, MemBytes: int64(res.MemoryMB) << 20, DiskBytes: int64(res.DiskMB) << 20, Running: ws.State == apps.StateRunning})
+		}
+	})
+	if err := h.Store.Backfill(ctx, list); err != nil {
+		return err
+	}
+	return firstErr
 }

@@ -1326,5 +1326,8 @@
   "error.host.lost": "This server was declared lost.",
   "error.host.not_remote": "This action applies to remote servers only.",
   "error.host.not_ready": "The server failed the connection test and stays inactive.",
-  "error.host.unavailable": "This workspace's server is not responding right now. Try again in a moment."
+  "error.host.unavailable": "This workspace's server is not responding right now. Try again in a moment.",
+  "workspace.state.unavailable": "Unavailable",
+  "workspace.state.lost": "Lost",
+  "error.host.not_lost": "This workspace is not on a lost server."
 }

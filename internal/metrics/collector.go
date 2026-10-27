@@ -4,6 +4,7 @@ package metrics
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -101,6 +102,10 @@ func (c *Collector) Collect(ctx context.Context) error {
 			}
 			st, err := c.Stats(ctx, ws.AppID)
 			if err != nil {
+				var down interface{ HostDown() bool }
+				if errors.As(err, &down) && down.HostDown() {
+					continue // host fora do ar: sem amostra, e a rodada dos outros hosts segue
+				}
 				if firstErr == nil {
 					firstErr = err
 				}

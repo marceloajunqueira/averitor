@@ -2,6 +2,7 @@ package workspaces
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -75,8 +76,21 @@ func (s *Service) forgetReady(appID string) {
 	s.readyMu.Unlock()
 }
 
+// Estados só de exibição de um ambiente cujo host não responde (spec 005); nunca são gravados.
+const (
+	StateUnavailable = "unavailable"
+	StateLost        = "lost"
+)
+
 // DisplayState é o estado mostrado nas listas: um ambiente que subiu mas ainda não atende aparece como "ligando".
 func (s *Service) DisplayState(ctx context.Context, app *apps.App, ws *apps.Workspace) string {
+	if err := s.hostError(ctx, app.ID); err != nil { // o host do ambiente caiu: aparece como indisponível, nunca como parado
+		var lost interface{ HostLost() bool }
+		if errors.As(err, &lost) && lost.HostLost() {
+			return StateLost
+		}
+		return StateUnavailable
+	}
 	if ws.State == apps.StateRunning && !s.AgentReady(ctx, app) {
 		return apps.StateStarting
 	}

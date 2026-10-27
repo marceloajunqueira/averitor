@@ -108,6 +108,9 @@ func (e *LostError) Is(t error) bool { return t == ErrHostLost }
 
 // HostDown: o host está perdido; o ambiente só continua desligado.
 func (e *LostError) HostDown() bool { return true }
+
+// HostLost distingue o host perdido do indisponível (o ambiente aparece como "perdido").
+func (e *LostError) HostLost() bool { return true }
 func (e *LostError) APIError() *apierr.Error {
 	return apierr.New(http.StatusConflict, "host.lost", nil)
 }

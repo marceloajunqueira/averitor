@@ -850,11 +850,24 @@ func (s *Service) writeIdentity(ctx context.Context, appID string, u *users.User
 	return err
 }
 
+// hostError devolve o erro do host do ambiente (indisponível ou perdido), ou nil quando o host está bem ou não há hosts.
+func (s *Service) hostError(ctx context.Context, appID string) error {
+	if h, ok := s.Runtime.(interface {
+		HostError(ctx context.Context, appID string) error
+	}); ok {
+		return h.HostError(ctx, appID)
+	}
+	return nil
+}
+
 // Stop desliga o ambiente (contêiner e rede) e preserva o diretório do app.
 func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
 	app, err := s.Apps.Get(ctx, orgID, appID)
 	if err != nil {
 		return err
+	}
+	if err := s.hostError(ctx, app.ID); err != nil {
+		return err // host fora do ar: nada muda; o ambiente não vira erro por causa da queda
 	}
 	m := s.appLock(app.ID)
 	m.Lock()
@@ -992,6 +1005,9 @@ func (s *Service) Sweep(ctx context.Context) error {
 			}
 			if n, err := s.Windows.OpenCount(ctx, ws.ID); err != nil || n > 0 {
 				continue
+			}
+			if s.hostError(ctx, ws.AppID) != nil {
+				continue // o desligamento por inatividade só é decidido quando a central voltar a enxergar o host
 			}
 			if err := s.enqueueStop(ctx, org, ws.AppID, "ttl"); err != nil && firstErr == nil {
 				firstErr = err

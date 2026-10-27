@@ -469,6 +469,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		// um tenant criado por outro processo (a importação pela linha de comando) passa a valer sem reiniciar o servidor
 		sched.Register("recarregar-tenants", 30*time.Second, rt.Refresh)
 	}
+	// hosts de ambientes (spec 005): saúde a cada 30 s (3 falhas seguidas = indisponível), reconciliação a cada 5 min e ao voltar,
+	// e as colocações dos ambientes que já existiam, criadas uma vez ao subir
+	if err := hosts.backfillPlacements(ctx, multi, rt, appRepo, recipeRepo, settingsSvc); err != nil {
+		log.Warn("não foi possível registrar a colocação dos ambientes existentes", "err", err)
+	}
+	sched.Register("hosts-saude", cfg.Hosts.HealthInterval, hosts.Health.Run)
+	sched.Register("hosts-reconciliar", cfg.Hosts.ReconcileInterval, func(ctx context.Context) error {
+		return hosts.Health.Reconcile(ctx, false, cfg.Hosts.ReconcileInterval)
+	})
+	sched.Register("hosts-colocacoes", time.Hour, func(ctx context.Context) error {
+		return hosts.backfillPlacements(ctx, multi, rt, appRepo, recipeRepo, settingsSvc)
+	})
 	per("sincronizar-acesso", time.Minute, 0, func(ctx context.Context) error { return accessSyncer.SyncAll(ctx, tenantOf(ctx)) })
 	per("saude-acesso-apps", time.Minute, 0, (&scheduler.GatewayJob{
 		DB: d, Alerts: alertSvc, External: externalAccess, GatewayAlive: heartbeats.Alive,

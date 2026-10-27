@@ -1326,5 +1326,8 @@
   "error.host.lost": "Este servidor foi declarado perdido.",
   "error.host.not_remote": "Esta ação vale só para servidores remotos.",
   "error.host.not_ready": "O servidor não passou no teste de conexão e continua inativo.",
-  "error.host.unavailable": "O servidor deste ambiente não está respondendo agora. Tente de novo em instantes."
+  "error.host.unavailable": "O servidor deste ambiente não está respondendo agora. Tente de novo em instantes.",
+  "workspace.state.unavailable": "Indisponível",
+  "workspace.state.lost": "Perdido",
+  "error.host.not_lost": "Este ambiente não está em um servidor perdido."
 }

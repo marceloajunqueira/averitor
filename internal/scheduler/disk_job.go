@@ -98,6 +98,12 @@ func (d *DiskDeps) Over(ctx context.Context, app *apps.App, ws *apps.Workspace) 
 	return nil
 }
 
+// hostDown diz se o erro é de um host de ambientes fora do ar ou perdido (spec 005): quem mede o ignora e segue com os outros.
+func hostDown(err error) bool {
+	var down interface{ HostDown() bool }
+	return errors.As(err, &down) && down.HostDown()
+}
+
 // DiskJob devolve a tarefa periódica: mede todos os ambientes ligados de todas as organizações.
 func DiskJob(d *DiskDeps) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
@@ -134,6 +140,9 @@ func DiskJob(d *DiskDeps) func(ctx context.Context) error {
 				mctx, cancel := context.WithTimeout(ctx, measureTimeout)
 				err = d.MeasureApp(mctx, app, ws)
 				cancel()
+				if hostDown(err) { // o host do ambiente não responde: pula este, sem falhar a rodada dos demais
+					continue
+				}
 				if err != nil && firstErr == nil {
 					firstErr = err
 				}

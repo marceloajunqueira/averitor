@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/averitor/averitor/internal/platformdb"
+	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/runtime/docker"
+	"github.com/averitor/averitor/internal/scheduler"
 	"github.com/averitor/averitor/internal/workspaces"
 	"github.com/averitor/averitor/internal/wshosts"
 )
@@ -204,5 +207,66 @@ func TestWithoutRemoteHostsTheLocalServerBehavesAsBefore(t *testing.T) {
 	}
 	if p := e.placement(t); p.Running {
 		t.Fatalf("depois de parar = %+v", p)
+	}
+}
+
+// Um host fora do ar é contido: o ambiente dele aparece como indisponível (nunca parado), nada é desligado, marcado com erro nem
+// recriado, os jobs pulam o host e tudo volta quando ele responde (FR-014, FR-016, SC-004).
+func TestAHostOutageIsContainedAndEverythingComesBack(t *testing.T) {
+	e := newHostsWSEnv(t)
+	_ = e.store.SetState(e.ctx, wshosts.LocalID, wshosts.StateDisabled)
+	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	ws := e.state(t)
+	if got := e.svc.DisplayState(e.ctx, e.app, ws); got != "running" && got != "starting" {
+		t.Fatalf("com o host bem o estado é o de sempre: %q", got)
+	}
+
+	_, _ = e.store.RecordFailure(e.ctx, e.rhost.ID, "caiu", 1)
+	if got := e.svc.DisplayState(e.ctx, e.app, e.state(t)); got != "unavailable" {
+		t.Fatalf("o ambiente do host caído aparece como indisponível: %q", got)
+	}
+
+	// desligar não muda nada (o ambiente não vira erro por causa da queda)
+	var un *wshosts.HostUnavailableError
+	if err := e.svc.Stop(e.ctx, e.org, "", e.app.ID, "manual"); !errors.As(err, &un) {
+		t.Fatalf("Stop = %v", err)
+	}
+	if st := e.state(t).State; st != "running" {
+		t.Fatalf("o estado gravado não muda: %q", st)
+	}
+
+	// o desligamento por inatividade só é decidido quando a central voltar a enxergar o host
+	_, _ = e.d.Write.Exec(`UPDATE workspaces SET ttl_started_at = ? WHERE app_id = ?`, e.clock().Add(-48*time.Hour).Format(time.RFC3339Nano), e.app.ID)
+	e.advance(time.Hour)
+	if err := e.svc.Sweep(e.ctx); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if st := e.state(t).State; st != "running" {
+		t.Fatalf("o TTL não desliga durante a queda: %q", st)
+	}
+
+	// a reconciliação não marca como parado o que está num host que não responde
+	if err := e.svc.Reconcile(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.state(t).State; st != "running" {
+		t.Fatalf("a reconciliação não pode marcar parado: %q", st)
+	}
+
+	// os jobs pulam o host e a rodada não falha
+	disk := &scheduler.DiskDeps{DB: e.d, Apps: e.apps, Recipes: recipes.NewRepo(e.d), Alerts: e.al, Measure: e.router.DiskUsage}
+	if err := scheduler.DiskJob(disk)(e.ctx); err != nil {
+		t.Fatalf("a medição de disco pula o host indisponível: %v", err)
+	}
+
+	// o host volta: tudo volta ao normal sem ação manual
+	_ = e.store.RecordStatus(e.ctx, e.rhost.ID, wshosts.StatusInfo{APIVersion: wshosts.APIVersion, MemTotal: 16 << 30, MemAvailable: 14 << 30, DiskTotal: 200 << 30, DiskFree: 190 << 30})
+	if err := e.svc.Stop(e.ctx, e.org, "", e.app.ID, "manual"); err != nil {
+		t.Fatalf("Stop com o host de volta: %v", err)
+	}
+	if st := e.state(t).State; st != "stopped" {
+		t.Fatalf("estado = %q", st)
 	}
 }
