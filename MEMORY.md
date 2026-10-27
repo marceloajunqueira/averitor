@@ -47,6 +47,7 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
   - **`AGENT_ALLOW_CIDR`** (agente, opcional): origem fora da lista = `403 origin_forbidden` antes do token; `AGENT_TRUSTED_PROXIES` limita quem pode
     informar a origem por `X-Forwarded-For` (padrão: qualquer par privado). Revisão de código da 006 corrigiu: remover servidor com histórico de
     movimentação, corrida Cancel×worker, mover ambiente com agente sem `copy-kind`.
+  - Validado (2026-10-27): suíte Go completa, vitest 85, Playwright 156, `tests/memory` verdes. **T095 (validação manual com servidores reais, `quickstart.md`) ainda pendente.**
   - Números (SC-010): central com 20 tenants/11 hosts + mover 6 GB pelo pipe = heap +2 MB, RSS 17 MB; lista de 50 tenants < 2 s.
   - Desvios: `tenantview.go` virou `Views` do `tenantlimits` + ordenação no handler; o alerta do admin do tenant se desduplica por tipo (não por
     limite); T020/T021 cobertos por testes de API e de integração com fakes. **Não testado contra servidores reais nem Coolify.**
