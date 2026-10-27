@@ -1347,7 +1347,7 @@
   "hosts.lost_reason": "Reason",
   "hosts.envs_open": "Workspaces",
   "hosts.envs_title": "Workspaces on {name}",
-  "hosts.envs_hint": "Only a stopped workspace can be moved. The copy is verified (files and size) before the workspace moves to the new server; the old copy is only deleted when you confirm.",
+  "hosts.envs_hint": "Only a stopped workspace can be moved. The copy is verified (files and size) before the workspace moves to the new server; the old copy (and its backups) is only deleted when you confirm.",
   "hosts.move.choose": "Move to…",
   "hosts.move.to": "Destination server for {name}",
   "hosts.move.action": "Move",

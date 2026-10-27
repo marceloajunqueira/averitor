@@ -92,37 +92,43 @@ func (s *Server) Handler() http.Handler {
 	return s.auth(mux)
 }
 
-// auth confere o token (Authorization: Bearer ou, nas rotas /web, X-Averitor-Token) em tempo constante e limita as falhas por origem.
+// auth confere o token em tempo constante. O X-Averitor-Token tem prioridade e é o único aceito nas rotas /web, onde o
+// Authorization pertence ao app do ambiente e segue para ele. Um token válido nunca é barrado pelo limite de falhas (quem
+// erra o token por uma origem forjada não pode trancar a central para fora); o limite só freia quem erra.
 func (s *Server) auth(next http.Handler) http.Handler {
 	want := []byte(s.Token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := r.Header.Get(agentwire.HeaderToken)
+		if got == "" && !isWebRoute(r) {
+			if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+				got = strings.TrimPrefix(h, "Bearer ")
+			}
+		}
+		if len(want) > 0 && subtle.ConstantTimeCompare([]byte(got), want) == 1 {
+			r.Header.Del(agentwire.HeaderToken)
+			next.ServeHTTP(w, r)
+			return
+		}
 		origin := originOf(r)
 		if s.blocked(origin) {
 			writeErr(w, http.StatusTooManyRequests, agentwire.CodeTooManyAttempts, "muitas tentativas")
 			return
 		}
-		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if got == r.Header.Get("Authorization") { // sem o prefixo
-			got = ""
-		}
-		if got == "" {
-			got = r.Header.Get(agentwire.HeaderToken)
-		}
-		if len(want) == 0 || subtle.ConstantTimeCompare([]byte(got), want) != 1 {
-			s.recordFailure(origin)
-			writeErr(w, http.StatusUnauthorized, agentwire.CodeUnauthorized, "token inválido")
-			return
-		}
-		r.Header.Del(agentwire.HeaderToken)
-		next.ServeHTTP(w, r)
+		s.recordFailure(origin)
+		writeErr(w, http.StatusUnauthorized, agentwire.CodeUnauthorized, "token inválido")
 	})
 }
 
-// originOf usa o primeiro endereço do X-Forwarded-For (o agente fica atrás do proxy reverso do host) ou o do socket.
+func isWebRoute(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, "/v1/apps/") && strings.Contains(r.URL.Path, "/web/")
+}
+
+// originOf usa o último endereço do X-Forwarded-For (o que o proxy reverso do host acrescentou; os anteriores vêm do cliente e
+// podem ser forjados) ou o do socket.
 func originOf(r *http.Request) string {
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first, _, _ := strings.Cut(xff, ",")
-		return strings.TrimSpace(first)
+		parts := strings.Split(xff, ",")
+		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

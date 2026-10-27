@@ -87,14 +87,9 @@ func scanPlacement(r scanner) (*Placement, error) {
 // indisponível); um novo vai para o host elegível com maior folga. Sem host que sirva, devolve *NoCapacityError e não altera nada.
 // A reserva fica pendente até Confirm; falha no start deve chamar Stopped.
 func (p *Placer) Place(ctx context.Context, req PlaceRequest) (*Placement, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err := p.Store.EnsureLocal(ctx); err != nil {
-		return nil, err
-	}
 	excluded := map[string]bool{}
 	for attempt := 0; attempt < 16; attempt++ {
-		pl, err := p.reserve(ctx, req, excluded)
+		pl, err := p.reserveSerial(ctx, req, excluded)
 		if err != nil {
 			return nil, err
 		}
@@ -119,6 +114,17 @@ func (p *Placer) Place(ctx context.Context, req PlaceRequest) (*Placement, error
 		excluded[pl.HostID] = true
 	}
 	return nil, &NoCapacityError{Reason: "imagem indisponível nos hosts"}
+}
+
+// reserveSerial serializa só a escolha e a reserva: o download da imagem (que pode levar minutos num host novo) roda fora do
+// bloqueio, para que um host lento não segure as colocações dos demais. A reserva pendente já conta na carga do host.
+func (p *Placer) reserveSerial(ctx context.Context, req PlaceRequest, excluded map[string]bool) (*Placement, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.Store.EnsureLocal(ctx); err != nil {
+		return nil, err
+	}
+	return p.reserve(ctx, req, excluded)
 }
 
 type hostLoad struct {

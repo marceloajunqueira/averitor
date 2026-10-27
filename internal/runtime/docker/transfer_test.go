@@ -45,6 +45,22 @@ func TestCounterCountsRegularFilesBytesAndTheStreamHash(t *testing.T) {
 	}
 }
 
+func TestCounterCountsAFileWithHardLinksOnce(t *testing.T) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Name: "a", Typeflag: tar.TypeReg, Size: 5, Mode: 0o644})
+	_, _ = tw.Write([]byte("12345"))
+	_ = tw.WriteHeader(&tar.Header{Name: "b", Typeflag: tar.TypeLink, Linkname: "a"})
+	_ = tw.WriteHeader(&tar.Header{Name: "c", Typeflag: tar.TypeSymlink, Linkname: "a"})
+	_ = tw.Close()
+	c := NewCounter()
+	_, _ = c.Write(buf.Bytes())
+	m, err := c.Finish(nil)
+	if err != nil || m.Files != 1 || m.Bytes != 5 {
+		t.Fatalf("manifesto = %+v, %v (o destino conta o inode uma vez)", m, err)
+	}
+}
+
 func TestCounterReportsABrokenOrInterruptedStream(t *testing.T) {
 	c := NewCounter()
 	_, _ = c.Write([]byte("isto não é um tar, mas tem mais de 512 bytes................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................"))

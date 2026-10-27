@@ -61,12 +61,49 @@ func TestAgentBlocksAnOriginAfterRepeatedFailures(t *testing.T) {
 	if w := do(h, "GET", "/v1/status", "errado", "10.0.0.9", ""); w.Code != http.StatusTooManyRequests {
 		t.Fatalf("depois do limite = %d", w.Code)
 	}
-	// mesmo o token certo fica bloqueado nessa janela; outra origem segue normal
-	if w := do(h, "GET", "/v1/status", testToken, "10.0.0.9", ""); w.Code != http.StatusTooManyRequests {
-		t.Fatalf("origem bloqueada com token certo = %d", w.Code)
+	// quem tem o token certo nunca é barrado (a central não pode ser trancada para fora por uma origem forjada)
+	if w := do(h, "GET", "/v1/status", testToken, "10.0.0.9", ""); w.Code != http.StatusOK {
+		t.Fatalf("token certo na origem bloqueada = %d", w.Code)
 	}
-	if w := do(h, "GET", "/v1/status", testToken, "10.0.0.10", ""); w.Code != http.StatusOK {
-		t.Fatalf("outra origem = %d", w.Code)
+}
+
+func TestAgentTokenHeaderWinsAndWebRoutesIgnoreTheAppsAuthorization(t *testing.T) {
+	s, _ := newServer(t, nil)
+	s.WebTarget = func(string, int) string { return "127.0.0.1:1" }
+	h := s.Handler()
+	req := func(path, authz, token, xff string) int {
+		r := httptest.NewRequest("GET", path, nil)
+		r.RemoteAddr = "10.0.0.20:1"
+		if authz != "" {
+			r.Header.Set("Authorization", authz)
+		}
+		if token != "" {
+			r.Header.Set("X-Averitor-Token", token)
+		}
+		if xff != "" {
+			r.Header.Set("X-Forwarded-For", xff)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	// o app manda o próprio Bearer; o token do agente vem no cabeçalho próprio
+	if code := req("/v1/status", "Bearer do-app", testToken, ""); code != http.StatusOK {
+		t.Fatalf("X-Averitor-Token com Authorization do app = %d", code)
+	}
+	if code := req("/v1/apps/app00001a/web/3000/", "Bearer "+testToken, "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("/web não aceita o token pelo Authorization = %d", code)
+	}
+	// 10 falhas com origem forjada no começo do X-Forwarded-For não trancam a central
+	for i := 0; i < maxFailures+2; i++ {
+		req("/v1/status", "", "errado", "203.0.113.9, 198.51.100.7")
+	}
+	if code := req("/v1/status", "", testToken, "203.0.113.9, 198.51.100.7"); code != http.StatusOK {
+		t.Fatalf("central trancada para fora = %d", code)
+	}
+	// a origem contada é a que o proxy acrescentou (a última), não a que o cliente informou
+	if code := req("/v1/status", "", "errado", "9.9.9.9, 198.51.100.7"); code != http.StatusTooManyRequests {
+		t.Fatalf("origem real não foi limitada = %d", code)
 	}
 }
 

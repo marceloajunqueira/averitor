@@ -227,6 +227,9 @@ func (r *Router) DiskUsage(ctx context.Context, appID string) (int64, error) {
 
 // RemoveDataDir apaga a pasta do ambiente no host dele; num host perdido não há o que apagar (FR-023).
 func (r *Router) RemoveDataDir(ctx context.Context, appID string) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
 	rt, err := r.forApp(ctx, appID)
 	var lost *LostError
 	if errors.As(err, &lost) {
@@ -432,7 +435,19 @@ func (r *Router) PortOpen(ctx context.Context, addr string) bool {
 
 // ---------- backups: sempre no host onde o ambiente vive ----------
 
+// notMoving recusa mudar a pasta ou os backups de um ambiente enquanto ela é copiada para outro servidor: uma restauração ou
+// uma remoção no meio da cópia deixaria o destino com dados rasgados ou órfãos.
+func (r *Router) notMoving(ctx context.Context, appID string) error {
+	if pl, err := r.Store.PlacementOf(ctx, appID); err == nil && pl.State == "moving" {
+		return &MovingError{}
+	}
+	return nil
+}
+
 func (r *Router) BackupDataDir(ctx context.Context, appID, name string) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
 	rt, err := r.forApp(ctx, appID)
 	if err != nil {
 		return err
@@ -441,6 +456,9 @@ func (r *Router) BackupDataDir(ctx context.Context, appID, name string) error {
 }
 
 func (r *Router) RestoreDataDir(ctx context.Context, appID, name string) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
 	rt, err := r.forApp(ctx, appID)
 	if err != nil {
 		return err
@@ -465,6 +483,9 @@ func (r *Router) StatBackup(ctx context.Context, appID, name string) (docker.Bac
 }
 
 func (r *Router) RemoveBackup(ctx context.Context, appID, name string) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
 	rt, err := r.forApp(ctx, appID)
 	if err != nil {
 		return err
@@ -474,6 +495,9 @@ func (r *Router) RemoveBackup(ctx context.Context, appID, name string) error {
 
 // RemoveAllBackups apaga os backups do app no host dele; num host perdido não há o que apagar (FR-023).
 func (r *Router) RemoveAllBackups(ctx context.Context, appID string) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
 	rt, err := r.forApp(ctx, appID)
 	var lost *LostError
 	if errors.As(err, &lost) {

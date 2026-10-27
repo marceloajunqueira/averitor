@@ -265,3 +265,84 @@ func TestCancelingAMoveKeepsTheOriginalAndRecoverClosesInterruptedOnes(t *testin
 		t.Fatalf("depois de recuperar: %s %s", host, state)
 	}
 }
+
+func TestAMoveIsRefusedWhileAnOldCopyAwaitsCleanup(t *testing.T) {
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(wshosts.MoveAwaitingCleanup)
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.a.ID); !errors.Is(err, wshosts.ErrMoveRefused) {
+		t.Fatalf("mover de volta com a cópia antiga pendente = %v", err)
+	}
+	if err := e.svc.ConfirmCleanup(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.a.ID); err != nil {
+		t.Fatalf("depois da limpeza o movimento volta a ser possível: %v", err)
+	}
+}
+
+func TestConfirmingCleanupNeverDeletesDataWhenThePlacementMovedOn(t *testing.T) {
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(wshosts.MoveAwaitingCleanup)
+	// o destino foi perdido e o ambiente recriado vazio no host de origem: a pasta de lá agora é a viva
+	if _, err := e.store.DB.Write.Exec(`UPDATE host_placements SET host_id = ? WHERE app_id = ?`, e.a.ID, app); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ConfirmCleanup(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.fa.Data[app]) == 0 {
+		t.Fatal("a pasta da origem, agora a viva, foi apagada")
+	}
+	if mv, _ := e.svc.Latest(ctx, app); mv.State != wshosts.MoveDone {
+		t.Fatalf("estado = %s", mv.State)
+	}
+}
+
+func TestRemovingTheAppAlsoCleansTheOldCopyAndBackups(t *testing.T) {
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(wshosts.MoveAwaitingCleanup)
+	if err := e.svc.CleanupPending(ctx, app); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.fa.Data[app]) != 0 {
+		t.Fatal("a cópia antiga deveria ter sido apagada junto com o app")
+	}
+	if mv, _ := e.svc.Latest(ctx, app); mv.State != wshosts.MoveDone {
+		t.Fatalf("estado = %s", mv.State)
+	}
+}
+
+func TestBackupsAndRemovalAreRefusedWhileTheFolderIsBeingCopied(t *testing.T) {
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	if _, err := e.store.DB.Write.Exec(`UPDATE host_placements SET state = 'moving' WHERE app_id = ?`, app); err != nil {
+		t.Fatal(err)
+	}
+	r := e.svc.Router
+	for name, err := range map[string]error{
+		"restore": r.RestoreDataDir(ctx, app, "x.tar.gz"),
+		"backup":  r.BackupDataDir(ctx, app, "x.tar.gz"),
+		"rmbkp":   r.RemoveBackup(ctx, app, "x.tar.gz"),
+		"rmall":   r.RemoveAllBackups(ctx, app),
+		"rmdata":  r.RemoveDataDir(ctx, app),
+	} {
+		if !errors.Is(err, wshosts.ErrMoveRefused) {
+			t.Errorf("%s durante o movimento = %v", name, err)
+		}
+	}
+	if len(e.fa.Data[app]) == 0 {
+		t.Fatal("nada pode ter sido apagado")
+	}
+}

@@ -24,6 +24,8 @@ type hostsWiring struct {
 	Health  *wshosts.Health
 	Service workspacesPlacer
 	Alerts  *platform.Alerts
+	// CleanupOld apaga as cópias antigas que esperam confirmação de um movimento (definido junto do MoveService).
+	CleanupOld func(ctx context.Context, appID string) error
 }
 
 // workspacesPlacer é o wshosts.ServiceAdapter (workspaces.Placer).

@@ -121,6 +121,12 @@ func (m *MoveService) Start(ctx context.Context, actor, appID, toHost string) (*
 	if pl.HostID == toHost {
 		return nil, refuse("o destino é o servidor atual")
 	}
+	var old int
+	if err := m.Store.DB.Read.QueryRowContext(ctx, `SELECT COUNT(*) FROM host_moves WHERE app_id = ? AND state = 'awaiting_cleanup'`, appID).Scan(&old); err != nil {
+		return nil, err
+	} else if old > 0 {
+		return nil, refuse("confirme a limpeza da cópia antiga do último movimento antes de mover de novo")
+	}
 	from, err := m.Store.Get(ctx, pl.HostID)
 	if err != nil {
 		return nil, err
@@ -305,25 +311,63 @@ func (m *MoveService) run(ctx context.Context, id, appID string, from, to *Host)
 
 // ConfirmCleanup apaga a pasta antiga no host de origem (depois de o movimento ter sido conferido e confirmado pelo super admin).
 func (m *MoveService) ConfirmCleanup(ctx context.Context, appID string) error {
-	mv, err := m.Latest(ctx, appID)
-	if err != nil {
-		return err
-	}
-	if mv.State != MoveAwaitingCleanup {
+	mv, err := scanMove(m.Store.DB.Read.QueryRowContext(ctx, `SELECT `+moveCols+` FROM host_moves WHERE app_id = ? AND state = 'awaiting_cleanup' ORDER BY started_at DESC, rowid DESC LIMIT 1`, appID))
+	if errors.Is(err, ErrMoveNotFound) {
 		return refuse("não há cópia antiga esperando confirmação")
 	}
-	rt, err := m.Router.RuntimeOfHost(ctx, mv.From)
 	if err != nil {
 		return err
 	}
-	if h, err := m.Store.Get(ctx, mv.From); err == nil && h.State != StateLost {
-		dctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-		defer cancel()
-		if err := rt.RemoveDataDir(dctx, appID); err != nil {
+	return m.cleanOld(ctx, mv)
+}
+
+// CleanupPending apaga as cópias antigas que ainda esperam confirmação quando o ambiente é removido (FR-023): sem isto, os dados
+// de um app ou tenant apagado ficariam para sempre no servidor de origem.
+func (m *MoveService) CleanupPending(ctx context.Context, appID string) error {
+	rows, err := m.Store.DB.Read.QueryContext(ctx, `SELECT `+moveCols+` FROM host_moves WHERE app_id = ? AND state = 'awaiting_cleanup'`, appID)
+	if err != nil {
+		return err
+	}
+	var pending []*MoveView
+	for rows.Next() {
+		var v MoveView
+		if err := rows.Scan(&v.ID, &v.TenantID, &v.AppID, &v.From, &v.To, &v.State, &v.Files, &v.Bytes, &v.CopiedBytes, &v.Error, &v.StartedAt, &v.FinishedAt); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		pending = append(pending, &v)
+	}
+	_ = rows.Close()
+	for _, mv := range pending {
+		if err := m.cleanOld(ctx, mv, true); err != nil {
 			return err
 		}
 	}
-	_, err = m.Store.DB.Write.ExecContext(ctx, `UPDATE host_moves SET state = 'done' WHERE id = ?`, mv.ID)
+	return nil
+}
+
+// cleanOld apaga a pasta e os backups antigos no host de origem, mas só se o ambiente ainda vive no destino do movimento: se a
+// colocação mudou (host perdido e recriado, por exemplo), a pasta da origem pode ser a atual e nada é apagado. A origem é
+// apagada por inteiro quando force é verdadeiro (remoção do app).
+func (m *MoveService) cleanOld(ctx context.Context, mv *MoveView, force ...bool) error {
+	pl, perr := m.Store.PlacementOf(ctx, mv.AppID)
+	stillThere := perr == nil && pl.HostID == mv.To
+	removing := len(force) > 0 && force[0]
+	if h, err := m.Store.Get(ctx, mv.From); err == nil && h.State != StateLost && (stillThere || removing) {
+		rt, err := m.Router.RuntimeOfHost(ctx, mv.From)
+		if err != nil {
+			return err
+		}
+		dctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+		defer cancel()
+		if err := rt.RemoveDataDir(dctx, mv.AppID); err != nil {
+			return err
+		}
+		if err := rt.RemoveAllBackups(dctx, mv.AppID); err != nil {
+			return err
+		}
+	}
+	_, err := m.Store.DB.Write.ExecContext(ctx, `UPDATE host_moves SET state = 'done' WHERE id = ?`, mv.ID)
 	return err
 }
 
@@ -346,10 +390,43 @@ func (m *MoveService) Cancel(ctx context.Context, appID string) error {
 	return nil
 }
 
+// discardInterrupted apaga, em segundo plano e sem insistir, a pasta de preparo que um movimento interrompido deixou no destino
+// (a morte do contêiner auxiliar impede que ele mesmo a limpe).
+func (m *MoveService) discardInterrupted(ctx context.Context) {
+	rows, err := m.Store.DB.Read.QueryContext(ctx, `SELECT app_id, to_host FROM host_moves WHERE state IN ('copying', 'verifying')`)
+	if err != nil {
+		return
+	}
+	type target struct{ app, host string }
+	var list []target
+	for rows.Next() {
+		var t target
+		if rows.Scan(&t.app, &t.host) == nil {
+			list = append(list, t)
+		}
+	}
+	_ = rows.Close()
+	if len(list) == 0 {
+		return
+	}
+	go func() {
+		for _, t := range list {
+			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+			if rt, err := m.Router.RuntimeOfHost(dctx, t.host); err == nil {
+				if mv, ok := rt.(Mover); ok {
+					_ = mv.DiscardImport(dctx, t.app)
+				}
+			}
+			cancel()
+		}
+	}()
+}
+
 // Recover, ao subir a central, encerra como "failed" os movimentos que a reinicialização interrompeu e devolve os ambientes
 // ao estado normal: a pasta de origem nunca foi tocada, então nada se perde.
 func (m *MoveService) Recover(ctx context.Context) error {
 	now := m.Store.now()
+	m.discardInterrupted(ctx)
 	if _, err := m.Store.DB.Write.ExecContext(ctx, `UPDATE host_moves SET state = 'failed', error = 'interrompido', finished_at = ? WHERE state IN ('copying', 'verifying')`, now); err != nil {
 		return err
 	}

@@ -1347,7 +1347,7 @@
   "hosts.lost_reason": "Motivo",
   "hosts.envs_open": "Ambientes",
   "hosts.envs_title": "Ambientes de {name}",
-  "hosts.envs_hint": "Só um ambiente desligado pode ser movido. A cópia é conferida (arquivos e tamanho) antes de o ambiente passar ao novo servidor; a cópia antiga só é apagada quando você confirmar.",
+  "hosts.envs_hint": "Só um ambiente desligado pode ser movido. A cópia é conferida (arquivos e tamanho) antes de o ambiente passar ao novo servidor; a cópia antiga (e os backups dela) só é apagada quando você confirmar.",
   "hosts.move.choose": "Mover para…",
   "hosts.move.to": "Servidor de destino de {name}",
   "hosts.move.action": "Mover",

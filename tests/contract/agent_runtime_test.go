@@ -186,12 +186,12 @@ func TestAgentRejectsInvalidIDsAndBadTokens(t *testing.T) {
 	if _, err := wrong.StatusFull(ctx); !errors.Is(err, agentclient.ErrBadCredentials) {
 		t.Fatalf("token errado = %v", err)
 	}
-	// depois de muitas falhas, a origem é bloqueada (429), até com o token certo
+	// depois de muitas falhas, a origem é bloqueada (429); o token certo continua passando (a central não é trancada para fora)
 	for i := 0; i < 12; i++ {
 		_, _ = wrong.StatusFull(ctx)
 	}
 	req, _ := http.NewRequest("GET", ts.URL+"/v1/status", nil)
-	req.Header.Set("Authorization", "Bearer "+agentToken)
+	req.Header.Set("Authorization", "Bearer outro-token")
 	resp, err := ts.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestAgentWebProxyForwardsHTTPWithOriginalHostAndNeverTheToken(t *testing.T)
 	}
 	// porta inválida
 	r3, _ := http.NewRequest("GET", ts.URL+"/v1/apps/"+app1+"/web/99999/", nil)
-	r3.Header.Set("Authorization", "Bearer "+agentToken)
+	r3.Header.Set("X-Averitor-Token", agentToken)
 	resp3, _ := bad.Do(r3)
 	_ = resp3.Body.Close()
 	if resp3.StatusCode != http.StatusForbidden {

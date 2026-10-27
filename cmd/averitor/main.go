@@ -285,7 +285,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
 			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
 		}}
-	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer}, Queue: queue, Alerts: alertSvc}
+	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}, Queue: queue, Alerts: alertSvc}
 	organizeAPI := &api.OrganizeAPI{Areas: areaSvc, Mover: mover, Deleter: deleter}
 	areaSvc.OnMembersChanged = func(ctx context.Context, orgID, areaID string) {
 		go func() {
@@ -528,6 +528,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Terminal: terminal,
 	}
 	moves := &wshosts.MoveService{Store: hosts.Store, Router: hosts.Router, Ctx: ctx, Log: log, Env: hostMoveEnv{apps: appRepo, backups: backupSvc}}
+	hosts.CleanupOld = moves.CleanupPending
 	if err := moves.Recover(ctx); err != nil {
 		log.Warn("não foi possível recuperar os movimentos de ambientes interrompidos", "err", err)
 	}
@@ -561,7 +562,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}
-		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer}.RemoveDataDir,
+		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}.RemoveDataDir,
 			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}).Hooks()}
 		if accessAPI.Enabled() {
 			opts.Gateway = accessAPI
@@ -660,6 +661,7 @@ type workspaceRemover struct {
 	}
 	backups *backups.Service
 	placer  *wshosts.Placer
+	hosts   *hostsWiring
 }
 
 func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
@@ -667,6 +669,11 @@ func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reaso
 }
 
 func (w workspaceRemover) RemoveDataDir(ctx context.Context, appID string) error {
+	if w.hosts != nil && w.hosts.CleanupOld != nil {
+		if err := w.hosts.CleanupOld(ctx, appID); err != nil {
+			return err
+		}
+	}
 	if err := w.rt.RemoveDataDir(ctx, appID); err != nil {
 		return err
 	}

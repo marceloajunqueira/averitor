@@ -154,9 +154,10 @@ rm -rf "$stage"
 mkdir "$stage"
 trap 'rm -rf "$stage"' EXIT
 tar -x -p --numeric-owner -C "$stage"
-n=$(find "$stage" -type f | wc -l)
-b=$(find "$stage" -type f -exec stat -c %s {} + | awk '{s+=$1} END {print s+0}')
-echo "MANIFEST $n $b"
+# cada arquivo conta uma vez, mesmo com vários nomes (hard links), como o tar da origem os emite
+single=$(find "$stage" -type f -links 1 -printf '%s\n' | awk '{n++; s+=$1} END {print n+0, s+0}')
+multi=$(find "$stage" -type f -links +1 -printf '%i %s\n' | sort -u | awk '{n++; s+=$2} END {print n+0, s+0}')
+echo "MANIFEST $(echo "$single $multi" | awk '{print $1+$3, $2+$4}')"
 trap - EXIT`
 	out, err := c.streamHelper(ctx, []string{"sh", "-c", script, "_", appID}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "MKNOD", "SETGID", "SETUID"}, r)
 	if err != nil {
