@@ -176,3 +176,9 @@ tenants", "tempo até considerar uma movimentação travada"), a decisão está 
 - **Decisão**: textos nos catálogos `pt-BR` e `en-US` (lint existente), medidores com valor numérico e estado em texto (não só cor), foco visível e
   rótulos por tabela, e entrada no teste de acessibilidade (axe) para o menu lateral, a Operação, a lista com medidores e o diálogo de mover tenant, nos
   temas claro e escuro (FR-082).
+
+## Baseline (T002)
+
+Medido em 2026-10-27 antes das mudanças da 006 (`go test ./tests/memory -run 'Hosts|TestAgentStays' -v`): rodada de saúde com 10 hosts falsos ≈ 3 ms, 11 hosts ≈ 4 ms,
+40 hosts ≈ 17 ms (cresce de forma proporcional); agente com RSS de pico ≈ 21 MB (orçamento 50 MB); servidor real com dados semeados, dentro do orçamento de 512 MB
+(`TestServerStaysUnderMemoryBudgetWithSeededDataAndScanning` verde). A suíte Go completa (`go build`, `go vet`, `go test ./...`) estava verde, assim como vitest (75) e Playwright (118).

@@ -21,7 +21,7 @@ func TestHostsMigrationKeepsExistingDataAndIsAdditive(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "0005") {
+		if strings.HasPrefix(e.Name(), "0005") || strings.HasPrefix(e.Name(), "0006") {
 			continue
 		}
 		b, err := fs.ReadFile(migrationsFS, "migrations/"+e.Name())
