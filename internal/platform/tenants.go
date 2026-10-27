@@ -61,6 +61,9 @@ type Tenant struct {
 	AppsStopped   bool    `json:"appsStopped"`
 	CreatedAt     string  `json:"createdAt"`
 	CreatedBy     string  `json:"createdBy,omitempty"`
+	// HostID e HostName são o servidor de ambientes do tenant (o local quando não há outro).
+	HostID   string `json:"hostId"`
+	HostName string `json:"hostName"`
 }
 
 // CreateInput é o que a central informa ao cadastrar um tenant.
@@ -70,6 +73,16 @@ type CreateInput struct {
 	Company     Company
 	PlanID      string
 	AdminEmails []string
+	// HostID é o servidor onde ficam os ambientes do tenant; vazio = o sugerido (maior folga) ou o local.
+	HostID string
+}
+
+// HostChooser escolhe e valida o servidor de um tenant (implementado por wshosts, que este pacote não importa).
+type HostChooser interface {
+	// Suggest devolve o servidor com mais folga entre os que aceitam tenants novos ("" se só há o local).
+	Suggest(ctx context.Context) (string, error)
+	// Valid devolve um erro se o servidor não existe ou não pode receber um tenant novo.
+	Valid(ctx context.Context, hostID string) error
 }
 
 // Hooks ligam o ciclo de vida às partes que vivem fora deste pacote (fila, ambientes, destino de publicação). Todos são
@@ -97,6 +110,10 @@ type Tenants struct {
 	Users   *users.Store // sobre o banco roteado dos tenants
 	Hooks   Hooks
 	Log     *slog.Logger
+	// Servers (opcional) escolhe o servidor do tenant; sem ele os tenants usam o servidor local.
+	Servers HostChooser
+	// Guard (opcional) recusa a operação (ErrTenantMoving) enquanto o tenant está em manutenção por uma movimentação de servidor.
+	Guard func(ctx context.Context, tenantID string) error
 	// Domain é o TENANT_DOMAIN: cada tenant fica em <slug>.<Domain>.
 	Domain string
 	Now    func() time.Time
@@ -143,13 +160,14 @@ func (t *Tenants) reload(ctx context.Context) {
 }
 
 const tenantCols = `t.id, t.slug, t.name, t.state, COALESCE(t.plan_id,''), COALESCE((SELECT h.host FROM tenant_hosts h WHERE h.tenant_id = t.id AND h.kind = 'primary'),''),
-	t.company, t.suspend_reason, COALESCE(t.suspended_at,''), COALESCE(t.removal_due_at,''), t.apps_stopped, t.created_at, t.created_by`
+	t.company, t.suspend_reason, COALESCE(t.suspended_at,''), COALESCE(t.removal_due_at,''), t.apps_stopped, t.created_at, t.created_by,
+	COALESCE(t.host_id,'local'), COALESCE((SELECT w.name FROM workspace_hosts w WHERE w.id = COALESCE(t.host_id,'local')),'')`
 
 func scanTenant(sc interface{ Scan(...any) error }) (*Tenant, error) {
 	var x Tenant
 	var company string
 	var stopped int
-	if err := sc.Scan(&x.ID, &x.Slug, &x.Name, &x.State, &x.PlanID, &x.Host, &company, &x.SuspendReason, &x.SuspendedAt, &x.RemovalDueAt, &stopped, &x.CreatedAt, &x.CreatedBy); err != nil {
+	if err := sc.Scan(&x.ID, &x.Slug, &x.Name, &x.State, &x.PlanID, &x.Host, &company, &x.SuspendReason, &x.SuspendedAt, &x.RemovalDueAt, &stopped, &x.CreatedAt, &x.CreatedBy, &x.HostID, &x.HostName); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(company), &x.Company)
@@ -254,6 +272,10 @@ func (t *Tenants) Create(ctx context.Context, actor string, in CreateInput) (*Te
 	if err != nil {
 		return nil, nil, err
 	}
+	hostID, err := t.pickHost(ctx, in.HostID)
+	if err != nil {
+		return nil, nil, err
+	}
 	id, now := db.NewID(), t.now().UTC().Format(time.RFC3339Nano)
 	company, _ := json.Marshal(in.Company)
 	tx, err := t.Plat.Write.BeginTx(ctx, nil)
@@ -265,8 +287,12 @@ func (t *Tenants) Create(ctx context.Context, actor string, in CreateInput) (*Te
 	if in.PlanID != "" {
 		plan = in.PlanID
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO tenants (id, slug, name, state, company, plan_id, created_at, created_by) VALUES (?, ?, ?, 'provisioning', ?, ?, ?, ?)`,
-		id, slug, name, string(company), plan, now, actor); err != nil {
+	var host any
+	if hostID != "" {
+		host = hostID
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO tenants (id, slug, name, state, company, plan_id, created_at, created_by, host_id) VALUES (?, ?, ?, 'provisioning', ?, ?, ?, ?, ?)`,
+		id, slug, name, string(company), plan, now, actor, host); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return nil, nil, ErrSlugTaken
 		}
@@ -281,7 +307,7 @@ func (t *Tenants) Create(ctx context.Context, actor string, in CreateInput) (*Te
 	if err := tx.Commit(); err != nil {
 		return nil, nil, err
 	}
-	t.record(ctx, actor, "tenant.create", id, "", map[string]any{"slug": slug, "admins": len(emails)})
+	t.record(ctx, actor, "tenant.create", id, "", map[string]any{"slug": slug, "admins": len(emails), "host": hostID})
 
 	var invites []*Invite
 	for _, e := range emails {
@@ -454,4 +480,29 @@ func (t *Tenants) HostList(ctx context.Context, id string) ([]map[string]string,
 		out = append(out, map[string]string{"host": host, "kind": kind, "expiresAt": exp})
 	}
 	return out, rows.Err()
+}
+
+// pickHost valida o servidor pedido ou, sem pedido, usa o sugerido. Sem HostChooser, o tenant usa o servidor local (host_id nulo).
+func (t *Tenants) pickHost(ctx context.Context, requested string) (string, error) {
+	if t.Servers == nil {
+		if requested != "" {
+			return "", ErrHostInvalid
+		}
+		return "", nil
+	}
+	if requested == "" {
+		return t.Servers.Suggest(ctx)
+	}
+	if err := t.Servers.Valid(ctx, requested); err != nil {
+		return "", ErrHostInvalid
+	}
+	return requested, nil
+}
+
+// guard consulta a manutenção do tenant antes de suspender ou remover.
+func (t *Tenants) guard(ctx context.Context, id string) error {
+	if t.Guard == nil {
+		return nil
+	}
+	return t.Guard(ctx, id)
 }

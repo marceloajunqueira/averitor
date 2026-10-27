@@ -40,8 +40,13 @@ func (e *Env) Hooks() platform.Hooks {
 	return platform.Hooks{Seed: e.Seed, Suspend: e.suspend, StopApps: e.stopApps, StartApps: e.startApps, RemoveData: e.removeData}
 }
 
-// suspend cancela a fila do tenant e desliga os ambientes ligados; um ambiente que não desliga não impede os outros.
 func (e *Env) suspend(ctx context.Context, tenantID string) error {
+	return e.StopTenantEnvs(ctx, tenantID, "tenant_suspended")
+}
+
+// StopTenantEnvs cancela a fila do tenant e desliga os ambientes ligados, iniciando ou com erro; um ambiente que não desliga não
+// impede os outros. Serve à suspensão e à movimentação do tenant para outro servidor (reason "tenant_moving").
+func (e *Env) StopTenantEnvs(ctx context.Context, tenantID, reason string) error {
 	if e.Queue != nil {
 		e.Queue.CancelTenant(tenantID)
 	}
@@ -57,7 +62,7 @@ func (e *Env) suspend(ctx context.Context, tenantID string) error {
 		if w.State != apps.StateRunning && w.State != apps.StateStarting && w.State != apps.StateError {
 			continue
 		}
-		if err := e.Workspaces.RequestStop(ctx, tenantID, "", w.AppID, "tenant_suspended"); err != nil {
+		if err := e.Workspaces.RequestStop(ctx, tenantID, "", w.AppID, reason); err != nil {
 			errs = append(errs, fmt.Errorf("desligar o ambiente %s: %w", w.AppID, err))
 		}
 	}

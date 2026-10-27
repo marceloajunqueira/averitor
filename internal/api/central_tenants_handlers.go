@@ -11,6 +11,7 @@ import (
 	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/tenantlimits"
+	"github.com/averitor/averitor/internal/wshosts"
 )
 
 // CentralTenants são as rotas /api/v1/central/tenants/* e /central/audit.
@@ -19,7 +20,9 @@ type CentralTenants struct {
 	Audit   *platform.Audit
 	// Support abre as sessões de suporte (entrada de um super admin no portal de um tenant); nil desliga as rotas.
 	Support *platform.Support
-	Log     *slog.Logger
+	// Moves (opcional, multi-tenant) traz a movimentação de servidor para a lista e o detalhe do tenant.
+	Moves *wshosts.TenantMoveService
+	Log   *slog.Logger
 	// Scheme é "https" ou "http", para montar o link do convite.
 	Scheme string
 }
@@ -105,7 +108,44 @@ func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
 	}
 	from := min((page-1)*size, total)
 	items = items[from:min(from+size, total)]
-	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+	out := make([]tenantItem, len(items))
+	for i, t := range items {
+		out[i].Tenant = t
+	}
+	c.attachMoves(r, out)
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": out, "total": total})
+}
+
+// tenantItem é um tenant da lista da central, com a movimentação de servidor ativa quando há.
+type tenantItem struct {
+	platform.Tenant
+	Move *moveBrief `json:"move,omitempty"`
+}
+
+type moveBrief struct {
+	ID          string `json:"id"`
+	State       string `json:"state"`
+	BytesCopied int64  `json:"bytesCopied"`
+	BytesTotal  int64  `json:"bytesTotal"`
+}
+
+// attachMoves anexa a movimentação ativa (fila, desligando ou copiando) a cada tenant da página, numa só consulta.
+func (c *CentralTenants) attachMoves(r *http.Request, items []tenantItem) {
+	if c.Moves == nil || len(items) == 0 {
+		return
+	}
+	active, err := c.Moves.List(r.Context())
+	if err != nil {
+		c.log().Warn("não foi possível ler as movimentações", "err", err)
+		return
+	}
+	byTenant := map[string]*moveBrief{}
+	for _, m := range active {
+		byTenant[m.TenantID] = &moveBrief{ID: m.ID, State: m.State, BytesCopied: m.BytesCopied, BytesTotal: m.BytesTotal}
+	}
+	for i := range items {
+		items[i].Move = byTenant[items[i].ID]
+	}
 }
 
 type createBody struct {
@@ -114,6 +154,7 @@ type createBody struct {
 	Company     platform.Company `json:"company"`
 	PlanID      string           `json:"planId"`
 	AdminEmails []string         `json:"adminEmails"`
+	HostID      string           `json:"hostId"`
 }
 
 func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +163,7 @@ func (c *CentralTenants) create(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	tn, invites, err := c.Tenants.Create(r.Context(), a.Email, platform.CreateInput{Name: in.Name, Slug: in.Slug, Company: in.Company, PlanID: in.PlanID, AdminEmails: in.AdminEmails})
+	tn, invites, err := c.Tenants.Create(r.Context(), a.Email, platform.CreateInput{Name: in.Name, Slug: in.Slug, Company: in.Company, PlanID: in.PlanID, AdminEmails: in.AdminEmails, HostID: in.HostID})
 	if err != nil {
 		if !isDomainErr(err) {
 			c.log().Warn("falha ao criar o tenant", "err", err)
@@ -159,7 +200,19 @@ func (c *CentralTenants) get(w http.ResponseWriter, r *http.Request) {
 		dto = append(dto, inviteDTO{ID: i.ID, Email: i.Email, ExpiresAt: i.ExpiresAt, UsedAt: i.UsedAt, RevokedAt: i.RevokedAt})
 	}
 	hosts, _ := c.Tenants.HostList(r.Context(), id)
-	apierr.WriteJSON(w, http.StatusOK, map[string]any{"tenant": tn, "admins": admins, "invites": dto, "hosts": hosts})
+	out := map[string]any{"tenant": tn, "admins": admins, "invites": dto, "hosts": hosts}
+	if c.Moves != nil {
+		if mv, err := c.Moves.Latest(r.Context(), id); err == nil {
+			out["move"] = mv
+		}
+		if hist, err := c.Moves.History(r.Context(), id, 5); err == nil {
+			out["moveHistory"] = hist
+		}
+		if mis, err := c.Moves.Misplaced(r.Context(), id); err == nil {
+			out["misplaced"] = mis
+		}
+	}
+	apierr.WriteJSON(w, http.StatusOK, out)
 }
 
 func (c *CentralTenants) patch(w http.ResponseWriter, r *http.Request) {

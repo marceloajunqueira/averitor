@@ -219,6 +219,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	hosts.Placer.PerTenant = multi // no multi-tenant o servidor é do tenant (spec 006)
 	brandSvc := &branding.Service{DB: d}
 	stepDeps := &provisioning.StepDeps{
 		Providers: registry, Conns: connSvc, Runtime: hosts.Router, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
@@ -545,8 +546,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		log.Warn("não foi possível recuperar os movimentos de ambientes interrompidos", "err", err)
 	}
 	hostsAPI := &api.HostsAPI{
-		Svc:   &wshosts.Service{Store: hosts.Store, Router: hosts.Router, Sealer: rt.Keyring.Platform(), AIUpstream: cfg.AIProxyPublicURL},
-		Audit: &platform.Audit{DB: rt.Plat}, Alerts: hosts.Alerts, Moves: moves,
+		PerTenant: multi,
+		Svc:       &wshosts.Service{Store: hosts.Store, Router: hosts.Router, Sealer: rt.Keyring.Platform(), AIUpstream: cfg.AIProxyPublicURL},
+		Audit:     &platform.Audit{DB: rt.Plat}, Alerts: hosts.Alerts, Moves: moves,
 		Names: func(ctx context.Context, tenantID, appID string) (string, string) {
 			var tn string
 			_ = rt.Plat.Read.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, tenantID).Scan(&tn)
@@ -574,8 +576,33 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}
-		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}.RemoveDataDir,
-			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}).Hooks()}
+		life := &tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}.RemoveDataDir,
+			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}
+		tenantMoves := &wshosts.TenantMoveService{Store: hosts.Store, Router: hosts.Router, Log: log, Moves: moves, Env: tenantMoveEnv{life: life, apps: appRepo},
+			Audit: func(ctx context.Context, action, tenantID string, details map[string]any) {
+				_ = (&platform.Audit{DB: rt.Plat}).Record(ctx, platform.AuditEvent{Actor: "sistema", Action: action, TenantID: tenantID, TargetType: "tenant", TargetID: tenantID, Details: details})
+			}}
+		if err := tenantMoves.Recover(ctx); err != nil {
+			log.Warn("não foi possível recuperar as movimentações de tenant interrompidas", "err", err)
+		}
+		go tenantMoves.Run(ctx)
+		hooks := life.Hooks()
+		removeData := hooks.RemoveData
+		hooks.RemoveData = func(ctx context.Context, tenantID string) error { // a cópia antiga de um tenant movido sai junto com o tenant
+			if err := removeData(ctx, tenantID); err != nil {
+				return err
+			}
+			return tenantMoves.CleanupPending(ctx, tenantID)
+		}
+		opts := centralOptions{Support: support, Hooks: hooks, Moves: tenantMoves, Servers: wshosts.TenantHosts{Store: hosts.Store},
+			Guard: func(ctx context.Context, tenantID string) error {
+				if moving, err := hosts.Store.TenantMoving(ctx, tenantID); err != nil {
+					return err
+				} else if moving {
+					return platform.ErrTenantMoving
+				}
+				return nil
+			}}
 		if accessAPI.Enabled() {
 			opts.Gateway = accessAPI
 		}
@@ -663,6 +690,23 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	log.Info("averitor encerrado")
 	return nil
+}
+
+// tenantMoveEnv liga a movimentação do tenant ao desligamento ordenado dos ambientes e ao nome dos apps.
+type tenantMoveEnv struct {
+	life *tenantlife.Env
+	apps *apps.Repo
+}
+
+func (e tenantMoveEnv) StopTenantEnvs(ctx context.Context, tenantID string) error {
+	return e.life.StopTenantEnvs(orgctx.With(ctx, tenantID), tenantID, "tenant_moving")
+}
+
+func (e tenantMoveEnv) AppName(ctx context.Context, tenantID, appID string) string {
+	if app, err := e.apps.Get(orgctx.With(ctx, tenantID), tenantID, appID); err == nil {
+		return app.Name
+	}
+	return ""
 }
 
 // workspaceRemover junta o desligamento (serviço de ambientes) e a remoção do diretório (cliente Docker).

@@ -38,6 +38,8 @@ type View struct {
 	Environments  int    `json:"environments"`
 	Running       int    `json:"running"`
 	CheckedAt     string `json:"checkedAt,omitempty"`
+	// Tenants são os tenants que usam este servidor (só no multi-tenant).
+	Tenants []TenantOnHost `json:"tenants,omitempty"`
 }
 
 // ViewOf monta a visão de um host com os totais das colocações.
@@ -98,7 +100,11 @@ func (s *Service) view(ctx context.Context, h *Host) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return ViewOf(h, envs, running, mem.Int64, disk.Int64), nil
+	v := ViewOf(h, envs, running, mem.Int64, disk.Int64)
+	if v.Tenants, err = s.Store.TenantsOf(ctx, h.ID); err != nil {
+		return View{}, err
+	}
+	return v, nil
 }
 
 // refreshLocal lê a capacidade do servidor local quando ainda não há leitura recente (a verificação de saúde a mantém atualizada).

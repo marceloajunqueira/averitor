@@ -16,6 +16,7 @@ import (
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
 	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/wshosts"
 )
 
 // centralParts são as peças do host da central que o resto do arranque precisa: o roteador e os tenants (ciclo de vida).
@@ -35,6 +36,11 @@ type centralOptions struct {
 	Support *platform.Support
 	// Gateway é o acesso aos apps (rotas internas do gateway); nil quando o gateway não está configurado.
 	Gateway *api.AppAccessAPI
+	// Moves, Servers e Guard são o servidor por tenant (spec 006): movimentação do tenant, escolha do servidor e recusa de suspender e
+	// remover durante a manutenção; nil quando o multi-tenant não tem esse recurso.
+	Moves   *wshosts.TenantMoveService
+	Servers platform.HostChooser
+	Guard   func(ctx context.Context, tenantID string) error
 }
 
 // buildCentral monta o roteador do host da central (super admins, login próprio, tenants, auditoria) sobre o platform.db.
@@ -52,7 +58,7 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 		},
 	}
 	tenants := &platform.Tenants{
-		Plat: rt.Plat, Pool: rt.Pool, Domain: cfg.TenantDomain, Audit: audit, Hosts: rt.Hosts, Log: log, Hooks: opt.Hooks,
+		Plat: rt.Plat, Pool: rt.Pool, Domain: cfg.TenantDomain, Audit: audit, Hosts: rt.Hosts, Log: log, Hooks: opt.Hooks, Servers: opt.Servers, Guard: opt.Guard,
 		Slugs:   &platform.Slugs{DB: rt.Plat, CentralHost: centralHost},
 		Invites: &platform.Invites{DB: rt.Plat},
 		Users:   users.New(rt.DB),
@@ -61,13 +67,16 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 	if strings.HasPrefix(strings.ToLower(cfg.PublicURL), "http://") {
 		scheme = "http"
 	}
-	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Support: opt.Support, Log: log, Scheme: scheme}
+	ct := &api.CentralTenants{Tenants: tenants, Audit: audit, Support: opt.Support, Log: log, Scheme: scheme, Moves: opt.Moves}
 	mounts := []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount}
 	if opt.Ops != nil {
 		mounts = append(mounts, opt.Ops.Mount)
 	}
 	if opt.Hosts != nil {
 		mounts = append(mounts, opt.Hosts.Mount)
+	}
+	if opt.Moves != nil {
+		mounts = append(mounts, (&api.CentralMoves{Moves: opt.Moves, Tenants: tenants}).Mount)
 	}
 	deps := api.CentralDeps{
 		Log: log, PublicURL: cfg.PublicURL, Login: login, Admins: admins, Audit: audit,

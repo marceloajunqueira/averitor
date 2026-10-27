@@ -17,6 +17,9 @@ func (t *Tenants) Suspend(ctx context.Context, actor, id, reason string) error {
 	if tn.State != StateActive {
 		return ErrStateInvalid
 	}
+	if err := t.guard(ctx, id); err != nil {
+		return err
+	}
 	now := t.now().UTC().Format(time.RFC3339Nano)
 	res, err := t.Plat.Write.ExecContext(ctx,
 		`UPDATE tenants SET state = 'suspended', suspend_reason = ?, suspended_at = ?, apps_stopped = 0 WHERE id = ? AND state = 'active'`, reason, now, id)

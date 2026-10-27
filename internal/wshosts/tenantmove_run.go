@@ -145,6 +145,7 @@ func (s *TenantMoveService) process(parent context.Context, id string) {
 		s.abort(parent, mv, ctx, "não foi possível trocar o servidor do tenant: "+safeReason(err))
 		return
 	}
+	s.audit(ctx, "tenant.move.done", mv.TenantID, map[string]any{"from": mv.From, "to": mv.To, "apps": mv.AppsTotal})
 	s.log().Info("tenant movido; a cópia antiga espera a confirmação", "tenant", mv.TenantID, "de", mv.From, "para", mv.To)
 }
 
@@ -308,6 +309,9 @@ func (s *TenantMoveService) abort(parent context.Context, mv *TenantMove, ctx co
 	_, _ = s.Store.DB.Write.ExecContext(bg, `UPDATE tenant_move_apps SET state = ? WHERE move_id = ? AND state IN ('pending', 'copying', 'copied')`, appState, mv.ID)
 	_, _ = s.Store.DB.Write.ExecContext(bg, `UPDATE host_placements SET state = 'placed', updated_at = ? WHERE tenant_id = ? AND state = 'moving'`, now, mv.TenantID)
 	_, _ = s.Store.DB.Write.ExecContext(bg, `UPDATE tenant_moves SET state = ?, error = ?, finished_at = ? WHERE id = ?`, state, truncate(why, 300), now, mv.ID)
+	if state == TMFailed {
+		s.audit(bg, "tenant.move.fail", mv.TenantID, map[string]any{"from": mv.From, "to": mv.To, "reason": truncate(why, 200)})
+	}
 	s.log().Warn("movimentação do tenant encerrada sem trocar de servidor", "tenant", mv.TenantID, "estado", state, "motivo", why)
 }
 

@@ -19,6 +19,9 @@ type HostsAPI struct {
 	Audit  *platform.Audit
 	Alerts *platform.Alerts
 	Moves  *wshosts.MoveService
+	// PerTenant (multi-tenant) faz do servidor uma escolha do tenant: o movimento e as regras por ambiente deixam de existir
+	// (409 host.per_tenant_only) e o tenant inteiro é movido por /central/tenants/{id}/move.
+	PerTenant bool
 	// Names (opcional) devolve o nome do app e do tenant para as listas da operação.
 	Names func(ctx context.Context, tenantID, appID string) (appName, tenantName string)
 }
@@ -36,14 +39,24 @@ func (a *HostsAPI) Mount(mux *http.ServeMux, guard func(http.Handler) http.Handl
 	mux.Handle("POST /api/v1/platform/hosts/{id}/lost", h(a.lost))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/credentials", h(a.credentials))
 	mux.Handle("GET /api/v1/platform/hosts/{id}/environments", h(a.environments))
-	mux.Handle("GET /api/v1/platform/environments/{appId}/move", h(a.getMove))
-	mux.Handle("POST /api/v1/platform/environments/{appId}/move", h(a.startMove))
-	mux.Handle("POST /api/v1/platform/environments/{appId}/move/confirm-cleanup", h(a.confirmMove))
-	mux.Handle("POST /api/v1/platform/environments/{appId}/move/cancel", h(a.cancelMove))
-	mux.Handle("GET /api/v1/platform/tenants/{tenantId}/hosts", h(a.getRules))
-	mux.Handle("PUT /api/v1/platform/tenants/{tenantId}/hosts", h(a.putRules))
+	mux.Handle("GET /api/v1/platform/environments/{appId}/move", a.perEnv(h, a.getMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move", a.perEnv(h, a.startMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move/confirm-cleanup", a.perEnv(h, a.confirmMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move/cancel", a.perEnv(h, a.cancelMove))
+	mux.Handle("GET /api/v1/platform/tenants/{tenantId}/hosts", a.perEnv(h, a.getRules))
+	mux.Handle("PUT /api/v1/platform/tenants/{tenantId}/hosts", a.perEnv(h, a.putRules))
 	mux.Handle("GET /api/v1/platform/alerts", h(a.alerts))
 	mux.Handle("POST /api/v1/platform/alerts/{id}/read", h(a.alertRead))
+}
+
+// perEnv liga uma rota por ambiente; no multi-tenant ela responde que o servidor é do tenant.
+func (a *HostsAPI) perEnv(h func(http.HandlerFunc) http.Handler, f http.HandlerFunc) http.Handler {
+	if !a.PerTenant {
+		return h(f)
+	}
+	return h(func(w http.ResponseWriter, _ *http.Request) {
+		apierr.Write(w, apierr.Conflict("host.per_tenant_only", nil))
+	})
 }
 
 // MountStandalone adapta Mount às rotas do tenant único (guarda Platform).
@@ -84,6 +97,8 @@ func hostError(err error) error {
 		return apierr.BadRequest("host.bad_state", nil)
 	case errors.Is(err, wshosts.ErrHasPlacements):
 		return apierr.Conflict("host.has_environments", nil)
+	case errors.Is(err, wshosts.ErrHasTenants):
+		return apierr.Conflict("host.has_tenants", nil)
 	case errors.Is(err, wshosts.ErrLocalFixed):
 		return apierr.Conflict("host.local_fixed", nil)
 	case errors.Is(err, wshosts.ErrIsLost):

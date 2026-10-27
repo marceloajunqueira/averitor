@@ -37,8 +37,10 @@ var (
 	ErrBadState      = errors.New("host.bad_state")
 	ErrLimitRange    = errors.New("host.limit_range")
 	ErrHasPlacements = errors.New("host.has_environments")
-	ErrLocalFixed    = errors.New("host.local_fixed")
-	ErrIsLost        = errors.New("host.lost")
+	// ErrHasTenants: o servidor é o servidor de algum tenant e só pode ser removido depois de mover os tenants.
+	ErrHasTenants = errors.New("host.has_tenants")
+	ErrLocalFixed = errors.New("host.local_fixed")
+	ErrIsLost     = errors.New("host.lost")
 )
 
 // Host é um servidor com Docker onde ambientes rodam.
@@ -324,6 +326,12 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	}
 	if n > 0 {
 		return ErrHasPlacements
+	}
+	if err := s.DB.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM tenants WHERE host_id = ? AND state != 'removed'`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrHasTenants
 	}
 	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	if err != nil {

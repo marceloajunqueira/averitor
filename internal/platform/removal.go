@@ -75,6 +75,9 @@ func (t *Tenants) Remove(ctx context.Context, actor, id, confirm, reason string)
 	if NormalizeSlug(confirm) != tn.Slug {
 		return ErrConfirmMismatch
 	}
+	if err := t.guard(ctx, id); err != nil {
+		return err
+	}
 	now := t.now().UTC()
 	due := now.Add(time.Duration(IntSetting(ctx, t.Plat, SettingRemovalDays)) * 24 * time.Hour)
 	if _, err := t.Plat.Write.ExecContext(ctx,

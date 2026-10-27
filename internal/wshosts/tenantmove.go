@@ -52,9 +52,10 @@ type HostRef struct {
 
 // MisplacedApp é um app cujo ambiente está fora do servidor do tenant (colocação mista).
 type MisplacedApp struct {
-	AppID   string `json:"appId"`
-	AppName string `json:"appName"`
-	HostID  string `json:"hostId"`
+	AppID    string `json:"appId"`
+	AppName  string `json:"appName"`
+	HostID   string `json:"hostId"`
+	HostName string `json:"hostName,omitempty"`
 }
 
 // MovePreview é o resumo mostrado antes de confirmar a movimentação.
@@ -114,6 +115,8 @@ type TenantMoveService struct {
 	Store  *Store
 	Router *Router
 	Env    TenantMoveEnv
+	// Audit (opcional) registra o fim de uma movimentação feita pelo worker (tenant.move.done|fail).
+	Audit func(ctx context.Context, action, tenantID string, details map[string]any)
 	// Moves limpa as cópias antigas (as linhas host_moves criadas na troca).
 	Moves *MoveService
 	Log   *slog.Logger
@@ -337,7 +340,7 @@ func (s *TenantMoveService) Preview(ctx context.Context, tenantID, toHost string
 			if s.Env != nil {
 				name = s.Env.AppName(ctx, tenantID, p.AppID)
 			}
-			pv.Misplaced = append(pv.Misplaced, MisplacedApp{AppID: p.AppID, AppName: name, HostID: p.HostID})
+			pv.Misplaced = append(pv.Misplaced, MisplacedApp{AppID: p.AppID, AppName: name, HostID: p.HostID, HostName: s.hostRef(ctx, p.HostID).Name})
 		}
 	}
 	pv.NeedBytes = pv.DataBytes + pv.BackupBytes
@@ -453,6 +456,39 @@ func (s *TenantMoveService) Latest(ctx context.Context, tenantID string) (*Tenan
 	return s.fill(ctx, m)
 }
 
+// History devolve as últimas movimentações do tenant, da mais recente para a mais antiga.
+func (s *TenantMoveService) History(ctx context.Context, tenantID string, n int) ([]TenantMove, error) {
+	rows, err := s.Store.DB.Read.QueryContext(ctx, `SELECT `+tmCols+` FROM tenant_moves WHERE tenant_id = ? ORDER BY queued_at DESC, rowid DESC LIMIT ?`, tenantID, n)
+	if err != nil {
+		return nil, err
+	}
+	var list []*TenantMove
+	for rows.Next() {
+		m, err := scanTenantMove(rows)
+		if err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		list = append(list, m)
+	}
+	_ = rows.Close()
+	out := make([]TenantMove, 0, len(list))
+	for _, m := range list {
+		f, err := s.fill(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *f)
+	}
+	return out, nil
+}
+
+func (s *TenantMoveService) audit(ctx context.Context, action, tenantID string, details map[string]any) {
+	if s.Audit != nil {
+		s.Audit(ctx, action, tenantID, details)
+	}
+}
+
 // List devolve as movimentações ativas e na fila de toda a central, na ordem de execução.
 func (s *TenantMoveService) List(ctx context.Context) ([]TenantMove, error) {
 	rows, err := s.Store.DB.Read.QueryContext(ctx, `SELECT `+tmCols+` FROM tenant_moves WHERE state IN ('queued', 'stopping', 'copying') ORDER BY (state = 'queued'), queued_at, rowid`)
@@ -528,7 +564,7 @@ func (s *TenantMoveService) Misplaced(ctx context.Context, tenantID string) ([]M
 			if s.Env != nil {
 				name = s.Env.AppName(ctx, tenantID, p.AppID)
 			}
-			out = append(out, MisplacedApp{AppID: p.AppID, AppName: name, HostID: p.HostID})
+			out = append(out, MisplacedApp{AppID: p.AppID, AppName: name, HostID: p.HostID, HostName: s.hostRef(ctx, p.HostID).Name})
 		}
 	}
 	return out, nil
