@@ -21,6 +21,8 @@ type moveEnv struct {
 	store   *wshosts.Store
 	a, b    *wshosts.Host
 	fa, fb  *wshoststest.Fake
+	local   *wshoststest.Fake
+	router  *wshosts.Router
 	stopped bool
 	busy    bool
 	tarData []byte
@@ -55,7 +57,8 @@ func newMoveEnv(t *testing.T) *moveEnv {
 	_ = store.EnsureLocal(ctx)
 	fa, fb := wshoststest.New(), wshoststest.New()
 	rts := map[string]wshosts.HostRuntime{}
-	router := &wshosts.Router{Store: store, Local: wshoststest.New(), Dial: func(h *wshosts.Host) (wshosts.HostRuntime, error) { return rts[h.Name], nil }}
+	local := wshoststest.New()
+	router := &wshosts.Router{Store: store, Local: local, Dial: func(h *wshosts.Host) (wshosts.HostRuntime, error) { return rts[h.Name], nil }}
 	mk := func(name string, f *wshoststest.Fake) *wshosts.Host {
 		h := &wshosts.Host{Name: name}
 		if err := store.Create(ctx, h); err != nil {
@@ -66,7 +69,7 @@ func newMoveEnv(t *testing.T) *moveEnv {
 		rts[name] = f
 		return h
 	}
-	e := &moveEnv{t: t, store: store, fa: fa, fb: fb, stopped: true, tarData: tarOf()}
+	e := &moveEnv{t: t, store: store, fa: fa, fb: fb, local: local, router: router, stopped: true, tarData: tarOf()}
 	e.a, e.b = mk("a", fa), mk("b", fb)
 	if _, err := plat.Write.Exec(`INSERT INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, running, placed_at, updated_at) VALUES ('t1', ?, ?, ?, ?, 0, 'x', 'x')`, app, e.a.ID, g, 5*g); err != nil {
 		t.Fatal(err)

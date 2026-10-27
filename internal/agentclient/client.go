@@ -178,6 +178,21 @@ func (c *Client) StatusFull(ctx context.Context) (*agentwire.Status, error) {
 	return &st, nil
 }
 
+// SupportsCopyKind diz se o agente copia também a pasta de backups (feature copy-kind); um agente antigo só copia os dados e a
+// movimentação do tenant inteiro não pode começar com ele.
+func (c *Client) SupportsCopyKind(ctx context.Context) (bool, error) {
+	st, err := c.StatusFull(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, f := range st.Features {
+		if f == agentwire.FeatureCopyKind {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Ping confere que o agente responde e que o Docker dele está de pé.
 func (c *Client) Ping(ctx context.Context) error {
 	st, err := c.StatusFull(ctx)

@@ -51,6 +51,9 @@ type Placer struct {
 	Runtime func(hostID string) (HostRuntime, error)
 	Alert   AlertFunc
 	Log     *slog.Logger
+	// PerTenant liga a colocação por tenant (multi-tenant, spec 006): todos os ambientes de um tenant ficam no servidor dele
+	// (tenants.host_id; nulo = local) e nunca em outro. Desligado (standalone), vale a escolha por ambiente da 005.
+	PerTenant bool
 
 	mu sync.Mutex // as escolhas são serializadas: a reserva de uma já vale para a seguinte
 }
@@ -155,6 +158,24 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 		}
 	}
 
+	// colocação por tenant: movimentação em andamento recusa tudo, e o servidor do tenant é o único candidato
+	tenantHost := ""
+	if p.PerTenant {
+		if moving, err := tenantMovingQ(ctx, tx, req.TenantID); err != nil {
+			return nil, err
+		} else if moving {
+			return nil, &MovingError{}
+		}
+		var h sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT host_id FROM tenants WHERE id = ?`, req.TenantID).Scan(&h); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		tenantHost = LocalID
+		if h.Valid && h.String != "" {
+			tenantHost = h.String
+		}
+	}
+
 	// já colocado: volta ao mesmo host
 	if cur, err := scanPlacement(tx.QueryRowContext(ctx, placementSelect+` WHERE app_id = ?`, req.AppID)); err == nil {
 		h := byID[cur.HostID]
@@ -198,6 +219,16 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 	if err != nil {
 		return nil, err
 	}
+	if p.PerTenant { // o servidor do tenant substitui as regras permitir/exclusivo da 005
+		allow, exclusive = map[string]bool{}, map[string]map[string]bool{}
+		th := byID[tenantHost]
+		if th == nil {
+			return nil, fmt.Errorf("o servidor %s do tenant não existe mais", tenantHost)
+		}
+		if err := p.tenantHostRefusal(ctx, th, req); err != nil {
+			return nil, err
+		}
+	}
 	type cand struct {
 		h        *Host
 		headroom int64
@@ -206,7 +237,7 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 	var cands []cand
 	var why string
 	for _, h := range hosts {
-		if excluded[h.ID] || !eligible(h) {
+		if excluded[h.ID] || (p.PerTenant && h.ID != tenantHost) || (!p.PerTenant && !eligible(h)) {
 			continue
 		}
 		if len(allow) > 0 && !allow[h.ID] {
@@ -256,6 +287,36 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 		return nil, err
 	}
 	return &Placement{TenantID: req.TenantID, AppID: req.AppID, HostID: chosen.ID, MemBytes: req.MemBytes, DiskBytes: req.DiskBytes, CPUMillis: req.CPUMillis, PendingSince: now, State: "placed", Fresh: true}, nil
+}
+
+// tenantHostRefusal diz por que o servidor do tenant não pode receber um ambiente agora, com o erro que a 005 já trata: perdido,
+// indisponível, desativado ou com agente incompatível. "Esvaziando" e "disponível" aceitam (esvaziar só impede novos tenants).
+func (p *Placer) tenantHostRefusal(ctx context.Context, h *Host, req PlaceRequest) error {
+	switch {
+	case h.State == StateLost:
+		return &LostError{HostID: h.ID}
+	case h.UnreachableSince != "":
+		return &HostUnavailableError{HostID: h.ID}
+	case h.State == StateDisabled:
+		p.alert(ctx, "host_no_capacity", "high", "alert.host_no_capacity", map[string]any{"tenant": req.TenantID})
+		return &NoCapacityError{Reason: "o servidor do tenant está desativado"}
+	case h.Kind == KindRemote && (h.APIVersion < MinAPIVersion || h.APIVersion > APIVersion):
+		p.alert(ctx, "host_incompatible", "high", "alert.host_incompatible", map[string]any{"host": h.Name})
+		return &NoCapacityError{Reason: "o agente do servidor do tenant é de uma versão incompatível"}
+	}
+	return nil
+}
+
+// tenantMovingQ diz se o tenant tem uma movimentação de servidor na fila ou em andamento (manutenção do tenant).
+func tenantMovingQ(ctx context.Context, q queryer, tenantID string) (bool, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT COUNT(1) FROM tenant_moves WHERE tenant_id = ? AND state IN ('queued', 'stopping', 'copying')`, tenantID).Scan(&n)
+	return n > 0, err
+}
+
+// TenantMoving é a única consulta de "tenant em manutenção": usada pela colocação, pela suspensão e remoção do tenant e pela criação de apps.
+func (s *Store) TenantMoving(ctx context.Context, tenantID string) (bool, error) {
+	return tenantMovingQ(ctx, s.DB.Read, tenantID)
 }
 
 // eligible diz se o host pode receber um ambiente novo: disponível, alcançável e com versão compatível do agente.

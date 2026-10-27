@@ -48,7 +48,7 @@ type Fake struct {
 func New() *Fake {
 	return &Fake{
 		Started: map[string]docker.StartSpec{}, Running: map[string]bool{}, Files: map[string]map[string][]byte{},
-		Backups: map[string]map[string]docker.BackupFile{}, DataDirs: map[string]bool{}, Images: map[string]bool{}, Data: map[string][]byte{},
+		Backups: map[string]map[string]docker.BackupFile{}, DataDirs: map[string]bool{}, Images: map[string]bool{}, Data: map[string][]byte{}, BackupData: map[string][]byte{},
 		Info: docker.Status{DockerVersion: "27.0", DockerID: "DOCKER-FAKE", Arch: "amd64", MemTotal: 16 << 30, MemAvailable: 12 << 30, DiskTotal: 200 << 30, DiskFree: 150 << 30},
 	}
 }
@@ -341,6 +341,7 @@ func (f *Fake) RemoveAllBackups(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.Backups, id)
+	delete(f.BackupData, id)
 	return nil
 }
 
