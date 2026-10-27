@@ -561,8 +561,16 @@ a chave real nunca chega ao host.
 1. Instale Docker (e o Coolify, ou outro proxy reverso com HTTPS).
 2. Em **Operação → Servidores → Adicionar servidor** (ou na central, em **Servidores**), informe o nome e a URL HTTPS do agente.
    A tela mostra o **token uma única vez** e as variáveis prontas.
-3. No host, suba [compose.agent.yaml](compose.agent.yaml) com `AGENT_TOKEN`, `AI_UPSTREAM` (o `AI_PROXY_PUBLIC_URL` da central),
-   `IMAGE` e `WORKSPACE_IMAGE` (as mesmas versões da central). Aponte o domínio do agente (*Domains*, porta `8091`). Nunca use `ports:`.
+3. No host, suba [compose.agent.yaml](compose.agent.yaml) com `AGENT_TOKEN`, `AGENT_ALLOW_CIDR`, `AI_UPSTREAM` (o `AI_PROXY_PUBLIC_URL` da
+   central) e `WORKSPACE_IMAGE` (a mesma da central, publicada no ghcr.io e **pública**, ou construída à mão no host). Aponte o domínio do agente
+   (*Domains*, porta `8091`). Nunca use `ports:`. O compose **constrói** a imagem do Averitor a partir do repositório (como o da central), então a
+   versão do agente é sempre a do código implantado.
+   **Com repositório privado (Coolify + deploy key):** (a) no Coolify do host, *Keys & Tokens → Private Keys → Add* (gere uma chave) e copie a
+   chave **pública**; (b) no GitHub, repositório → *Settings → Deploy keys → Add deploy key*, cole a pública, **sem** marcar escrita; (c) no
+   Coolify, *Project → New Resource → Private Repository (with Deploy Key)*, escolha a chave, informe `git@github.com:DONO/averitor.git`, branch
+   `main`, *Build Pack* **Docker Compose** e *Docker Compose Location* `/deploy/compose.agent.yaml`; (d) preencha as variáveis na tela do recurso;
+   (e) no serviço `agent`, em *Domains*, informe `https://host1.exemplo.com.br:8091`; (f) **Deploy** e confira nos logs "agente ouvindo".
+   O DNS do domínio precisa apontar para o servidor antes (o Traefik emite o certificado sozinho).
 4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**.
 
 **Recomendações de segurança:**

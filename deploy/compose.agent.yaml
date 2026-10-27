@@ -15,12 +15,18 @@
 #                Traefik). Sem ele, qualquer par privado vale como proxy; defina-o se a rede privada ou a rede do Docker (onde rodam os
 #                ambientes) não for de confiança, para que ninguém fora do proxy possa forjar a origem da central.
 #   AI_UPSTREAM  endereço HTTPS do proxy de IA da central (por exemplo https://ai.exemplo.com.br); sem ele os ambientes ficam sem IA.
-#   IMAGE        imagem do Averitor (a mesma versão da central, ou compatível), por exemplo ghcr.io/marceloajunqueira/averitor:latest.
+#   IMAGE        nome da imagem do Averitor (padrão averitor:latest, construída aqui a partir do repositório, como no compose da central;
+#                nenhum fluxo publica a imagem principal no ghcr.io). Para usar uma imagem já publicada, defina IMAGE e remova o bloco build.
+#   BUILD_CONTEXT / DOCKERFILE  (opcionais) contexto e Dockerfile do build; no Coolify o padrão (raiz do repositório e deploy/Dockerfile) serve.
 #   WORKSPACE_IMAGE  imagem do ambiente de edição (a mesma da central).
 
 services:
   agent:
-    image: ${IMAGE:-ghcr.io/marceloajunqueira/averitor:latest}
+    # Constrói a imagem a partir do repositório (versão sempre igual à da central, que usa o mesmo Dockerfile).
+    build:
+      context: ${BUILD_CONTEXT:-.}
+      dockerfile: ${DOCKERFILE:-deploy/Dockerfile}
+    image: ${IMAGE:-averitor:latest}
     command: ["agent"]
     restart: unless-stopped
     depends_on: [docker-proxy]
