@@ -704,7 +704,8 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err != nil {
 		return fail(err)
 	}
-	agentsMD := WithTestRules(baseMD, lang)
+	limits := ResourceLimits{MemoryMB: res.MemoryMB, CPUs: res.CPUs, DiskMB: res.DiskMB}
+	agentsMD := WithTestRules(baseMD, lang, limits)
 	var agentFiles []AgentFile
 	if spec.IsChat() {
 		ai, key, has, err := s.agentKey(ctx, orgID, app)
@@ -714,7 +715,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		if reason, ok := CheckAgentKey(spec, &ai, has); !ok {
 			return fail(agentIncompatible(reason))
 		}
-		agentsMD = ComposeAgentsMD(baseMD, lang)
+		agentsMD = ComposeAgentsMD(baseMD, lang, limits)
 		if s.AIProxy != nil && has {
 			if err := viaProxy(); err != nil {
 				return fail(err)

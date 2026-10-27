@@ -59,3 +59,26 @@ func TestTestRulesAreInEveryAgentsMDAfterTheRecipeText(t *testing.T) {
 		}
 	}
 }
+
+// O AGENTS.md traz os limites reais do ambiente, dentro da seção de memória e disco e antes do apêndice.
+func TestAgentsMDStatesTheEnvironmentsRealLimits(t *testing.T) {
+	lim := ResourceLimits{MemoryMB: 3072, CPUs: 1.5, DiskMB: 5120}
+	for lang, want := range map[string][]string{
+		"pt-BR": {"3072 MB de memória", "1.5 CPU(s)", "5120 MB de disco"},
+		"en-US": {"3072 MB of memory", "1.5 CPU(s)", "5120 MB of disk"},
+	} {
+		code := WithTestRules("# Receita\n", lang, lim)
+		chat := ComposeAgentsMD("# Receita\n", lang, lim)
+		for _, w := range want {
+			if !strings.Contains(code, w) || !strings.Contains(chat, w) {
+				t.Errorf("%s: faltou %q", lang, w)
+			}
+		}
+		if strings.Index(chat, want[0]) > strings.Index(chat, "last-save.txt") {
+			t.Errorf("%s: os limites vêm antes do apêndice", lang)
+		}
+		if strings.Contains(WithTestRules("# Receita\n", lang), "{memory}") || strings.Contains(WithTestRules("# Receita\n", lang), "MB de memória") {
+			t.Errorf("%s: sem limites informados a seção não os cita", lang)
+		}
+	}
+}
