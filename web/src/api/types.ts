@@ -1,3 +1,4 @@
+import type { QuotaUsage } from '../central/api';
 export interface Area {
   id: string;
   name: string;
@@ -298,8 +299,8 @@ export interface WorkspaceOps {
 export interface Operations {
   running: number;
   max: number;
-  /** memBytes e cpuMillis são do processo do Averitor; os campos host*, do servidor inteiro. */
-  server: {
+  /** memBytes e cpuMillis são do processo do Averitor; os campos host*, do servidor inteiro. Ausente no multi-tenant. */
+  server?: {
     memBytes: number;
     cpuMillis: number;
     hostTotalBytes: number;
@@ -309,6 +310,8 @@ export interface Operations {
     hostDiskTotalBytes: number;
     hostDiskUsedBytes: number;
   };
+  /** Cota e consumo do tenant (só no multi-tenant, no lugar do servidor). */
+  quota?: { hasLimits: boolean; usage: QuotaUsage };
   workspaces: WorkspaceOps[];
 }
 

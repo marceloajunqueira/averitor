@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
+import '../components/QuotaCard';
 import { icon, type IconName } from '../components/icons';
 import { meter, meterStyles } from '../components/meter';
 import { filterSelect, iconButton, pageStyles } from '../components/ui';
@@ -274,34 +275,37 @@ export class OperationsPage extends LitElement {
     const wsMem = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.memBytes : 0), 0);
     const wsCpu = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.cpuMillis : 0), 0);
     const wsDisk = o.workspaces.reduce((n, w) => n + w.diskBytes, 0);
-    const cores = o.server.hostCpus > 0 ? o.server.hostCpus : 1;
+    const srv = o.server;
+    const cores = srv && srv.hostCpus > 0 ? srv.hostCpus : 1;
     return html`
       <div class="page-head"><h1>${t('operations.title')}</h1></div>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="panels">
-        <section class="panel" aria-label=${t('operations.server')}>
+        ${srv
+          ? html`<section class="panel" aria-label=${t('operations.server')}>
           <h2>${t('operations.server')}</h2>
           ${this.row(
             'memory',
             t('operations.ws.mem'),
-            o.server.hostTotalBytes > 0
-              ? `${gb(o.server.hostUsedBytes)} / ${gb(o.server.hostTotalBytes)} GB`
-              : mb(o.server.memBytes),
+            srv.hostTotalBytes > 0
+              ? `${gb(srv.hostUsedBytes)} / ${gb(srv.hostTotalBytes)} GB`
+              : mb(srv.memBytes),
           )}
-          ${this.row('speed', t('operations.ws.cpu'), pct(o.server.hostCpus > 0 ? o.server.hostCpuPercent : o.server.cpuMillis / 10))}
+          ${this.row('speed', t('operations.ws.cpu'), pct(srv.hostCpus > 0 ? srv.hostCpuPercent : srv.cpuMillis / 10))}
           ${
-            o.server.hostDiskTotalBytes > 0
+            srv.hostDiskTotalBytes > 0
               ? this.row(
                   'disk',
                   t('operations.ws.disk'),
-                  `${gb(o.server.hostDiskUsedBytes)} / ${gb(o.server.hostDiskTotalBytes)} GB`,
+                  `${gb(srv.hostDiskUsedBytes)} / ${gb(srv.hostDiskTotalBytes)} GB`,
                 )
               : nothing
           }
           <div class="note">
-            ${t('operations.stat.averitor', { mem: mb(o.server.memBytes), cpu: pct(o.server.cpuMillis / (cores * 10)) })}
+            ${t('operations.stat.averitor', { mem: mb(srv.memBytes), cpu: pct(srv.cpuMillis / (cores * 10)) })}
           </div>
-        </section>
+        </section>`
+          : nothing}
         <section class="panel" aria-label=${t('operations.workspaces')}>
           <h2>${t('operations.workspaces')}</h2>
           ${this.row('play', t('operations.stat.running'), `${o.running}/${o.max}`)}
@@ -320,6 +324,7 @@ export class OperationsPage extends LitElement {
           )}
         </section>
       </div>
+      ${o.quota ? html`<quota-card .usage=${o.quota.usage}></quota-card>` : nothing}
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
       ${
         o.workspaces.length > 1

@@ -358,6 +358,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	imageAPI := &api.ImageUpdateAPI{Svc: imageSvc}
 	aiUsageAPI := &api.AIUsageAPI{DB: d, Enabled: cfg.AIProxy}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
+	if multi { // no multi-tenant a Operação do tenant mostra a cota, nunca o servidor (spec 006)
+		opsAPI.Quota = func(ctx context.Context, tenantID string) (*tenantlimits.View, bool) {
+			v, err := limitsStore.View(ctx, tenantID)
+			return v, err == nil
+		}
+	}
 	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: hosts.Router.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
 	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}

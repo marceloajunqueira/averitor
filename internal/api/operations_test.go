@@ -10,6 +10,7 @@ import (
 	"github.com/averitor/averitor/internal/alerts"
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/tenantlimits"
 )
 
 func TestAlertsEndpointsAndUnreadCounter(t *testing.T) {
@@ -143,5 +144,62 @@ func TestAuditEndpointFiltersAndIsAdminOnly(t *testing.T) {
 	}
 	if bad := e.call("GET", "/api/v1/audit?from=ontem", e.admin, nil); bad.Code != http.StatusBadRequest {
 		t.Fatalf("from inválido = %d", bad.Code)
+	}
+}
+
+func TestOperationsInMultiTenantShowsTheQuotaAndNeverTheServer(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	max := int64(3)
+	view := &tenantlimits.View{HasLimits: true, Limits: tenantlimits.Limits{MaxRunning: &max}, Running: tenantlimits.Item{Used: 2, Limit: &max, Band: 0}}
+	e.ops.Quota = func(_ context.Context, tenantID string) (*tenantlimits.View, bool) {
+		if tenantID != e.org {
+			t.Errorf("a cota é do tenant da requisição: %s", tenantID)
+		}
+		return view, true
+	}
+	rr := e.call("GET", "/api/v1/operations", e.admin, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("operações = %d %s", rr.Code, rr.Body)
+	}
+	body := rr.Body.String()
+	for _, leak := range []string{`"server"`, "hostTotalBytes", "hostCpu", "hostDisk", "memBytes\":90"} {
+		if strings.Contains(body, leak) {
+			t.Fatalf("o multi-tenant não pode trazer dados do servidor (%s): %s", leak, body)
+		}
+	}
+	type quotaBody struct {
+		Quota *struct {
+			HasLimits bool `json:"hasLimits"`
+			Usage     struct {
+				Running struct {
+					Used  int64  `json:"used"`
+					Limit *int64 `json:"limit"`
+				} `json:"running"`
+			} `json:"usage"`
+		} `json:"quota"`
+	}
+	out := decodeJSON[quotaBody](t, rr)
+	if out.Quota == nil || !out.Quota.HasLimits || out.Quota.Usage.Running.Used != 2 || *out.Quota.Usage.Running.Limit != 3 {
+		t.Fatalf("quota = %s", body)
+	}
+
+	// sem limite definido: hasLimits=false e o consumo continua
+	e.ops.Quota = func(context.Context, string) (*tenantlimits.View, bool) { return &tenantlimits.View{}, true }
+	if rr := e.call("GET", "/api/v1/operations", e.admin, nil); !strings.Contains(rr.Body.String(), `"hasLimits":false`) || strings.Contains(rr.Body.String(), `"server"`) {
+		t.Fatalf("sem limites = %s", rr.Body)
+	}
+}
+
+func TestOperationsStandaloneKeepsTheServerCardAndHasNoQuota(t *testing.T) {
+	e := newAdminEnv(t, fakeValidator{})
+	rr := e.call("GET", "/api/v1/operations", e.admin, nil)
+	body := rr.Body.String()
+	for _, want := range []string{`"server":{`, `"hostTotalBytes":`, `"hostCpus":8`, `"running":0`, `"workspaces":[`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("a resposta do standalone mudou: falta %s em %s", want, body)
+		}
+	}
+	if strings.Contains(body, `"quota"`) {
+		t.Fatalf("o standalone não tem cota: %s", body)
 	}
 }

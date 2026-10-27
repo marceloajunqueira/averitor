@@ -192,14 +192,14 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 
 ### Tests for User Story 5 (escrever primeiro; devem falhar)
 
-- [ ] T070 [P] [US5] Test: `internal/api/operations_handlers_test.go` — com `OperationsAPI.Quota` definido (multi-tenant) a resposta **omite** `server` e traz `quota{hasLimits, usage}` (`hasLimits=false` sem limites); sem `Quota` (standalone) a resposta é **idêntica à atual** (comparação com o JSON de referência, com `server` e sem `quota`)
-- [ ] T071 [P] [US5] Test: `tests/integration/tenant_no_server_leak_test.go` — como admin e como user de um tenant num servidor remoto de nome reconhecível, percorrer as rotas `/api/v1/` de operação, apps, editor, alertas, auditoria e avisos e garantir que **nem o nome, nem o id, nem o endereço** do servidor aparecem em nenhuma resposta (SC-006)
-- [ ] T072 [P] [US5] Test: e2e `tests/e2e/tenant_operations_quota.spec.ts` — Operação do tenant (multi-tenant): só ambientes do tenant, card de cota com usado/limite/disponível, "sem limite" sem cota, nenhum card de servidor; standalone mantém o card do servidor
+- [X] T070 [P] [US5] Test: `internal/api/operations_handlers_test.go` — com `OperationsAPI.Quota` definido (multi-tenant) a resposta **omite** `server` e traz `quota{hasLimits, usage}` (`hasLimits=false` sem limites); sem `Quota` (standalone) a resposta é **idêntica à atual** (comparação com o JSON de referência, com `server` e sem `quota`)
+- [X] T071 [P] [US5] Test: `tests/integration/tenant_no_server_leak_test.go` — como admin e como user de um tenant num servidor remoto de nome reconhecível, percorrer as rotas `/api/v1/` de operação, apps, editor, alertas, auditoria e avisos e garantir que **nem o nome, nem o id, nem o endereço** do servidor aparecem em nenhuma resposta (SC-006)
+- [X] T072 [P] [US5] Test: e2e `tests/e2e/tenant_operations_quota.spec.ts` — Operação do tenant (multi-tenant): só ambientes do tenant, card de cota com usado/limite/disponível, "sem limite" sem cota, nenhum card de servidor; standalone mantém o card do servidor
 
 ### Implementation for User Story 5
 
-- [ ] T073 [US5] `internal/api/operations_handlers.go`: campo `Quota func(ctx, tenantID) (*tenantlimits.View, bool)` e a resposta com `quota`; com `Quota` definido, `server` é omitido; `cmd/averitor/main.go` liga `Quota` a `tenantlimits.Store.View` **somente** no multi-tenant; as T070 e T071 passam
-- [ ] T074 [US5] `web/src/pages/OperationsPage.ts` e `web/src/api/types.ts`: com `quota` presente, esconder o card do servidor e mostrar o `QuotaCard` (T050); sem `quota`, a tela fica idêntica; textos nos dois catálogos; a T072 passa
+- [X] T073 [US5] `internal/api/operations_handlers.go`: campo `Quota func(ctx, tenantID) (*tenantlimits.View, bool)` e a resposta com `quota`; com `Quota` definido, `server` é omitido; `cmd/averitor/main.go` liga `Quota` a `tenantlimits.Store.View` **somente** no multi-tenant; as T070 e T071 passam
+- [X] T074 [US5] `web/src/pages/OperationsPage.ts` e `web/src/api/types.ts`: com `quota` presente, esconder o card do servidor e mostrar o `QuotaCard` (T050); sem `quota`, a tela fica idêntica; textos nos dois catálogos; a T072 passa
 
 **Checkpoint**: US5 entregue; depende da US2 (`QuotaCard` e `View`).
 

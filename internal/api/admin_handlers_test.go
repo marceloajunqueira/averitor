@@ -38,6 +38,7 @@ type fakeValidator struct{ err error }
 func (f fakeValidator) Validate(context.Context, aikeys.AI, string) error { return f.err }
 
 type adminEnv struct {
+	ops *OperationsAPI // a operação do tenant, para os testes trocarem a cota e o servidor
 	h      http.Handler
 	admin  *http.Cookie
 	user   *http.Cookie
@@ -122,6 +123,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 		HostCPU:    func() (float64, int, error) { return 37.5, 8, nil },
 		HostDisk:   func() (uint64, uint64, error) { return 500 << 30, 180 << 30, nil }}
 
+	e.ops = opapi
 	e.h = Router(Deps{
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Apps: e.apps, Settings: set,
 		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount, usageapi.Mount},

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/averitor/averitor/internal/metrics"
 	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/settings"
+	"github.com/averitor/averitor/internal/tenantlimits"
 	"github.com/averitor/averitor/internal/workspaces"
 )
 
@@ -35,6 +37,9 @@ type OperationsAPI struct {
 	DataDir string
 	// HostDisk devolve o tamanho total e o espaço em uso do disco; padrão: o de DataDir.
 	HostDisk func() (total, used uint64, err error)
+	// Quota (opcional, só no multi-tenant) devolve a cota e o consumo do tenant. Com ele definido, a resposta traz `quota` e omite
+	// `server`: quem usa o produto num tenant nunca vê dados do servidor (spec 006, FR-019).
+	Quota func(ctx context.Context, tenantID string) (*tenantlimits.View, bool)
 }
 
 // Mount registra as rotas.
@@ -68,8 +73,15 @@ type workspaceOps struct {
 type operationsResponse struct {
 	Running    int            `json:"running"`
 	Max        int            `json:"max"`
-	Server     serverOps      `json:"server"`
+	Server     *serverOps     `json:"server,omitempty"`
+	Quota      *quotaOps      `json:"quota,omitempty"`
 	Workspaces []workspaceOps `json:"workspaces"`
+}
+
+// quotaOps é a cota do tenant na Operação: hasLimits=false quando nenhum limite está definido (a tela mostra o consumo e "sem limite").
+type quotaOps struct {
+	HasLimits bool               `json:"hasLimits"`
+	Usage     *tenantlimits.View `json:"usage"`
 }
 
 // serverOps: memBytes e cpuMillis são do processo do Averitor; hostTotalBytes e hostUsedBytes, do servidor inteiro.
@@ -107,35 +119,19 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := operationsResponse{Max: st.MaxRunning, Workspaces: []workspaceOps{}}
-	resp.Server.MemBytes, resp.Server.CPUMillis, _, _, err = metrics.Latest(ctx, a.DB, "server", "")
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	hostMem := a.HostMemory
-	if hostMem == nil {
-		hostMem = metrics.ReadHostMemory
-	}
-	if total, avail, err := hostMem(); err == nil && total > 0 {
-		resp.Server.HostTotalBytes, resp.Server.HostUsedBytes = int64(total), int64(total-min(avail, total))
-	}
-	hostCPU := a.HostCPU
-	if hostCPU == nil {
-		hostCPU = sharedHostCPU.Percent
-	}
-	if pct, cores, err := hostCPU(); err == nil && cores > 0 {
-		resp.Server.HostCPUPercent, resp.Server.HostCPUs = pct, cores
-	}
-	hostDisk := a.HostDisk
-	if hostDisk == nil {
-		path := a.DataDir
-		if path == "" {
-			path = "/"
+	if a.Quota != nil {
+		if v, ok := a.Quota(ctx, org); ok && v != nil {
+			resp.Quota = &quotaOps{HasLimits: v.HasLimits, Usage: v}
+		} else {
+			resp.Quota = &quotaOps{Usage: &tenantlimits.View{}}
 		}
-		hostDisk = func() (uint64, uint64, error) { return metrics.ReadDisk(path) }
-	}
-	if total, used, err := hostDisk(); err == nil && total > 0 {
-		resp.Server.HostDiskTotalBytes, resp.Server.HostDiskUsedBytes = int64(total), int64(used)
+	} else {
+		srv, err := a.serverOps(ctx)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		resp.Server = srv
 	}
 	for _, ws := range wss {
 		app, err := a.Apps.Get(ctx, org, ws.AppID)
@@ -177,6 +173,42 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		resp.Workspaces = append(resp.Workspaces, row)
 	}
 	apierr.WriteJSON(w, http.StatusOK, resp)
+}
+
+// serverOps lê o servidor compartilhado (standalone): o processo do Averitor e a máquina inteira.
+func (a *OperationsAPI) serverOps(ctx context.Context) (*serverOps, error) {
+	var srv serverOps
+	var err error
+	srv.MemBytes, srv.CPUMillis, _, _, err = metrics.Latest(ctx, a.DB, "server", "")
+	if err != nil {
+		return nil, err
+	}
+	hostMem := a.HostMemory
+	if hostMem == nil {
+		hostMem = metrics.ReadHostMemory
+	}
+	if total, avail, err := hostMem(); err == nil && total > 0 {
+		srv.HostTotalBytes, srv.HostUsedBytes = int64(total), int64(total-min(avail, total))
+	}
+	hostCPU := a.HostCPU
+	if hostCPU == nil {
+		hostCPU = sharedHostCPU.Percent
+	}
+	if pct, cores, err := hostCPU(); err == nil && cores > 0 {
+		srv.HostCPUPercent, srv.HostCPUs = pct, cores
+	}
+	hostDisk := a.HostDisk
+	if hostDisk == nil {
+		path := a.DataDir
+		if path == "" {
+			path = "/"
+		}
+		hostDisk = func() (uint64, uint64, error) { return metrics.ReadDisk(path) }
+	}
+	if total, used, err := hostDisk(); err == nil && total > 0 {
+		srv.HostDiskTotalBytes, srv.HostDiskUsedBytes = int64(total), int64(used)
+	}
+	return &srv, nil
 }
 
 func (a *OperationsAPI) history(w http.ResponseWriter, r *http.Request) {
