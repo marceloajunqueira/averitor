@@ -265,3 +265,25 @@ func TestHostsAPIAlertsListAndRead(t *testing.T) {
 		t.Fatalf("depois de ler: %v", out)
 	}
 }
+
+func TestHostsAPITenantRulesAreStoredAuditedAndValidated(t *testing.T) {
+	e := newHostsEnv(t, nil)
+	_, out := e.call("POST", "/api/v1/platform/hosts", map[string]any{"name": "dedicado", "address": "https://d.example.com"})
+	id := out["host"].(map[string]any)["id"].(string)
+
+	rr, rules := e.call("PUT", "/api/v1/platform/tenants/t1/hosts", map[string]any{"allow": []string{id}, "exclusive": []string{id}})
+	if rr.Code != 200 || len(rules["allow"].([]any)) != 1 || len(rules["exclusive"].([]any)) != 1 {
+		t.Fatalf("PUT = %d %s", rr.Code, rr.Body)
+	}
+	_, rules = e.call("GET", "/api/v1/platform/tenants/t1/hosts", nil)
+	if rules["tenantId"] != "t1" || len(rules["allow"].([]any)) != 1 {
+		t.Fatalf("GET = %v", rules)
+	}
+	if rr, _ := e.call("PUT", "/api/v1/platform/tenants/t1/hosts", map[string]any{"allow": []string{"nao-existe"}}); rr.Code != http.StatusNotFound {
+		t.Fatalf("host inexistente = %d", rr.Code)
+	}
+	rows, _ := e.audit.List(context.Background(), platform.AuditQuery{Action: "host.rules", Limit: 10})
+	if len(rows) != 1 || rows[0].TenantID != "t1" {
+		t.Fatalf("auditoria = %+v", rows)
+	}
+}

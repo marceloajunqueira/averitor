@@ -1329,5 +1329,11 @@
   "error.host.unavailable": "O servidor deste ambiente não está respondendo agora. Tente de novo em instantes.",
   "workspace.state.unavailable": "Indisponível",
   "workspace.state.lost": "Perdido",
-  "error.host.not_lost": "Este ambiente não está em um servidor perdido."
+  "error.host.not_lost": "Este ambiente não está em um servidor perdido.",
+  "hosts.rules.title": "Servidores de ambientes deste tenant",
+  "hosts.rules.hint": "Sem marcação, o tenant usa qualquer servidor disponível. \"Pode usar\" restringe os ambientes novos aos marcados; \"Exclusivo\" reserva o servidor a este tenant. Os ambientes que já existem continuam onde estão.",
+  "hosts.rules.allow": "Pode usar",
+  "hosts.rules.exclusive": "Exclusivo",
+  "hosts.rules.outside": "{n} ambiente(s) deste tenant estão em servidores fora dessa regra e continuam onde estão.",
+  "hosts.rules.saved": "Regras salvas."
 }

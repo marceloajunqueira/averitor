@@ -1329,5 +1329,11 @@
   "error.host.unavailable": "This workspace's server is not responding right now. Try again in a moment.",
   "workspace.state.unavailable": "Unavailable",
   "workspace.state.lost": "Lost",
-  "error.host.not_lost": "This workspace is not on a lost server."
+  "error.host.not_lost": "This workspace is not on a lost server.",
+  "hosts.rules.title": "Workspace servers for this tenant",
+  "hosts.rules.hint": "With nothing checked, the tenant uses any available server. \"Can use\" limits new workspaces to the checked ones; \"Exclusive\" reserves the server for this tenant. Existing workspaces stay where they are.",
+  "hosts.rules.allow": "Can use",
+  "hosts.rules.exclusive": "Exclusive",
+  "hosts.rules.outside": "{n} workspace(s) of this tenant are on servers outside this rule and stay where they are.",
+  "hosts.rules.saved": "Rules saved."
 }

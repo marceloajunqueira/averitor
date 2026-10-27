@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
+import '../components/TenantHostsRules';
 import { dialog, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, type RemovalSummary, type TenantDetail } from './api';
@@ -335,6 +336,7 @@ export class CentralTenantPage extends LitElement {
           )}
         </ul>
       </div>
+      <tenant-hosts-rules .tenantId=${tn.id}></tenant-hosts-rules>
       ${this.renderDialog()}
     `;
   }

@@ -30,6 +30,8 @@ func (a *HostsAPI) Mount(mux *http.ServeMux, guard func(http.Handler) http.Handl
 	mux.Handle("POST /api/v1/platform/hosts/{id}/test", h(a.test))
 	mux.Handle("PUT /api/v1/platform/hosts/{id}/state", h(a.setState))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/credentials", h(a.credentials))
+	mux.Handle("GET /api/v1/platform/tenants/{tenantId}/hosts", h(a.getRules))
+	mux.Handle("PUT /api/v1/platform/tenants/{tenantId}/hosts", h(a.putRules))
 	mux.Handle("GET /api/v1/platform/alerts", h(a.alerts))
 	mux.Handle("POST /api/v1/platform/alerts/{id}/read", h(a.alertRead))
 }
@@ -243,4 +245,39 @@ func (a *HostsAPI) alertRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *HostsAPI) getRules(w http.ResponseWriter, r *http.Request) {
+	rules, err := a.Svc.Store.RulesOf(r.Context(), r.PathValue("tenantId"))
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, rules)
+}
+
+// putRules grava os hosts permitidos e os exclusivos do tenant; vale só para colocações novas e nunca move nem desliga nada.
+func (a *HostsAPI) putRules(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Allow     []string `json:"allow"`
+		Exclusive []string `json:"exclusive"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	tenant := r.PathValue("tenantId")
+	if err := a.Svc.Store.SetRules(r.Context(), tenant, in.Allow, in.Exclusive); err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	if a.Audit != nil {
+		_ = a.Audit.Record(r.Context(), platform.AuditEvent{Actor: hostActor(r), Action: "host.rules", TenantID: tenant, TargetType: "tenant", TargetID: tenant,
+			Details: map[string]any{"allow": len(in.Allow), "exclusive": len(in.Exclusive)}})
+	}
+	rules, err := a.Svc.Store.RulesOf(r.Context(), tenant)
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, rules)
 }

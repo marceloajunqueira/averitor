@@ -63,6 +63,13 @@ export interface PlatformAlert {
   readAt?: string;
 }
 
+export interface TenantHostRules {
+  tenantId: string;
+  allow: string[];
+  exclusive: string[];
+  outside: { appId: string; hostId: string }[];
+}
+
 const base = '/api/v1/platform';
 const enc = encodeURIComponent;
 
@@ -77,6 +84,9 @@ export const hostsApi = {
   setState: (id: string, state: 'available' | 'disabled' | 'draining') =>
     put<HostView>(`${base}/hosts/${enc(id)}/state`, { state }),
   credentials: (id: string) => post<{ install: InstallInfo }>(`${base}/hosts/${enc(id)}/credentials`),
+  rules: (tenantId: string) => get<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`),
+  saveRules: (tenantId: string, body: { allow: string[]; exclusive: string[] }) =>
+    put<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`, body),
   alerts: (unread = false) => get<{ alerts: PlatformAlert[] }>(`${base}/alerts${unread ? '?unread=true' : ''}`),
   readAlert: (id: string) => post<void>(`${base}/alerts/${enc(id)}/read`),
 };
