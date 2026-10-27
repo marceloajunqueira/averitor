@@ -7,6 +7,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 
 - Produção: veja [deploy/README.md](deploy/README.md) (`deploy/compose.coolify.yaml`).
 - Multi-tenant (central de super admins e um subdomínio por tenant): [deploy/README.md](deploy/README.md) ("Instalar em multi-tenant") e o roteiro de teste [docs/roteiro-multi-tenant.md](docs/roteiro-multi-tenant.md).
+- Vários servidores de ambientes (agente `averitor agent`, `deploy/compose.agent.yaml`): [deploy/README.md](deploy/README.md) ("Hosts de ambientes").
 - Teste local: `./run.sh` (sobe o Averitor com um login de teste, `cmd/devidp`; porta 8081). Exige Docker.
 - Build: `make build` (frontend + binário em `bin/averitor`); imagens: `make image`.
 
@@ -25,7 +26,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, `BOOTSTRAP_TOKEN`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
 `OIDC_CLIENT_SECRET`, `PROVISION_CONCURRENCY`, `START_CONCURRENCY`, `STOP_CONCURRENCY`, `DATA_DIR`, `DATA_HOST_PATH`,
 `DOCKER_HOST`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `ENABLE_AGENTS`, `WORKSPACE_UID`, `AI_PROXY`, as do multi-tenant (`AVERITOR_MODE`, `TENANT_DOMAIN`, `SUPER_ADMIN_EMAILS`, `TENANT_DB_OPEN`, `PORTAL_UPSTREAM`) e as do gateway
-(`GATEWAY_*`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`). Significado de cada uma em [deploy/README.md](deploy/README.md).
+(`GATEWAY_*`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`), hosts de ambientes (`AI_PROXY_PUBLIC_URL`, `HOSTS_*`; no agente `AGENT_TOKEN`, `AI_UPSTREAM`, `AGENT_LISTEN`, `AI_FORWARD_ADDR`). Significado de cada uma em [deploy/README.md](deploy/README.md).
 
 ## Estrutura
 
@@ -36,7 +37,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 | `web/` | Frontend (embutido no binário) |
 | `workspace-image/` | Imagem e entrypoints do ambiente de edição |
 | `deploy/` | Dockerfile e composes de instalação |
-| `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes), 004 (multi-tenant e central) |
+| `specs/` | Especificações 001 (plataforma), 002 (gestão da publicação), 003 (agentes), 004 (multi-tenant e central), 005 (hosts de ambientes) |
 | `tests/` | `contract`, `integration`, `e2e`, `memory`, `remote` (contra uma instância instalada) |
 | `docs/` | Requisitos, manual de uso, integrações e guias técnicos |
 

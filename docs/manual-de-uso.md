@@ -54,6 +54,22 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 - Defina quem pode acessar o app publicado e, se permitido, libere a gestão aos membros da área.
 - É possível republicar, reiniciar ou voltar à versão anterior; a **Auditoria** lista envios e publicações.
 
+## Servidores de ambientes (admin da plataforma)
+
+Quando houver mais de um servidor para os ambientes, a tela **Servidores** (menu de administração) lista cada um com estado,
+memória e disco (usados, reservados e limite) e quantos ambientes tem.
+
+1. **Adicionar servidor**: informe o nome e o endereço HTTPS do agente. Guarde o token mostrado (só aparece uma vez) e
+   siga o passo a passo de [deploy/README.md](../deploy/README.md) ("Hosts de ambientes") no servidor novo.
+2. **Testar conexão** confere Docker, arquitetura, memória, disco, imagem e permissões; só depois o botão **Ativar** funciona.
+3. Os ambientes novos vão sozinhos ao servidor com mais folga; quem edita não vê nem escolhe o servidor.
+4. **Esvaziar** impede novos ambientes no servidor (nada é movido sozinho). Em **Ambientes**, escolha **Mover para…** num
+   ambiente desligado: a cópia é conferida e a cópia antiga só some quando você clicar em **Apagar a cópia antiga**.
+5. Se um servidor não responde, ele aparece como indisponível, um alerta é gerado e ele volta sozinho quando responder.
+   Se nunca mais voltar, use **Declarar perdido** (digite o nome e o motivo); depois, em **Apps**, **Recriar ambiente vazio**.
+   Só o que já estava no repositório Git é recuperado.
+6. No central, a tela do tenant tem as regras **permitir** (só em certos servidores) e **exclusivo** (servidor só dele).
+
 ## Dúvidas comuns
 
 **O ambiente não abre / mostra "o ambiente encerrou logo ao iniciar".** O contêiner morreu. Tente abrir de novo
@@ -77,5 +93,9 @@ webhook `…/hooks/repo/<provedor>/<id do app>` nas configurações do repositó
 as filas e o consumo de memória, CPU e disco de cada app (com barras) no painel **Operação**.
 
 **Não consigo abrir um app.** Confira se você pertence à área do app e se outra pessoa já não está com o ambiente.
+
+**O ambiente aparece "indisponível".** O servidor onde ele roda não está respondendo; os outros ambientes seguem normais.
+Aguarde: ao voltar, o ambiente volta sozinho. Se aparecer "perdido", o admin precisa recriá-lo (o que não foi enviado ao
+Git é perdido).
 
 **Perdi o acesso ao login.** Use o `BOOTSTRAP_TOKEN` (veja "Primeiro acesso").

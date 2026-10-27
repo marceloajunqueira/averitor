@@ -42,6 +42,13 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     do ambiente, sem baixar outro navegador. O comando de testes comuns roda sem pedir aprovação na política segura.
 15. **Agentes de conversa**: Zoo Code, GitHub Copilot e OpenCode (opt-in com `ENABLE_AGENTS`); uso visível e
     controlável pelo admin.
+16. **Hosts de ambientes (spec 005)**: os ambientes de edição podem rodar em vários servidores Docker além do local; o
+    super admin (central) ou o admin do standalone cadastra, testa, ativa, esvazia, remove ou declara perdido cada
+    servidor. A colocação é automática, por capacidade (memória reservada e disco, com trava de segurança por host,
+    padrão 90%), invisível a quem edita. Regras por tenant (permitir ou exclusivo). Um host fora do ar não derruba
+    os outros nem o painel; ambientes de um host perdido são recriados vazios a partir do Git. Backups ficam no host do
+    ambiente. Mover um ambiente desligado entre hosts é uma cópia conferida, com limpeza só após confirmação.
+    Sem host remoto cadastrado, o comportamento é o de sempre.
 
 **Regras e casos especiais**
 - Só um usuário detém o ambiente por vez (bloqueio com carência); abrir é recusado a quem não tem acesso à área.
@@ -62,6 +69,9 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
   algumas centenas de MB: a memória padrão de 2048 MB comporta o editor, o app e um teste no navegador.
 - Ambiente por app: rede própria, sem socket do Docker, sem `--privileged`, capacidades reduzidas, sem swap, limite
   de processos, memória e CPU vindos da Receita.
+- Host remoto: agente `averitor agent` (menos de 50 MB), API HTTPS com token por host, sem acesso direto ao Docker; a
+  central aguenta 10 hosts (e aceita mais) dentro do orçamento de 512 MB; o proxy de IA é alcançado por HTTPS
+  (`AI_PROXY_PUBLIC_URL`), sem a chave real no host.
 - Banco SQLite (pool de leitura e escrita); dados em `DATA_DIR` (backup: veja [deploy/README.md](../deploy/README.md)).
 - Provedores externos atrás de `RepoProvider` e `Publisher`, com erros de código estável e sem segredo em logs
   ([providers.md](providers.md)).

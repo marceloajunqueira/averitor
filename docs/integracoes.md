@@ -13,6 +13,7 @@ Nunca grave valores de segredo no código nem neste arquivo: só os nomes das va
 | Modelo de IA | Agente nos ambientes | API compatível com OpenAI (endereço, modelo, chave) | **Chaves de IA** (UI) |
 | Docker | Ambientes de edição | `docker-socket-proxy` (sem o socket direto) | `DOCKER_HOST`, `DATA_HOST_PATH`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_UID` |
 | Cloudflare Access (opcional) | Acesso aos apps publicados, no lugar do gateway | Token de API (*Access: Apps and Policies → Edit*) e ID da conta; opcionalmente a lista de domínios de e-mail da opção "Aberto para o domínio" | **Integrações → Acesso aos apps** (UI) |
+| Hosts de ambientes (opcional) | Rodar ambientes em outros servidores Docker | Agente `averitor agent` por HTTPS, com token por host (cifrado na central com `SECRET_KEY`); o agente encaminha a IA ao proxy da central com a credencial do ambiente | Central: `AI_PROXY_PUBLIC_URL`, `HOSTS_HEALTH_INTERVAL`, `HOSTS_FAIL_THRESHOLD`, `HOSTS_RECONCILE_INTERVAL`, `HOSTS_WORKERS`, `SERVER_PROTECT_PERCENT`; agente: `AGENT_TOKEN`, `AI_UPSTREAM`, `AGENT_LISTEN`, `AI_FORWARD_ADDR`, `DOCKER_HOST`, `WORKSPACE_IMAGE` |
 | Gateway (opcional) | Acesso aos apps publicados | Token e chave compartilhados | `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_*` |
 
 Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
@@ -27,6 +28,12 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 - O Averitor deve ficar abaixo de 512 MB; Docker só pelo proxy.
 
 ## Falhas comuns
+
+- **Host "indisponível" logo após cadastrar**: confira o domínio do agente (HTTPS válido, porta 8091), o `AGENT_TOKEN` igual ao
+  mostrado e o proxy do host repassando WebSocket. **Testar conexão** mostra qual verificação falhou.
+- **Host recusa novos ambientes ("versão incompatível")**: atualize a imagem do agente para a versão da central.
+- **Ambiente remoto sem IA**: `AI_UPSTREAM` do agente deve ser o `AI_PROXY_PUBLIC_URL` da central (domínio no Coolify, porta 8090).
+- **Muitos "token inválido"**: o agente bloqueia a origem por 1 minuto após 10 erros; corrija o token em **Credenciais**.
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|

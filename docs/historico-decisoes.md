@@ -134,3 +134,26 @@ Opcionais: `AI_PROXY`, `AI_PROXY_ADDR`, `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_C
 
 `README.md`, `docs/requisitos.md`, `docs/manual-de-uso.md`, `docs/integracoes.md` (criados em 2026-10-19), além dos
 arquivos anteriores de `docs/` e das specs em `specs/`.
+
+## Spec 004 — estado detalhado em 2026-10-26 (movido do MEMORY.md)
+
+- **Publicado:** bancos por tenant + `platform.db`, migração do legado, chaves por tenant, modo standalone, **proxy de IA** atrás de
+  `AI_PROXY=1` (consumo por app/pessoa/chave/minuto, diagnóstico de 429, cache do DeepSeek via preço de leitura), correção do OpenCode
+  (`attachment`/`modalities`/`cost`).
+- **Feito, ainda não publicado (commits locais após `4416d5b`): o modo multi-tenant sobe de verdade.** `platform.Boot` + `bootMulti`
+  (migração com falha vira `migration_failed` sem derrubar os outros); `cmd/averitor/main.go` escolhe central ou tenant pelo Host
+  (`api.HostDispatch`), tarefas por tenant (`RegisterPerTenant` + `platform.JobRecorder`/`job_runs`), `Runtime.PublicURL/SecretKey/HookKeys`
+  por tenant (login, webhooks, GitHub App; o tenant vindo do standalone aceita também a chave antiga nos webhooks), contexto do tenant em
+  tudo que roda em segundo plano, snapshot do gateway unido (`gatewayFetch`; rota com `Console` = portal do tenant; `PORTAL_UPSTREAM`
+  opcional), proxy de IA por prefixo de tenant, `GET /api/v1/central/jobs`, **sessão de suporte** (ticket 120 s, vence em 30 min parado/4 h;
+  usuário virtual `kind='support'`; auditoria `via_support`; botão na central), `convert-to-multi-tenant` liberado (`MultiTenantSupported=true`).
+  Conversão **encerra as sessões** (cookie é por host): todos entram de novo.
+- **Compose:** `AVERITOR_MODE` e `TENANT_DOMAIN` com padrão `auto` (o Coolify trata variável em branco como obrigatória), `AI_PROXY` padrão `0`.
+- **Testes reais:** `tests/memory/multi_tenant_boot_test.go` sobe o binário (Docker imitado): isolamento, convite, suporte, suspensão,
+  tarefas por tenant e conversão de uma instalação legada. **Não testado:** Docker/Coolify/OIDC/DNS reais — roteiro em
+  [docs/roteiro-multi-tenant.md](docs/roteiro-multi-tenant.md).
+- **Falta (fatia seguinte):** limites/planos/vigia 98% (T092–T104), fila justa (T086–T091), operação global com tela (T079–T085), cota de IA da
+  plataforma (T108–T120), backup/exportação por tenant e tela de jobs (T121–T132), assistente de conversão na web (T135/T136),
+  relatório de importação (T143), `suspensao-apps` repetindo a parada (T069), retenções da plataforma (T146), medição de memória com
+  50 tenants (T148), revisão de segurança (T150). Em multi-tenant ainda não há limite por tenant.
+- Pendências com servidor real: Coolify stop/start, caminhos do OpenCode, Docker/Azure/Foundry, apelido `averitor-ai`.

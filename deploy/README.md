@@ -536,6 +536,55 @@ O Averitor e o Coolify seguem nos próprios domínios, normalmente pela 443. Sem
 WAF nem proteção contra DDoS na borda. As etiquetas usam a sintaxe `HostRegexp` do Traefik v3 e a prioridade alta faz o
 gateway vencer a rota do app na 443; confira com um app de teste antes de usar em produção.
 
+## Hosts de ambientes (vários servidores)
+
+Por padrão os ambientes de edição rodam no mesmo Docker da central. Com a spec 005 você pode cadastrar **outros servidores
+Docker** (hosts) e deixar o Averitor distribuir os ambientes entre eles, sem a pessoa que edita notar. O painel, os bancos,
+o proxy de IA e o gateway continuam na central. Quem **não cadastra nenhum host** não muda nada. Detalhes do desenho:
+[specs/005-workspace-hosts/](../specs/005-workspace-hosts/).
+
+**Como funciona:** cada host roda um *agente* (`averitor agent`, o mesmo binário/imagem) que a central chama por **HTTPS**, com
+um token por host. O agente só expõe operações de ambiente (ligar, desligar, terminal, arquivos, backups); não há passagem para
+o Docker. O ambiente remoto chama a IA pelo mesmo endereço fixo de sempre; o agente encaminha para o proxy de IA da central e
+a chave real nunca chega ao host.
+
+**Preparar a central (uma vez):**
+
+1. Publique o proxy de IA num domínio HTTPS (no Coolify: *Domains* do serviço → porta `8090`, por exemplo
+   `https://ai.exemplo.com.br`) e defina `AI_PROXY_PUBLIC_URL` com esse endereço (só `https://`). O proxy só aceita a
+   credencial de cada ambiente e limita tentativas inválidas.
+2. Opcionais (o padrão serve): `HOSTS_HEALTH_INTERVAL` (30s), `HOSTS_FAIL_THRESHOLD` (3), `HOSTS_RECONCILE_INTERVAL` (5m),
+   `HOSTS_WORKERS` (8). O limite de segurança de cada host (padrão 90%) vem de `SERVER_PROTECT_PERCENT` e pode ser mudado por host na tela.
+
+**Preparar um host (cada servidor):**
+
+1. Instale Docker (e o Coolify, ou outro proxy reverso com HTTPS).
+2. Em **Operação → Servidores → Adicionar servidor** (ou na central, em **Servidores**), informe o nome e a URL HTTPS do agente.
+   A tela mostra o **token uma única vez** e as variáveis prontas.
+3. No host, suba [compose.agent.yaml](compose.agent.yaml) com `AGENT_TOKEN`, `AI_UPSTREAM` (o `AI_PROXY_PUBLIC_URL` da central),
+   `IMAGE` e `WORKSPACE_IMAGE` (as mesmas versões da central). Aponte o domínio do agente (*Domains*, porta `8091`). Nunca use `ports:`.
+4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**.
+
+**Recomendações de segurança:**
+
+- No Traefik do host, restrinja a origem do domínio do agente ao IP da central (middleware `ipAllowList`); o token já é exigido,
+  mas isso reduz a exposição. O agente bloqueia a origem por 1 minuto após 10 tokens errados.
+- O Traefik precisa repassar **WebSocket** (terminal, editor) e respostas longas sem *buffering* (gate T004 da spec; confirme num
+  Coolify de teste antes de colocar ambientes reais no host).
+- Gire o token em **Credenciais** sempre que precisar; o valor antigo deixa de valer na hora.
+
+**Operação:**
+
+- Host fora do ar por ~1–2 min vira *indisponível*: ele deixa de receber ambientes, o painel e os outros hosts seguem, os ambientes
+  dele aparecem como indisponíveis e, ao voltar, tudo se reconcilia sozinho. Um alerta é gerado.
+- **Esvaziar** um host (não recebe novos; nada é movido sozinho) e **mover** um ambiente desligado para outro host: a cópia é
+  conferida por arquivos, bytes e sha256, e a origem só é apagada quando você confirma.
+- **Declarar perdido** (nome do host + motivo) quando o servidor não volta: os ambientes passam a *perdido* e **Recriar ambiente
+  vazio** os refaz do repositório Git em outro host. O que não estava no Git se perde; por isso o backup de cada host fica no
+  próprio host e deve ser copiado por você.
+- Regras por tenant (**permitir** só em certos hosts ou **exclusivo** de um host) ficam na tela do tenant na central.
+- A versão do agente precisa ser compatível; se não for, o host para de receber ambientes e um alerta é gerado.
+
 ## Rede por ambiente
 
 Ao ligar um ambiente, o Averitor cria uma rede própria (`averitor-net-{appId}`) e a remove ao desligar; assim nenhum

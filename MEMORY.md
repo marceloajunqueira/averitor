@@ -10,7 +10,7 @@ Memória persistente do projeto. Leia primeiro ao abrir uma sessão; atualize a 
 
 Plataforma de governança de workspaces, vendida como SaaS: o admin cria **Receitas**; cada **área** da empresa ganha apps com
 repositório (Gitea/GitHub), ambiente de edição com IA no navegador (contêiner Docker por app) e publicação (Coolify, gateway opcional).
-O código é da empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001..004`.
+O código é da empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001..005`.
 
 - Go (`cmd/averitor`, `internal/*`), frontend em `web/` (embutido), imagem do ambiente em `workspace-image/`, instalação em `deploy/`.
 - Agentes: Zoo Code, GitHub Copilot e OpenCode (`ENABLE_AGENTS=opencode`). Meta: menos de 512 MB (`tests/memory`).
@@ -26,28 +26,23 @@ O código é da empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), spe
 - Ordem combinada: testar o multi-tenant na instância de teste, depois migrar as outras (convertendo cada uma ou com
   `tenant import-installation`).
 
-## Spec 004 — Multi-tenant (branch `004-multi-tenant-central`; progresso em `specs/004-.../tasks.md`)
+## Spec 004 — Multi-tenant (detalhes em [docs/historico-decisoes.md](docs/historico-decisoes.md))
 
-- **Publicado:** bancos por tenant + `platform.db`, migração do legado, chaves por tenant, modo standalone, **proxy de IA** atrás de
-  `AI_PROXY=1` (consumo por app/pessoa/chave/minuto, diagnóstico de 429, cache do DeepSeek via preço de leitura), correção do OpenCode
-  (`attachment`/`modalities`/`cost`).
-- **Feito, ainda não publicado (commits locais após `4416d5b`): o modo multi-tenant sobe de verdade.** `platform.Boot` + `bootMulti`
-  (migração com falha vira `migration_failed` sem derrubar os outros); `cmd/averitor/main.go` escolhe central ou tenant pelo Host
-  (`api.HostDispatch`), tarefas por tenant (`RegisterPerTenant` + `platform.JobRecorder`/`job_runs`), `Runtime.PublicURL/SecretKey/HookKeys`
-  por tenant (login, webhooks, GitHub App; o tenant vindo do standalone aceita também a chave antiga nos webhooks), contexto do tenant em
-  tudo que roda em segundo plano, snapshot do gateway unido (`gatewayFetch`; rota com `Console` = portal do tenant; `PORTAL_UPSTREAM`
-  opcional), proxy de IA por prefixo de tenant, `GET /api/v1/central/jobs`, **sessão de suporte** (ticket 120 s, vence em 30 min parado/4 h;
-  usuário virtual `kind='support'`; auditoria `via_support`; botão na central), `convert-to-multi-tenant` liberado (`MultiTenantSupported=true`).
-  Conversão **encerra as sessões** (cookie é por host): todos entram de novo.
-- **Compose:** `AVERITOR_MODE` e `TENANT_DOMAIN` com padrão `auto` (o Coolify trata variável em branco como obrigatória), `AI_PROXY` padrão `0`.
-- **Testes reais:** `tests/memory/multi_tenant_boot_test.go` sobe o binário (Docker imitado): isolamento, convite, suporte, suspensão,
-  tarefas por tenant e conversão de uma instalação legada. **Não testado:** Docker/Coolify/OIDC/DNS reais — roteiro em
-  [docs/roteiro-multi-tenant.md](docs/roteiro-multi-tenant.md).
-- **Falta (fatia seguinte):** limites/planos/vigia 98% (T092–T104), fila justa (T086–T091), operação global com tela (T079–T085), cota de IA da
-  plataforma (T108–T120), backup/exportação por tenant e tela de jobs (T121–T132), assistente de conversão na web (T135/T136),
-  relatório de importação (T143), `suspensao-apps` repetindo a parada (T069), retenções da plataforma (T146), medição de memória com
-  50 tenants (T148), revisão de segurança (T150). Em multi-tenant ainda não há limite por tenant.
-- Pendências com servidor real: Coolify stop/start, caminhos do OpenCode, Docker/Azure/Foundry, apelido `averitor-ai`.
+Publicado e rodando na instância de teste: bancos por tenant + `platform.db`, central e portais por Host, proxy de IA (`AI_PROXY=1`), sessão
+de suporte, conversão standalone → multi-tenant (encerra as sessões). Compose: `AVERITOR_MODE`/`TENANT_DOMAIN` com padrão `auto`.
+**Falta:** limites/planos por tenant, fila justa, cota de IA da plataforma, assistente de conversão na web, medição com 50 tenants, revisão
+de segurança (tarefas T0xx em `specs/004-.../tasks.md`). Roteiro real: [docs/roteiro-multi-tenant.md](docs/roteiro-multi-tenant.md).
+
+## Spec 005 — Hosts de ambientes (`specs/005-workspace-hosts/`; implementada, falta validar com servidores reais)
+
+- Ambientes podem rodar em outros servidores Docker; a central guarda o painel. Agente `averitor agent` (mesma imagem, `deploy/compose.agent.yaml`),
+  API HTTPS com token por host; sem SSH/VPN. Proxy de IA alcançado por `AI_PROXY_PUBLIC_URL` (domínio no Coolify → 8090). Pacote `internal/wshosts`
+  (`Router` implementa as interfaces estreitas do runtime; sem colocação = servidor local). Sem host remoto o comportamento é o de sempre (FR-004).
+- Decisões: capacidade por reserva (memória = Σ limites dos ligados ≤ `SERVER_PROTECT_PERCENT`% do total, padrão 90, por host); host perdido recria
+  do Git; backups no próprio host; mover = cópia conferida (arquivos/bytes/sha256) e a origem só some após confirmação; versão incompatível = só para de receber.
+- Medido (`tests/memory/hosts_test.go`): rodada de saúde com 40 hosts falsos ≈ 17 ms (proporcional); agente ≈ 21 MB RSS (orçamento 50 MB).
+- **Pendências:** gate T004 (Traefik do Coolify repassa WebSocket/streaming ao agente?), T083 (validação manual com 2 VPS, `quickstart.md`), testes
+  T045/T047/T049/T034/T056, botão de atualizar imagem por host. Não colocar ambientes reais em host remoto antes disso.
 
 ## Instâncias e novidades recentes (2026-10-26)
 
@@ -59,8 +54,6 @@ O código é da empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), spe
 - **Cloudflare Access**: a integração ganhou `allowedEmailDomains` (opção "Aberto para o domínio"); `cmd/averitor/access_domains.go` escolhe a fonte.
 - O compose **não** tem etiquetas do Traefik para tenants: o Coolify não substitui `${VAR}` em etiquetas (vira texto literal); o roteador de curinga vai em
   *Dynamic Configurations* (ver README). Coolify: Domains separados por vírgula **sem espaço**; túnel Cloudflare ativo no DNS (nuvem laranja) quebra o ACME.
-- **Spec 005 (hosts de ambientes)**: `specs/005-workspace-hosts/` com spec e esclarecimentos prontos (meta 10 hosts sem limite rígido, trava de segurança em %
-  por host, servidor local desativável, host "perdido" com recriação a partir do Git, backups no próprio host); falta `/speckit-plan` e `/speckit-tasks`.
 
 ## Contexto de negócio (IA)
 
@@ -72,7 +65,7 @@ TPM no proxy (só medir). O preço de leitura de cache da chave vale mesmo sem a
 Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP_TOKEN` (sem OIDC). Multi-tenant: `AVERITOR_MODE`,
 `TENANT_DOMAIN`, `SUPER_ADMIN_EMAILS`, `TENANT_DB_OPEN`, `PORTAL_UPSTREAM`. Opcionais: `AI_PROXY`, `AI_PROXY_ADDR`, `OIDC_*`,
 `*_CONCURRENCY`, `DATA_DIR`, `DATA_HOST_PATH`, `DOCKER_HOST`, `WORKSPACE_IMAGE[_OPENCODE]`, `ENABLE_AGENTS`, `WORKSPACE_UID`,
-`SERVER_PROTECT_PERCENT`. Gateway: `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`,
+`SERVER_PROTECT_PERCENT`, `AI_PROXY_PUBLIC_URL`, `HOSTS_HEALTH_INTERVAL|FAIL_THRESHOLD|RECONCILE_INTERVAL|WORKERS`; agente: `AGENT_TOKEN`, `AI_UPSTREAM`, `AGENT_LISTEN`, `AI_FORWARD_ADDR`. Gateway: `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`,
 `GATEWAY_CONTROL_URL`, `GATEWAY_CONSOLE_URL`, `GATEWAY_LISTEN`, `GATEWAY_SECURE_COOKIES`, `GATEWAY_DATA_DIR`.
 Testes remotos (`tests/remote`): `AVERITOR_TEST_URL`, `AVERITOR_TEST_SESSION_COOKIE`, `AVERITOR_TEST_MUTATE`, `AVERITOR_TEST_APP_ID`
 (a pessoa preenche em **Variáveis**; ao terminar, ela deve sair da sessão e apagar o cookie).
