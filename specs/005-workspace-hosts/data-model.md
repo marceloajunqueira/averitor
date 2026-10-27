@@ -12,7 +12,7 @@ Migração `internal/platformdb/migrations/0005_workspace_hosts.sql` (só `platf
 | address | TEXT | URL HTTPS do agente (domínio do host; remoto) |
 | secret_enc | BLOB | token cifrado (nunca devolvido) |
 | state | TEXT | `available` \| `disabled` \| `draining` \| `lost` (a indisponibilidade é derivada, ver `unreachable_since`) |
-| mem_limit_pct, disk_limit_pct | INTEGER | 50–99; padrão 90 (`HOSTS_DEFAULT_LIMIT_PCT`) |
+| mem_limit_pct, disk_limit_pct | INTEGER | 50–99; padrão = `SERVER_PROTECT_PERCENT` (90) |
 | lost_reason, lost_at | TEXT | preenchidos ao declarar perdido |
 | unreachable_since | TEXT NULL | início da indisponibilidade; NULL = alcançável |
 | last_error | TEXT | último motivo, **sem** segredos |
@@ -68,5 +68,5 @@ Um movimento ativo por ambiente (índice único parcial em `state IN ('copying',
 ## Chaves de configuração (instalação)
 
 Variáveis opcionais da central (todas com padrão, nenhuma obrigatória): `HOSTS_HEALTH_INTERVAL` (30s), `HOSTS_FAIL_THRESHOLD` (3),
-`HOSTS_RECONCILE_INTERVAL` (5m), `HOSTS_WORKERS` (8), `HOSTS_DEFAULT_LIMIT_PCT` (90) e `AI_PROXY_PUBLIC_URL` (URL HTTPS do proxy de IA, mostrada no
+`HOSTS_RECONCILE_INTERVAL` (5m), `HOSTS_WORKERS` (8) e `AI_PROXY_PUBLIC_URL` (URL HTTPS do proxy de IA, mostrada no
 comando de instalação dos hosts). O agente usa: `AGENT_LISTEN` (porta interna), `AGENT_TOKEN`, `AI_UPSTREAM`, `DOCKER_HOST`, `DATA_DIR`, `WORKSPACE_IMAGE` (e `AGENT_IMAGE_PREFIX` opcional para restringir imagens).

@@ -45,7 +45,9 @@ type Proxy struct {
 	}
 	// Addr devolve host:porta do editor do app na rede do ambiente (docker.Addr).
 	Addr func(appID string) string
-	Now  func() time.Time
+	// Transport (opcional) devolve o transporte HTTP que alcança o ambiente de um host remoto, pelo agente dele; nil para o servidor local.
+	Transport func(appID string) http.RoundTripper
+	Now       func() time.Time
 	// Base é o prefixo público do Averitor (vazio na raiz); entra nos redirecionamentos para o navegador.
 	Base string
 	// Secret (a chave mestra) assina os tokens da prévia; vazio gera uma chave aleatória por processo.
@@ -240,6 +242,7 @@ func (p *Proxy) forward(app *apps.App, slug string, chat bool) http.Handler {
 	prefix := "/w/" + slug
 	target := &url.URL{Scheme: "http", Host: p.Addr(app.ID)}
 	rp := &httputil.ReverseProxy{
+		Transport: p.transportOf(app.ID),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, prefix)
@@ -270,6 +273,14 @@ func (p *Proxy) forward(app *apps.App, slug string, chat bool) http.Handler {
 		},
 	}
 	return rp
+}
+
+// transportOf devolve o transporte do ambiente ou nil (o transporte padrão) quando ele está no servidor local.
+func (p *Proxy) transportOf(appID string) http.RoundTripper {
+	if p.Transport == nil {
+		return nil
+	}
+	return p.Transport(appID)
 }
 
 func stripCookie(r *http.Request, name string) {
@@ -308,6 +319,7 @@ func (p *Proxy) ready(w http.ResponseWriter, r *http.Request, app *apps.App) {
 		return
 	}
 	probe := &http.Client{
+		Transport:     p.transportOf(app.ID),
 		Timeout:       readyTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

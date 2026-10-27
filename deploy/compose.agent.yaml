@@ -1,0 +1,64 @@
+# Agente de host de ambientes do Averitor (spec 005). Instale este arquivo num servidor com Docker (e Coolify, ou outro proxy
+# reverso) para ele receber ambientes de edição de uma central do Averitor. Passo a passo em deploy/README.md ("Hosts de ambientes").
+#
+# O agente é o mesmo binário do Averitor (`averitor agent`); não abre banco, não tem login e só atende a central, por HTTPS,
+# com o token do host. No Coolify, aponte um domínio (por exemplo https://host1.exemplo.com.br) para a porta 8091 do serviço
+# "agent"; a central chama esse endereço. Nada é publicado em portas do servidor (use "expose", nunca "ports").
+#
+# Variáveis (a central mostra os valores ao cadastrar o host):
+#   AGENT_TOKEN  obrigatória, o token do host (32+ caracteres).
+#   AI_UPSTREAM  endereço HTTPS do proxy de IA da central (por exemplo https://ai.exemplo.com.br); sem ele os ambientes ficam sem IA.
+#   IMAGE        imagem do Averitor (a mesma versão da central, ou compatível), por exemplo ghcr.io/marceloajunqueira/averitor:latest.
+#   WORKSPACE_IMAGE  imagem do ambiente de edição (a mesma da central).
+
+services:
+  agent:
+    image: ${IMAGE:-ghcr.io/marceloajunqueira/averitor:latest}
+    command: ["agent"]
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    expose:
+      - "8091"
+    volumes:
+      - averitor_data:/data
+    environment:
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+      AI_UPSTREAM: ${AI_UPSTREAM:-}
+      DATA_DIR: /data
+      DOCKER_HOST: tcp://docker-proxy:2375
+      WORKSPACE_IMAGE: ${WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/averitor-workspace:latest}
+      WORKSPACE_UID: ${WORKSPACE_UID:-1000}
+      AGENT_LISTEN: ":8091"
+      AI_FORWARD_ADDR: ":8090"
+    # O proxy reverso do host (Traefik do Coolify) alcança o agente pela rede "coolify"; a etiqueta fixa a rede certa.
+    networks: [default, coolify]
+    labels:
+      - traefik.docker.network=coolify
+    deploy:
+      resources:
+        limits:
+          memory: ${MEMORY_LIMIT:-128M}
+
+  docker-proxy:
+    image: ${DOCKER_PROXY_IMAGE:-tecnativa/docker-socket-proxy:latest}
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      IMAGES: 1
+      EXEC: 1
+      INFO: 1
+      VERSION: 1
+      POST: 1
+      DELETE: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [default]
+
+volumes:
+  averitor_data: {}
+
+networks:
+  coolify:
+    name: coolify
+    external: true

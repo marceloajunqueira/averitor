@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -52,8 +53,8 @@ func TestOpenCodeStartsWithItsOwnImageAndGeneratedFiles(t *testing.T) {
 		t.Errorf("env = %q", env)
 	}
 	targets := map[string]string{}
-	for _, m := range spec.Mounts {
-		targets[m.ContainerPath] = filepath.Base(m.HostPath)
+	for _, m := range spec.Files {
+		targets[m.ContainerPath] = m.Name
 	}
 	for _, want := range []string{workspaces.OpenCodeConfig, workspaces.AIKeyPath, workspaces.DeployKeyPath, "/home/averitor/orcamento/AGENTS.md"} {
 		if targets[want] == "" {
@@ -75,7 +76,7 @@ func TestOpenCodeStartsWithItsOwnImageAndGeneratedFiles(t *testing.T) {
 	if !strings.HasPrefix(string(md), "# regras\nsiga o AGENTS") || !strings.Contains(string(md), "Instruções adicionais da plataforma") {
 		t.Errorf("AGENTS.md = %q", md)
 	}
-	if err := workspaces.CleanupRunDir(e.dock, e.app.ID); err != nil {
+	if err := e.dock.Stop(context.Background(), e.app.ID); err != nil { // parar o ambiente apaga a pasta com a chave
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(runDir); !os.IsNotExist(err) {

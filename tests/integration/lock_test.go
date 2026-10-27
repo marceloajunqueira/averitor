@@ -208,8 +208,8 @@ func TestStartMountsAndEnvironment(t *testing.T) {
 		t.Fatalf("env = %v", envs)
 	}
 	targets := map[string]string{}
-	for _, m := range spec.Mounts {
-		targets[m.ContainerPath] = m.HostPath
+	for _, m := range spec.Files {
+		targets[m.ContainerPath] = m.Name
 	}
 	for _, want := range []string{"/home/averitor/orcamento/AGENTS.md", "/run/averitor/zoo-settings.json", "/run/averitor/deploy-key"} {
 		if targets[want] == "" {

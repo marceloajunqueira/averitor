@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -163,6 +164,9 @@ func (c *Client) EnsureDataDir(ctx context.Context, appID string) error {
 		return err
 	}
 	home := filepath.Join(c.LocalDir(appID), "home")
+	if ownedByWorkspace(home, c.cfg.UID) {
+		return nil // já preparada (o primeiro start de um app existente chama de novo): não refaz o chown -R
+	}
 	err := os.MkdirAll(home, 0o755)
 	if errors.Is(err, os.ErrPermission) {
 		// /data/workspaces pode ter sido criada como root pelo Docker (origem de uma montagem do auxiliar): devolve-a ao Averitor
@@ -367,20 +371,14 @@ func (c *Client) RefreshImage(ctx context.Context, ref string) (updated, present
 
 // ---------- ambiente ligado ----------
 
-// Mount é um arquivo ou pasta do host montado no contêiner, sempre somente leitura.
-type Mount struct {
-	HostPath      string
-	ContainerPath string
-}
-
 // StartSpec descreve o ambiente a ligar.
 type StartSpec struct {
 	AppID    string
 	OrgID    string
 	Image    string
 	Env      []string
-	Mounts   []Mount // somente leitura (AGENTS.md, configuração do Zoo Code)
-	Caches   []Mount // pastas de cache do host, com escrita (cache do npm da área)
+	Files    []File     // arquivos entregues ao ambiente, somente leitura (AGENTS.md, configuração do Zoo Code, chaves)
+	Caches   []CacheRef // pastas de cache do host, com escrita (cache do npm da área)
 	MemoryB  int64
 	NanoCPUs int64
 	Cmd      []string
@@ -394,10 +392,19 @@ type Started struct {
 }
 
 // Start cria a rede e o contêiner do ambiente, inicia-o e conecta o Averitor à rede. É idempotente.
-func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
+func (c *Client) Start(ctx context.Context, spec StartSpec) (started *Started, err error) {
 	if err := checkID(spec.AppID); err != nil {
 		return nil, err
 	}
+	mounts, err := c.writeRunFiles(spec.AppID, spec.Files)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			c.removeRunFiles(spec.AppID) // um start que falhou não deixa a chave de IA nem a de implantação no disco
+		}
+	}()
 	if err := c.ensureImage(ctx, spec.Image); err != nil {
 		return nil, err
 	}
@@ -422,16 +429,25 @@ func (c *Client) Start(ctx context.Context, spec StartSpec) (*Started, error) {
 		swap = spec.MemoryB
 	}
 	pids := int64(1024)
+	env := append([]string(nil), spec.Env...)
 	binds := []string{filepath.Join(c.HostDir(spec.AppID), "home") + ":/home/averitor"}
-	for _, m := range spec.Mounts {
+	for _, m := range mounts {
 		binds = append(binds, m.HostPath+":"+m.ContainerPath+":ro")
 	}
-	for _, m := range spec.Caches {
-		binds = append(binds, m.HostPath+":"+m.ContainerPath)
+	for _, ref := range spec.Caches {
+		host, err := c.EnsureCacheDir(ref.Kind, ref.Key)
+		if err != nil {
+			slog.Warn("não foi possível preparar o cache do ambiente", "kind", ref.Kind, "err", err)
+			continue
+		}
+		binds = append(binds, host+":"+ref.ContainerPath)
+		if ref.EnvVar != "" {
+			env = append(env, ref.EnvVar+"="+ref.ContainerPath)
+		}
 	}
 	labels := map[string]string{LabelApp: spec.AppID, LabelOrg: spec.OrgID, LabelImage: spec.Image}
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: spec.Image, Env: spec.Env, Labels: labels, Cmd: spec.Cmd},
+		Config: &container.Config{Image: spec.Image, Env: env, Labels: labels, Cmd: spec.Cmd},
 		HostConfig: &container.HostConfig{
 			Binds:     binds,
 			Resources: container.Resources{Memory: spec.MemoryB, MemorySwap: swap, NanoCPUs: spec.NanoCPUs, PidsLimit: &pids},
@@ -549,6 +565,7 @@ func (c *Client) Stop(ctx context.Context, appID string) error {
 	if _, err := c.cli.NetworkRemove(ctx, netName, client.NetworkRemoveOptions{}); err != nil && !cerrdefs.IsNotFound(err) {
 		return err
 	}
+	c.removeRunFiles(appID)
 	return nil
 }
 

@@ -3,6 +3,7 @@ package integration
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -63,6 +64,17 @@ func (f *fakeDocker) Start(_ context.Context, s docker.StartSpec) (*docker.Start
 	if f.startErr != nil {
 		return nil, f.startErr
 	}
+	if len(s.Files) > 0 { // o runtime grava os arquivos em run/{app} (pasta 0700), como o docker.Client
+		dir := f.LocalRunDir(s.AppID)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		for _, file := range s.Files {
+			if err := os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644); err != nil {
+				return nil, err
+			}
+		}
+	}
 	f.started[s.AppID] = s
 	f.running[s.AppID] = true
 	return &docker.Started{ContainerID: "ctr-" + s.AppID, Network: docker.NetworkName(s.AppID), Addr: docker.Addr(s.AppID)}, nil
@@ -72,6 +84,7 @@ func (f *fakeDocker) Stop(_ context.Context, id string) error {
 	defer f.mu.Unlock()
 	f.stops = append(f.stops, id)
 	delete(f.running, id)
+	_ = os.RemoveAll(f.LocalRunDir(id))
 	return nil
 }
 func (f *fakeDocker) ExecOutput(_ context.Context, _, _ string, _ []string, stdin []byte) (string, error) {

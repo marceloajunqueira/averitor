@@ -87,7 +87,6 @@ func (e *codedError) APIError() *apierr.Error {
 
 // Runtime é a parte do cliente Docker que o serviço usa (docker.Client a implementa).
 type Runtime interface {
-	RunDirs
 	Start(ctx context.Context, spec docker.StartSpec) (*docker.Started, error)
 	Stop(ctx context.Context, appID string) error
 	ExecOutput(ctx context.Context, appID, user string, cmd []string, stdin []byte) (string, error)
@@ -95,6 +94,14 @@ type Runtime interface {
 	PrepareWorkdir(ctx context.Context, appID, name string) error
 	Attach(ctx context.Context, appID string) error
 	Reconcile(ctx context.Context) ([]docker.Running, error)
+}
+
+// Placer escolhe e guarda o host do ambiente (wshosts.ServiceAdapter). Place reserva a capacidade e devolve um erro com
+// NoCapacity() verdadeiro quando nenhum host serve.
+type Placer interface {
+	Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes int64, image string) error
+	Confirm(ctx context.Context, appID string) error
+	Stopped(ctx context.Context, appID string) error
 }
 
 // DiskGuard mede o disco e recusa novo start acima do limite (scheduler.DiskDeps).
@@ -167,6 +174,11 @@ type Service struct {
 	// Addr e Probe (opcionais; padrão docker.Addr e conexão TCP) servem à prévia: onde está o ambiente e se a porta do app abriu.
 	Addr  func(appID string) string
 	Probe func(ctx context.Context, addr string) bool
+	// Transport (opcional) devolve o transporte HTTP que alcança o ambiente de um host remoto (pelo agente); nil para o servidor local.
+	Transport func(appID string) http.RoundTripper
+	// Placer (opcional) escolhe o host de cada ambiente na primeira ligação e reserva capacidade (spec 005). Sem ele, tudo roda
+	// no servidor local, como antes.
+	Placer Placer
 	// Speaks (opcional) substitui a sonda HTTP que confirma que a porta aberta é o app e não outro serviço.
 	Speaks func(ctx context.Context, addr string) bool
 	// GateReady faz o ambiente só contar como ligado depois que a interface do agente atende (sonda HTTP).
@@ -409,7 +421,7 @@ func (s *Service) runQueuedStart(ctx context.Context, orgID string, app *apps.Ap
 func (s *Service) abortStart(ctx context.Context, app *apps.App, ws *apps.Workspace) {
 	bg := context.WithoutCancel(ctx)
 	_ = s.Runtime.Stop(bg, app.ID)
-	_ = CleanupRunDir(s.Runtime, app.ID)
+	s.placementStopped(bg, app.ID)
 	_ = s.Apps.SetWorkspaceRuntime(bg, ws.ID, apps.StateError, "", "")
 }
 
@@ -511,7 +523,7 @@ const minHostFreeBytes = 2 << 30
 
 // checkCapacity não conta o próprio ambiente: ao esperar na fila ele já está "starting" e se bloquearia sozinho.
 func (s *Service) checkCapacity(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, st *settings.Settings) error {
-	if s.HostMemory != nil {
+	if s.HostMemory != nil && s.Placer == nil { // com hosts, a memória de cada um é conferida na colocação
 		if _, avail, err := s.HostMemory(); err == nil && avail < minHostFreeBytes {
 			slog.Warn("pouca memória livre no servidor: ambiente não ligado", "app", app.Name, "availableMB", avail>>20)
 			return ErrCapacityFull
@@ -646,7 +658,7 @@ func (s *Service) SyncGit(ctx context.Context, orgID string, app *apps.App, u *u
 
 func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *apps.Workspace, pref string) error {
 	fail := func(err error) error {
-		_ = CleanupRunDir(s.Runtime, app.ID)
+		s.placementStopped(ctx, app.ID)
 		_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateError, "", "")
 		return err
 	}
@@ -742,10 +754,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 			return fail(err)
 		}
 	}
-	mounts, err := PrepareMounts(s.Runtime, app, agentsMD, zoo, agentFiles, keyPEM)
-	if err != nil {
-		return fail(err)
-	}
+	files := PrepareFiles(app, agentsMD, zoo, agentFiles, keyPEM)
 	env := []string{"AVERITOR_APP=" + app.Name, "AVERITOR_REPO_URL=" + repoURL(app), "AVERITOR_REPO_BRANCH=" + branchOf(app), "AVERITOR_LOCALE=" + lang, "AVERITOR_AGENT=" + cfg.Agent}
 	if httpsURL != "" {
 		env = append(env, "AVERITOR_GIT_HTTPS_URL="+httpsURL)
@@ -755,23 +764,33 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if ver.EditorConfig != "" {
 		env = append(env, "AVERITOR_EDITOR_CONFIG="+ver.EditorConfig)
 	}
+	image := ver.ImageFor(s.DefaultImage, s.ImageFor)
+	if s.Placer != nil {
+		// o host é escolhido na primeira ligação e depois é sempre o mesmo; a pasta de dados nasce nele
+		if err := s.Placer.Place(ctx, orgID, app.ID, int64(res.MemoryMB)<<20, int64(res.DiskMB)<<20, image); err != nil {
+			slog.Warn("não foi possível colocar o ambiente num host", "app", app.Name, "err", err)
+			if cerr := asCapacity(err); errors.Is(cerr, ErrCapacityFull) { // sem capacidade o ambiente só continua desligado
+				_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")
+				return cerr
+			}
+			return fail(err)
+		}
+		if e, ok := s.Runtime.(interface {
+			EnsureDataDir(ctx context.Context, appID string) error
+		}); ok {
+			if err := e.EnsureDataDir(ctx, app.ID); err != nil {
+				return fail(fmt.Errorf("criar a pasta de dados do app: %w", err))
+			}
+		}
+	}
 	if err := s.Runtime.PrepareWorkdir(ctx, app.ID, app.Name); err != nil {
 		return fail(fmt.Errorf("preparar a pasta do app: %w", err))
 	}
-	// cache de pacotes do npm compartilhado entre os apps da mesma área (nunca entre áreas: o cache não autentica os metadados)
-	var caches []docker.Mount
-	if cc, ok := s.Runtime.(interface {
-		EnsureCacheDir(kind, key string) (string, error)
-	}); ok {
-		if host, err := cc.EnsureCacheDir("npm", app.AreaID); err != nil {
-			slog.Warn("não foi possível preparar o cache do npm da área", "app", app.Name, "err", err)
-		} else {
-			caches = append(caches, docker.Mount{HostPath: host, ContainerPath: npmCacheDir})
-			env = append(env, "NPM_CONFIG_CACHE="+npmCacheDir)
-		}
-	}
+	// cache de pacotes do npm compartilhado entre os apps da mesma área (nunca entre áreas: o cache não autentica os metadados);
+	// o runtime do host prepara a pasta e, se não conseguir, o ambiente segue sem cache
+	caches := []docker.CacheRef{{Kind: "npm", Key: app.AreaID, ContainerPath: npmCacheDir, EnvVar: "NPM_CONFIG_CACHE"}}
 	started, err := s.Runtime.Start(ctx, docker.StartSpec{
-		AppID: app.ID, OrgID: orgID, Image: ver.ImageFor(s.DefaultImage, s.ImageFor), Env: env, Mounts: mounts, Caches: caches,
+		AppID: app.ID, OrgID: orgID, Image: image, Env: env, Files: files, Caches: caches,
 		MemoryB: int64(res.MemoryMB) << 20, NanoCPUs: int64(res.CPUs * 1e9),
 	})
 	if err != nil {
@@ -784,12 +803,31 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateRunning, started.ContainerID, started.Network); err != nil {
 		return err
 	}
+	if s.Placer != nil {
+		_ = s.Placer.Confirm(ctx, app.ID)
+	}
 	if err := s.Apps.SetTTLStart(ctx, ws.ID, ""); err != nil {
 		return err
 	}
 	_ = s.Apps.TouchActivity(ctx, ws.ID)
 	s.record(ctx, orgID, "", "workspace.start", app.ID, nil)
 	return nil
+}
+
+// placementStopped avisa o registro de hosts que o ambiente deixou de ocupar memória (parado ou com o start falho).
+func (s *Service) placementStopped(ctx context.Context, appID string) {
+	if s.Placer != nil {
+		_ = s.Placer.Stopped(context.WithoutCancel(ctx), appID)
+	}
+}
+
+// asCapacity traduz a falta de capacidade de hosts no erro de capacidade que a pessoa já conhece (sem nomes de servidor).
+func asCapacity(err error) error {
+	var nc interface{ NoCapacity() bool }
+	if errors.As(err, &nc) && nc.NoCapacity() {
+		return ErrCapacityFull
+	}
+	return err
 }
 
 func clean(v string) string {
@@ -835,7 +873,7 @@ func (s *Service) Stop(ctx context.Context, orgID, actorID, appID, reason string
 		_ = s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateError, ws.ContainerID, ws.NetworkName)
 		return err
 	}
-	_ = CleanupRunDir(s.Runtime, app.ID)
+	s.placementStopped(ctx, app.ID)
 	if s.AIProxy != nil {
 		if err := s.AIProxy.RevokeWorkspace(ctx, orgID, ws.ID); err != nil {
 			slog.Warn("não foi possível revogar a credencial de IA do ambiente", "app", app.Name, "err", err)
@@ -975,6 +1013,7 @@ func (s *Service) containerAlive(ctx context.Context, appID string) bool {
 // markStopped registra no banco que o contêiner não existe mais: fecha as janelas, libera o bloqueio e marca parado.
 func (s *Service) markStopped(ctx context.Context, ws *apps.Workspace) error {
 	s.forgetReady(ws.AppID)
+	s.placementStopped(ctx, ws.AppID)
 	if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
 		return err
 	}

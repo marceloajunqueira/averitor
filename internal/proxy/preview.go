@@ -77,6 +77,7 @@ func (p *Proxy) preview(w http.ResponseWriter, r *http.Request, app *apps.App, s
 	target := &url.URL{Scheme: "http", Host: host + ":" + strconv.Itoa(port)}
 	publicBase := p.Base + prefix
 	rp := &httputil.ReverseProxy{
+		Transport: p.transportOf(app.ID),
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.URL.Path = strings.TrimPrefix(pr.In.URL.Path, prefix)

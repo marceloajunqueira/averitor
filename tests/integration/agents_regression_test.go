@@ -48,7 +48,7 @@ func TestIDEAgentsStartExactlyAsBefore(t *testing.T) {
 			}
 		}
 		var targets []string
-		for _, m := range spec.Mounts {
+		for _, m := range spec.Files {
 			targets = append(targets, m.ContainerPath)
 		}
 		mounted := strings.Join(targets, " ")

@@ -90,6 +90,8 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 			return runConvert(ctx, args[1:], os.Stdout, os.Getenv)
 		case "tenant":
 			return runTenant(ctx, args[1:], os.Stdout, os.Getenv)
+		case "agent":
+			return runAgent(ctx, log, os.Getenv)
 		case "gateway":
 			gcfg, err := gateway.ConfigFromEnv(os.Getenv)
 			if err != nil {
@@ -210,9 +212,14 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		log.Info("diretório de dados no host", "path", hostPath)
 	}
 
+	// hosts de ambientes (spec 005): o servidor local é o host padrão; os remotos entram pela central ou pela operação do admin.
+	hosts, err := newHostsWiring(ctx, cfg, log, rt, dockerClient)
+	if err != nil {
+		return err
+	}
 	brandSvc := &branding.Service{DB: d}
 	stepDeps := &provisioning.StepDeps{
-		Providers: registry, Conns: connSvc, Runtime: dockerClient, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
+		Providers: registry, Conns: connSvc, Runtime: hosts.Router, Keys: &provisioning.Keys{DB: d, Sealer: sealer}, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix,
 		Apps: appRepo, Areas: areaRepo, Users: us, PublicURL: cfg.PublicURL, MasterKey: cfg.SecretKey, Brand: brandSvc,
 		PublicURLFor: rt.PublicURL, MasterKeyFor: rt.SecretKey,
 	}
@@ -256,14 +263,15 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return !cfg.GatewayEnabled() && accessConn(ctx, orgID) == nil
 	}
 	appsAPI := &api.AppsAPI{Svc: appSvc, Areas: areaRepo, Engine: engine, External: externalAccess, KeyAreas: aiKeySvc}
-	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Settings: settingsSvc, Measure: dockerClient.DiskUsage}
+	diskDeps := &scheduler.DiskDeps{DB: d, Apps: appRepo, Recipes: recipeRepo, Alerts: alertSvc, Settings: settingsSvc, Measure: hosts.Router.DiskUsage}
 
 	lock := &workspaces.Lock{DB: d}
 	appsAPI.Lock = lock
 	windows := &workspaces.Windows{DB: d, Apps: appRepo, Lock: lock, Settings: settingsSvc}
 	wsSvc := &workspaces.Service{
 		Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, AIKeys: aiKeySvc, DefaultImage: cfg.WorkspaceImage, ImageFor: cfg.ImageForSuffix, Keys: stepDeps.Keys, Lock: lock, Windows: windows,
-		Runtime: dockerClient, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens, Conns: connSvc, Brand: brandSvc,
+		Runtime: hosts.Router, Alerts: alertSvc, Disk: diskDeps, Audit: auditRec, DB: d, Queue: queue, Git: gitTokens, Conns: connSvc, Brand: brandSvc,
+		Placer: hosts.Service, Transport: hosts.Router.Transport, Probe: hosts.Router.PortOpen,
 	}
 	wsAPI := &api.WorkspacesAPI{Svc: wsSvc}
 	wsSvc.GateReady = true
@@ -290,7 +298,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			log.Warn("não foi possível encerrar as janelas de quem saiu da área", "err", err)
 		}
 	}
-	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Recipes: recipeRepo, Git: wsSvc, Addr: docker.Addr, Base: cfg.BasePath, Secret: cfg.SecretKey, PreviewPort: wsSvc.PreviewPortFor}
+	editorProxy := &proxy.Proxy{Apps: appRepo, Areas: areaRepo, Lock: lock, Windows: windows, Recipes: recipeRepo, Git: wsSvc, Addr: docker.Addr, Transport: hosts.Router.Transport, Base: cfg.BasePath, Secret: cfg.SecretKey, PreviewPort: wsSvc.PreviewPortFor}
 	targets := &publications.Resolver{Apps: appRepo, Recipes: recipeRepo, Providers: registry}
 	envRepo := appenv.NewRepo(d, sealer)
 	pubSvc := &publications.Service{
@@ -310,7 +318,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	pushSvc := &pushes.Service{Repo: pushes.NewRepo(d), Users: us, Locks: lock, Apps: appRepo, Audit: auditRec, Bot: botLogin(registry, recipeRepo, connSvc)}
 	terminal := &workspaces.TerminalHandler{Apps: appRepo, Windows: windows,
 		Open: func(ctx context.Context, appID string, cols, rows uint) (workspaces.TTYSession, error) {
-			return dockerClient.OpenTTY(ctx, appID, []string{"/bin/bash", "-l"}, cols, rows)
+			return hosts.Router.OpenTTY(ctx, appID, []string{"/bin/bash", "-l"}, cols, rows)
 		}}
 	auditAPI := &api.AuditAPI{DB: d}
 	retention := &scheduler.RetentionJob{DB: d, Settings: settingsSvc,
@@ -323,7 +331,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}}
 	brandingAPI := &api.BrandingAPI{Svc: brandSvc, Audit: auditRec}
-	imageSvc := &imageupdate.Service{DB: d, Runtime: dockerClient, Ctx: ctx, Images: func() []string {
+	imageSvc := &imageupdate.Service{DB: d, Runtime: hosts.Router, Ctx: ctx, Images: func() []string {
 		refs := []string{cfg.WorkspaceImage}
 		for _, a := range recipes.Agents() {
 			if a.ImageSuffix != "" {
@@ -335,7 +343,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	imageAPI := &api.ImageUpdateAPI{Svc: imageSvc}
 	aiUsageAPI := &api.AIUsageAPI{DB: d, Enabled: cfg.AIProxy}
 	opsAPI := &api.OperationsAPI{DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Lock: lock, Alerts: alertSvc, Queue: queue, DataDir: cfg.DataDir}
-	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: dockerClient.Stats}
+	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: hosts.Router.Stats}
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
 	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}
 	scanSvc := &scan.Service{

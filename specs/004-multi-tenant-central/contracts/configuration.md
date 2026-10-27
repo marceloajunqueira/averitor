@@ -11,6 +11,8 @@ concorrências da fila etc.) mantêm o significado.
 | `TENANT_DOMAIN` | host de `PUBLIC_URL` | multi-tenant | sufixo dos subdomínios dos tenants (`<slug>.<TENANT_DOMAIN>`). O host de `PUBLIC_URL` é sempre o da central |
 | `TENANT_DB_OPEN` | `16` | multi-tenant | máximo de bancos de tenant abertos ao mesmo tempo (LRU) |
 | `AI_PROXY_ADDR` | `:8090` | ambos | listener do proxy de IA; deve ficar fora do ingresso |
+| `AI_PROXY_PUBLIC_URL` | vazio | ambos | (spec 005) endereço HTTPS do proxy de IA visto de fora; os hosts remotos de ambientes o usam |
+| `HOSTS_HEALTH_INTERVAL`, `HOSTS_FAIL_THRESHOLD`, `HOSTS_RECONCILE_INTERVAL`, `HOSTS_WORKERS` | `30s`, `3`, `5m`, `8` | ambos | (spec 005) saúde e reconciliação dos hosts de ambientes |
 | `SERVER_PROTECT_PERCENT` | `90` | ambos | valor inicial do limiar de proteção do servidor (depois, editável em `platform_settings`) |
 
 Regras de validação (`config.Load`, falha na subida com mensagem clara, como as validações de `PUBLIC_URL`):

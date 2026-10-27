@@ -51,7 +51,7 @@ func (s *Service) AgentReady(ctx context.Context, app *apps.App) bool {
 	if err != nil {
 		return false
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Transport: s.transportOf(app.ID)}
 	resp, err := client.Do(req)
 	if err != nil {
 		return false

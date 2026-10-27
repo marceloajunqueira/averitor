@@ -187,7 +187,7 @@ func (s *Service) isWeb(ctx context.Context, addr string) bool {
 	if err != nil {
 		return false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := s.probeClient(addr).Do(req)
 	if err != nil {
 		return false
 	}
@@ -206,7 +206,7 @@ func (s *Service) speaksHTTP(ctx context.Context, addr string) bool {
 	if err != nil {
 		return false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := s.probeClient(addr).Do(req)
 	if err != nil {
 		return false
 	}

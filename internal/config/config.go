@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // DefaultWorkspaceImage é a imagem do ambiente de edição quando WORKSPACE_IMAGE não é definida
@@ -81,6 +82,10 @@ type Config struct {
 	TenantDBOpen int
 	// AIProxyAddr é o endereço de escuta do proxy de IA dos ambientes.
 	AIProxyAddr string
+	// AIProxyPublicURL é o endereço HTTPS do proxy de IA visto de fora da central; os hosts remotos de ambientes o usam.
+	AIProxyPublicURL string
+	// Hosts reúne os ajustes dos hosts de ambientes (spec 005); todos têm padrão.
+	Hosts HostsConfig
 	// AIProxy liga o proxy de IA (AI_PROXY=1): os ambientes que ligam depois recebem uma credencial do proxy no lugar da chave
 	// real, e o consumo de IA passa a ser medido. Desligado por padrão: nada muda para quem não o liga.
 	AIProxy bool
@@ -97,6 +102,14 @@ const (
 	ModeStandalone  = "standalone"
 	ModeMultiTenant = "multi-tenant"
 )
+
+// HostsConfig são os ajustes da verificação de saúde e da reconciliação dos hosts de ambientes.
+type HostsConfig struct {
+	HealthInterval    time.Duration
+	FailThreshold     int
+	ReconcileInterval time.Duration
+	Workers           int
+}
 
 // MinGatewayKeyBytes é o tamanho mínimo de GATEWAY_KEY.
 const MinGatewayKeyBytes = 32
@@ -309,6 +322,7 @@ func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 	default:
 		*errs = append(*errs, errors.New("AI_PROXY deve ser 1 ou 0"))
 	}
+	c.loadHosts(get, errs)
 	c.AIProxyAddr = get("AI_PROXY_ADDR", ":8090")
 	if _, port, err := net.SplitHostPort(c.AIProxyAddr); err != nil {
 		*errs = append(*errs, errors.New("AI_PROXY_ADDR deve ter o formato host:porta (por exemplo :8090)"))
@@ -341,4 +355,37 @@ func decodeKey(raw string) ([]byte, error) {
 		return b, nil
 	}
 	return nil, errors.New("deve ter 32 bytes, em base64 ou hexadecimal")
+}
+
+// loadHosts lê AI_PROXY_PUBLIC_URL e as variáveis HOSTS_* (spec 005), todas opcionais.
+func (c *Config) loadHosts(get func(k, def string) string, errs *[]error) {
+	if u := strings.TrimRight(get("AI_PROXY_PUBLIC_URL", ""), "/"); u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" {
+			*errs = append(*errs, errors.New("AI_PROXY_PUBLIC_URL deve ser um endereço https://"))
+		} else {
+			c.AIProxyPublicURL = u
+		}
+	}
+	dur := func(key, def string, min time.Duration) time.Duration {
+		d, err := time.ParseDuration(get(key, def))
+		if err != nil || d < min {
+			*errs = append(*errs, fmt.Errorf("%s deve ser uma duração de pelo menos %s (por exemplo %s)", key, min, def))
+			d, _ = time.ParseDuration(def)
+		}
+		return d
+	}
+	num := func(key, def string, min int) int {
+		n, err := strconv.Atoi(get(key, def))
+		if err != nil || n < min {
+			*errs = append(*errs, fmt.Errorf("%s deve ser um inteiro de pelo menos %d", key, min))
+			n, _ = strconv.Atoi(def)
+		}
+		return n
+	}
+	c.Hosts = HostsConfig{
+		HealthInterval:    dur("HOSTS_HEALTH_INTERVAL", "30s", 5*time.Second),
+		FailThreshold:     num("HOSTS_FAIL_THRESHOLD", "3", 1),
+		ReconcileInterval: dur("HOSTS_RECONCILE_INTERVAL", "5m", 30*time.Second),
+		Workers:           num("HOSTS_WORKERS", "8", 1),
+	}
 }

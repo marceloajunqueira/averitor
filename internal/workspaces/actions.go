@@ -530,6 +530,27 @@ func (s *Service) syncLatestPublication(ctx context.Context, appID string) {
 	}
 }
 
+// transportOf devolve o transporte HTTP que alcança o ambiente (pelo agente do host remoto); nil quando é direto, como no
+// servidor local.
+func (s *Service) transportOf(appID string) http.RoundTripper {
+	if s.Transport == nil {
+		return nil
+	}
+	return s.Transport(appID)
+}
+
+// probeClient é o cliente das sondas HTTP de um endereço host:porta do ambiente (averitor-ws-{id}:{porta}).
+func (s *Service) probeClient(addr string) *http.Client {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if rt := s.transportOf(strings.TrimPrefix(host, "averitor-ws-")); rt != nil {
+		return &http.Client{Transport: rt}
+	}
+	return http.DefaultClient
+}
+
 func (s *Service) previewAddr(appID string, port int) string {
 	addr := docker.Addr(appID)
 	if s.Addr != nil {

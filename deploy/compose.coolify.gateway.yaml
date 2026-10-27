@@ -124,6 +124,9 @@ services:
       NETWORKS: 1
       IMAGES: 1
       EXEC: 1
+      # Só leitura: o Averitor usa /info e /version para identificar o servidor e a versão do Docker.
+      INFO: 1
+      VERSION: 1
       POST: 1
       DELETE: 1
       # Tudo o mais fica negado: volumes, swarm, serviços, segredos, sistema etc.

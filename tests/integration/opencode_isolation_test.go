@@ -32,15 +32,11 @@ func TestOpenCodeImageIsIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mounts, err := workspaces.PrepareMounts(c, app, "regras", nil, files, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = workspaces.CleanupRunDir(c, id) })
+	runFiles := workspaces.PrepareFiles(app, "regras", nil, files, "")
 	if err := c.EnsureDataDir(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Start(ctx, docker.StartSpec{AppID: id, OrgID: "org", Image: img, Mounts: mounts,
+	if _, err := c.Start(ctx, docker.StartSpec{AppID: id, OrgID: "org", Image: img, Files: runFiles,
 		Env: []string{"AVERITOR_APP=orcamento", "AVERITOR_REPO_URL=/nao-existe.git", "AVERITOR_AGENT=opencode"}}); err != nil {
 		t.Fatalf("start do agente: %v", err)
 	}

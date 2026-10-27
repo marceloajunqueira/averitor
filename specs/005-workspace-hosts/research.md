@@ -63,7 +63,7 @@ Regras (FR-006, FR-007, FR-007a):
   **Disco**: `base_disco + Σ limites dos ambientes colocados + novo ≤ limite% × tamanho do sistema de arquivos de dados`.
 - Também recusa se o uso real já passou do limite. Nunca desliga o que está ligado. Os ambientes **existentes** (sem linha em `host_placements`) recebem a linha por *backfill* na subida e na reconciliação, com os limites efetivos atuais, para a reserva do host local já incluir o que está ligado.
 - Desempate: maior folga de memória (reserva após a colocação), depois disco, depois id.
-- Limite padrão = 90 % (`HOSTS_DEFAULT_LIMIT_PCT`, definido por esta funcionalidade; o `minHostFreeBytes` de 2 GiB do local segue valendo à parte); por host, 50–99, separado para memória e disco.
+- Limite padrão = `SERVER_PROTECT_PERCENT` (padrão 90, já existente na configuração; o `minHostFreeBytes` de 2 GiB do local segue valendo à parte); por host, 50–99, separado para memória e disco.
 - Uma linha de reserva é criada na transação e **confirmada** quando o start termina; falha no start a remove; o
   reconciliador limpa reservas órfãs (sem contêiner por > 2 ciclos).
 
@@ -151,3 +151,25 @@ local). Interface visível só quando existe host remoto ou o operador abre a te
 Por host: uma entrada de registro (~1 KB), um `http.Client` com `Transport` pequeno (~100 KB com conexões ociosas
 limitadas a 2) e uma goroutine de verificação. Para 10 hosts: < 3 MB. Medição prevista num teste com 10 agentes falsos e
 a verificação da carga máxima atual (tarefa de desempenho).
+
+## Linha de base (T001, 2026-10-27)
+
+`go build ./...`, `go vet ./...` e `go test ./...` (com `GIT_CONFIG_*`) passam, com **uma exceção anterior a esta
+funcionalidade**: `internal/api` `TestAIUsageReportFiltersAndValidatesTheQuery` falha quando o teste roda nos primeiros
+minutos depois de 00:00 UTC (os eventos semeados caem no dia anterior); não tem relação com hosts e passa mais tarde no dia.
+
+## Pontos em aberto e portões (T002 a T004)
+
+- **T002 (resolvido).** (a) Hoje a pasta de dados e a conferência da imagem ocorrem na criação do app
+  (`provisioning/steps.go`, `environment`); (b) o primeiro start de um app com repositório existente **clona sozinho**: o
+  entrypoint do ambiente (`workspace-image/lib/common.sh`, `AVERITOR_REPO_URL`) busca o repositório e
+  `workspaces.ensureCheckout` repete o checkout depois que o token de Git está no ambiente. Logo "perdido → recriar do Git"
+  não exige tarefa extra além de colocar o ambiente em outro host.
+- **T003 (resolvido).** O proxy de IA já responde **401 uniforme** (`ai.credential_invalid`) a credencial ausente ou
+  inválida (`internal/aiproxy/server.go`). Falta só **limitar falhas de autenticação por origem** (T046).
+- **T004 (manual, pendente).** Confirmar num Coolify de teste que o Traefik repassa WebSocket e *streaming* longo pelo domínio
+  de um aplicativo; o resultado fica registrado aqui antes de usar um host remoto real.
+- **Decisão de implementação.** Em vez de trocar cada `s.Runtime` por `runtimeFor(...)` (T017), um **roteador** de runtime
+  (`wshosts.Router`) implementa as mesmas interfaces estreitas (`workspaces.Runtime`, `backups.Runtime`,
+  `provisioning.Runtime`, `imageupdate.Runtime`, medição de disco, métricas, terminal e proxy) e despacha por app ao host
+  da colocação. O efeito é o do plano (host resolvido por app) com muito menos mudança nos pontos de chamada.

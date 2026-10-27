@@ -73,3 +73,76 @@ chown "$3:$3" "/w/$1"`
 		cmd: cmd, caps: []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}, binds: []string{c.backupBind()}, timeout: backupTimeout,
 	}))
 }
+
+// BackupFile descreve um arquivo da pasta de backups do app.
+type BackupFile struct {
+	Name    string
+	Size    int64
+	ModTime time.Time
+}
+
+// ErrBackupNotFound indica que o backup (ou a pasta de backups do app) não existe.
+var ErrBackupNotFound = os.ErrNotExist
+
+// backupEntryRe aceita os backups e os temporários (.nome.tmp) que o script de backup cria e que ListBackups devolve.
+var backupEntryRe = regexp.MustCompile(`^\.?[A-Za-z0-9][A-Za-z0-9._-]{0,90}$`)
+
+// ListBackups lista os arquivos da pasta de backups do app (inclusive temporários esquecidos, para a limpeza); sem pasta, vazio.
+func (c *Client) ListBackups(_ context.Context, appID string) ([]BackupFile, error) {
+	if err := checkID(appID); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(c.LocalBackupDir(appID))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]BackupFile, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, BackupFile{Name: e.Name(), Size: fi.Size(), ModTime: fi.ModTime()})
+	}
+	return out, nil
+}
+
+// StatBackup devolve o tamanho de um backup; ErrBackupNotFound se não existe.
+func (c *Client) StatBackup(_ context.Context, appID, name string) (BackupFile, error) {
+	if err := checkID(appID); err != nil {
+		return BackupFile{}, err
+	}
+	if !backupEntryRe.MatchString(name) {
+		return BackupFile{}, fmt.Errorf("nome de backup inválido: %q", name)
+	}
+	fi, err := os.Stat(filepath.Join(c.LocalBackupDir(appID), name))
+	if err != nil {
+		return BackupFile{}, err
+	}
+	return BackupFile{Name: name, Size: fi.Size(), ModTime: fi.ModTime()}, nil
+}
+
+// RemoveBackup apaga um arquivo de backup (ou temporário); ErrBackupNotFound se não existe.
+func (c *Client) RemoveBackup(_ context.Context, appID, name string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	if !backupEntryRe.MatchString(name) {
+		return fmt.Errorf("nome de backup inválido: %q", name)
+	}
+	return os.Remove(filepath.Join(c.LocalBackupDir(appID), name))
+}
+
+// RemoveAllBackups apaga a pasta de backups do app.
+func (c *Client) RemoveAllBackups(_ context.Context, appID string) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	return os.RemoveAll(c.LocalBackupDir(appID))
+}
