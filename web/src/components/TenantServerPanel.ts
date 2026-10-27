@@ -4,16 +4,12 @@ import { errorMessage } from '../api/client';
 import { hostsApi, type HostView } from '../api/hosts';
 import { centralApi, type MisplacedApp, type MovePreview, type TenantMove } from '../central/api';
 import { t } from '../i18n';
+import { size } from './format';
 import { meter, meterStyles } from './meter';
 import { dialog, pageStyles, selectField, tableStyles, textField } from './ui';
 
 const ACTIVE = ['queued', 'stopping', 'copying'];
 const POLL_MS = 2000;
-
-const size = (b: number): string => {
-  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GB`;
-  return `${(b / 1024 ** 2).toLocaleString(undefined, { maximumFractionDigits: 0 })} MB`;
-};
 
 type Action = 'move' | 'reassign' | null;
 

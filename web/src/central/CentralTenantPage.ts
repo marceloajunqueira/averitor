@@ -1,7 +1,10 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
+import '../components/QuotaCard';
 import '../components/TenantServerPanel';
+import { size } from '../components/format';
+import { parseQuota, quotaFields, quotaFormOf, type QuotaForm } from '../components/quota-fields';
 import { dialog, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, type RemovalSummary, type TenantDetail } from './api';
@@ -49,6 +52,9 @@ export class CentralTenantPage extends LitElement {
   @state() private summary: RemovalSummary | null = null;
   @state() private busy = false;
   @state() private edit = { name: '', legalName: '', document: '', contact: '', notes: '' };
+  @state() private quota: QuotaForm = quotaFormOf(undefined);
+  @state() private quotaMsg = '';
+  @state() private quotaErr = '';
   @state() private link = '';
   @state() private linkKey = 'central.tenant.invite_link';
 
@@ -64,6 +70,7 @@ export class CentralTenantPage extends LitElement {
   private async load(): Promise<void> {
     try {
       this.d = await centralApi.tenant(this.tenantId);
+      this.quota = quotaFormOf(this.d.limits);
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -89,6 +96,28 @@ export class CentralTenantPage extends LitElement {
       await this.load();
     } catch (e) {
       this.error = errorMessage(e);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private async saveQuota(): Promise<void> {
+    const parsed = parseQuota(this.quota);
+    this.quotaMsg = '';
+    if ('error' in parsed) {
+      this.quotaErr = parsed.error;
+      return;
+    }
+    this.busy = true;
+    try {
+      const r = await centralApi.saveLimits(this.tenantId, parsed.limits);
+      this.quotaErr = '';
+      this.quotaMsg = t('quota.saved');
+      if (r.overcommit)
+        this.quotaMsg += ` ${t('quota.overcommit', { host: r.overcommit.hostName, committed: size(r.overcommit.committedBytes), capacity: size(r.overcommit.capacityBytes) })}`;
+      await this.load();
+    } catch (e) {
+      this.quotaErr = errorMessage(e);
     } finally {
       this.busy = false;
     }
@@ -348,6 +377,19 @@ export class CentralTenantPage extends LitElement {
             .misplaced=${d.misplaced ?? []}
             @changed=${() => void this.load()}
           ></tenant-server-panel>`}
+      ${tn.state === 'provisioning' || tn.state === 'removed'
+        ? nothing
+        : html`<quota-card .usage=${d.usage}></quota-card>
+            <div class="card">
+              <h2>${t('quota.edit')}</h2>
+              <p class="hint">${t('quota.edit_hint')}</p>
+              ${this.quotaErr ? html`<p class="error" role="alert">${this.quotaErr}</p>` : nothing}
+              ${this.quotaMsg ? html`<p role="status">${this.quotaMsg}</p>` : nothing}
+              ${quotaFields(this.quota, (k) => (v) => (this.quota = { ...this.quota, [k]: v }))}
+              <div class="toolbar">
+                <md-filled-button ?disabled=${this.busy} @click=${() => void this.saveQuota()}>${t('quota.save')}</md-filled-button>
+              </div>
+            </div>`}
       ${this.renderDialog()}
     `;
   }

@@ -32,6 +32,43 @@ export interface TenantRow {
   move?: { id: string; state: MoveState; bytesCopied: number; bytesTotal: number };
 }
 
+/** Cota do tenant: cada campo vazio (nulo) é sem limite. Memória e disco em MB, CPU em milésimos de núcleo. */
+export interface QuotaLimits {
+  memoryMb?: number | null;
+  cpuMillis?: number | null;
+  diskMb?: number | null;
+  maxRunning?: number | null;
+  maxCreated?: number | null;
+}
+
+export interface QuotaItem {
+  used: number;
+  limit: number | null;
+  available: number | null;
+  band: 0 | 80 | 100;
+}
+
+/** Consumo do tenant frente à cota (memória e disco em bytes, CPU em milésimos). */
+export interface QuotaUsage {
+  hasLimits: boolean;
+  limits: QuotaLimits;
+  memory: QuotaItem;
+  cpu: QuotaItem;
+  disk: QuotaItem;
+  running: QuotaItem;
+  created: QuotaItem;
+  real: { memBytes: number; cpuMillis: number };
+  overLimit: boolean;
+  measuredAt: string;
+}
+
+export interface Overcommit {
+  hostId: string;
+  hostName: string;
+  committedBytes: number;
+  capacityBytes: number;
+}
+
 export type MoveState = 'queued' | 'stopping' | 'copying' | 'awaiting_cleanup' | 'done' | 'failed' | 'canceled';
 
 export interface MoveApp {
@@ -101,6 +138,8 @@ export interface TenantDetail {
   move?: TenantMove;
   moveHistory?: TenantMove[];
   misplaced?: MisplacedApp[];
+  limits?: QuotaLimits;
+  usage?: QuotaUsage;
 }
 
 export interface RemovalSummary {
@@ -145,7 +184,7 @@ export const centralApi = {
 
   tenants: (state = '', q = '') =>
     get<{ items: TenantRow[]; total: number }>(`${base}/tenants?state=${enc(state)}&q=${enc(q)}`),
-  createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[]; hostId?: string }) =>
+  createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[]; hostId?: string; limits?: QuotaLimits }) =>
     post<{ tenant: TenantRow; invites: InviteRow[] }>(`${base}/tenants`, body),
   tenant: (id: string) => get<TenantDetail>(`${base}/tenants/${enc(id)}`),
   updateTenant: (id: string, body: { name?: string; company?: Company }) =>
@@ -171,6 +210,9 @@ export const centralApi = {
     post<void>(`${base}/tenants/${enc(id)}/remove`, { confirm, reason }),
   cancelRemoval: (id: string) => post<TenantRow>(`${base}/tenants/${enc(id)}/cancel-removal`),
 
+  limits: (id: string) => get<{ limits: QuotaLimits; usage: QuotaUsage; overLimit: boolean; overcommit: Overcommit | null }>(`${base}/tenants/${enc(id)}/limits`),
+  saveLimits: (id: string, limits: QuotaLimits) =>
+    put<{ limits: QuotaLimits; usage: QuotaUsage; overLimit: boolean; overcommit: Overcommit | null }>(`${base}/tenants/${enc(id)}/limits`, { limits }),
   movePreview: (id: string, to: string) => get<MovePreview>(`${base}/tenants/${enc(id)}/move/preview?to=${enc(to)}`),
   startMove: (id: string, to: string) => post<TenantMove>(`${base}/tenants/${enc(id)}/move`, { to, confirm: true }),
   moveStatus: (id: string) => get<TenantMove>(`${base}/tenants/${enc(id)}/move`),

@@ -14,6 +14,29 @@ export interface FakeTenant {
   hostId?: string;
   hostName?: string;
   move?: Record<string, any>;
+  limits?: Record<string, number | null>;
+  /** Reservado e medido do tenant, em bytes e milésimos, para a tela de cota. */
+  used?: { memory: number; cpu: number; disk: number; running: number; created: number };
+}
+
+const GB = 1024 ** 3;
+
+/** Monta a visão de cota como a central a devolve: faixas calculadas sobre os limites do tenant. */
+export function quotaView(t: FakeTenant) {
+  const l = t.limits ?? {};
+  const u = t.used ?? { memory: 0, cpu: 0, disk: 0, running: 0, created: 0 };
+  const item = (used: number, limit: number | null | undefined) => {
+    const lim = limit ?? null;
+    const pct = lim ? (used * 100) / lim : 0;
+    return { used, limit: lim, available: lim == null ? null : Math.max(0, lim - used), band: pct >= 100 ? 100 : pct >= 80 ? 80 : 0 };
+  };
+  const view = {
+    hasLimits: Object.values(l).some((v) => v != null), limits: l,
+    memory: item(u.memory, l.memoryMb == null ? null : l.memoryMb * 1024 ** 2), cpu: item(u.cpu, l.cpuMillis), disk: item(u.disk, l.diskMb == null ? null : l.diskMb * 1024 ** 2),
+    running: item(u.running, l.maxRunning), created: item(u.created, l.maxCreated), real: { memBytes: GB, cpuMillis: 500 }, overLimit: false, measuredAt: "2026-10-27T14:00:00Z",
+  };
+  view.overLimit = [view.memory, view.cpu, view.disk, view.running, view.created].some((i) => i.band === 100);
+  return view;
 }
 
 /** Servidores que a central oferece nos testes: só o local por padrão (o formulário então não pergunta o servidor). */
@@ -40,6 +63,10 @@ export class FakeCentral {
   calls: string[] = [];
   loginConfig = { issuer: "", clientId: "", hasSecret: false, enabled: false };
   hosts: Record<string, any>[] = [localHost];
+  /** Aviso de sobrealocação que o PUT dos limites devolve (nulo = cabe). */
+  overcommit: Record<string, any> | null = null;
+  /** Último corpo recebido na criação de tenant. */
+  lastCreate: Record<string, any> = {};
   /** Motivo da recusa da prévia de movimentação ("" = aceita). */
   previewReason = "";
   misplaced: Record<string, { appId: string; appName: string; hostId: string }[]> = {};
@@ -137,7 +164,8 @@ export class FakeCentral {
         if (!b.adminEmails?.length) return err(400, "tenant.admin_required");
         if (this.tenants.some((t) => t.slug === b.slug)) return err(409, "tenant.slug_taken");
         const hostId = b.hostId ?? "local";
-        const t: FakeTenant = { id: `t${this.tenants.length + 1}`, slug: b.slug, name: b.name, state: "active", host: `${b.slug}.exemplo.com`, company: b.company ?? {}, appsStopped: false, createdAt: new Date().toISOString(), hostId, hostName: this.hosts.find((h) => h.id === hostId)?.name ?? hostId };
+        this.lastCreate = b;
+        const t: FakeTenant = { limits: b.limits, id: `t${this.tenants.length + 1}`, slug: b.slug, name: b.name, state: "active", host: `${b.slug}.exemplo.com`, company: b.company ?? {}, appsStopped: false, createdAt: new Date().toISOString(), hostId, hostName: this.hosts.find((h) => h.id === hostId)?.name ?? hostId };
         this.tenants.push(t);
         this.record("tenant.create");
         return json({ tenant: t, invites: b.adminEmails.map((e: string, i: number) => ({ id: `i${i}`, email: e, link: `https://${t.host}/auth/invite?token=tok${i}`, expiresAt: "2026-12-31T00:00:00Z" })) }, 201);
@@ -153,7 +181,15 @@ export class FakeCentral {
       if (!t) return err(404, "not_found");
       switch (m[2] ?? "") {
         case "":
-          return json({ tenant: t, admins: ["dono@acme.com"], invites: [], hosts: [{ host: t.host, kind: "primary", expiresAt: "" }], move: t.move, moveHistory: t.move ? [t.move] : [], misplaced: this.misplaced[t.id] ?? [] });
+          return json({ tenant: t, admins: ["dono@acme.com"], invites: [], hosts: [{ host: t.host, kind: "primary", expiresAt: "" }], move: t.move, moveHistory: t.move ? [t.move] : [], misplaced: this.misplaced[t.id] ?? [], limits: t.limits ?? {}, usage: quotaView(t) });
+        case "limits":
+          if (method === "PUT") {
+            const limits = body().limits ?? {};
+            if (Object.values(limits).some((v) => v != null && (v as number) < 1)) return err(400, "tenant.limit_invalid");
+            t.limits = limits;
+            this.record("tenant.limits");
+          }
+          return json({ limits: t.limits ?? {}, usage: quotaView(t), overLimit: quotaView(t).overLimit, overcommit: method === "PUT" ? this.overcommit : null });
         case "move/preview": {
           const to = url.searchParams.get("to") ?? "";
           const target = this.hosts.find((h) => h.id === to);

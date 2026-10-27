@@ -85,7 +85,12 @@ export const del = <T>(path: string) => api<T>('DELETE', path);
 
 /** Mensagem traduzida para qualquer erro. */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return t(`error.${e.code}`, e.params);
+  if (e instanceof ApiError) {
+    // um limite de memória ou CPU menor que um único ambiente nunca deixa ligar: o próximo passo é falar com o administrador
+    if ((e.code === 'tenant.limit.memory' || e.code === 'tenant.limit.cpu') && Number(e.params.needs) > Number(e.params.max))
+      return t('error.tenant.limit.too_small', { limit: t(`quota.limit.${e.code.split('.')[2]}`) });
+    return t(`error.${e.code}`, e.params);
+  }
   return t('error.internal');
 }
 

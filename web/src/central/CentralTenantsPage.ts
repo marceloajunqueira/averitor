@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
 import { hostsApi, type HostView } from '../api/hosts';
+import { emptyQuota, parseQuota, quotaFields, type QuotaForm } from '../components/quota-fields';
 import { pageStyles, tableStyles, textField, dialog, filterSelect, selectField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, tenantStates, type InviteRow, type TenantRow } from './api';
@@ -34,6 +35,7 @@ export class CentralTenantsPage extends LitElement {
   @state() private created: InviteRow[] | null = null;
   @state() private servers: HostView[] = [];
   @state() private hostId = '';
+  @state() private quota: QuotaForm = emptyQuota();
   @state() private form = { name: '', slug: '', legalName: '', document: '', contact: '', notes: '', admins: '' };
 
   override connectedCallback(): void {
@@ -66,6 +68,7 @@ export class CentralTenantsPage extends LitElement {
 
   private startCreate(): void {
     this.creating = true;
+    this.quota = emptyQuota();
     void this.loadServers();
   }
 
@@ -75,6 +78,11 @@ export class CentralTenantsPage extends LitElement {
 
   private async create(): Promise<void> {
     const f = this.form;
+    const parsed = parseQuota(this.quota);
+    if ('error' in parsed) {
+      this.error = parsed.error;
+      return;
+    }
     this.busy = true;
     try {
       const admins = f.admins.split(/[\s,;]+/).filter(Boolean);
@@ -84,6 +92,7 @@ export class CentralTenantsPage extends LitElement {
         company: { legalName: f.legalName, document: f.document, contact: f.contact, notes: f.notes },
         adminEmails: admins,
         hostId: this.hostId || undefined,
+        limits: Object.values(parsed.limits).some((v) => v != null) ? parsed.limits : undefined,
       });
       this.created = res.invites;
       this.creating = false;
@@ -128,7 +137,9 @@ export class CentralTenantsPage extends LitElement {
                 }),
                 (v) => (this.hostId = v),
               )}`
-          : nothing}`,
+          : nothing}
+        <p class="hint">${t('quota.create_hint')}</p>
+        ${quotaFields(this.quota, (k) => (v) => (this.quota = { ...this.quota, [k]: v }))}`,
       html`<md-text-button @click=${() => (this.creating = false)}>${t('central.cancel')}</md-text-button>
         <md-filled-button ?disabled=${this.busy || !f.name || !f.slug || !f.admins} @click=${() => void this.create()}
           >${t('central.tenants.create')}</md-filled-button
