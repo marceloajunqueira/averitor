@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '@material/web/button/text-button.js';
-import { isAreaAdmin, type Me } from '../api/client';
+import { canOperatePlatform, isAreaAdmin, type Me } from '../api/client';
 import type { Brand } from '../api/types';
 import { withBase } from '../base';
 import { availableLocales, currentLocale, t } from '../i18n';
@@ -418,7 +418,7 @@ export class AdminShell extends LitElement {
               (section, i) => html`
                 ${i > 0 ? html`<hr />` : nothing}
                 ${section.title ? html`<div class="headline" role="presentation">${t(section.title)}</div>` : nothing}
-                ${section.items.map((item) => this.link(item))}
+                ${section.items.filter((item) => !item.platformOnly || canOperatePlatform(this.me)).map((item) => this.link(item))}
               `,
             )}
           </nav>

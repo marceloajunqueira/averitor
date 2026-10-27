@@ -1,0 +1,107 @@
+import { expect, test } from "@playwright/test";
+import { admin, mockApi, sampleHosts, state } from "./support";
+
+const platformAdmin = { ...admin, mode: "standalone", platform: true } as typeof admin;
+
+test.describe("Servidores de ambientes", () => {
+  test("a lista mostra o servidor local e os remotos com estado, memória e disco", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    await page.goto("/admin/hosts");
+    await expect(page.getByRole("heading", { name: "Servidores de ambientes", level: 1 })).toBeVisible();
+    const rows = page.getByRole("row");
+    await expect(rows.filter({ hasText: "Servidor local" })).toContainText("Disponível");
+    await expect(rows.filter({ hasText: "vps-2" })).toContainText("https://host2.acme.com");
+    await expect(rows.filter({ hasText: "vps-2" })).toContainText("2 ligados de 5");
+    await expect(page.getByRole("img", { name: /^Memória: / }).first()).toBeVisible();
+  });
+
+  test("o menu só mostra Servidores para quem opera a plataforma", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    await page.goto("/admin/operations");
+    await expect(page.getByRole("link", { name: "Servidores" })).toBeVisible();
+
+    await mockApi(page, state({ ...admin, mode: "multi-tenant", platform: false } as typeof admin));
+    await page.goto("/admin/operations");
+    await expect(page.getByRole("link", { name: "Servidores" })).toHaveCount(0);
+  });
+
+  test("cadastra um servidor, mostra o token uma vez e depois o teste de conexão", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    let created: Record<string, unknown> = {};
+    let hosts = [...sampleHosts];
+    await page.route("**/api/v1/platform/hosts", (r) => {
+      if (r.request().method() === "POST") {
+        created = r.request().postDataJSON() as Record<string, unknown>;
+        const host = { ...sampleHosts[1], id: "h2", name: "vps-3", address: "https://host3.acme.com", state: "disabled", rawState: "disabled", acceptsNew: false, environments: 0, running: 0 };
+        hosts = [...hosts, host];
+        return r.fulfill({ status: 201, json: { host, install: { token: "TOKEN-SECRETO-123", env: { AGENT_TOKEN: "TOKEN-SECRETO-123", AI_UPSTREAM: "https://ai.acme.com" } } } });
+      }
+      return r.fulfill({ json: { hosts, apiVersion: 1 } });
+    });
+    await page.route("**/api/v1/platform/hosts/h2/test", (r) =>
+      r.fulfill({ json: { ok: true, checks: [{ name: "connection", ok: true }, { name: "docker", ok: true, detail: "27.3" }, { name: "ai", ok: true, warning: true, detail: "sem IA" }] } }),
+    );
+
+    await page.goto("/admin/hosts");
+    await page.getByRole("button", { name: "Adicionar servidor" }).click();
+    await page.getByRole("textbox", { name: "Nome do servidor" }).fill("vps-3");
+    await page.getByRole("textbox", { name: "Endereço do agente (HTTPS)" }).fill("https://host3.acme.com");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+    await expect.poll(() => created.name).toBe("vps-3");
+    await expect(page.getByText("o token não aparece de novo")).toBeVisible();
+    await expect(page.getByText("AGENT_TOKEN=TOKEN-SECRETO-123")).toBeVisible();
+    await page.getByRole("button", { name: "Já guardei" }).click();
+
+    // depois de fechar, o token não aparece em lugar nenhum da tela
+    await expect(page.getByText("TOKEN-SECRETO-123")).toHaveCount(0);
+    const row = page.getByRole("row").filter({ hasText: "vps-3" });
+    await expect(row).toContainText("Desativado");
+    await row.getByRole("button", { name: "Testar conexão" }).click();
+    await expect(page.getByText("O servidor está apto a receber ambientes.")).toBeVisible();
+    await expect(page.getByText("Docker").first()).toBeVisible();
+  });
+
+  test("ativar um servidor que reprova no teste mostra o motivo e o mantém inativo", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    const disabled = { ...sampleHosts[1], state: "disabled", rawState: "disabled", acceptsNew: false };
+    await page.route("**/api/v1/platform/hosts", (r) => r.fulfill({ json: { hosts: [sampleHosts[0], disabled], apiVersion: 1 } }));
+    await page.route("**/api/v1/platform/hosts/h1/state", (r) => r.fulfill({ status: 409, json: { error: { code: "host.not_ready" } } }));
+    await page.route("**/api/v1/platform/hosts/h1/test", (r) =>
+      r.fulfill({ json: { ok: false, checks: [{ name: "connection", ok: true }, { name: "image", ok: false, detail: "ghcr.io/x/ws:latest" }] } }),
+    );
+    await page.goto("/admin/hosts");
+    await page.getByRole("row").filter({ hasText: "vps-2" }).getByRole("button", { name: "Ativar" }).click();
+    await expect(page.getByText("O servidor não passou no teste e continua inativo.").first()).toBeVisible();
+    await expect(page.getByText("Imagem do ambiente")).toBeVisible();
+  });
+
+  test("host indisponível mostra o motivo e host perdido não oferece ações", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    const down = { ...sampleHosts[1], id: "h3", name: "vps-down", state: "unreachable", reason: "conexão recusada", since: "2026-10-27T00:00:00Z" };
+    const lost = { ...sampleHosts[1], id: "h4", name: "vps-lost", state: "lost", rawState: "lost", reason: "disco morto" };
+    await page.route("**/api/v1/platform/hosts", (r) => r.fulfill({ json: { hosts: [sampleHosts[0], down, lost], apiVersion: 1 } }));
+    await page.goto("/admin/hosts");
+    const d = page.getByRole("row").filter({ hasText: "vps-down" });
+    await expect(d).toContainText("Indisponível");
+    await expect(d).toContainText("conexão recusada");
+    const l = page.getByRole("row").filter({ hasText: "vps-lost" });
+    await expect(l).toContainText("Perdido");
+    await expect(l.getByRole("button")).toHaveCount(0);
+  });
+
+  test("alertas dos servidores aparecem na tela e podem ser marcados como lidos", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    let read = false;
+    await page.route("**/api/v1/platform/alerts*", (r) =>
+      r.fulfill({ json: { alerts: read ? [] : [{ id: "a1", kind: "host_unavailable", severity: "high", messageKey: "alert.host_unavailable", params: { host: "vps-2" }, createdAt: "2026-10-27T00:00:00Z" }] } }),
+    );
+    await page.route("**/api/v1/platform/alerts/a1/read", (r) => {
+      read = true;
+      return r.fulfill({ status: 204, body: "" });
+    });
+    await page.goto("/admin/hosts");
+    await expect(page.getByText("O servidor vps-2 não responde.")).toBeVisible();
+    await page.getByRole("button", { name: "Marcar como lido" }).click();
+    await expect(page.getByText("O servidor vps-2 não responde.")).toHaveCount(0);
+  });
+});

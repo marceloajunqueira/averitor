@@ -7,12 +7,13 @@ import { textField } from '../components/ui';
 import { detectLocale, setLocale, t } from '../i18n';
 import { centralApi, parseCentralRoute, type CentralMe } from './api';
 import './CentralAuditPage';
+import './CentralHostsPage';
 import './CentralLoginPage';
 import './CentralSuperAdminsPage';
 import './CentralTenantPage';
 import './CentralTenantsPage';
 
-const NAV = ['tenants', 'super-admins', 'audit', 'login'] as const;
+const NAV = ['tenants', 'hosts', 'super-admins', 'audit', 'login'] as const;
 
 /** Central de administração (spec 004): só existe no endereço da central e só para super admins. */
 @customElement('averitor-central')
@@ -182,6 +183,8 @@ export class CentralApp extends LitElement {
         return id
           ? html`<central-tenant-page .tenantId=${id}></central-tenant-page>`
           : html`<central-tenants-page></central-tenants-page>`;
+      case 'hosts':
+        return html`<central-hosts-page></central-hosts-page>`;
       case 'super-admins':
         return html`<central-super-admins-page .self=${this.me!.email}></central-super-admins-page>`;
       case 'audit':

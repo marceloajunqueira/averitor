@@ -1,0 +1,388 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { ApiError, errorMessage } from '../api/client';
+import { hostsApi, type HostView, type InstallInfo, type PlatformAlert, type TestResult } from '../api/hosts';
+import { t } from '../i18n';
+import { icon } from './icons';
+import { dialog, pageStyles, tableStyles, textField } from './ui';
+
+const gib = (b: number) => `${(b / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GiB`;
+const pct = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n * 100) / d)) : 0);
+const REFRESH_MS = 15_000;
+
+/** Servidores de ambientes (spec 005): a lista com capacidade e estado, o cadastro, o teste de conexão e os alertas. */
+@customElement('hosts-panel')
+export class HostsPanel extends LitElement {
+  static override styles = [
+    pageStyles,
+    tableStyles,
+    css`
+      .bar {
+        position: relative;
+        height: 8px;
+        border-radius: 4px;
+        background: color-mix(in srgb, var(--md-sys-color-on-surface) 14%, transparent);
+        overflow: hidden;
+        min-width: 120px;
+      }
+      .bar .res {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: color-mix(in srgb, var(--md-sys-color-primary) 45%, transparent);
+      }
+      .bar .use {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: var(--md-sys-color-primary);
+      }
+      .bar .lim {
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        width: 2px;
+        background: var(--md-sys-color-error);
+      }
+      .usage small {
+        display: block;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+      pre.install {
+        margin: 0;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-highest);
+        overflow-x: auto;
+        font-size: 0.8rem;
+        user-select: all;
+      }
+      ul.checks {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 6px;
+      }
+      ul.checks li {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .alerts li {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 6px 0;
+      }
+      .alerts ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+    `,
+  ];
+
+  /** Título da página (a central e o painel do admin têm o seu). */
+  @property() heading = '';
+
+  @state() private hosts: HostView[] = [];
+  @state() private alerts: PlatformAlert[] = [];
+  @state() private error = '';
+  @state() private loading = true;
+  @state() private busy = '';
+  @state() private adding = false;
+  @state() private form = { name: '', address: '', mem: '90', disk: '90' };
+  @state() private install: { host: string; info: InstallInfo } | null = null;
+  @state() private testing: { host: HostView; result: TestResult } | null = null;
+  @state() private editing: { host: HostView; mem: string; disk: string } | null = null;
+  @state() private removing: HostView | null = null;
+  private timer: number | undefined;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    void this.load();
+    this.timer = window.setInterval(() => void this.load(), REFRESH_MS);
+  }
+
+  override disconnectedCallback(): void {
+    window.clearInterval(this.timer);
+    super.disconnectedCallback();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const [h, a] = await Promise.all([hostsApi.list(), hostsApi.alerts(true)]);
+      this.hosts = h.hosts;
+      this.alerts = a.alerts;
+      this.error = '';
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async run(key: string, fn: () => Promise<void>): Promise<void> {
+    this.busy = key;
+    try {
+      await fn();
+      this.error = '';
+    } catch (e) {
+      this.error = errorMessage(e);
+    } finally {
+      this.busy = '';
+    }
+    await this.load();
+  }
+
+  private async create(): Promise<void> {
+    await this.run('create', async () => {
+      const res = await hostsApi.create({
+        name: this.form.name.trim(),
+        address: this.form.address.trim(),
+        memLimitPct: Number(this.form.mem),
+        diskLimitPct: Number(this.form.disk),
+      });
+      this.adding = false;
+      this.form = { name: '', address: '', mem: '90', disk: '90' };
+      this.install = { host: res.host.name, info: res.install };
+    });
+  }
+
+  private async test(h: HostView): Promise<void> {
+    await this.run(`test:${h.id}`, async () => {
+      this.testing = { host: h, result: await hostsApi.test(h.id) };
+    });
+  }
+
+  private async setState(h: HostView, state: 'available' | 'disabled' | 'draining'): Promise<void> {
+    await this.run(`state:${h.id}`, async () => {
+      try {
+        await hostsApi.setState(h.id, state);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'host.not_ready') {
+          this.testing = { host: h, result: await hostsApi.test(h.id) }; // mostra por que o teste reprovou
+        }
+        throw e;
+      }
+    });
+  }
+
+  private async rotate(h: HostView): Promise<void> {
+    await this.run(`cred:${h.id}`, async () => {
+      this.install = { host: h.name, info: (await hostsApi.credentials(h.id)).install };
+    });
+  }
+
+  private async saveLimits(): Promise<void> {
+    const e = this.editing;
+    if (!e) return;
+    await this.run('edit', async () => {
+      await hostsApi.update(e.host.id, { memLimitPct: Number(e.mem), diskLimitPct: Number(e.disk) });
+      this.editing = null;
+    });
+  }
+
+  private async confirmRemove(): Promise<void> {
+    const h = this.removing;
+    if (!h) return;
+    await this.run('remove', async () => {
+      await hostsApi.remove(h.id);
+      this.removing = null;
+    });
+  }
+
+  private async readAlert(a: PlatformAlert): Promise<void> {
+    await this.run(`alert:${a.id}`, () => hostsApi.readAlert(a.id));
+  }
+
+  private usage(label: string, u: HostView['memory']) {
+    if (!u.total) return html`<span class="muted">${t('hosts.unknown')}</span>`;
+    const used = pct(u.used, u.total);
+    const res = pct(Math.max(u.used, u.reserved), u.total);
+    return html`<div class="usage">
+      <div class="bar" role="img" aria-label=${`${label}: ${t('hosts.usage_text', { used: gib(u.used), total: gib(u.total), reserved: gib(u.reserved), limit: u.limitPct })}`}>
+        <div class="res" style=${`width:${res}%`}></div>
+        <div class="use" style=${`width:${used}%`}></div>
+        <div class="lim" style=${`left:${u.limitPct}%`}></div>
+      </div>
+      <small>${gib(u.used)} / ${gib(u.total)} · ${t('hosts.reserved', { n: gib(u.reserved) })} · ${u.limitPct}%</small>
+    </div>`;
+  }
+
+  private stateChip(h: HostView) {
+    const tone = h.state === 'available' ? 'ok' : h.state === 'unreachable' || h.state === 'lost' ? 'bad' : h.state === 'draining' ? 'busy' : 'idle';
+    return html`<span class="chip ${tone}">${t(`hosts.state.${h.state}`)}</span>${h.reason
+      ? html`<small class="muted" title=${h.since ?? ''}> ${h.reason}</small>`
+      : nothing}${!h.compatible ? html`<small class="error"> ${t('hosts.incompatible')}</small>` : nothing}`;
+  }
+
+  private actions(h: HostView) {
+    const b = (key: string) => this.busy === key || this.busy.startsWith('create');
+    const btn = (label: string, fn: () => void, key: string) =>
+      html`<md-text-button ?disabled=${b(key)} @click=${fn}>${label}</md-text-button>`;
+    if (h.state === 'lost') return nothing;
+    return html`
+      ${h.kind === 'remote' ? btn(t('hosts.test'), () => void this.test(h), `test:${h.id}`) : nothing}
+      ${h.rawState === 'disabled' ? btn(t('hosts.activate'), () => void this.setState(h, 'available'), `state:${h.id}`) : nothing}
+      ${h.rawState === 'available' ? btn(t('hosts.deactivate'), () => void this.setState(h, 'disabled'), `state:${h.id}`) : nothing}
+      ${h.rawState === 'draining' ? btn(t('hosts.activate'), () => void this.setState(h, 'available'), `state:${h.id}`) : nothing}
+      ${h.kind === 'remote' && h.rawState === 'available' ? btn(t('hosts.drain'), () => void this.setState(h, 'draining'), `state:${h.id}`) : nothing}
+      ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct) }), 'edit')}
+      ${h.kind === 'remote' ? btn(t('hosts.credentials'), () => void this.rotate(h), `cred:${h.id}`) : nothing}
+      ${h.kind === 'remote' ? btn(t('hosts.remove'), () => (this.removing = h), 'remove') : nothing}
+    `;
+  }
+
+  private renderAdd() {
+    return dialog(
+      t('hosts.add'),
+      html`<p class="hint">${t('hosts.add_hint')}</p>
+        ${textField(t('hosts.name'), this.form.name, (v) => (this.form = { ...this.form, name: v }))}
+        ${textField(t('hosts.address'), this.form.address, (v) => (this.form = { ...this.form, address: v }), {
+          type: 'url',
+          placeholder: 'https://host1.exemplo.com.br',
+          supporting: t('hosts.address_hint'),
+        })}
+        <div class="row">
+          ${textField(t('hosts.mem_limit'), this.form.mem, (v) => (this.form = { ...this.form, mem: v }), { type: 'number' })}
+          ${textField(t('hosts.disk_limit'), this.form.disk, (v) => (this.form = { ...this.form, disk: v }), { type: 'number' })}
+        </div>`,
+      html`<md-text-button @click=${() => (this.adding = false)}>${t('common.cancel')}</md-text-button>
+        <md-filled-button ?disabled=${!this.form.name.trim() || !this.form.address.trim() || this.busy !== ''} @click=${() => void this.create()}
+          >${t('hosts.add_action')}</md-filled-button
+        >`,
+      () => (this.adding = false),
+    );
+  }
+
+  private renderInstall() {
+    const i = this.install!;
+    const env = Object.entries(i.info.env)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n');
+    return dialog(
+      t('hosts.install_title', { name: i.host }),
+      html`<p class="warning">${t('hosts.install_once')}</p>
+        <p>${t('hosts.install_steps')}</p>
+        <pre class="install">${env}</pre>`,
+      html`<md-filled-button @click=${() => (this.install = null)}>${t('hosts.install_done')}</md-filled-button>`,
+      () => (this.install = null),
+    );
+  }
+
+  private renderTest() {
+    const { host, result } = this.testing!;
+    return dialog(
+      t('hosts.test_title', { name: host.name }),
+      html`<p class=${result.ok ? 'ok' : 'error'}>${result.ok ? t('hosts.test_ok') : t('hosts.test_failed')}</p>
+        <ul class="checks">
+          ${result.checks.map(
+            (c) => html`<li>
+              <span class=${c.ok ? (c.warning ? 'warning' : 'ok') : 'error'} aria-hidden="true">${icon(c.ok ? 'check' : 'error', 18)}</span>
+              <span><strong>${t(`hosts.check.${c.name}`)}</strong>${c.detail ? html` <span class="muted">${c.detail}</span>` : nothing}</span>
+            </li>`,
+          )}
+        </ul>`,
+      html`<md-filled-button @click=${() => (this.testing = null)}>${t('common.close')}</md-filled-button>`,
+      () => (this.testing = null),
+    );
+  }
+
+  private renderEdit() {
+    const e = this.editing!;
+    return dialog(
+      t('hosts.limits_title', { name: e.host.name }),
+      html`<p class="hint">${t('hosts.limits_hint')}</p>
+        <div class="row">
+          ${textField(t('hosts.mem_limit'), e.mem, (v) => (this.editing = { ...e, mem: v }), { type: 'number' })}
+          ${textField(t('hosts.disk_limit'), e.disk, (v) => (this.editing = { ...e, disk: v }), { type: 'number' })}
+        </div>`,
+      html`<md-text-button @click=${() => (this.editing = null)}>${t('common.cancel')}</md-text-button>
+        <md-filled-button ?disabled=${this.busy !== ''} @click=${() => void this.saveLimits()}>${t('common.save')}</md-filled-button>`,
+      () => (this.editing = null),
+    );
+  }
+
+  private renderRemove() {
+    const h = this.removing!;
+    return dialog(
+      t('hosts.remove_title', { name: h.name }),
+      html`<p>${t('hosts.remove_hint')}</p>`,
+      html`<md-text-button @click=${() => (this.removing = null)}>${t('common.cancel')}</md-text-button>
+        <md-filled-button ?disabled=${this.busy !== ''} @click=${() => void this.confirmRemove()}>${t('hosts.remove')}</md-filled-button>`,
+      () => (this.removing = null),
+    );
+  }
+
+  override render() {
+    return html`
+      <div class="page-head">
+        <h1>${this.heading || t('hosts.title')}</h1>
+        <md-filled-button @click=${() => (this.adding = true)}>${t('hosts.add')}</md-filled-button>
+      </div>
+      <p class="hint">${t('hosts.hint')}</p>
+      ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${this.alerts.length
+        ? html`<section class="card alerts" aria-label=${t('hosts.alerts')}>
+            <h2>${t('hosts.alerts')}</h2>
+            <ul>
+              ${this.alerts.map(
+                (a) => html`<li>
+                  <span class="chip ${a.severity === 'high' ? 'bad' : 'busy'}">${t(`hosts.alert.${a.kind}`)}</span>
+                  <span class="grow">${t(a.messageKey, a.params ?? {})}</span>
+                  <md-text-button @click=${() => void this.readAlert(a)}>${t('hosts.alert_read')}</md-text-button>
+                </li>`,
+              )}
+            </ul>
+          </section>`
+        : nothing}
+      ${this.loading
+        ? html`<p role="status">${t('app.loading')}</p>`
+        : html`<div class="wrap">
+            <table>
+              <caption class="sr">
+                ${t('hosts.title')}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">${t('hosts.col.name')}</th>
+                  <th scope="col">${t('hosts.col.state')}</th>
+                  <th scope="col">${t('hosts.col.memory')}</th>
+                  <th scope="col">${t('hosts.col.disk')}</th>
+                  <th scope="col">${t('hosts.col.envs')}</th>
+                  <th scope="col">${t('hosts.col.version')}</th>
+                  <th scope="col" class="actions"></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${this.hosts.map(
+                  (h) => html`<tr>
+                    <td>
+                      <strong>${h.kind === 'local' ? t('hosts.local') : h.name}</strong>
+                      ${h.address ? html`<small class="muted"><br />${h.address}</small>` : nothing}
+                    </td>
+                    <td>${this.stateChip(h)}</td>
+                    <td>${this.usage(t('hosts.col.memory'), h.memory)}</td>
+                    <td>${this.usage(t('hosts.col.disk'), h.disk)}</td>
+                    <td>${t('hosts.envs_text', { running: h.running, total: h.environments })}</td>
+                    <td>
+                      ${h.agentVersion ?? '—'}${h.dockerVersion ? html`<small class="muted"><br />Docker ${h.dockerVersion} · ${h.arch ?? ''}</small>` : nothing}
+                    </td>
+                    <td class="actions">${this.actions(h)}</td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`}
+      ${this.adding ? this.renderAdd() : nothing} ${this.install ? this.renderInstall() : nothing}
+      ${this.testing ? this.renderTest() : nothing} ${this.editing ? this.renderEdit() : nothing}
+      ${this.removing ? this.renderRemove() : nothing}
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'hosts-panel': HostsPanel;
+  }
+}

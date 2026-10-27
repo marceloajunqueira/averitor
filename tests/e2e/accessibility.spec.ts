@@ -39,3 +39,12 @@ test('a navegação por teclado alcança o conteúdo e os menus', async ({ page 
   await page.keyboard.press('Enter');
   await expect(page.locator('main')).toBeFocused();
 });
+
+test('a tela de servidores continua acessível com o diálogo de cadastro aberto', async ({ page }) => {
+  await mockApi(page, state({ ...admin, mode: 'standalone', platform: true } as typeof admin));
+  await page.goto('/admin/hosts');
+  await page.getByRole('button', { name: 'Adicionar servidor' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nome do servidor' })).toBeVisible();
+  const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(result.violations, result.violations.map((v) => v.id).join(', ')).toEqual([]);
+});

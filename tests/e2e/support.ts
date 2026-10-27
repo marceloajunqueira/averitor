@@ -379,6 +379,10 @@ export async function mockApi(page: Page, s: State): Promise<void> {
             },
           ],
         });
+      case p === "/platform/hosts":
+        return json(route, { hosts: sampleHosts, apiVersion: 1 });
+      case p === "/platform/alerts":
+        return json(route, { alerts: [] });
       case p === "/ai/usage":
         return json(route, aiUsage(url.searchParams.get("groupBy") ?? "app"));
       case p === "/alerts":
@@ -605,7 +609,24 @@ export function aiUsage(groupBy: string, enabled = true) {
   };
 }
 
+/** Hosts de ambientes de exemplo: o servidor local e um host remoto disponível. */
+export const sampleHosts = [
+  {
+    id: "local", kind: "local", name: "Servidor local", state: "available", rawState: "available", acceptsNew: true, compatible: true,
+    agentVersion: "local", dockerVersion: "27.3", arch: "amd64", environments: 3, running: 1,
+    memory: { total: 16 * 1024 ** 3, used: 6 * 1024 ** 3, reserved: 4 * 1024 ** 3, limitPct: 90, limit: 14 * 1024 ** 3 },
+    disk: { total: 200 * 1024 ** 3, used: 80 * 1024 ** 3, reserved: 30 * 1024 ** 3, limitPct: 90, limit: 180 * 1024 ** 3 },
+  },
+  {
+    id: "h1", kind: "remote", name: "vps-2", address: "https://host2.acme.com", state: "available", rawState: "available", acceptsNew: true,
+    compatible: true, agentVersion: "abc1234", apiVersion: 1, dockerVersion: "27.3", arch: "amd64", environments: 5, running: 2,
+    memory: { total: 32 * 1024 ** 3, used: 5 * 1024 ** 3, reserved: 8 * 1024 ** 3, limitPct: 90, limit: 28 * 1024 ** 3 },
+    disk: { total: 400 * 1024 ** 3, used: 100 * 1024 ** 3, reserved: 50 * 1024 ** 3, limitPct: 90, limit: 360 * 1024 ** 3 },
+  },
+];
+
 export const adminRoutes = [
+  "/admin/hosts",
   "/admin/apps",
   "/apps/app1/publication",
   "/apps-auth/denied?app=orcamento",

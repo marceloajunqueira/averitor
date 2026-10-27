@@ -93,7 +93,7 @@ describe('central', () => {
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('ana@acme.com'));
     const links = [...el.shadowRoot!.querySelectorAll('nav a')].map((a) => a.textContent);
-    expect(links).toEqual(['Tenants', 'Super admins', 'Auditoria', 'Login da central']);
+    expect(links).toEqual(['Tenants', 'Servidores', 'Super admins', 'Auditoria', 'Login da central']);
     const page = el.shadowRoot!.querySelector('central-tenants-page')!;
     await vi.waitFor(() => expect(page.shadowRoot?.textContent).toContain('beta.exemplo.com'));
     const text = page.shadowRoot!.textContent!;

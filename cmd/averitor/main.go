@@ -59,6 +59,7 @@ import (
 	"github.com/averitor/averitor/internal/tenantlife"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/workspaces"
+	"github.com/averitor/averitor/internal/wshosts"
 	"github.com/averitor/averitor/web"
 )
 
@@ -514,7 +515,14 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Proxy:    editorProxy,
 		Terminal: terminal,
 	}
+	hostsAPI := &api.HostsAPI{
+		Svc:   &wshosts.Service{Store: hosts.Store, Router: hosts.Router, Sealer: rt.Keyring.Platform(), AIUpstream: cfg.AIProxyPublicURL},
+		Audit: &platform.Audit{DB: rt.Plat}, Alerts: hosts.Alerts,
+	}
 	var handler http.Handler
+	if !multi { // no multi-tenant os hosts ficam só na central
+		deps.Mounts = append(deps.Mounts, hostsAPI.MountStandalone)
+	}
 	if multi {
 		// O primeiro acesso do tenant é por convite da central, e o token de instalação só vale na central.
 		deps.SetupToken, deps.BootstrapMail = "", ""
@@ -534,6 +542,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if accessAPI.Enabled() {
 			opts.Gateway = accessAPI
 		}
+		opts.Hosts = hostsAPI
 		opts.Ops = &api.PlatformOpsAPI{
 			DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Audit: &platform.Audit{DB: rt.Plat},
 			ProtectPercent: cfg.ServerProtectPercent, DataDir: cfg.DataDir,

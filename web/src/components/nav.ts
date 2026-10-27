@@ -5,6 +5,8 @@ export interface NavItem {
   /** Chave i18n do rótulo. */
   label: string;
   icon: IconName;
+  /** Só quem opera a plataforma vê (no standalone, o admin da instalação). */
+  platformOnly?: boolean;
 }
 
 export interface NavSection {
@@ -30,6 +32,7 @@ export const NAV: NavSection[] = [
     title: 'nav.governance',
     items: [
       { href: '/admin/operations', label: 'nav.operations', icon: 'speed' },
+      { href: '/admin/hosts', label: 'nav.hosts', icon: 'server', platformOnly: true },
       { href: '/admin/ai-usage', label: 'nav.ai_usage', icon: 'chart' },
       { href: '/admin/security', label: 'nav.security', icon: 'shield' },
       { href: '/admin/audit', label: 'nav.audit', icon: 'history' },

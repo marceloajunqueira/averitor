@@ -27,6 +27,7 @@ import './pages/CreateAppPage';
 import './pages/EditorFramePage';
 import './pages/MyAppsPage';
 import './pages/NoAreaPage';
+import './pages/HostsPage';
 import './pages/OperationsPage';
 import './pages/PreviewPage';
 import './pages/lazy';

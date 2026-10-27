@@ -14,14 +14,17 @@ import type { Connection } from '../src/api/types';
 const byId = (id: string) => CATALOG.find((i) => i.id === id)!;
 
 describe('menu lateral', () => {
-  it('agrupa Operação, Consumo de IA, Segurança e Auditoria em Governança', () => {
+  it('agrupa Operação, Servidores, Consumo de IA, Segurança e Auditoria em Governança', () => {
     const gov = NAV.find((s) => s.title === 'nav.governance');
     expect(gov?.items.map((i) => i.href)).toEqual([
       '/admin/operations',
+      '/admin/hosts',
       '/admin/ai-usage',
       '/admin/security',
       '/admin/audit',
     ]);
+    // Servidores é função de plataforma: só o admin da instalação vê (o resto do menu é do admin)
+    expect(gov?.items.filter((i) => i.platformOnly).map((i) => i.href)).toEqual(['/admin/hosts']);
     const outside = NAV.filter((s) => s !== gov).flatMap((s) => s.items.map((i) => i.href));
     for (const h of ['/admin/operations', '/admin/ai-usage', '/admin/security', '/admin/audit'])
       expect(outside).not.toContain(h);

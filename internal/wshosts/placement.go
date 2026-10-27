@@ -396,7 +396,11 @@ func (a ServiceAdapter) Place(ctx context.Context, tenantID, appID string, memBy
 }
 
 // Confirm marca o ambiente como ligado.
-func (a ServiceAdapter) Confirm(ctx context.Context, appID string) error { return a.P.Confirm(ctx, appID) }
+func (a ServiceAdapter) Confirm(ctx context.Context, appID string) error {
+	return a.P.Confirm(ctx, appID)
+}
 
 // Stopped marca o ambiente como desligado.
-func (a ServiceAdapter) Stopped(ctx context.Context, appID string) error { return a.P.Stopped(ctx, appID) }
+func (a ServiceAdapter) Stopped(ctx context.Context, appID string) error {
+	return a.P.Stopped(ctx, appID)
+}
