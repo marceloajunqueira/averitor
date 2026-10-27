@@ -29,6 +29,7 @@ func (a *HostsAPI) Mount(mux *http.ServeMux, guard func(http.Handler) http.Handl
 	mux.Handle("DELETE /api/v1/platform/hosts/{id}", h(a.remove))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/test", h(a.test))
 	mux.Handle("PUT /api/v1/platform/hosts/{id}/state", h(a.setState))
+	mux.Handle("POST /api/v1/platform/hosts/{id}/lost", h(a.lost))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/credentials", h(a.credentials))
 	mux.Handle("GET /api/v1/platform/tenants/{tenantId}/hosts", h(a.getRules))
 	mux.Handle("PUT /api/v1/platform/tenants/{tenantId}/hosts", h(a.putRules))
@@ -80,6 +81,10 @@ func hostError(err error) error {
 		return apierr.Conflict("host.lost", nil)
 	case errors.Is(err, wshosts.ErrNeedsTestable):
 		return apierr.BadRequest("host.not_remote", nil)
+	case errors.Is(err, wshosts.ErrConfirmName):
+		return apierr.BadRequest("host.confirm_name", nil)
+	case errors.Is(err, wshosts.ErrReasonNeeded):
+		return apierr.BadRequest("host.reason_needed", nil)
 	case errors.Is(err, wshosts.ErrTestFailed):
 		return apierr.Conflict("host.not_ready", nil)
 	}
@@ -280,4 +285,29 @@ func (a *HostsAPI) putRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, rules)
+}
+
+// lost declara o host perdido (irreversível): confirmação pelo nome e motivo obrigatório.
+func (a *HostsAPI) lost(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Confirm string `json:"confirm"`
+		Reason  string `json:"reason"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.Svc.MarkLost(r.Context(), id, in.Confirm, in.Reason); err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	if a.Audit != nil {
+		_ = a.Audit.Record(r.Context(), platform.AuditEvent{Actor: hostActor(r), Action: "host.lost", TargetType: "host", TargetID: id, Reason: strings.TrimSpace(in.Reason)})
+	}
+	v, err := a.Svc.ViewByID(r.Context(), id)
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, v)
 }

@@ -303,3 +303,28 @@ func (s *Service) SetState(ctx context.Context, id, to string) (*TestResult, err
 	}
 	return nil, s.Store.SetState(ctx, id, to)
 }
+
+// Erros de declarar um host perdido.
+var (
+	ErrConfirmName  = errors.New("host.confirm_name")
+	ErrReasonNeeded = errors.New("host.reason_needed")
+)
+
+// MarkLost declara o host perdido: pede o nome do host como confirmação e um motivo. Irreversível; os ambientes dele passam a
+// "perdidos" (o registro e a auditoria ficam) e nada é recriado sozinho.
+func (s *Service) MarkLost(ctx context.Context, id, confirm, reason string) error {
+	h, err := s.Store.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if h.Kind == KindLocal {
+		return ErrLocalFixed
+	}
+	if strings.TrimSpace(confirm) != h.Name {
+		return ErrConfirmName
+	}
+	if strings.TrimSpace(reason) == "" {
+		return ErrReasonNeeded
+	}
+	return s.Store.MarkLost(ctx, id, strings.TrimSpace(reason))
+}

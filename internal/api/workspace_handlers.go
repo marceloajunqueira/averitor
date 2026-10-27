@@ -30,6 +30,8 @@ func (a *WorkspacesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("POST /api/v1/apps/{id}/workspace/lock/release", g.AppManager(http.HandlerFunc(a.releaseLock)))
 	mux.Handle("POST /api/v1/apps/{id}/workspace/stop", g.AppManager(http.HandlerFunc(a.stop)))
 	mux.Handle("POST /api/v1/apps/{id}/workspace/start", g.AppManager(http.HandlerFunc(a.start)))
+	// recria, vazio, o ambiente que ficou num servidor perdido (sem nomes de servidor: o tenant só vê o ambiente)
+	mux.Handle("POST /api/v1/apps/{id}/recreate", g.AppManager(http.HandlerFunc(a.recreate)))
 }
 
 func (a *WorkspacesAPI) myApps(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +86,14 @@ func (a *WorkspacesAPI) releaseLock(w http.ResponseWriter, r *http.Request) {
 
 func (a *WorkspacesAPI) stop(w http.ResponseWriter, r *http.Request) {
 	if err := a.Svc.RequestStop(r.Context(), orgOf(r), actorOf(r), r.PathValue("id"), "manual"); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *WorkspacesAPI) recreate(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.Recreate(r.Context(), orgOf(r), actorOf(r), r.PathValue("id")); err != nil {
 		writeErr(w, err)
 		return
 	}

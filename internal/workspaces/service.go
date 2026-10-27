@@ -102,6 +102,8 @@ type Placer interface {
 	Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes int64, image string) error
 	Confirm(ctx context.Context, appID string) error
 	Stopped(ctx context.Context, appID string) error
+	// Forget apaga a colocação (o ambiente de um host perdido é recriado em outro host).
+	Forget(ctx context.Context, appID string) error
 }
 
 // DiskGuard mede o disco e recusa novo start acima do limite (scheduler.DiskDeps).
@@ -848,6 +850,44 @@ func (s *Service) writeIdentity(ctx context.Context, appID string, u *users.User
 	content := "name=" + name + "\nemail=" + clean(u.Email) + "\n"
 	_, err := s.Runtime.ExecOutput(ctx, appID, "", []string{"sh", "-c", `mkdir -p "$HOME/.averitor" && cat > "$HOME/.averitor/identity"`}, []byte(content))
 	return err
+}
+
+// ErrNotLost: só o ambiente de um host declarado perdido pode ser recriado.
+var ErrNotLost = &codedError{http.StatusConflict, "host.not_lost", "o ambiente não está num servidor perdido"}
+
+// Recreate recria, vazio, o ambiente que ficou num host perdido (FR-014a): apaga a colocação e deixa o ambiente desligado, e o
+// próximo start o coloca em outro host e clona de novo o repositório da empresa. Perde-se só o que não foi enviado ao Git e o
+// estado do editor. O backup que estava no host perdido já não existe.
+func (s *Service) Recreate(ctx context.Context, orgID, actorID, appID string) error {
+	app, err := s.Apps.Get(ctx, orgID, appID)
+	if err != nil {
+		return err
+	}
+	var lost interface{ HostLost() bool }
+	if err := s.hostError(ctx, app.ID); err == nil || !errors.As(err, &lost) || !lost.HostLost() || s.Placer == nil {
+		return ErrNotLost
+	}
+	m := s.appLock(app.ID)
+	m.Lock()
+	defer m.Unlock()
+	ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.Windows.CloseAll(ctx, ws.ID, "", ReasonStopped); err != nil {
+		return err
+	}
+	s.forgetReady(app.ID)
+	if err := s.Placer.Forget(ctx, app.ID); err != nil {
+		return err
+	}
+	if err := s.Apps.SetWorkspaceRuntime(ctx, ws.ID, apps.StateStopped, "", ""); err != nil {
+		return err
+	}
+	_ = s.Apps.SetTTLStart(ctx, ws.ID, "")
+	_ = s.Lock.Release(ctx, ws.ID)
+	s.record(ctx, orgID, actorID, "workspace.recreate", app.ID, nil)
+	return nil
 }
 
 // hostError devolve o erro do host do ambiente (indisponível ou perdido), ou nil quando o host está bem ou não há hosts.

@@ -95,6 +95,7 @@ export class HostsPanel extends LitElement {
   @state() private testing: { host: HostView; result: TestResult } | null = null;
   @state() private editing: { host: HostView; mem: string; disk: string } | null = null;
   @state() private removing: HostView | null = null;
+  @state() private losing: { host: HostView; confirm: string; reason: string } | null = null;
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -191,6 +192,15 @@ export class HostsPanel extends LitElement {
     });
   }
 
+  private async confirmLost(): Promise<void> {
+    const l = this.losing;
+    if (!l) return;
+    await this.run('lost', async () => {
+      await hostsApi.lost(l.host.id, l.confirm, l.reason);
+      this.losing = null;
+    });
+  }
+
   private async readAlert(a: PlatformAlert): Promise<void> {
     await this.run(`alert:${a.id}`, () => hostsApi.readAlert(a.id));
   }
@@ -230,6 +240,7 @@ export class HostsPanel extends LitElement {
       ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct) }), 'edit')}
       ${h.kind === 'remote' ? btn(t('hosts.credentials'), () => void this.rotate(h), `cred:${h.id}`) : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.remove'), () => (this.removing = h), 'remove') : nothing}
+      ${h.kind === 'remote' ? btn(t('hosts.lost'), () => (this.losing = { host: h, confirm: '', reason: '' }), 'lost') : nothing}
     `;
   }
 
@@ -314,6 +325,23 @@ export class HostsPanel extends LitElement {
     );
   }
 
+  private renderLost() {
+    const l = this.losing!;
+    return dialog(
+      t('hosts.lost_title', { name: l.host.name }),
+      html`<p class="warning">${t('hosts.lost_hint')}</p>
+        ${textField(t('hosts.lost_confirm'), l.confirm, (v) => (this.losing = { ...l, confirm: v }))}
+        ${textField(t('hosts.lost_reason'), l.reason, (v) => (this.losing = { ...l, reason: v }))}`,
+      html`<md-text-button @click=${() => (this.losing = null)}>${t('common.cancel')}</md-text-button>
+        <md-filled-button
+          ?disabled=${l.confirm.trim() !== l.host.name || !l.reason.trim() || this.busy !== ''}
+          @click=${() => void this.confirmLost()}
+          >${t('hosts.lost')}</md-filled-button
+        >`,
+      () => (this.losing = null),
+    );
+  }
+
   override render() {
     return html`
       <div class="page-head">
@@ -376,7 +404,7 @@ export class HostsPanel extends LitElement {
           </div>`}
       ${this.adding ? this.renderAdd() : nothing} ${this.install ? this.renderInstall() : nothing}
       ${this.testing ? this.renderTest() : nothing} ${this.editing ? this.renderEdit() : nothing}
-      ${this.removing ? this.renderRemove() : nothing}
+      ${this.removing ? this.renderRemove() : nothing} ${this.losing ? this.renderLost() : nothing}
     `;
   }
 }

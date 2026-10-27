@@ -292,6 +292,18 @@ export class AppsPage extends LitElement {
     }
   }
 
+  /** Recria, vazio, o ambiente que ficou num servidor perdido: o código volta do Git e se perde só o que não foi enviado. */
+  private async recreate(a: AppInfo): Promise<void> {
+    if (!window.confirm(t('apps.recreate_confirm', { name: a.name }))) return;
+    try {
+      await post(`/api/v1/apps/${a.id}/recreate`);
+      this.cardError = null;
+      await this.load();
+    } catch (e) {
+      this.cardError = { appId: a.id, message: errorMessage(e) };
+    }
+  }
+
   private act(a: AppInfo, path: string): void {
     void this.doAct(a, path);
   }
@@ -746,6 +758,9 @@ export class AppsPage extends LitElement {
     const pub = a.lastPublicationStatus;
     const menuId = `more-${a.id}`;
     const secondary: RowAction[] = [
+      ...(a.workspaceState === 'lost'
+        ? [{ icon: 'sync' as IconName, label: t('apps.recreate'), caption: t('apps.recreate'), run: () => void this.recreate(a) }]
+        : []),
       ...(deleting || inProgress
         ? []
         : [

@@ -395,6 +395,9 @@ func (a ServiceAdapter) Place(ctx context.Context, tenantID, appID string, memBy
 	return err
 }
 
+// Forget apaga a colocação do ambiente.
+func (a ServiceAdapter) Forget(ctx context.Context, appID string) error { return a.P.Forget(ctx, appID) }
+
 // Confirm marca o ambiente como ligado.
 func (a ServiceAdapter) Confirm(ctx context.Context, appID string) error {
 	return a.P.Confirm(ctx, appID)

@@ -104,4 +104,23 @@ test.describe("Servidores de ambientes", () => {
     await page.getByRole("button", { name: "Marcar como lido" }).click();
     await expect(page.getByText("O servidor vps-2 não responde.")).toHaveCount(0);
   });
+
+  test("declarar um servidor perdido exige o nome e o motivo", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    let body: Record<string, string> = {};
+    await page.route("**/api/v1/platform/hosts/h1/lost", (r) => {
+      body = r.request().postDataJSON() as Record<string, string>;
+      return r.fulfill({ json: { ...sampleHosts[1], state: "lost", rawState: "lost", reason: body.reason } });
+    });
+    await page.goto("/admin/hosts");
+    await page.getByRole("row").filter({ hasText: "vps-2" }).getByRole("button", { name: "Declarar perdido" }).click();
+    const declare = page.getByRole("button", { name: "Declarar perdido" }).last();
+    await expect(declare).toBeDisabled();
+    await page.getByRole("textbox", { name: "Digite o nome do servidor para confirmar" }).fill("vps-2");
+    await expect(declare).toBeDisabled(); // falta o motivo
+    await page.getByRole("textbox", { name: "Motivo" }).fill("disco morto");
+    await declare.click();
+    await expect.poll(() => body.confirm).toBe("vps-2");
+    expect(body.reason).toBe("disco morto");
+  });
 });

@@ -1335,5 +1335,14 @@
   "hosts.rules.allow": "Can use",
   "hosts.rules.exclusive": "Exclusive",
   "hosts.rules.outside": "{n} workspace(s) of this tenant are on servers outside this rule and stay where they are.",
-  "hosts.rules.saved": "Rules saved."
+  "hosts.rules.saved": "Rules saved.",
+  "apps.recreate": "Recreate empty workspace",
+  "apps.recreate_confirm": "The server of {name} was lost. Recreating the workspace empty brings the code back from the repository and loses only what was not pushed to Git and the editor state. Continue?",
+  "error.host.confirm_name": "Type the server name exactly as registered.",
+  "error.host.reason_needed": "Enter the reason.",
+  "hosts.lost": "Declare lost",
+  "hosts.lost_title": "Declare {name} as lost?",
+  "hosts.lost_hint": "Use only if the server will not be recovered. There is no way back: its workspaces become \"lost\" and can be recreated empty on another server from Git. What was not pushed to Git is lost.",
+  "hosts.lost_confirm": "Type the server name to confirm",
+  "hosts.lost_reason": "Reason"
 }

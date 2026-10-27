@@ -270,3 +270,51 @@ func TestAHostOutageIsContainedAndEverythingComesBack(t *testing.T) {
 		t.Fatalf("estado = %q", st)
 	}
 }
+
+// Um host declarado perdido: os ambientes dele aparecem como "perdidos", nada é recriado sozinho e, a pedido, o ambiente é
+// recriado vazio em outro host, clonando de novo o repositório (FR-014a, SC-012).
+func TestALostHostLeavesItsEnvironmentsLostUntilTheyAreRecreatedElsewhere(t *testing.T) {
+	e := newHostsWSEnv(t)
+	_ = e.store.SetState(e.ctx, wshosts.LocalID, wshosts.StateDisabled)
+	if _, err := e.svc.Open(e.ctx, e.maria, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Stop(e.ctx, e.org, "", e.app.ID, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Recreate(e.ctx, e.org, e.admin.ID, e.app.ID); !errors.Is(err, workspaces.ErrNotLost) {
+		t.Fatalf("só o ambiente de um host perdido pode ser recriado: %v", err)
+	}
+
+	if err := e.store.MarkLost(e.ctx, e.rhost.ID, "disco morto"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.svc.DisplayState(e.ctx, e.app, e.state(t)); got != "lost" {
+		t.Fatalf("estado exibido = %q", got)
+	}
+	_ = e.store.SetState(e.ctx, wshosts.LocalID, wshosts.StateAvailable)
+	var lost *wshosts.LostError
+	if _, err := e.svc.Open(e.ctx, e.joao, e.app.ID); !errors.As(err, &lost) {
+		t.Fatalf("Open de ambiente perdido = %v", err)
+	}
+	if len(e.dock.started) != 0 {
+		t.Fatal("nada é recriado sozinho em outro host")
+	}
+
+	// a pedido do admin do tenant: recria vazio e, no próximo start, o ambiente nasce no host que serve
+	if err := e.svc.Recreate(e.ctx, e.org, e.admin.ID, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.PlacementOf(e.ctx, e.app.ID); err == nil {
+		t.Fatal("a colocação no host perdido deveria ter sumido")
+	}
+	if _, err := e.svc.Open(e.ctx, e.joao, e.app.ID); err != nil {
+		t.Fatalf("Open depois de recriar: %v", err)
+	}
+	if _, ok := e.dock.started[e.app.ID]; !ok {
+		t.Fatal("o ambiente deveria ter ligado no servidor local")
+	}
+	if p := e.placement(t); p.HostID != wshosts.LocalID {
+		t.Fatalf("nova colocação = %+v", p)
+	}
+}

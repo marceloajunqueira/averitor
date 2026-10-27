@@ -83,6 +83,7 @@ export const hostsApi = {
   test: (id: string) => post<TestResult>(`${base}/hosts/${enc(id)}/test`),
   setState: (id: string, state: 'available' | 'disabled' | 'draining') =>
     put<HostView>(`${base}/hosts/${enc(id)}/state`, { state }),
+  lost: (id: string, confirm: string, reason: string) => post<HostView>(`${base}/hosts/${enc(id)}/lost`, { confirm, reason }),
   credentials: (id: string) => post<{ install: InstallInfo }>(`${base}/hosts/${enc(id)}/credentials`),
   rules: (tenantId: string) => get<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`),
   saveRules: (tenantId: string, body: { allow: string[]; exclusive: string[] }) =>

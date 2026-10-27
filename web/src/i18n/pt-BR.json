@@ -1335,5 +1335,14 @@
   "hosts.rules.allow": "Pode usar",
   "hosts.rules.exclusive": "Exclusivo",
   "hosts.rules.outside": "{n} ambiente(s) deste tenant estão em servidores fora dessa regra e continuam onde estão.",
-  "hosts.rules.saved": "Regras salvas."
+  "hosts.rules.saved": "Regras salvas.",
+  "apps.recreate": "Recriar ambiente vazio",
+  "apps.recreate_confirm": "O servidor de {name} foi perdido. Recriar o ambiente vazio traz o código de volta do repositório e perde só o que não foi enviado ao Git e o estado do editor. Continuar?",
+  "error.host.confirm_name": "Digite o nome do servidor exatamente como está cadastrado.",
+  "error.host.reason_needed": "Informe o motivo.",
+  "hosts.lost": "Declarar perdido",
+  "hosts.lost_title": "Declarar {name} como perdido?",
+  "hosts.lost_hint": "Use só se o servidor não será recuperado. Não há volta: os ambientes dele passam a \"perdidos\" e podem ser recriados vazios em outro servidor, a partir do Git. O que não foi enviado ao Git se perde.",
+  "hosts.lost_confirm": "Digite o nome do servidor para confirmar",
+  "hosts.lost_reason": "Motivo"
 }

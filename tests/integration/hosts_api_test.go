@@ -287,3 +287,30 @@ func TestHostsAPITenantRulesAreStoredAuditedAndValidated(t *testing.T) {
 		t.Fatalf("auditoria = %+v", rows)
 	}
 }
+
+func TestHostsAPIDeclaringAHostLostNeedsTheNameAndAReason(t *testing.T) {
+	e := newHostsEnv(t, nil)
+	_, out := e.call("POST", "/api/v1/platform/hosts", map[string]any{"name": "vps-1", "address": "https://v.example.com"})
+	id := out["host"].(map[string]any)["id"].(string)
+	url := "/api/v1/platform/hosts/" + id + "/lost"
+	if rr, _ := e.call("POST", url, map[string]any{"confirm": "outro", "reason": "x"}); rr.Code != http.StatusBadRequest {
+		t.Errorf("nome errado = %d", rr.Code)
+	}
+	if rr, _ := e.call("POST", url, map[string]any{"confirm": "vps-1", "reason": "  "}); rr.Code != http.StatusBadRequest {
+		t.Errorf("sem motivo = %d", rr.Code)
+	}
+	if rr, _ := e.call("POST", "/api/v1/platform/hosts/local/lost", map[string]any{"confirm": "Servidor local", "reason": "x"}); rr.Code != http.StatusConflict {
+		t.Errorf("o local não pode ser perdido = %d", rr.Code)
+	}
+	rr, v := e.call("POST", url, map[string]any{"confirm": "vps-1", "reason": "servidor apagado"})
+	if rr.Code != 200 || v["state"] != "lost" || v["reason"] != "servidor apagado" {
+		t.Fatalf("declarar perdido = %d %s", rr.Code, rr.Body)
+	}
+	if rr, _ := e.call("PUT", "/api/v1/platform/hosts/"+id+"/state", map[string]any{"state": "available"}); rr.Code != http.StatusConflict {
+		t.Errorf("perdido não volta = %d", rr.Code)
+	}
+	rows, _ := e.audit.List(context.Background(), platform.AuditQuery{Action: "host.lost", Limit: 5})
+	if len(rows) != 1 || rows[0].Reason != "servidor apagado" {
+		t.Fatalf("auditoria = %+v", rows)
+	}
+}
