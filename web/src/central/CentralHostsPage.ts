@@ -6,7 +6,7 @@ import '../components/HostsPanel';
 @customElement('central-hosts-page')
 export class CentralHostsPage extends LitElement {
   override render() {
-    return html`<hosts-panel></hosts-panel>`;
+    return html`<hosts-panel perTenant></hosts-panel>`;
   }
 }
 

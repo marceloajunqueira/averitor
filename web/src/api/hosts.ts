@@ -33,6 +33,8 @@ export interface HostView {
   environments: number;
   running: number;
   checkedAt?: string;
+  /** Tenants que usam este servidor (só no multi-tenant). */
+  tenants?: { id: string; slug: string; name: string; apps: number; running: number }[];
 }
 
 export interface MoveView {
@@ -87,13 +89,6 @@ export interface PlatformAlert {
   readAt?: string;
 }
 
-export interface TenantHostRules {
-  tenantId: string;
-  allow: string[];
-  exclusive: string[];
-  outside: { appId: string; hostId: string }[];
-}
-
 const base = '/api/v1/platform';
 const enc = encodeURIComponent;
 
@@ -109,9 +104,6 @@ export const hostsApi = {
     put<HostView>(`${base}/hosts/${enc(id)}/state`, { state }),
   lost: (id: string, confirm: string, reason: string) => post<HostView>(`${base}/hosts/${enc(id)}/lost`, { confirm, reason }),
   credentials: (id: string) => post<{ install: InstallInfo }>(`${base}/hosts/${enc(id)}/credentials`),
-  rules: (tenantId: string) => get<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`),
-  saveRules: (tenantId: string, body: { allow: string[]; exclusive: string[] }) =>
-    put<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`, body),
   environments: (id: string) => get<{ environments: HostEnvironment[] }>(`${base}/hosts/${enc(id)}/environments`),
   startMove: (appId: string, toHost: string) => post<MoveView>(`${base}/environments/${enc(appId)}/move`, { toHost }),
   confirmMove: (appId: string) => post<void>(`${base}/environments/${enc(appId)}/move/confirm-cleanup`),

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
-import '../components/TenantHostsRules';
+import '../components/TenantServerPanel';
 import { dialog, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, type RemovalSummary, type TenantDetail } from './api';
@@ -336,7 +336,18 @@ export class CentralTenantPage extends LitElement {
           )}
         </ul>
       </div>
-      <tenant-hosts-rules .tenantId=${tn.id}></tenant-hosts-rules>
+      ${tn.state === 'provisioning' || tn.state === 'removed'
+        ? nothing
+        : html`<tenant-server-panel
+            .tenantId=${tn.id}
+            .slug=${tn.slug}
+            .tenantState=${tn.state}
+            .hostId=${tn.hostId ?? 'local'}
+            .hostName=${tn.hostName ?? ''}
+            .move=${d.move}
+            .misplaced=${d.misplaced ?? []}
+            @changed=${() => void this.load()}
+          ></tenant-server-panel>`}
       ${this.renderDialog()}
     `;
   }

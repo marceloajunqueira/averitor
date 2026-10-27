@@ -83,6 +83,8 @@ export class HostsPanel extends LitElement {
 
   /** Título da página (a central e o painel do admin têm o seu). */
   @property() heading = '';
+  /** Multi-tenant (central): o servidor é do tenant, então lista os tenants dele em vez dos ambientes e do mover por ambiente. */
+  @property({ type: Boolean }) perTenant = false;
 
   @state() private hosts: HostView[] = [];
   @state() private alerts: PlatformAlert[] = [];
@@ -97,6 +99,7 @@ export class HostsPanel extends LitElement {
   @state() private removing: HostView | null = null;
   @state() private envs: { host: HostView; items: HostEnvironment[]; target: Record<string, string> } | null = null;
   private envTimer: number | undefined;
+  @state() private tenantsOf: HostView | null = null;
   @state() private losing: { host: HostView; confirm: string; reason: string } | null = null;
   private timer: number | undefined;
 
@@ -279,7 +282,11 @@ export class HostsPanel extends LitElement {
       ${h.rawState === 'draining' ? btn(t('hosts.activate'), () => void this.setState(h, 'available'), `state:${h.id}`) : nothing}
       ${h.kind === 'remote' && h.rawState === 'available' ? btn(t('hosts.drain'), () => void this.setState(h, 'draining'), `state:${h.id}`) : nothing}
       ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct) }), 'edit')}
-      ${h.environments > 0 ? btn(t('hosts.envs_open'), () => void this.openEnvs(h), `envs:${h.id}`) : nothing}
+      ${this.perTenant
+        ? btn(t('hosts.tenants_open'), () => (this.tenantsOf = h), `tenants:${h.id}`)
+        : h.environments > 0
+          ? btn(t('hosts.envs_open'), () => void this.openEnvs(h), `envs:${h.id}`)
+          : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.credentials'), () => void this.rotate(h), `cred:${h.id}`) : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.remove'), () => (this.removing = h), 'remove') : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.lost'), () => (this.losing = { host: h, confirm: '', reason: '' }), 'lost') : nothing}
@@ -382,6 +389,34 @@ export class HostsPanel extends LitElement {
       default:
         return t(`hosts.move.${m.state}`);
     }
+  }
+
+  private renderTenants() {
+    const h = this.tenantsOf!;
+    const list = h.tenants ?? [];
+    const close = () => (this.tenantsOf = null);
+    return dialog(
+      t('hosts.tenants_title'),
+      list.length === 0
+        ? html`<p class="muted">${t('hosts.tenants_none')}</p>`
+        : html`<div class="wrap">
+            <table>
+              <caption class="sr">
+                ${t('hosts.tenants_title')}
+              </caption>
+              <tbody>
+                ${list.map(
+                  (x) => html`<tr>
+                    <td><a href=${`#/tenants/${encodeURIComponent(x.id)}`} @click=${close}>${x.name}</a></td>
+                    <td>${t('hosts.tenant_envs', { running: x.running, apps: x.apps })}</td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`,
+      html`<md-filled-button @click=${close}>${t('common.close')}</md-filled-button>`,
+      close,
+    );
   }
 
   private renderEnvs() {
@@ -500,7 +535,7 @@ export class HostsPanel extends LitElement {
           </div>`}
       ${this.adding ? this.renderAdd() : nothing} ${this.install ? this.renderInstall() : nothing}
       ${this.testing ? this.renderTest() : nothing} ${this.editing ? this.renderEdit() : nothing}
-      ${this.removing ? this.renderRemove() : nothing} ${this.losing ? this.renderLost() : nothing} ${this.envs ? this.renderEnvs() : nothing}
+      ${this.removing ? this.renderRemove() : nothing} ${this.losing ? this.renderLost() : nothing} ${this.envs ? this.renderEnvs() : nothing} ${this.tenantsOf ? this.renderTenants() : nothing}
     `;
   }
 }

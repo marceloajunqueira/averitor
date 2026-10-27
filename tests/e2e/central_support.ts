@@ -11,7 +11,18 @@ export interface FakeTenant {
   removalDueAt?: string;
   appsStopped: boolean;
   createdAt: string;
+  hostId?: string;
+  hostName?: string;
+  move?: Record<string, any>;
 }
+
+/** Servidores que a central oferece nos testes: só o local por padrão (o formulário então não pergunta o servidor). */
+export const localHost = {
+  id: "local", kind: "local", name: "Servidor local", state: "available", rawState: "available", acceptsNew: true, compatible: true,
+  environments: 0, running: 0, tenants: [],
+  memory: { total: 16 * 1024 ** 3, used: 4 * 1024 ** 3, reserved: 2 * 1024 ** 3, limitPct: 90, limit: 14 * 1024 ** 3 },
+  disk: { total: 200 * 1024 ** 3, used: 40 * 1024 ** 3, reserved: 10 * 1024 ** 3, limitPct: 90, limit: 180 * 1024 ** 3 },
+};
 
 /**
  * Simula o servidor da central (a API e o login) para exercitar as telas no navegador. O que é imitado: as respostas da
@@ -28,6 +39,10 @@ export class FakeCentral {
   audit: { id: string; at: string; actor: string; action: string; reason?: string }[] = [];
   calls: string[] = [];
   loginConfig = { issuer: "", clientId: "", hasSecret: false, enabled: false };
+  hosts: Record<string, any>[] = [localHost];
+  /** Motivo da recusa da prévia de movimentação ("" = aceita). */
+  previewReason = "";
+  misplaced: Record<string, { appId: string; appName: string; hostId: string }[]> = {};
 
   private seq = 0;
 
@@ -45,6 +60,21 @@ export class FakeCentral {
     });
     await page.route("**/central/auth/**", (route) => this.handle(route));
     await page.route("**/api/v1/central/**", (route) => this.handle(route));
+    await page.route("**/api/v1/platform/hosts", (route) => {
+      this.calls.push(`${route.request().method()} /api/v1/platform/hosts`);
+      return route.fulfill({ json: { hosts: this.hosts, apiVersion: 1 } });
+    });
+    await page.route("**/api/v1/platform/alerts**", (route) => route.fulfill({ json: { alerts: [] } }));
+  }
+
+  /** Dá ao tenant uma movimentação em andamento, como se a central já a tivesse enfileirado. */
+  startMove(t: FakeTenant, to: string, state = "copying"): void {
+    t.move = {
+      id: `m-${t.id}`, tenantId: t.id, from: t.hostId ?? "local", to, state, position: state === "queued" ? 2 : undefined,
+      appsTotal: 2, appsDone: 0, bytesTotal: 1000, bytesCopied: 400,
+      apps: [{ appId: "a1", appName: "Orçamento", from: t.hostId ?? "local", state: "copying", bytes: 400 }, { appId: "a2", appName: "Estoque", from: t.hostId ?? "local", state: "pending", bytes: 0 }],
+      queuedAt: "2026-10-27T10:00:00Z",
+    };
   }
 
   private handle(route: Route): Promise<void> {
@@ -98,13 +128,16 @@ export class FakeCentral {
       this.record("superadmin.remove");
       return route.fulfill({ status: 204 });
     }
+    if (path === "/api/v1/central/moves")
+      return json({ items: this.tenants.flatMap((t) => (t.move && ["queued", "stopping", "copying"].includes(t.move.state) ? [t.move] : [])) });
     if (path === "/api/v1/central/audit") return json({ items: this.audit });
     if (path === "/api/v1/central/tenants") {
       if (method === "POST") {
         const b = body();
         if (!b.adminEmails?.length) return err(400, "tenant.admin_required");
         if (this.tenants.some((t) => t.slug === b.slug)) return err(409, "tenant.slug_taken");
-        const t: FakeTenant = { id: `t${this.tenants.length + 1}`, slug: b.slug, name: b.name, state: "active", host: `${b.slug}.exemplo.com`, company: b.company ?? {}, appsStopped: false, createdAt: new Date().toISOString() };
+        const hostId = b.hostId ?? "local";
+        const t: FakeTenant = { id: `t${this.tenants.length + 1}`, slug: b.slug, name: b.name, state: "active", host: `${b.slug}.exemplo.com`, company: b.company ?? {}, appsStopped: false, createdAt: new Date().toISOString(), hostId, hostName: this.hosts.find((h) => h.id === hostId)?.name ?? hostId };
         this.tenants.push(t);
         this.record("tenant.create");
         return json({ tenant: t, invites: b.adminEmails.map((e: string, i: number) => ({ id: `i${i}`, email: e, link: `https://${t.host}/auth/invite?token=tok${i}`, expiresAt: "2026-12-31T00:00:00Z" })) }, 201);
@@ -112,7 +145,7 @@ export class FakeCentral {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const st = url.searchParams.get("state") ?? "";
       const items = this.tenants.filter((t) => (!st || t.state === st) && (!q || t.name.toLowerCase().includes(q) || t.slug.includes(q)));
-      return json({ items, total: items.length });
+      return json({ items: items.map((t) => ({ ...t, move: t.move && ["queued", "stopping", "copying"].includes(t.move.state) ? t.move : undefined })), total: items.length });
     }
     const m = path.match(/^\/api\/v1\/central\/tenants\/([^/]+)(?:\/(.+))?$/);
     if (m) {
@@ -120,7 +153,40 @@ export class FakeCentral {
       if (!t) return err(404, "not_found");
       switch (m[2] ?? "") {
         case "":
-          return json({ tenant: t, admins: ["dono@acme.com"], invites: [], hosts: [{ host: t.host, kind: "primary", expiresAt: "" }] });
+          return json({ tenant: t, admins: ["dono@acme.com"], invites: [], hosts: [{ host: t.host, kind: "primary", expiresAt: "" }], move: t.move, moveHistory: t.move ? [t.move] : [], misplaced: this.misplaced[t.id] ?? [] });
+        case "move/preview": {
+          const to = url.searchParams.get("to") ?? "";
+          const target = this.hosts.find((h) => h.id === to);
+          if (!target) return err(404, "not_found");
+          const base = { from: { id: t.hostId ?? "local", name: t.hostName ?? "Servidor local" }, to: { id: target.id, name: target.name }, apps: 2, running: 1, dataBytes: 3 * 1024 ** 3, backupBytes: 1024 ** 3, needBytes: 4 * 1024 ** 3, destFreeBytes: 50 * 1024 ** 3, destAfterBytes: 46 * 1024 ** 3, misplaced: this.misplaced[t.id] ?? [], position: 1 };
+          return json({ ...base, ok: !this.previewReason, reason: this.previewReason });
+        }
+        case "move":
+          if (method === "POST") {
+            if (t.move && ["queued", "stopping", "copying", "awaiting_cleanup"].includes(t.move.state)) return err(409, "tenant.moving");
+            this.startMove(t, body().to, "queued");
+            t.move!.position = 1;
+            this.record("tenant.move.start");
+            return json(t.move, 202);
+          }
+          return t.move ? json(t.move) : err(404, "not_found");
+        case "move/cancel":
+          if (!t.move) return err(409, "tenant.move_refused");
+          t.move.state = "canceled";
+          this.record("tenant.move.cancel");
+          return json(t.move);
+        case "move/confirm-cleanup":
+          if (t.move?.state !== "awaiting_cleanup") return err(409, "tenant.move_refused");
+          t.move.state = "done";
+          this.record("tenant.move.cleanup");
+          return json(t.move);
+        case "server": {
+          if (body().confirm !== t.slug) return err(400, "tenant.confirm_mismatch");
+          t.hostId = body().to;
+          t.hostName = this.hosts.find((h) => h.id === t.hostId)?.name;
+          this.record("tenant.server.reassign");
+          return json(t);
+        }
         case "suspend":
           if (t.state !== "active") return err(409, "tenant.state_invalid");
           t.state = "suspended";

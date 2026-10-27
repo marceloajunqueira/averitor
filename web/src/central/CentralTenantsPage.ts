@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
-import { pageStyles, tableStyles, textField, dialog, filterSelect } from '../components/ui';
+import { hostsApi, type HostView } from '../api/hosts';
+import { pageStyles, tableStyles, textField, dialog, filterSelect, selectField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, tenantStates, type InviteRow, type TenantRow } from './api';
 
@@ -31,6 +32,8 @@ export class CentralTenantsPage extends LitElement {
   @state() private creating = false;
   @state() private busy = false;
   @state() private created: InviteRow[] | null = null;
+  @state() private servers: HostView[] = [];
+  @state() private hostId = '';
   @state() private form = { name: '', slug: '', legalName: '', document: '', contact: '', notes: '', admins: '' };
 
   override connectedCallback(): void {
@@ -49,6 +52,23 @@ export class CentralTenantsPage extends LitElement {
     }
   }
 
+  /** Servidores que aceitam tenants novos; com mais de um o formulário pergunta, com o de mais folga já escolhido. */
+  private async loadServers(): Promise<void> {
+    try {
+      const free = (h: HostView) => h.memory.limit - Math.max(h.memory.used, h.memory.reserved);
+      this.servers = ((await hostsApi.list()).hosts ?? []).filter((h) => h.state === 'available').sort((a, b) => free(b) - free(a));
+      this.hostId = this.servers.length > 1 ? this.servers[0]!.id : '';
+    } catch {
+      this.servers = [];
+      this.hostId = '';
+    }
+  }
+
+  private startCreate(): void {
+    this.creating = true;
+    void this.loadServers();
+  }
+
   private open(id: string): void {
     location.hash = `#/tenants/${encodeURIComponent(id)}`;
   }
@@ -63,6 +83,7 @@ export class CentralTenantsPage extends LitElement {
         slug: f.slug,
         company: { legalName: f.legalName, document: f.document, contact: f.contact, notes: f.notes },
         adminEmails: admins,
+        hostId: this.hostId || undefined,
       });
       this.created = res.invites;
       this.creating = false;
@@ -95,7 +116,19 @@ export class CentralTenantsPage extends LitElement {
           rows: 2,
           required: true,
           supporting: t('central.tenants.admins_hint'),
-        })}`,
+        })}
+        ${this.servers.length > 1
+          ? html`<p class="hint">${t('central.tenants.server_hint')}</p>
+              ${selectField(
+                t('central.tenants.server'),
+                this.hostId,
+                this.servers.map((h, i): [string, string] => {
+                  const name = h.kind === 'local' ? t('hosts.local') : h.name;
+                  return [h.id, i === 0 ? t('central.tenants.server_suggested', { name }) : name];
+                }),
+                (v) => (this.hostId = v),
+              )}`
+          : nothing}`,
       html`<md-text-button @click=${() => (this.creating = false)}>${t('central.cancel')}</md-text-button>
         <md-filled-button ?disabled=${this.busy || !f.name || !f.slug || !f.admins} @click=${() => void this.create()}
           >${t('central.tenants.create')}</md-filled-button
@@ -143,7 +176,7 @@ export class CentralTenantsPage extends LitElement {
           },
         )}
         <span class="grow"></span>
-        <md-filled-button @click=${() => (this.creating = true)}>${t('central.tenants.new')}</md-filled-button>
+        <md-filled-button @click=${() => this.startCreate()}>${t('central.tenants.new')}</md-filled-button>
       </div>
       ${!this.creating && this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.loading

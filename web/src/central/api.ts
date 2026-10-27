@@ -25,6 +25,63 @@ export interface TenantRow {
   removalDueAt?: string;
   appsStopped: boolean;
   createdAt: string;
+  /** Servidor de ambientes do tenant (o local quando não há outro). */
+  hostId?: string;
+  hostName?: string;
+  /** Movimentação de servidor ativa, quando há. */
+  move?: { id: string; state: MoveState; bytesCopied: number; bytesTotal: number };
+}
+
+export type MoveState = 'queued' | 'stopping' | 'copying' | 'awaiting_cleanup' | 'done' | 'failed' | 'canceled';
+
+export interface MoveApp {
+  appId: string;
+  appName?: string;
+  from: string;
+  state: 'pending' | 'copying' | 'copied' | 'switched' | 'failed' | 'canceled';
+  bytes: number;
+}
+
+/** Movimentação do tenant inteiro para outro servidor (spec 006). */
+export interface TenantMove {
+  id: string;
+  tenantId: string;
+  from: string;
+  to: string;
+  state: MoveState;
+  position?: number;
+  appsTotal: number;
+  appsDone: number;
+  bytesTotal: number;
+  bytesCopied: number;
+  apps: MoveApp[];
+  error?: string;
+  queuedAt: string;
+  startedAt?: string;
+  finishedAt?: string;
+}
+
+export interface MisplacedApp {
+  appId: string;
+  appName?: string;
+  hostId: string;
+  hostName?: string;
+}
+
+export interface MovePreview {
+  from: { id: string; name: string };
+  to: { id: string; name: string };
+  apps: number;
+  running: number;
+  dataBytes: number;
+  backupBytes: number;
+  needBytes: number;
+  destFreeBytes: number;
+  destAfterBytes: number;
+  misplaced: MisplacedApp[];
+  position: number;
+  ok: boolean;
+  reason?: string;
 }
 
 export interface InviteRow {
@@ -41,6 +98,9 @@ export interface TenantDetail {
   admins: string[];
   invites: InviteRow[];
   hosts: { host: string; kind: 'primary' | 'alias'; expiresAt: string }[];
+  move?: TenantMove;
+  moveHistory?: TenantMove[];
+  misplaced?: MisplacedApp[];
 }
 
 export interface RemovalSummary {
@@ -85,7 +145,7 @@ export const centralApi = {
 
   tenants: (state = '', q = '') =>
     get<{ items: TenantRow[]; total: number }>(`${base}/tenants?state=${enc(state)}&q=${enc(q)}`),
-  createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[] }) =>
+  createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[]; hostId?: string }) =>
     post<{ tenant: TenantRow; invites: InviteRow[] }>(`${base}/tenants`, body),
   tenant: (id: string) => get<TenantDetail>(`${base}/tenants/${enc(id)}`),
   updateTenant: (id: string, body: { name?: string; company?: Company }) =>
@@ -110,6 +170,15 @@ export const centralApi = {
   remove: (id: string, confirm: string, reason: string) =>
     post<void>(`${base}/tenants/${enc(id)}/remove`, { confirm, reason }),
   cancelRemoval: (id: string) => post<TenantRow>(`${base}/tenants/${enc(id)}/cancel-removal`),
+
+  movePreview: (id: string, to: string) => get<MovePreview>(`${base}/tenants/${enc(id)}/move/preview?to=${enc(to)}`),
+  startMove: (id: string, to: string) => post<TenantMove>(`${base}/tenants/${enc(id)}/move`, { to, confirm: true }),
+  moveStatus: (id: string) => get<TenantMove>(`${base}/tenants/${enc(id)}/move`),
+  moves: () => get<{ items: TenantMove[] }>(`${base}/moves`),
+  cancelMove: (id: string) => post<TenantMove>(`${base}/tenants/${enc(id)}/move/cancel`),
+  confirmMoveCleanup: (id: string) => post<TenantMove>(`${base}/tenants/${enc(id)}/move/confirm-cleanup`),
+  reassignServer: (id: string, to: string, confirm: string) =>
+    post<TenantRow>(`${base}/tenants/${enc(id)}/server`, { to, confirm }),
 
   superAdmins: () => get<SuperAdmin[]>(`${base}/super-admins`),
   addSuperAdmin: (email: string, displayName: string) =>
