@@ -173,6 +173,66 @@ export interface LoginConfig {
   enabled: boolean;
 }
 
+export interface OpsUsage {
+  total: number;
+  used: number;
+  reserved: number;
+  limitPct: number;
+}
+
+/** Um servidor na tela Operação da central. cpu.cores 0 = agente antigo (a tela mostra "—"). */
+export interface OpsServer {
+  id: string;
+  name: string;
+  kind: 'local' | 'remote';
+  state: string;
+  memory: OpsUsage;
+  cpu: { cores: number; percent: number };
+  disk: OpsUsage;
+  running: number;
+  tenants: number;
+  protecting: boolean;
+}
+
+export interface OpsTenant {
+  id: string;
+  slug: string;
+  name: string;
+  state: string;
+  hostId: string;
+  hostName: string;
+  usage: QuotaUsage;
+}
+
+export interface HostSample {
+  ts: string;
+  memUsed: number;
+  memTotal: number;
+  diskUsed: number;
+  diskTotal: number;
+  cpuPercent: number;
+}
+
+/** Um ambiente ligado, de qualquer tenant (operação da plataforma). */
+export interface PlatformEnv {
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  appId: string;
+  appName: string;
+  state: string;
+  memBytes: number;
+  cpuMillis: number;
+  diskBytes: number;
+  memLimitBytes: number;
+  cpuLimitMillis: number;
+  diskLimitBytes: number;
+  hostId?: string;
+  hostName?: string;
+}
+
+export type OpsSort = 'tenant' | 'mem' | 'cpu' | 'disk';
+
 const base = '/api/v1/central';
 const enc = encodeURIComponent;
 
@@ -222,6 +282,17 @@ export const centralApi = {
   reassignServer: (id: string, to: string, confirm: string) =>
     post<TenantRow>(`${base}/tenants/${enc(id)}/server`, { to, confirm }),
 
+  operations: (q: { tenant?: string; host?: string; sort?: OpsSort; order?: 'asc' | 'desc' } = {}) =>
+    get<{ servers: OpsServer[]; tenants: OpsTenant[]; refreshSeconds: number }>(
+      `${base}/operations?tenant=${enc(q.tenant ?? '')}&host=${enc(q.host ?? '')}&sort=${q.sort ?? 'tenant'}&order=${q.order ?? ''}`,
+    ),
+  serverHistory: (id: string, hours = 24) =>
+    get<{ samples: HostSample[] }>(`${base}/operations/servers/${enc(id)}/history?hours=${hours}`),
+  environments: (tenant: string) =>
+    get<{ items: PlatformEnv[]; total: number }>(`/api/v1/platform/environments?tenant=${enc(tenant)}&sort=mem`),
+  stopEnvironment: (appId: string, reason: string) =>
+    post<void>(`/api/v1/platform/environments/${enc(appId)}/stop`, { reason }),
+
   superAdmins: () => get<SuperAdmin[]>(`${base}/super-admins`),
   addSuperAdmin: (email: string, displayName: string) =>
     post<SuperAdmin>(`${base}/super-admins`, { email, displayName }),
@@ -238,7 +309,7 @@ export const centralApi = {
 /** Estados que o filtro da lista oferece. */
 export const tenantStates = ['provisioning', 'active', 'suspended', 'removing', 'migration_failed'] as const;
 
-/** Rota da central por hash: #/tenants, #/tenants/<id>, #/super-admins, #/audit, #/login. */
+/** Rota da central por hash: #/tenants, #/tenants/<id>, #/operations, #/hosts, #/super-admins, #/audit, #/login. */
 export function parseCentralRoute(hash: string): { view: string; id: string } {
   const [view = '', id = ''] = hash.replace(/^#\/?/, '').split('/');
   return { view: view || 'tenants', id: decodeURIComponent(id) };
