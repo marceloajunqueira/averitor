@@ -27,6 +27,10 @@ func walkWorkspaces(srcDir string, appIDs []string) ([]WorkspaceReport, error) {
 			if err != nil {
 				return fmt.Errorf("%w: %s", ErrSourceUnreadable, p)
 			}
+			// socket, FIFO e dispositivo não são dados do app (sobras de processos) e a cópia não os leva; abri-los travaria ou falharia
+			if d.Type()&(fs.ModeSocket|fs.ModeNamedPipe|fs.ModeDevice|fs.ModeCharDevice|fs.ModeIrregular) != 0 {
+				return nil
+			}
 			if d.IsDir() || d.Type()&fs.ModeSymlink != 0 {
 				if d.Type()&fs.ModeSymlink != 0 {
 					rep.Files++
