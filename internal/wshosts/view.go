@@ -3,6 +3,7 @@ package wshosts
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 )
 
@@ -34,13 +35,14 @@ type View struct {
 	Memory        Usage  `json:"memory"`
 	Disk          Usage  `json:"disk"`
 	// CPUs e CPUPercent: núcleos do servidor e uso médio entre as duas últimas verificações; CPUs 0 = agente antigo (a tela mostra "—").
-	CPUs         int     `json:"cpus"`
-	CPUPercent   float64 `json:"cpuPercent"`
-	ImageRef     string  `json:"imageRef,omitempty"`
-	ImageDigest  string  `json:"imageDigest,omitempty"`
-	Environments int     `json:"environments"`
-	Running      int     `json:"running"`
-	CheckedAt    string  `json:"checkedAt,omitempty"`
+	AllowedOrigins []string `json:"allowedOrigins,omitempty"`
+	CPUs           int      `json:"cpus"`
+	CPUPercent     float64  `json:"cpuPercent"`
+	ImageRef       string   `json:"imageRef,omitempty"`
+	ImageDigest    string   `json:"imageDigest,omitempty"`
+	Environments   int      `json:"environments"`
+	Running        int      `json:"running"`
+	CheckedAt      string   `json:"checkedAt,omitempty"`
 	// Tenants é a quantidade de tenants que usam este servidor e TenantList, quais (só no multi-tenant).
 	Tenants    int            `json:"tenants"`
 	TenantList []TenantOnHost `json:"tenantList,omitempty"`
@@ -51,7 +53,7 @@ func ViewOf(h *Host, envs, running int, memReserved, diskReserved int64) View {
 	v := View{
 		ID: h.ID, Kind: h.Kind, Name: h.Name, Address: h.Address, State: h.Display(), RawState: h.State,
 		AcceptsNew: eligible(h), AgentVersion: h.AgentVersion, APIVersion: h.APIVersion, Compatible: !h.Incompatible(),
-		CPUs: h.CPUs, CPUPercent: h.CPUPercent, DockerVersion: h.DockerVersion, Arch: h.Arch, ImageRef: h.ImageRef, ImageDigest: h.ImageDigest, Environments: envs, Running: running, CheckedAt: h.CheckedAt,
+		AllowedOrigins: splitOrigins(h.AllowedOrigins), CPUs: h.CPUs, CPUPercent: h.CPUPercent, DockerVersion: h.DockerVersion, Arch: h.Arch, ImageRef: h.ImageRef, ImageDigest: h.ImageDigest, Environments: envs, Running: running, CheckedAt: h.CheckedAt,
 		Memory: Usage{Total: h.MemTotal, Used: max(0, h.MemTotal-h.MemAvailable), Reserved: memReserved, LimitPct: h.MemLimitPct, Limit: memCap(h)},
 		Disk:   Usage{Total: h.DiskTotal, Used: usedDisk(h), Reserved: diskReserved, LimitPct: h.DiskLimitPct, Limit: diskCap(h)},
 	}
@@ -167,4 +169,11 @@ func (s *Service) EnvironmentsOf(ctx context.Context, hostID string) ([]EnvOnHos
 		}
 	}
 	return out, nil
+}
+
+func splitOrigins(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
 }

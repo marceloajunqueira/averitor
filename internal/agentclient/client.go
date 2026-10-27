@@ -24,6 +24,9 @@ import (
 	"github.com/averitor/averitor/internal/wshosts"
 )
 
+// ErrOriginForbidden indica que o agente recusou a origem da central (AGENT_ALLOW_CIDR): erro de configuração, distinto do token.
+var ErrOriginForbidden = agentwire.ErrOriginForbidden
+
 // ErrBadCredentials indica que o agente recusou o token: é erro de configuração do host, não indisponibilidade.
 var ErrBadCredentials = errors.New("o host recusou as credenciais (token inválido)")
 
@@ -150,6 +153,8 @@ func (c *Client) errorOf(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	_ = json.Unmarshal(raw, &eb)
 	switch {
+	case resp.StatusCode == http.StatusForbidden && eb.Code == agentwire.CodeOriginForbidden:
+		return ErrOriginForbidden
 	case resp.StatusCode == http.StatusUnauthorized:
 		return ErrBadCredentials
 	case eb.Code == agentwire.CodeStartFailed:

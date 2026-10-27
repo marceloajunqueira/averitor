@@ -9,6 +9,8 @@ import { dialog, pageStyles, tableStyles, textField } from './ui';
 const gib = (b: number) => `${(b / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GiB`;
 const pct = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n * 100) / d)) : 0);
 const REFRESH_MS = 15_000;
+/** "203.0.113.10, 10.0.0.0/24" → ["203.0.113.10", "10.0.0.0/24"] (a central valida o formato). */
+const originsOf = (s: string): string[] => s.split(/[\s,;]+/).filter(Boolean);
 
 /** Servidores de ambientes (spec 005): a lista com capacidade e estado, o cadastro, o teste de conexão e os alertas. */
 @customElement('hosts-panel')
@@ -92,10 +94,10 @@ export class HostsPanel extends LitElement {
   @state() private loading = true;
   @state() private busy = '';
   @state() private adding = false;
-  @state() private form = { name: '', address: '', mem: '90', disk: '90' };
+  @state() private form = { name: '', address: '', mem: '90', disk: '90', origins: '' };
   @state() private install: { host: string; info: InstallInfo } | null = null;
   @state() private testing: { host: HostView; result: TestResult } | null = null;
-  @state() private editing: { host: HostView; mem: string; disk: string } | null = null;
+  @state() private editing: { host: HostView; mem: string; disk: string; origins: string } | null = null;
   @state() private removing: HostView | null = null;
   @state() private envs: { host: HostView; items: HostEnvironment[]; target: Record<string, string> } | null = null;
   private envTimer: number | undefined;
@@ -148,9 +150,10 @@ export class HostsPanel extends LitElement {
         address: this.form.address.trim(),
         memLimitPct: Number(this.form.mem),
         diskLimitPct: Number(this.form.disk),
+        ...(originsOf(this.form.origins).length ? { allowedOrigins: originsOf(this.form.origins) } : {}),
       });
       this.adding = false;
-      this.form = { name: '', address: '', mem: '90', disk: '90' };
+      this.form = { name: '', address: '', mem: '90', disk: '90', origins: '' };
       this.install = { host: res.host.name, info: res.install };
     });
   }
@@ -184,7 +187,7 @@ export class HostsPanel extends LitElement {
     const e = this.editing;
     if (!e) return;
     await this.run('edit', async () => {
-      await hostsApi.update(e.host.id, { memLimitPct: Number(e.mem), diskLimitPct: Number(e.disk) });
+      await hostsApi.update(e.host.id, { memLimitPct: Number(e.mem), diskLimitPct: Number(e.disk), allowedOrigins: originsOf(e.origins) });
       this.editing = null;
     });
   }
@@ -281,7 +284,7 @@ export class HostsPanel extends LitElement {
       ${h.rawState === 'available' ? btn(t('hosts.deactivate'), () => void this.setState(h, 'disabled'), `state:${h.id}`) : nothing}
       ${h.rawState === 'draining' ? btn(t('hosts.activate'), () => void this.setState(h, 'available'), `state:${h.id}`) : nothing}
       ${h.kind === 'remote' && h.rawState === 'available' ? btn(t('hosts.drain'), () => void this.setState(h, 'draining'), `state:${h.id}`) : nothing}
-      ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct) }), 'edit')}
+      ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct), origins: (h.allowedOrigins ?? []).join(', ') }), 'edit')}
       ${this.perTenant
         ? btn(t('hosts.tenants_open'), () => (this.tenantsOf = h), `tenants:${h.id}`)
         : h.environments > 0
@@ -306,7 +309,9 @@ export class HostsPanel extends LitElement {
         <div class="row">
           ${textField(t('hosts.mem_limit'), this.form.mem, (v) => (this.form = { ...this.form, mem: v }), { type: 'number' })}
           ${textField(t('hosts.disk_limit'), this.form.disk, (v) => (this.form = { ...this.form, disk: v }), { type: 'number' })}
-        </div>`,
+        </div>
+        <p class="hint">${t('hosts.origins_hint')}</p>
+        ${textField(t('hosts.origins'), this.form.origins, (v) => (this.form = { ...this.form, origins: v }), { placeholder: '203.0.113.10, 10.0.0.0/24' })}`,
       html`<md-text-button @click=${() => (this.adding = false)}>${t('common.cancel')}</md-text-button>
         <md-filled-button ?disabled=${!this.form.name.trim() || !this.form.address.trim() || this.busy !== ''} @click=${() => void this.create()}
           >${t('hosts.add_action')}</md-filled-button
@@ -356,7 +361,11 @@ export class HostsPanel extends LitElement {
         <div class="row">
           ${textField(t('hosts.mem_limit'), e.mem, (v) => (this.editing = { ...e, mem: v }), { type: 'number' })}
           ${textField(t('hosts.disk_limit'), e.disk, (v) => (this.editing = { ...e, disk: v }), { type: 'number' })}
-        </div>`,
+        </div>
+        ${e.host.kind === 'remote'
+          ? html`<p class="hint">${t('hosts.origins_hint')}</p>
+              ${textField(t('hosts.origins'), e.origins, (v) => (this.editing = { ...e, origins: v }), { placeholder: '203.0.113.10, 10.0.0.0/24' })}`
+          : nothing}`,
       html`<md-text-button @click=${() => (this.editing = null)}>${t('common.cancel')}</md-text-button>
         <md-filled-button ?disabled=${this.busy !== ''} @click=${() => void this.saveLimits()}>${t('common.save')}</md-filled-button>`,
       () => (this.editing = null),

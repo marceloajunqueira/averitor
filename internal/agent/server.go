@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"regexp"
 	"strings"
@@ -41,11 +42,14 @@ type Server struct {
 	// AIForward informa que o agente atende o proxy de IA dentro das redes dos ambientes (AI_UPSTREAM configurado).
 	AIForward bool
 	Log       *slog.Logger
+	// Allow (opcional) restringe as origens aceitas (AGENT_ALLOW_CIDR): fora dela, 403 origin_forbidden antes de olhar o token.
+	Allow []netip.Prefix
 	// WebTarget (opcional, para testes) devolve host:porta do destino do proxy /web; o padrão é averitor-ws-{id}:{porta}.
 	WebTarget func(appID string, port int) string
 
 	mu      sync.Mutex
 	failMap map[string]*failures
+	deny    originLog
 }
 
 type failures struct {
@@ -98,6 +102,16 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) auth(next http.Handler) http.Handler {
 	want := []byte(s.Token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// a origem vale antes do token: quem está fora da lista recebe o mesmo 403, com token certo ou errado, e não gasta a cota de falhas
+		if len(s.Allow) > 0 {
+			if o := OriginOf(r); !allowed(s.Allow, o) {
+				if key := o.String(); s.deny.should(key, time.Now()) {
+					s.log().Warn("pedido de origem não autorizada recusado", "origem", key)
+				}
+				writeErr(w, http.StatusForbidden, agentwire.CodeOriginForbidden, "origem não autorizada")
+				return
+			}
+		}
 		got := r.Header.Get(agentwire.HeaderToken)
 		if got == "" && !isWebRoute(r) {
 			if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {

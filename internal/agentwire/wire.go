@@ -2,7 +2,13 @@
 // os tipos trocados, os nomes de cabeçalho e os códigos de erro. Servidor (internal/agent) e cliente (internal/agentclient) o compartilham.
 package agentwire
 
-import "time"
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"strings"
+	"time"
+)
 
 // Version é a versão do contrato que este binário fala; o agente a informa em /v1/status.
 const Version = 1
@@ -164,4 +170,55 @@ type ResizeBody struct {
 type Manifest struct {
 	Files int64 `json:"files"`
 	Bytes int64 `json:"bytes"`
+}
+
+// CodeOriginForbidden é o código do 403 que o agente devolve a uma origem fora de AGENT_ALLOW_CIDR (antes de olhar o token).
+const CodeOriginForbidden = "origin_forbidden"
+
+// ErrOriginForbidden: o agente recusou a origem da central; é erro de configuração (AGENT_ALLOW_CIDR), não de token.
+var ErrOriginForbidden = errors.New("o agente recusou a origem da central (confira AGENT_ALLOW_CIDR no agente)")
+
+// MaxAllowedOrigins é quantos itens cabem em AGENT_ALLOW_CIDR.
+const MaxAllowedOrigins = 16
+
+// ParseAllow lê a lista de origens autorizadas (IPs ou CIDRs separados por vírgula, sem espaços internos). Vazio = sem restrição.
+func ParseAllow(s string) ([]netip.Prefix, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	items := strings.Split(s, ",")
+	if len(items) > MaxAllowedOrigins {
+		return nil, fmt.Errorf("no máximo %d origens", MaxAllowedOrigins)
+	}
+	out := make([]netip.Prefix, 0, len(items))
+	for _, raw := range items {
+		it := strings.TrimSpace(raw)
+		if it == "" || strings.ContainsAny(it, " \t") {
+			return nil, fmt.Errorf("origem inválida %q", raw)
+		}
+		if p, err := netip.ParsePrefix(it); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(it)
+		if err != nil {
+			return nil, fmt.Errorf("origem inválida %q: use um IP ou um CIDR", raw)
+		}
+		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	}
+	return out, nil
+}
+
+// NormalizeAllow valida e devolve a forma canônica (itens separados por vírgula, sem espaços).
+func NormalizeAllow(s string) (string, error) {
+	ps, err := ParseAllow(s)
+	if err != nil {
+		return "", err
+	}
+	parts := make([]string, len(ps))
+	for i, p := range ps {
+		parts[i] = p.String()
+	}
+	return strings.Join(parts, ","), nil
 }

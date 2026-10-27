@@ -427,3 +427,23 @@ func TestAgentCopiesBackupsAsAKindAndAdvertisesIt(t *testing.T) {
 		t.Fatalf("kind inválido = %d", resp.StatusCode)
 	}
 }
+
+func TestAgentOriginAllowListIsTranslatedToErrOriginForbidden(t *testing.T) {
+	c, _, ts, srv := agentEnv(t)
+	ctx := context.Background()
+	srv.Allow, _ = agent.ParseAllow("203.0.113.10") // o pedido do teste vem de 127.0.0.1
+	if _, err := c.StatusFull(ctx); !errors.Is(err, agentclient.ErrOriginForbidden) {
+		t.Fatalf("origem fora da lista deveria virar ErrOriginForbidden: %v", err)
+	}
+	wrong, _ := agentclient.New("host1", ts.URL, "token-errado-com-tamanho-suficiente", ts.Client().Transport)
+	if _, err := wrong.StatusFull(ctx); !errors.Is(err, agentclient.ErrOriginForbidden) {
+		t.Fatalf("a origem vale antes do token: %v", err)
+	}
+	srv.Allow, _ = agent.ParseAllow("127.0.0.1,203.0.113.10")
+	if _, err := c.StatusFull(ctx); err != nil {
+		t.Fatalf("origem autorizada: %v", err)
+	}
+	if _, err := wrong.StatusFull(ctx); !errors.Is(err, agentclient.ErrBadCredentials) {
+		t.Fatalf("origem autorizada com token errado continua sendo token inválido: %v", err)
+	}
+}

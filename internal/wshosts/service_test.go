@@ -211,3 +211,19 @@ func TestTheSameServerCannotBeRegisteredTwice(t *testing.T) {
 		t.Fatalf("detalhe = %q", detail)
 	}
 }
+
+func TestConnectionTestExplainsAnUnauthorizedOriginDistinctlyFromABadToken(t *testing.T) {
+	svc, remote := svcEnv(t)
+	ctx := context.Background()
+	h, _, _ := svc.Create(ctx, "vps-1", "https://h1.example.com", 0, 0)
+	remote.err = agentwire.ErrOriginForbidden
+	res, err := svc.Test(ctx, h.ID)
+	if err != nil || res.OK || len(res.Checks) == 0 || res.Checks[0].Name != "connection" || res.Checks[0].OK || !strings.Contains(res.Checks[0].Detail, "origem não autorizada") || !strings.Contains(res.Checks[0].Detail, "AGENT_ALLOW_CIDR") {
+		t.Fatalf("origem recusada = %+v %v", res, err)
+	}
+	remote.err = errors.New("o host recusou as credenciais (token inválido)")
+	res, _ = svc.Test(ctx, h.ID)
+	if strings.Contains(res.Checks[0].Detail, "origem") {
+		t.Fatalf("token inválido não pode falar de origem: %+v", res.Checks[0])
+	}
+}

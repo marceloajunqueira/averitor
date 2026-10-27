@@ -1495,5 +1495,7 @@
   "central.tenants.sort.memory": "Most memory",
   "central.tenants.sort.cpu": "Most CPU",
   "central.tenants.sort.disk": "Most disk",
-  "central.role": "Super admin"
+  "central.role": "Super admin",
+  "hosts.origins": "Control plane origin (optional)",
+  "hosts.origins_hint": "Recommended: enter the IP (or CIDR) the central uses to reach this server, comma separated. The agent then refuses any other origin, even with the right token. The ready-made value shows up in the install variables (AGENT_ALLOW_CIDR)."
 }

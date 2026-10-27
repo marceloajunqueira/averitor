@@ -340,3 +340,48 @@ func TestHostsAPIMoveIsRefusedWithAReasonAndListsEnvironments(t *testing.T) {
 		t.Fatalf("mover ambiente ligado = %d", rr.Code)
 	}
 }
+
+func TestHostsAPIAllowedOriginsAreValidatedStoredAndShownReadyForTheInstall(t *testing.T) {
+	e := newHostsEnv(t, nil)
+	rr, out := e.call("POST", "/api/v1/platform/hosts", map[string]any{"name": "vps-1", "address": e.ts.URL, "allowedOrigins": []string{"203.0.113.10", "10.0.0.0/24"}})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("cadastro = %d %s", rr.Code, rr.Body)
+	}
+	env := out["install"].(map[string]any)["env"].(map[string]any)
+	if env["AGENT_ALLOW_CIDR"] != "203.0.113.10/32,10.0.0.0/24" {
+		t.Fatalf("o ambiente de instalação traz o valor pronto: %v", env)
+	}
+	id := out["host"].(map[string]any)["id"].(string)
+	_, got := e.call("GET", "/api/v1/platform/hosts/"+id, nil)
+	if o := got["allowedOrigins"].([]any); len(o) != 2 || o[0] != "203.0.113.10/32" {
+		t.Fatalf("origens = %v", got["allowedOrigins"])
+	}
+
+	for _, bad := range [][]string{{"abc"}, {"10.0.0.1/40"}, make([]string, 17)} {
+		if len(bad) == 17 {
+			for i := range bad {
+				bad[i] = "10.0.0." + string(rune('1'+i%9))
+			}
+		}
+		rr, body := e.call("POST", "/api/v1/platform/hosts", map[string]any{"name": "outro", "address": "https://h2.example.com", "allowedOrigins": bad})
+		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "host.bad_origin") {
+			t.Fatalf("%v = %d %v", bad, rr.Code, body)
+		}
+	}
+	if rr, _ := e.call("PATCH", "/api/v1/platform/hosts/"+id, map[string]any{"allowedOrigins": []string{"zzz"}}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("PATCH inválido = %d", rr.Code)
+	}
+	rr, patched := e.call("PATCH", "/api/v1/platform/hosts/"+id, map[string]any{"allowedOrigins": []string{}})
+	if rr.Code != http.StatusOK || patched["allowedOrigins"] != nil {
+		t.Fatalf("vazio remove a restrição: %d %v", rr.Code, patched)
+	}
+	_, cred := e.call("POST", "/api/v1/platform/hosts/"+id+"/credentials", nil)
+	if _, has := cred["install"].(map[string]any)["env"].(map[string]any)["AGENT_ALLOW_CIDR"]; has {
+		t.Fatalf("sem origens, o ambiente não leva AGENT_ALLOW_CIDR: %v", cred)
+	}
+	_, _ = e.call("PATCH", "/api/v1/platform/hosts/"+id, map[string]any{"allowedOrigins": []string{"198.51.100.0/24"}})
+	_, cred = e.call("POST", "/api/v1/platform/hosts/"+id+"/credentials", nil)
+	if cred["install"].(map[string]any)["env"].(map[string]any)["AGENT_ALLOW_CIDR"] != "198.51.100.0/24" {
+		t.Fatalf("a troca de token mantém o AGENT_ALLOW_CIDR: %v", cred)
+	}
+}

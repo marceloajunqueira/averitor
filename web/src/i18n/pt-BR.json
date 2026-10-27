@@ -1495,5 +1495,7 @@
   "central.tenants.sort.memory": "Maior memória",
   "central.tenants.sort.cpu": "Maior CPU",
   "central.tenants.sort.disk": "Maior disco",
-  "central.role": "Super admin"
+  "central.role": "Super admin",
+  "hosts.origins": "Origem da central (opcional)",
+  "hosts.origins_hint": "Recomendado: informe o IP (ou o CIDR) de onde a central acessa este servidor, separados por vírgula. O agente então recusa qualquer outra origem, mesmo com o token certo. O valor pronto aparece nas variáveis de instalação (AGENT_ALLOW_CIDR)."
 }

@@ -97,6 +97,8 @@ func hostError(err error) error {
 		return apierr.BadRequest("host.bad_state", nil)
 	case errors.Is(err, wshosts.ErrHasPlacements):
 		return apierr.Conflict("host.has_environments", nil)
+	case errors.Is(err, wshosts.ErrBadOrigin):
+		return apierr.BadRequest("host.bad_origin", nil)
 	case errors.Is(err, wshosts.ErrHasTenants):
 		return apierr.Conflict("host.has_tenants", nil)
 	case errors.Is(err, wshosts.ErrLocalFixed):
@@ -149,14 +151,28 @@ func (a *HostsAPI) create(w http.ResponseWriter, r *http.Request) {
 		Address      string `json:"address"`
 		MemLimitPct  int    `json:"memLimitPct"`
 		DiskLimitPct int    `json:"diskLimitPct"`
+		// AllowedOrigins é o AGENT_ALLOW_CIDR do agente (opcional): a central só o guarda para mostrar o valor pronto na instalação.
+		AllowedOrigins []string `json:"allowedOrigins"`
 	}
 	if !decode(w, r, &in) {
+		return
+	}
+	origins, err := wshosts.NormalizeOrigins(in.AllowedOrigins)
+	if err != nil {
+		apierr.Write(w, hostError(err))
 		return
 	}
 	h, info, err := a.Svc.Create(r.Context(), in.Name, in.Address, in.MemLimitPct, in.DiskLimitPct)
 	if err != nil {
 		apierr.Write(w, hostError(err))
 		return
+	}
+	if origins != "" {
+		if err := a.Svc.Store.SetAllowedOrigins(r.Context(), h.ID, origins); err != nil {
+			apierr.Write(w, hostError(err))
+			return
+		}
+		info = wshosts.WithOrigins(info, origins)
 	}
 	a.audit(r, "host.create", h.ID, map[string]any{"name": h.Name})
 	v, _ := a.Svc.ViewByID(r.Context(), h.ID)
@@ -166,15 +182,24 @@ func (a *HostsAPI) create(w http.ResponseWriter, r *http.Request) {
 
 func (a *HostsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name         *string `json:"name"`
-		Address      *string `json:"address"`
-		MemLimitPct  *int    `json:"memLimitPct"`
-		DiskLimitPct *int    `json:"diskLimitPct"`
+		Name           *string   `json:"name"`
+		Address        *string   `json:"address"`
+		MemLimitPct    *int      `json:"memLimitPct"`
+		DiskLimitPct   *int      `json:"diskLimitPct"`
+		AllowedOrigins *[]string `json:"allowedOrigins"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	id := r.PathValue("id")
+	origins := ""
+	if in.AllowedOrigins != nil {
+		var err error
+		if origins, err = wshosts.NormalizeOrigins(*in.AllowedOrigins); err != nil {
+			apierr.Write(w, hostError(err))
+			return
+		}
+	}
 	if in.Address != nil {
 		addr, err := wshosts.NormalizeAddress(*in.Address)
 		if err != nil {
@@ -186,6 +211,12 @@ func (a *HostsAPI) patch(w http.ResponseWriter, r *http.Request) {
 	if err := a.Svc.Store.Update(r.Context(), id, in.Name, in.Address, in.MemLimitPct, in.DiskLimitPct); err != nil {
 		apierr.Write(w, hostError(err))
 		return
+	}
+	if in.AllowedOrigins != nil {
+		if err := a.Svc.Store.SetAllowedOrigins(r.Context(), id, origins); err != nil {
+			apierr.Write(w, hostError(err))
+			return
+		}
 	}
 	a.audit(r, "host.update", id, map[string]any{"name": in.Name != nil, "address": in.Address != nil, "limits": in.MemLimitPct != nil || in.DiskLimitPct != nil})
 	v, err := a.Svc.ViewByID(r.Context(), id)
@@ -255,6 +286,9 @@ func (a *HostsAPI) credentials(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		apierr.Write(w, hostError(err))
 		return
+	}
+	if v, err := a.Svc.ViewByID(r.Context(), id); err == nil && len(v.AllowedOrigins) > 0 {
+		info = wshosts.WithOrigins(info, strings.Join(v.AllowedOrigins, ","))
 	}
 	a.audit(r, "host.credentials", id, nil)
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{"install": info})

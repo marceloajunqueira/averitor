@@ -33,6 +33,8 @@ export interface HostView {
   environments: number;
   running: number;
   checkedAt?: string;
+  /** Origens autorizadas do agente (AGENT_ALLOW_CIDR), quando definidas. */
+  allowedOrigins?: string[];
   /** Tenants que usam este servidor (só no multi-tenant). */
   tenants?: number;
   tenantList?: { id: string; slug: string; name: string; apps: number; running: number }[];
@@ -95,9 +97,9 @@ const enc = encodeURIComponent;
 
 export const hostsApi = {
   list: () => get<{ hosts: HostView[]; apiVersion: number }>(`${base}/hosts`),
-  create: (body: { name: string; address: string; memLimitPct?: number; diskLimitPct?: number }) =>
+  create: (body: { name: string; address: string; memLimitPct?: number; diskLimitPct?: number; allowedOrigins?: string[] }) =>
     post<{ host: HostView; install: InstallInfo }>(`${base}/hosts`, body),
-  update: (id: string, body: { name?: string; address?: string; memLimitPct?: number; diskLimitPct?: number }) =>
+  update: (id: string, body: { name?: string; address?: string; memLimitPct?: number; diskLimitPct?: number; allowedOrigins?: string[] }) =>
     api<HostView>('PATCH', `${base}/hosts/${enc(id)}`, body),
   remove: (id: string) => del<void>(`${base}/hosts/${enc(id)}`),
   test: (id: string) => post<TestResult>(`${base}/hosts/${enc(id)}/test`),

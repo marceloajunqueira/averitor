@@ -39,6 +39,8 @@ var (
 	ErrHasPlacements = errors.New("host.has_environments")
 	// ErrHasTenants: o servidor é o servidor de algum tenant e só pode ser removido depois de mover os tenants.
 	ErrHasTenants = errors.New("host.has_tenants")
+	// ErrBadOrigin: AGENT_ALLOW_CIDR inválido (IP ou CIDR malformado, ou mais de 16 itens).
+	ErrBadOrigin  = errors.New("host.bad_origin")
 	ErrLocalFixed = errors.New("host.local_fixed")
 	ErrIsLost     = errors.New("host.lost")
 )
@@ -70,11 +72,13 @@ type Host struct {
 	EnvMemUsed       int64
 	CPUs             int
 	CPUPercent       float64
-	ImageRef         string
-	ImageDigest      string
-	CheckedAt        string
-	CreatedAt        string
-	UpdatedAt        string
+	// AllowedOrigins é o AGENT_ALLOW_CIDR do agente, em forma canônica (vazio = sem restrição); a central só o guarda para montar o ambiente de instalação.
+	AllowedOrigins string
+	ImageRef       string
+	ImageDigest    string
+	CheckedAt      string
+	CreatedAt      string
+	UpdatedAt      string
 }
 
 // Display é o estado mostrado: perdido > indisponível > em esvaziamento > desativado > disponível.
@@ -114,7 +118,7 @@ func (s *Store) defaultPct() int {
 
 const hostCols = `id, kind, name, address, secret_enc, state, mem_limit_pct, disk_limit_pct, lost_reason, COALESCE(lost_at, ''),
   COALESCE(unreachable_since, ''), fail_count, last_error, agent_version, api_version, docker_version, docker_id, arch,
-  mem_total, mem_available, disk_total, disk_free, env_mem_used, cpus, cpu_percent, image_ref, image_digest, COALESCE(checked_at, ''), created_at, updated_at`
+  mem_total, mem_available, disk_total, disk_free, env_mem_used, cpus, cpu_percent, allowed_origins, image_ref, image_digest, COALESCE(checked_at, ''), created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -122,7 +126,7 @@ func scanHost(r scanner) (*Host, error) {
 	var h Host
 	err := r.Scan(&h.ID, &h.Kind, &h.Name, &h.Address, &h.SecretEnc, &h.State, &h.MemLimitPct, &h.DiskLimitPct, &h.LostReason, &h.LostAt,
 		&h.UnreachableSince, &h.FailCount, &h.LastError, &h.AgentVersion, &h.APIVersion, &h.DockerVersion, &h.DockerID, &h.Arch,
-		&h.MemTotal, &h.MemAvailable, &h.DiskTotal, &h.DiskFree, &h.EnvMemUsed, &h.CPUs, &h.CPUPercent, &h.ImageRef, &h.ImageDigest, &h.CheckedAt, &h.CreatedAt, &h.UpdatedAt)
+		&h.MemTotal, &h.MemAvailable, &h.DiskTotal, &h.DiskFree, &h.EnvMemUsed, &h.CPUs, &h.CPUPercent, &h.AllowedOrigins, &h.ImageRef, &h.ImageDigest, &h.CheckedAt, &h.CreatedAt, &h.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -406,4 +410,10 @@ func truncate(v string, n int) string {
 		return string(r[:n]) + "…"
 	}
 	return v
+}
+
+// SetAllowedOrigins guarda o AGENT_ALLOW_CIDR do host remoto (já validado e canônico; vazio remove a restrição).
+func (s *Store) SetAllowedOrigins(ctx context.Context, id, origins string) error {
+	res, err := s.DB.Write.ExecContext(ctx, `UPDATE workspace_hosts SET allowed_origins = ?, updated_at = ? WHERE id = ? AND kind = 'remote'`, origins, s.now(), id)
+	return affected(res, err)
 }

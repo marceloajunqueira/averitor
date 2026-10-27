@@ -151,4 +151,35 @@ test.describe("Servidores de ambientes", () => {
     await page.getByRole("button", { name: "Apagar a cópia antiga" }).click();
     await expect(page.getByText("Controle de estoque")).toHaveCount(0);
   });
+
+  test("o cadastro aceita a origem da central e mostra o AGENT_ALLOW_CIDR pronto; valor inválido mostra o erro", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    let posted: Record<string, unknown> = {};
+    await page.route("**/api/v1/platform/hosts", (r) => {
+      if (r.request().method() === "POST") {
+        const body = r.request().postDataJSON() as Record<string, unknown>;
+        if ((body.allowedOrigins as string[] | undefined)?.includes("zzz")) {
+          return r.fulfill({ status: 400, json: { error: { code: "host.bad_origin" } } });
+        }
+        posted = body;
+        const host = { ...sampleHosts[1], id: "h2", name: "vps-3", state: "disabled", rawState: "disabled", acceptsNew: false, allowedOrigins: ["203.0.113.10/32", "10.0.0.0/24"] };
+        return r.fulfill({ status: 201, json: { host, install: { token: "TOKEN-123", env: { AGENT_TOKEN: "TOKEN-123", AGENT_ALLOW_CIDR: "203.0.113.10/32,10.0.0.0/24" } } } });
+      }
+      return r.fulfill({ json: { hosts: sampleHosts, apiVersion: 1 } });
+    });
+    await page.goto("/admin/hosts");
+    await page.getByRole("button", { name: "Adicionar servidor" }).click();
+    await expect(page.getByText("Recomendado: informe o IP")).toBeVisible();
+    await page.getByRole("textbox", { name: "Nome do servidor" }).fill("vps-3");
+    await page.getByRole("textbox", { name: "Endereço do agente (HTTPS)" }).fill("https://host3.acme.com");
+
+    await page.getByRole("textbox", { name: "Origem da central (opcional)" }).fill("zzz");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+    await expect(page.getByRole("alert")).toContainText("Informe endereços IP ou faixas");
+
+    await page.getByRole("textbox", { name: "Origem da central (opcional)" }).fill("203.0.113.10, 10.0.0.0/24");
+    await page.getByRole("button", { name: "Cadastrar" }).click();
+    await expect.poll(() => posted.allowedOrigins).toEqual(["203.0.113.10", "10.0.0.0/24"]);
+    await expect(page.getByText("AGENT_ALLOW_CIDR=203.0.113.10/32,10.0.0.0/24")).toBeVisible();
+  });
 });

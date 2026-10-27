@@ -34,6 +34,10 @@ func runAgent(ctx context.Context, log *slog.Logger, getenv func(string) string)
 	if len(token) < minAgentTokenBytes {
 		return fmt.Errorf("AGENT_TOKEN é obrigatório e deve ter pelo menos %d caracteres (use o que a central mostrou ao cadastrar o host)", minAgentTokenBytes)
 	}
+	allow, err := agent.ParseAllow(getenv("AGENT_ALLOW_CIDR"))
+	if err != nil {
+		return fmt.Errorf("AGENT_ALLOW_CIDR inválido (use IPs ou CIDRs separados por vírgula, no máximo 16, por exemplo 203.0.113.10,10.0.0.0/24): %w", err)
+	}
 	uid, err := strconv.Atoi(get("WORKSPACE_UID", "1000"))
 	if err != nil || uid < 1 {
 		return errors.New("WORKSPACE_UID deve ser um inteiro maior que zero")
@@ -60,7 +64,12 @@ func runAgent(ctx context.Context, log *slog.Logger, getenv func(string) string)
 		log.Info("diretório de dados no host", "path", hp)
 	}
 
-	srv := &agent.Server{Rt: wshosts.Local{Client: cl}, Token: token, AgentVersion: agentVersion(), AIForward: upstream != "", Log: log}
+	srv := &agent.Server{Rt: wshosts.Local{Client: cl}, Token: token, AgentVersion: agentVersion(), AIForward: upstream != "", Allow: allow, Log: log}
+	if len(allow) == 0 {
+		log.Warn("AGENT_ALLOW_CIDR não definido: o agente aceita pedidos de qualquer origem com o token certo; recomenda-se limitá-lo ao endereço da central")
+	} else {
+		log.Info("o agente só aceita as origens autorizadas", "n", len(allow))
+	}
 	servers := []*http.Server{{Addr: get("AGENT_LISTEN", ":8091"), Handler: srv.Handler(), ReadHeaderTimeout: 15 * time.Second}}
 	if upstream != "" {
 		fwd, err := agent.AIForwarder(upstream)

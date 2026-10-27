@@ -84,6 +84,23 @@ func NormalizeAddress(raw string) (string, error) {
 
 func isLoopback(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
 
+// NormalizeOrigins valida as origens autorizadas (IPs ou CIDRs, no máximo 16) e devolve a forma canônica para o AGENT_ALLOW_CIDR.
+func NormalizeOrigins(items []string) (string, error) {
+	out, err := agentwire.NormalizeAllow(strings.Join(items, ","))
+	if err != nil {
+		return "", ErrBadOrigin
+	}
+	return out, nil
+}
+
+// WithOrigins acrescenta o AGENT_ALLOW_CIDR ao ambiente de instalação quando o host tem origens autorizadas.
+func WithOrigins(info InstallInfo, origins string) InstallInfo {
+	if origins != "" {
+		info.Env["AGENT_ALLOW_CIDR"] = origins
+	}
+	return info
+}
+
 func (s *Service) install(token string) InstallInfo {
 	env := map[string]string{"AGENT_TOKEN": token}
 	if s.AIUpstream != "" {
@@ -175,6 +192,10 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	st, err := p.StatusFull(tctx)
+	if errors.Is(err, agentwire.ErrOriginForbidden) {
+		add("connection", false, "origem não autorizada: o agente só aceita as origens de AGENT_ALLOW_CIDR; inclua o endereço de onde a central acessa o servidor")
+		return res, nil
+	}
 	if err != nil {
 		add("connection", false, safeReason(err))
 		return res, nil

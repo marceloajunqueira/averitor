@@ -38,7 +38,7 @@ type fakeValidator struct{ err error }
 func (f fakeValidator) Validate(context.Context, aikeys.AI, string) error { return f.err }
 
 type adminEnv struct {
-	ops *OperationsAPI // a operação do tenant, para os testes trocarem a cota e o servidor
+	ops    *OperationsAPI // a operação do tenant, para os testes trocarem a cota e o servidor
 	h      http.Handler
 	admin  *http.Cookie
 	user   *http.Cookie
