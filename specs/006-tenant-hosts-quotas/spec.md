@@ -36,6 +36,13 @@ Fora do escopo desta versão (e por quê):
 - Q: Os planos reutilizáveis de cota entram agora? → A: Não. Ficam fora desta versão; a cota é definida diretamente em cada tenant.
 - Q: A restrição do agente às origens autorizadas é opcional ou obrigatória? → A: Opcional e desligada por padrão (não derruba servidores já cadastrados); a tela de cadastro recomenda ligá-la e mostra o valor pronto, e o teste de conexão explica a causa quando a origem estiver errada.
 
+### Session 2026-10-27 (segunda rodada)
+
+- Q: Num servidor "esvaziando", os tenants que já vivem nele continuam criando e ligando ambientes? → A: Sim. Esvaziar só impede novos tenants e movimentações de tenants para esse servidor; quem já está nele segue normal até ser movido.
+- Q: Quantos tenants podem ser movidos ao mesmo tempo? → A: Um por vez em toda a central; os demais pedidos esperam na fila, com a posição visível.
+- Q: Com que frequência a Operação da central se atualiza e qual histórico ela mostra? → A: Atualiza a cada 30 segundos (o ritmo da coleta atual) e mostra as últimas 24 horas de memória e disco de cada servidor.
+- Q: O que acontece se pedirem para suspender ou remover um tenant enquanto ele é movido? → A: É recusado, com mensagem clara, enquanto a movimentação estiver copiando ou esperando na fila; vale depois que ela terminar ou for cancelada.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - O tenant vive em um servidor escolhido (Priority: P1)
@@ -173,10 +180,12 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 - **Tenant com ambientes em mais de um servidor** (de antes desta versão): o servidor inicial do tenant é onde estão os ambientes; se houver mistura, os fora do lugar aparecem marcados e a ação de mover o tenant os junta.
 - **Servidor do tenant indisponível ou perdido**: vale a 005 (indisponível, perdido, recriar); o tenant não é atribuído a outro servidor sozinho. Ao declarar perdido, o super admin precisa atribuir o tenant a outro servidor para recriar.
 - **Mover um tenant sem nenhum ambiente**: só troca o servidor do tenant, sem cópia.
+- **Suspender ou remover o tenant durante a movimentação**: recusado até ela terminar ou ser cancelada.
+- **Pedir a movimentação de um segundo tenant enquanto outra está em andamento**: o pedido entra na fila e o resumo mostra a posição; ele só começa quando a anterior termina.
 - **Mover um tenant com muitos ambientes grandes**: a cópia roda em segundo plano, com progresso por ambiente e total, e pode ser cancelada; uma cópia interrompida recomeça do zero, como na 005.
 - **Destino sem espaço para o tenant inteiro**: recusado antes de começar, com o resumo do que falta.
 - **Pessoa tenta abrir um ambiente durante a movimentação do tenant**: vê "o tenant está em manutenção", sem erro técnico; nada é ligado.
-- **Servidor removido ou esvaziado com tenants vinculados**: não pode ser removido enquanto for o servidor de algum tenant; esvaziar impede novos tenants, mas não move ninguém sozinho.
+- **Servidor removido ou esvaziado com tenants vinculados**: não pode ser removido enquanto for o servidor de algum tenant; esvaziar impede novos tenants e movimentações para ele, mas não move ninguém sozinho nem restringe os tenants que já vivem nele.
 - **Cota menor que o que um único ambiente reserva**: o ambiente não liga e a mensagem explica que a cota é menor que a necessidade do ambiente.
 - **Alteração da cota durante pedidos em andamento**: pedidos já aceitos concluem; os próximos usam a cota nova.
 - **Consumo ainda não medido** (ambiente recém-ligado, servidor recém-reiniciado): mostra "medindo" em vez de zero.
@@ -199,8 +208,10 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 - **FR-007**: Falha ou cancelamento MUST deixar o tenant no servidor de origem, com todos os ambientes intactos e a manutenção encerrada.
 - **FR-008**: As cópias antigas (pastas e backups) MUST ser apagadas do servidor de origem somente depois da confirmação explícita do super admin, e MUST ser apagadas também se o tenant for removido antes disso.
 - **FR-009**: O progresso da movimentação (por ambiente e total) MUST ser visível e a movimentação MUST poder ser cancelada enquanto copia.
+- **FR-009a**: Só MUST haver uma movimentação de tenant em andamento por vez em toda a central; os demais pedidos MUST esperar na fila, com a posição visível, e podem ser cancelados enquanto esperam. A conferência de espaço de cada pedido MUST descontar o que as movimentações anteriores ainda vão ocupar no mesmo destino.
+- **FR-009b**: Suspender ou remover um tenant MUST ser recusado, com mensagem clara, enquanto a movimentação dele estiver copiando ou esperando na fila; depois que ela terminar ou for cancelada, a ação volta a valer. Remover um tenant que aguarda a confirmação da limpeza MUST apagar também a cópia antiga (FR-008).
 - **FR-010**: Ao declarar um servidor perdido, o sistema MUST exigir que cada tenant dele seja atribuído a outro servidor (sem cópia) antes de recriar os ambientes vazios a partir do Git.
-- **FR-011**: Um servidor MUST NOT poder ser removido enquanto for o servidor de algum tenant; esvaziar um servidor MUST impedir novos tenants nele sem mover ninguém.
+- **FR-011**: Um servidor MUST NOT poder ser removido enquanto for o servidor de algum tenant; esvaziar um servidor MUST impedir apenas novos tenants e movimentações de tenants para esse servidor, sem mover ninguém e sem restringir os tenants que já vivem nele (que continuam criando e ligando ambientes normalmente).
 - **FR-012**: A central MUST mostrar, por servidor, os tenants que ele hospeda (com a quantidade de ambientes de cada um) e a ação de mover o tenant; a central MUST NOT oferecer mover ambientes avulsos em instalações multi-tenant.
 - **FR-013**: As pessoas de um tenant MUST NOT ver nem escolher o servidor; a informação é exclusiva da central.
 - **FR-014**: Instalações standalone MUST manter a colocação por ambiente da 005 e a tela de ambientes por servidor, sem mudança de comportamento.
@@ -222,10 +233,10 @@ Ao cadastrar um servidor, o super admin pode indicar de quais origens (endereço
 **Operação da central**
 
 - **FR-030**: A central MUST ter uma tela Operação com um card por servidor (memória, CPU e disco: total, em uso e reservado; ambientes ligados), a lista de tenants com o consumo de cada um e, por tenant, os ambientes individuais (app, estado, servidor, memória, CPU, disco).
-- **FR-031**: A tela MUST permitir filtrar por tenant e por servidor e ordenar por memória, CPU e disco, e MUST se atualizar sozinha em intervalos curtos.
+- **FR-031**: A tela MUST permitir filtrar por tenant e por servidor e ordenar por memória, CPU e disco, e MUST se atualizar sozinha a cada 30 segundos, sem recarregar a página.
 - **FR-032**: O super admin MUST poder desligar de forma ordenada um ambiente de qualquer tenant informando um motivo obrigatório; a ação MUST ser registrada na auditoria da central e na do tenant e o admin do tenant MUST ser alertado.
 - **FR-033**: Em instalações multi-tenant, o card do servidor MUST aparecer só na central; em standalone, MUST continuar na operação da instalação.
-- **FR-034**: A central MUST mostrar o histórico recente de memória e disco de cada servidor e o alerta quando ele passar do limiar de proteção.
+- **FR-034**: A central MUST mostrar o histórico das últimas 24 horas de memória e disco de cada servidor (a coleta atual de 30 segundos e a retenção já configurada são reaproveitadas) e o alerta quando ele passar do limiar de proteção.
 
 **Lista de tenants**
 
