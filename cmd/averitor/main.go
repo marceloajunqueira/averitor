@@ -562,6 +562,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}}
 		sched.Register("limites-sobrealocacao", time.Hour, overcommit.Run)
+		sched.Register("hosts-amostras", 24*time.Hour, hosts.Store.PurgeOldSamples)
 	}
 	per("chave-ia", time.Hour, 0, aiProbe.Run)
 	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
@@ -650,7 +651,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		opts.Ops = &api.PlatformOpsAPI{
 			DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Audit: &platform.Audit{DB: rt.Plat},
 			ProtectPercent: cfg.ServerProtectPercent, DataDir: cfg.DataDir,
-			Tenants: func(ctx context.Context) ([]api.PlatformTenant, error) { return listTenants(ctx, rt) },
+			Tenants:    func(ctx context.Context) ([]api.PlatformTenant, error) { return listTenants(ctx, rt) },
+			Placements: func(ctx context.Context) (map[string][2]string, error) { return placementHosts(ctx, rt) },
 			Stop: func(ctx context.Context, tenantID, appID, reason string) error {
 				return wsSvc.RequestStop(ctx, tenantID, "", appID, reason)
 			},
@@ -877,6 +879,24 @@ func listTenants(ctx context.Context, rt *platform.Runtime) ([]api.PlatformTenan
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// placementHosts devolve, por ambiente, o servidor onde ele vive (id e nome), para a operação da central.
+func placementHosts(ctx context.Context, rt *platform.Runtime) (map[string][2]string, error) {
+	rows, err := rt.Plat.Read.QueryContext(ctx, `SELECT p.app_id, p.host_id, h.name FROM host_placements p JOIN workspace_hosts h ON h.id = p.host_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][2]string{}
+	for rows.Next() {
+		var app, id, name string
+		if err := rows.Scan(&app, &id, &name); err != nil {
+			return nil, err
+		}
+		out[app] = [2]string{id, name}
 	}
 	return out, rows.Err()
 }

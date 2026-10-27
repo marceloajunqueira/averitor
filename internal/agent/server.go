@@ -227,6 +227,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		out.DockerVersion, out.DockerID, out.Arch = st.DockerVersion, st.DockerID, st.Arch
 		out.MemTotal, out.MemAvailable, out.DiskTotal, out.DiskFree, out.EnvMemUsed = st.MemTotal, st.MemAvailable, st.DiskTotal, st.DiskFree, st.EnvMemUsed
 		out.ImageRef, out.ImageDigest = st.ImageRef, st.ImageDigest
+		out.CPUs, out.CPUPercent = st.CPUs, st.CPUPercent
 	}
 	writeJSON(w, http.StatusOK, out)
 }

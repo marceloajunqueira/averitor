@@ -68,6 +68,8 @@ type Host struct {
 	DiskTotal        int64
 	DiskFree         int64
 	EnvMemUsed       int64
+	CPUs             int
+	CPUPercent       float64
 	ImageRef         string
 	ImageDigest      string
 	CheckedAt        string
@@ -112,7 +114,7 @@ func (s *Store) defaultPct() int {
 
 const hostCols = `id, kind, name, address, secret_enc, state, mem_limit_pct, disk_limit_pct, lost_reason, COALESCE(lost_at, ''),
   COALESCE(unreachable_since, ''), fail_count, last_error, agent_version, api_version, docker_version, docker_id, arch,
-  mem_total, mem_available, disk_total, disk_free, env_mem_used, image_ref, image_digest, COALESCE(checked_at, ''), created_at, updated_at`
+  mem_total, mem_available, disk_total, disk_free, env_mem_used, cpus, cpu_percent, image_ref, image_digest, COALESCE(checked_at, ''), created_at, updated_at`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -120,7 +122,7 @@ func scanHost(r scanner) (*Host, error) {
 	var h Host
 	err := r.Scan(&h.ID, &h.Kind, &h.Name, &h.Address, &h.SecretEnc, &h.State, &h.MemLimitPct, &h.DiskLimitPct, &h.LostReason, &h.LostAt,
 		&h.UnreachableSince, &h.FailCount, &h.LastError, &h.AgentVersion, &h.APIVersion, &h.DockerVersion, &h.DockerID, &h.Arch,
-		&h.MemTotal, &h.MemAvailable, &h.DiskTotal, &h.DiskFree, &h.EnvMemUsed, &h.ImageRef, &h.ImageDigest, &h.CheckedAt, &h.CreatedAt, &h.UpdatedAt)
+		&h.MemTotal, &h.MemAvailable, &h.DiskTotal, &h.DiskFree, &h.EnvMemUsed, &h.CPUs, &h.CPUPercent, &h.ImageRef, &h.ImageDigest, &h.CheckedAt, &h.CreatedAt, &h.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -362,6 +364,8 @@ type StatusInfo struct {
 	DiskTotal     int64
 	DiskFree      int64
 	EnvMemUsed    int64
+	CPUs          int
+	CPUPercent    float64
 	ImageRef      string
 	ImageDigest   string
 }
@@ -371,10 +375,10 @@ func (s *Store) RecordStatus(ctx context.Context, id string, st StatusInfo) erro
 	now := s.now()
 	_, err := s.DB.Write.ExecContext(ctx,
 		`UPDATE workspace_hosts SET fail_count = 0, unreachable_since = NULL, last_error = '', agent_version = ?, api_version = ?, docker_version = ?,
-		   docker_id = ?, arch = ?, mem_total = ?, mem_available = ?, disk_total = ?, disk_free = ?, env_mem_used = ?, image_ref = ?, image_digest = ?,
+		   docker_id = ?, arch = ?, mem_total = ?, mem_available = ?, disk_total = ?, disk_free = ?, env_mem_used = ?, cpus = ?, cpu_percent = ?, image_ref = ?, image_digest = ?,
 		   checked_at = ?, updated_at = ? WHERE id = ?`,
 		st.AgentVersion, st.APIVersion, st.DockerVersion, st.DockerID, st.Arch, st.MemTotal, st.MemAvailable, st.DiskTotal, st.DiskFree, st.EnvMemUsed,
-		st.ImageRef, st.ImageDigest, now, now, id)
+		st.CPUs, st.CPUPercent, st.ImageRef, st.ImageDigest, now, now, id)
 	return err
 }
 

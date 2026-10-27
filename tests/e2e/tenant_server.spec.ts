@@ -121,7 +121,7 @@ test.describe("Servidor do tenant na central", () => {
   });
 
   test("a lista de servidores do multi-tenant mostra os tenants, não os ambientes", async ({ page }) => {
-    const withTenants = { ...vps2, environments: 3, running: 1, tenants: [{ id: "t1", slug: "acme", name: "Acme", apps: 3, running: 1 }] };
+    const withTenants = { ...vps2, environments: 3, running: 1, tenants: 1, tenantList: [{ id: "t1", slug: "acme", name: "Acme", apps: 3, running: 1 }] };
     await setup(page, [localHost, withTenants]);
     await page.goto("/#/hosts");
     const row = page.getByRole("row").filter({ hasText: "vps-2" });

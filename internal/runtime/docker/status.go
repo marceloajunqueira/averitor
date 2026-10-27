@@ -23,8 +23,10 @@ type Status struct {
 	MemAvailable  int64
 	DiskTotal     int64
 	DiskFree      int64
-	EnvMemUsed    int64  // soma da memória dos ambientes ligados (o resto é do que não é ambiente: Averitor, Coolify...)
-	ImageRef      string // imagem do ambiente conferida
+	CPUs          int     // núcleos da máquina (0 = desconhecido)
+	CPUPercent    float64 // uso médio da CPU da máquina desde a leitura anterior (0 na primeira)
+	EnvMemUsed    int64   // soma da memória dos ambientes ligados (o resto é do que não é ambiente: Averitor, Coolify...)
+	ImageRef      string  // imagem do ambiente conferida
 	ImageDigest   string
 }
 
@@ -57,6 +59,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 			st.ImageDigest = img.ID
 		}
 	}
+	st.CPUPercent, st.CPUs = c.cpu.sample()
 	st.EnvMemUsed = c.envMemory(ctx)
 	return st, nil
 }

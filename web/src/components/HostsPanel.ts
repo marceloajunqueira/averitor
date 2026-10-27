@@ -403,7 +403,7 @@ export class HostsPanel extends LitElement {
 
   private renderTenants() {
     const h = this.tenantsOf!;
-    const list = h.tenants ?? [];
+    const list = h.tenantList ?? [];
     const close = () => (this.tenantsOf = null);
     return dialog(
       t('hosts.tenants_title'),

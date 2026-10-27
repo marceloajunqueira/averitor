@@ -42,7 +42,7 @@ export function quotaView(t: FakeTenant) {
 /** Servidores que a central oferece nos testes: só o local por padrão (o formulário então não pergunta o servidor). */
 export const localHost = {
   id: "local", kind: "local", name: "Servidor local", state: "available", rawState: "available", acceptsNew: true, compatible: true,
-  environments: 0, running: 0, tenants: [],
+  environments: 0, running: 0, tenants: 0, tenantList: [],
   memory: { total: 16 * 1024 ** 3, used: 4 * 1024 ** 3, reserved: 2 * 1024 ** 3, limitPct: 90, limit: 14 * 1024 ** 3 },
   disk: { total: 200 * 1024 ** 3, used: 40 * 1024 ** 3, reserved: 10 * 1024 ** 3, limitPct: 90, limit: 180 * 1024 ** 3 },
 };

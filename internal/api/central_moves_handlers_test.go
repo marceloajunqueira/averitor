@@ -90,8 +90,9 @@ func newMovesEnv(t *testing.T) *movesEnv {
 	cl := &CentralLimits{Limits: lim, Tenants: tenants, Overcommit: func(_ *http.Request, o tenantlimits.Overcommit) { e.overcommits = append(e.overcommits, o) }}
 	cm := &CentralMoves{Moves: e.svc, Tenants: tenants}
 	hosts := &HostsAPI{PerTenant: true}
+	ops := &CentralOpsAPI{Hosts: &wshosts.Service{Store: store, Router: router}, Limits: lim, Tenants: tenants}
 	idp := &fakeIDP{id: auth.Identity{Email: "ana@acme.com", EmailVerified: true}}
-	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, cl.Mount, hosts.Mount})
+	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, cl.Mount, ops.Mount, hosts.Mount})
 	e.h, e.sess = h, centralLogin(t, h, "ana@acme.com")
 	return e
 }

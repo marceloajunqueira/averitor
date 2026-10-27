@@ -34,7 +34,8 @@ export interface HostView {
   running: number;
   checkedAt?: string;
   /** Tenants que usam este servidor (só no multi-tenant). */
-  tenants?: { id: string; slug: string; name: string; apps: number; running: number }[];
+  tenants?: number;
+  tenantList?: { id: string; slug: string; name: string; apps: number; running: number }[];
 }
 
 export interface MoveView {

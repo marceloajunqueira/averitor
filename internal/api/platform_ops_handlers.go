@@ -35,6 +35,8 @@ type PlatformOpsAPI struct {
 	Settings *settings.Service
 	// Tenants lista os tenants vivos (no standalone, o único).
 	Tenants func(ctx context.Context) ([]PlatformTenant, error)
+	// Placements (opcional) devolve, por ambiente, o servidor onde ele vive: appID → {hostID, hostName}.
+	Placements func(ctx context.Context) (map[string][2]string, error)
 	// Stop desliga o ambiente de forma ordenada pela fila (workspaces.Service.RequestStop).
 	Stop func(ctx context.Context, tenantID, appID, reason string) error
 	// Notify avisa o admin do tenant e registra na auditoria dele o desligamento feito pela plataforma (FR-021a).
@@ -133,6 +135,8 @@ type platformEnv struct {
 	MemLimitBytes  int64  `json:"memLimitBytes"`
 	CPULimitMillis int64  `json:"cpuLimitMillis"`
 	DiskLimitBytes int64  `json:"diskLimitBytes"`
+	HostID         string `json:"hostId,omitempty"`
+	HostName       string `json:"hostName,omitempty"`
 }
 
 // collect lê os ambientes ligados de todos os tenants; guarda o resultado por 5 s para a tela não pesar a cada abertura.
@@ -147,6 +151,12 @@ func (a *PlatformOpsAPI) collect(ctx context.Context) ([]platformEnv, error) {
 		return nil, err
 	}
 	rows := []platformEnv{}
+	var placed map[string][2]string
+	if a.Placements != nil {
+		if placed, err = a.Placements(ctx); err != nil {
+			return nil, err
+		}
+	}
 	for _, t := range tenants {
 		tctx := orgctx.With(ctx, t.ID)
 		list, err := a.Apps.Workspaces(tctx, t.ID)
@@ -168,6 +178,7 @@ func (a *PlatformOpsAPI) collect(ctx context.Context) ([]platformEnv, error) {
 				continue
 			}
 			row := platformEnv{TenantID: t.ID, TenantSlug: t.Slug, TenantName: t.Name, AppID: app.ID, AppName: app.Name, State: ws.State}
+			row.HostID, row.HostName = placed[app.ID][0], placed[app.ID][1]
 			if ws.State == apps.StateRunning {
 				row.MemBytes, row.CPUMillis, row.DiskBytes, _, _ = metrics.Latest(tctx, a.DB, "workspace", ws.ID)
 			} else {
@@ -199,10 +210,10 @@ func (a *PlatformOpsAPI) environments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	tenant := q.Get("tenant")
+	tenant, host := q.Get("tenant"), q.Get("host")
 	rows := make([]platformEnv, 0, len(all))
 	for _, e := range all {
-		if tenant == "" || e.TenantID == tenant || e.TenantSlug == tenant {
+		if (tenant == "" || e.TenantID == tenant || e.TenantSlug == tenant) && (host == "" || e.HostID == host) {
 			rows = append(rows, e)
 		}
 	}

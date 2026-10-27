@@ -207,7 +207,7 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	}
 	if err := s.Store.RecordStatus(ctx, id, StatusInfo{
 		AgentVersion: st.AgentVersion, APIVersion: st.APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch,
-		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed,
+		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent,
 		ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
 	}); err != nil {
 		return nil, err

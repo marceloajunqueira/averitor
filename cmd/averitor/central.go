@@ -88,6 +88,9 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 		}
 		mounts = append(mounts, cl.Mount)
 	}
+	if opt.Limits != nil && opt.Hosts != nil && opt.Hosts.Svc != nil {
+		mounts = append(mounts, (&api.CentralOpsAPI{Hosts: opt.Hosts.Svc, Limits: opt.Limits, Tenants: tenants}).Mount)
+	}
 	if opt.Moves != nil {
 		mounts = append(mounts, (&api.CentralMoves{Moves: opt.Moves, Tenants: tenants}).Mount)
 	}

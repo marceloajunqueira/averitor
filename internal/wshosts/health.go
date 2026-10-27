@@ -159,7 +159,7 @@ func (h *Health) checkHost(ctx context.Context, host *Host) {
 			return
 		}
 		info = StatusInfo{APIVersion: APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch, MemTotal: st.MemTotal,
-			MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest}
+			MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest}
 	}
 	wasDown := host.UnreachableSince != ""
 	if err := h.Store.RecordStatus(ctx, host.ID, info); err != nil {
@@ -170,6 +170,7 @@ func (h *Health) checkHost(ctx context.Context, host *Host) {
 	if err != nil {
 		return
 	}
+	_ = h.Store.RecordSample(ctx, fresh)
 	if fresh.Incompatible() {
 		h.alert(ctx, "host_incompatible", "high", "alert.host_incompatible", map[string]any{"host": fresh.Name, "found": fresh.APIVersion, "expected": APIVersion})
 	}
@@ -185,7 +186,7 @@ func (h *Health) checkHost(ctx context.Context, host *Host) {
 func statusInfoOf(st *agentwire.Status) StatusInfo {
 	return StatusInfo{
 		AgentVersion: st.AgentVersion, APIVersion: st.APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch,
-		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed,
+		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent,
 		ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
 	}
 }
@@ -198,10 +199,11 @@ func (h *Health) checkLocal(ctx context.Context, host *Host) {
 		return
 	}
 	if err := h.Store.RecordStatus(ctx, host.ID, StatusInfo{AgentVersion: "local", APIVersion: APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch,
-		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest}); err != nil {
+		MemTotal: st.MemTotal, MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest}); err != nil {
 		return
 	}
 	if fresh, err := h.Store.Get(ctx, host.ID); err == nil {
+		_ = h.Store.RecordSample(ctx, fresh)
 		h.limits(ctx, fresh)
 	}
 }
@@ -243,6 +245,23 @@ func (h *Health) limits(ctx context.Context, host *Host) {
 		name := host.Name
 		h.alert(ctx, "host_capacity", "high", "alert.host_capacity", map[string]any{"host": name, "reason": reason})
 	}
+	// proteção do servidor (spec 006): o uso real de memória ou de disco passou do limite de segurança; só a central é avisada
+	if resource := Protecting(host); resource != "" {
+		h.alert(ctx, "server_capacity", "high", "alert.server_capacity", map[string]any{"host": host.Name, "resource": resource})
+	}
+}
+
+// Protecting diz se o uso real do servidor passou do limite de segurança ("memory" ou "disk"); vazio se está dentro dele.
+func Protecting(h *Host) string {
+	switch {
+	case h.State == StateLost || h.MemTotal == 0:
+		return ""
+	case h.MemTotal-h.MemAvailable >= memCap(h):
+		return "memory"
+	case h.DiskTotal > 0 && usedDisk(h) >= diskCap(h):
+		return "disk"
+	}
+	return ""
 }
 
 // ---------- reconciliação ----------

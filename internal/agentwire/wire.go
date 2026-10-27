@@ -53,6 +53,8 @@ type Status struct {
 	DiskTotal     int64    `json:"diskTotal"`
 	DiskFree      int64    `json:"diskFree"`
 	EnvMemUsed    int64    `json:"envMemUsed"`
+	CPUs          int      `json:"cpus"`       // 0 = agente antigo ou leitura indisponível
+	CPUPercent    float64  `json:"cpuPercent"` // uso médio da CPU do servidor desde a verificação anterior
 	ImageRef      string   `json:"imageRef"`
 	ImageDigest   string   `json:"imageDigest"`
 	DockerOK      bool     `json:"dockerOk"`

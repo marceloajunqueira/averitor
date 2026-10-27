@@ -33,13 +33,17 @@ type View struct {
 	Arch          string `json:"arch,omitempty"`
 	Memory        Usage  `json:"memory"`
 	Disk          Usage  `json:"disk"`
-	ImageRef      string `json:"imageRef,omitempty"`
-	ImageDigest   string `json:"imageDigest,omitempty"`
-	Environments  int    `json:"environments"`
-	Running       int    `json:"running"`
-	CheckedAt     string `json:"checkedAt,omitempty"`
-	// Tenants são os tenants que usam este servidor (só no multi-tenant).
-	Tenants []TenantOnHost `json:"tenants,omitempty"`
+	// CPUs e CPUPercent: núcleos do servidor e uso médio entre as duas últimas verificações; CPUs 0 = agente antigo (a tela mostra "—").
+	CPUs         int     `json:"cpus"`
+	CPUPercent   float64 `json:"cpuPercent"`
+	ImageRef     string  `json:"imageRef,omitempty"`
+	ImageDigest  string  `json:"imageDigest,omitempty"`
+	Environments int     `json:"environments"`
+	Running      int     `json:"running"`
+	CheckedAt    string  `json:"checkedAt,omitempty"`
+	// Tenants é a quantidade de tenants que usam este servidor e TenantList, quais (só no multi-tenant).
+	Tenants    int            `json:"tenants"`
+	TenantList []TenantOnHost `json:"tenantList,omitempty"`
 }
 
 // ViewOf monta a visão de um host com os totais das colocações.
@@ -47,7 +51,7 @@ func ViewOf(h *Host, envs, running int, memReserved, diskReserved int64) View {
 	v := View{
 		ID: h.ID, Kind: h.Kind, Name: h.Name, Address: h.Address, State: h.Display(), RawState: h.State,
 		AcceptsNew: eligible(h), AgentVersion: h.AgentVersion, APIVersion: h.APIVersion, Compatible: !h.Incompatible(),
-		DockerVersion: h.DockerVersion, Arch: h.Arch, ImageRef: h.ImageRef, ImageDigest: h.ImageDigest, Environments: envs, Running: running, CheckedAt: h.CheckedAt,
+		CPUs: h.CPUs, CPUPercent: h.CPUPercent, DockerVersion: h.DockerVersion, Arch: h.Arch, ImageRef: h.ImageRef, ImageDigest: h.ImageDigest, Environments: envs, Running: running, CheckedAt: h.CheckedAt,
 		Memory: Usage{Total: h.MemTotal, Used: max(0, h.MemTotal-h.MemAvailable), Reserved: memReserved, LimitPct: h.MemLimitPct, Limit: memCap(h)},
 		Disk:   Usage{Total: h.DiskTotal, Used: usedDisk(h), Reserved: diskReserved, LimitPct: h.DiskLimitPct, Limit: diskCap(h)},
 	}
@@ -101,9 +105,10 @@ func (s *Service) view(ctx context.Context, h *Host) (View, error) {
 		return View{}, err
 	}
 	v := ViewOf(h, envs, running, mem.Int64, disk.Int64)
-	if v.Tenants, err = s.Store.TenantsOf(ctx, h.ID); err != nil {
+	if v.TenantList, err = s.Store.TenantsOf(ctx, h.ID); err != nil {
 		return View{}, err
 	}
+	v.Tenants = len(v.TenantList)
 	return v, nil
 }
 
@@ -124,7 +129,7 @@ func (s *Service) refreshLocal(ctx context.Context) {
 	}
 	_ = s.Store.RecordStatus(ctx, LocalID, StatusInfo{
 		AgentVersion: "local", APIVersion: APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch, MemTotal: st.MemTotal,
-		MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
+		MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
 	})
 }
 

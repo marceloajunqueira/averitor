@@ -212,7 +212,7 @@ func (c *Client) Status(ctx context.Context) (*docker.Status, error) {
 	}
 	return &docker.Status{
 		DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch, MemTotal: st.MemTotal, MemAvailable: st.MemAvailable,
-		DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
+		DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, CPUs: st.CPUs, CPUPercent: st.CPUPercent, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
 	}, nil
 }
 

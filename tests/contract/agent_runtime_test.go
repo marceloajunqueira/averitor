@@ -62,6 +62,24 @@ func TestAgentRuntimeStatusPingAndDockerDown(t *testing.T) {
 	}
 }
 
+func TestAgentReportsTheServersCPUAndAnOldAgentReportsNone(t *testing.T) {
+	c, fake, _, _ := agentEnv(t)
+	ctx := context.Background()
+	st, err := c.StatusFull(ctx)
+	if err != nil || st.CPUs != 0 || st.CPUPercent != 0 {
+		t.Fatalf("sem leitura de CPU o agente informa zero (a tela mostra \"—\"): %+v %v", st, err)
+	}
+	fake.Info.CPUs, fake.Info.CPUPercent = 4, 37.5
+	st, err = c.StatusFull(ctx)
+	if err != nil || st.CPUs != 4 || st.CPUPercent != 37.5 {
+		t.Fatalf("cpus = %d, percent = %v (%v)", st.CPUs, st.CPUPercent, err)
+	}
+	info, err := c.Status(ctx)
+	if err != nil || info.CPUs != 4 || info.CPUPercent != 37.5 {
+		t.Fatalf("o runtime remoto repassa a CPU: %+v %v", info, err)
+	}
+}
+
 func TestAgentRuntimeStartStopExecAndFiles(t *testing.T) {
 	c, fake, _, _ := agentEnv(t)
 	ctx := context.Background()

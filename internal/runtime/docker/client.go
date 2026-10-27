@@ -60,6 +60,7 @@ type Client struct {
 	cli    *client.Client
 	cfg    Config
 	selfID string
+	cpu    cpuMeter // uso de CPU da máquina entre duas chamadas de Status
 }
 
 // New cria o cliente; o id do próprio Averitor (hostname do contêiner) é usado para conectá-lo às redes dos ambientes.

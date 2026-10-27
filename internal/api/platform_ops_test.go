@@ -235,3 +235,43 @@ func TestPlatformStopRequiresAReasonAndNotifiesAndAuditsBothSides(t *testing.T) 
 		t.Errorf("sem sessão = %d", c)
 	}
 }
+
+func TestPlatformEnvironmentsCarryTheServerAndFilterByIt(t *testing.T) {
+	e := newOpsEnv(t)
+	all := itemNamesOf(t, e, "/api/v1/platform/environments")
+	if len(all) < 2 {
+		t.Fatalf("o cenário deveria ter ambientes ligados: %v", all)
+	}
+	first := e.apps[all[0]]
+	e.api.Placements = func(context.Context) (map[string][2]string, error) {
+		return map[string][2]string{first: {"h1", "vps-1"}}, nil
+	}
+	e.api.invalidate()
+	code, m := e.get("/api/v1/platform/environments")
+	if code != 200 {
+		t.Fatalf("lista = %d %v", code, m)
+	}
+	var withHost int
+	for _, it := range m["items"].([]any) {
+		row := it.(map[string]any)
+		if row["hostId"] == "h1" && row["hostName"] == "vps-1" && row["appId"] == first {
+			withHost++
+		}
+	}
+	if withHost != 1 {
+		t.Fatalf("só o ambiente colocado traz o servidor: %v", m)
+	}
+	_, m = e.get("/api/v1/platform/environments?host=h1")
+	if items := m["items"].([]any); len(items) != 1 || items[0].(map[string]any)["appId"] != first {
+		t.Fatalf("filtro por servidor: %v", m)
+	}
+}
+
+func itemNamesOf(t *testing.T, e *opsEnv, path string) []string {
+	t.Helper()
+	code, m := e.get(path)
+	if code != 200 {
+		t.Fatalf("%s = %d %v", path, code, m)
+	}
+	return itemNames(m)
+}
