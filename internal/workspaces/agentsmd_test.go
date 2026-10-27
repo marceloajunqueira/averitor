@@ -46,7 +46,14 @@ func TestTestRulesAreInEveryAgentsMDAfterTheRecipeText(t *testing.T) {
 		if strings.Contains(code, "Instruções adicionais da plataforma") || strings.Contains(code, "Additional platform instructions") {
 			t.Errorf("%s: o apêndice é só dos agentes de conversa", lang)
 		}
+		res := map[string]string{"pt-BR": "## Memória e disco", "en-US": "## Memory and disk"}[lang]
+		if strings.Index(code, res) < strings.Index(code, title) {
+			t.Errorf("%s: a regra de memória e disco vem depois da de testes: %q", lang, code)
+		}
 		chat := ComposeAgentsMD("# Receita livre\n", lang)
+		if strings.Count(chat, res) != 1 || strings.Index(chat, res) > strings.Index(chat, "last-save.txt") {
+			t.Errorf("%s (conversa): a regra de memória e disco vem uma vez, antes do apêndice", lang)
+		}
 		if strings.Count(chat, title) != 1 || strings.Index(chat, title) > strings.Index(chat, "last-save.txt") {
 			t.Errorf("%s (conversa): a regra de testes vem uma vez, antes do apêndice", lang)
 		}

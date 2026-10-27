@@ -17,7 +17,8 @@ O AGENTS.md de cada ambiente é montado pelo Averitor a partir de blocos (`inter
 "Testes com cenários reais (sempre)" (chave `agents.tests` em `internal/i18n/catalogs/`, aplicada por `workspaces.WithTestRules`): a IA deve
 construir e executar o máximo de testes possível, usando o app de verdade no Chromium que já vem na imagem (Playwright com `channel: 'chrome'`,
 Selenium ou `chromium --headless`), guardar os testes em `tests/`, documentá-los no README.md e registrar no MEMORY.md o que foi validado.
-Essa seção vale sobre o texto da Receita; a opção `tests` abaixo só acrescenta o pedido de testes das regras de negócio e fica redundante.
+Logo depois vem a seção "Memória e disco (cuidado redobrado)" (chave `agents.resources`, no mesmo `WithTestRules`): a IA deve encerrar processos e navegadores ao terminar, rodar uma instância e testes com pouco paralelismo, não instalar nem baixar o que não usa, não guardar vídeos/*traces*/arquivos grandes e conferir `free -m`/`du -sh`.
+Essas seções valem sobre o texto da Receita; a opção `tests` abaixo só acrescenta o pedido de testes das regras de negócio e fica redundante.
 As stacks `streamlit` (pytest e Playwright para Python) e `react` (Vitest e `@playwright/test`) trazem o passo a passo da própria tecnologia.
 
 Nos agentes de conversa (OpenCode) a plataforma ainda acrescenta, depois dessa seção, o apêndice com idioma e botões do Averitor.

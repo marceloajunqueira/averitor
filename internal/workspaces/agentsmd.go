@@ -6,10 +6,10 @@ import (
 	"github.com/averitor/averitor/internal/i18n"
 )
 
-// WithTestRules acrescenta ao AGENTS.md a regra de testes com cenários reais. Vale para toda Receita e para todo agente (inclusive
+// WithTestRules acrescenta ao AGENTS.md a regra de testes com cenários reais e a de cuidado com memória e disco. Vale para toda Receita e para todo agente (inclusive
 // Receitas de texto livre, que não têm o núcleo da plataforma) e vem depois do texto da Receita, dizendo que vale sobre o resto.
 func WithTestRules(recipeText, lang string) string {
-	rules := i18n.T(lang, "agents.tests", nil)
+	rules := i18n.T(lang, "agents.tests", nil) + "\n" + i18n.T(lang, "agents.resources", nil)
 	recipeText = strings.TrimRight(recipeText, "\n")
 	if recipeText == "" {
 		return rules

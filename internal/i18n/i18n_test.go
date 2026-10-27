@@ -89,6 +89,21 @@ func TestTestRulesRequireRealScenarioTests(t *testing.T) {
 	}
 }
 
+// A regra de memória e disco também vai em todo AGENTS.md (chave agents.resources).
+func TestResourceRulesAskForCareWithMemoryAndDisk(t *testing.T) {
+	for _, lang := range Languages() {
+		a := T(lang, "agents.resources", nil)
+		for _, want := range []string{"--workers=1", "node_modules", "free -m", "du -sh", ".gitignore", "137"} {
+			if !strings.Contains(a, want) {
+				t.Errorf("%s: a regra de memória e disco precisa citar %s", lang, want)
+			}
+		}
+	}
+	if !strings.HasPrefix(T(PTBR, "agents.resources", nil), "## Memória e disco") || !strings.HasPrefix(T(ENUS, "agents.resources", nil), "## Memory and disk") {
+		t.Error("o título da regra de memória e disco mudou")
+	}
+}
+
 func TestValid(t *testing.T) {
 	if !Valid("pt-BR") || !Valid("en-US") || Valid("es") || Valid("") {
 		t.Fatal("idiomas válidos errados")
