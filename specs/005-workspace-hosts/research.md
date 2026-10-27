@@ -61,9 +61,9 @@ Regras (FR-006, FR-007, FR-007a):
 - **Memória**: `base + Σ reservas ligadas + nova ≤ limite% × total físico`, onde `base` = memória em uso que **não** é
   de ambiente (`total − disponível − Σ uso dos ambientes`, pelo `Stats`), o que desconta Averitor e Coolify no host local.
   **Disco**: `base_disco + Σ limites dos ambientes colocados + novo ≤ limite% × tamanho do sistema de arquivos de dados`.
-- Também recusa se o uso real já passou do limite. Nunca desliga o que está ligado.
+- Também recusa se o uso real já passou do limite. Nunca desliga o que está ligado. Os ambientes **existentes** (sem linha em `host_placements`) recebem a linha por *backfill* na subida e na reconciliação, com os limites efetivos atuais, para a reserva do host local já incluir o que está ligado.
 - Desempate: maior folga de memória (reserva após a colocação), depois disco, depois id.
-- Limite padrão = limiar de proteção já existente (90 %); por host, 50–99, separado para memória e disco.
+- Limite padrão = 90 % (`HOSTS_DEFAULT_LIMIT_PCT`, definido por esta funcionalidade; o `minHostFreeBytes` de 2 GiB do local segue valendo à parte); por host, 50–99, separado para memória e disco.
 - Uma linha de reserva é criada na transação e **confirmada** quando o start termina; falha no start a remove; o
   reconciliador limpa reservas órfãs (sem contêiner por > 2 ciclos).
 
@@ -76,8 +76,8 @@ não têm linha em `host_placements`: ausência = `local`, preenchida de forma p
 **Decisão**: um job único de plataforma (`hosts.health`, 30 s) com pool fixo (até 8) e prazo de 5 s por host,
 chamando `GET /v1/status`. Três falhas seguidas → `indisponível` (≤ ~100 s, cumpre FR-013), com alerta aos super admins;
 a primeira resposta boa volta a `disponível` e dispara a reconciliação. `status` já devolve memória, disco, versão,
-imagem presente e uso por ambiente (poupa chamadas). O custo é O(hosts). Hosts em falha usam recuo exponencial até 2 min
-entre tentativas para não acumular conexões.
+imagem presente e uso por ambiente (poupa chamadas). O custo é O(hosts). O recuo exponencial (até 2 min entre tentativas, para não acumular conexões) vale **só depois** de o host ser marcado
+indisponível; as 3 primeiras tentativas seguem a cada 30 s (3 × 30 s + prazos ≈ 105 s, dentro dos 2 min de FR-013).
 
 A reconciliação (5 min e na recuperação) lê `GET /v1/containers` (rótulos `averitor.app`/`averitor.org`), compara com
 `host_placements` e o estado dos ambientes por tenant (`orgctx`), e: corrige estado ligado/parado no registro, alerta
@@ -136,9 +136,11 @@ e recriar); a central mostra a versão e alerta incompatibilidade. Host com `api
 **Imagem ausente na colocação** (FR-007b): o candidato sem a imagem continua elegível; o `start` chama `POST /v1/images/refresh`
 no agente (puxa a imagem da receita) antes de criar o contêiner, com o estado `preparing` exibido à pessoa (mesmo caminho
 da mensagem de início lento de hoje). Falha de download: a reserva é liberada, o host entra como "sem imagem" nessa
-colocação, tenta-se o próximo candidato e o alerta `host.image_failed` é emitido.
+colocação, tenta-se o próximo candidato e o alerta `host_image` é emitido.
 
 ## R10. Compatibilidade com instalações atuais
+
+Com **somente o servidor local ativo** o provisionamento continua conferindo a imagem e criando a pasta de dados na criação do app, como hoje (mesmas mensagens e motivos). A conferência e a pasta são adiadas para o primeiro start **apenas** quando existe host remoto cadastrado ou o servidor local está desativado, pois só então o host ainda não é conhecido (FR-006).
 
 Migração só do `platform.db` (tabelas novas, nenhuma coluna alterada); imagem anterior ignora as tabelas. Sem linha em
 `workspace_hosts` além do local e sem `host_placements`, o caminho de código é o de hoje (resolvedor devolve o runtime

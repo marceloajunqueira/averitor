@@ -6,7 +6,7 @@ Pré-requisitos: uma central (multi-tenant ou standalone) com um domínio HTTPS 
    ambientes existentes iguais; `GET /platform/hosts` mostra só o servidor local.
 2. **Cadastrar** (US1): em Operação → Servidores, "Adicionar servidor" com nome e URL HTTPS do agente.
    Copiar o comando/compose e subi-lo na VPS (docker-socket-proxy + `averitor agent`, domínio no Domains do Coolify). "Testar conexão": Docker, arquitetura,
-   memória, disco, imagem e permissões ok → "Ativar".
+   memória, disco, imagem e permissões ok → "Ativar". Cadastrar o mesmo servidor de novo (ou o local) é recusado. Anotar o tempo total (meta: menos de 10 minutos, SC-001).
 3. **Colocação** (US2): com o local ativo, abrir ambientes até passar do limite de segurança; os seguintes nascem no
    remoto sem a pessoa notar. Verificar que editor, terminal, prévia, janelas, IA (pelo proxy, sem chave real) e
    desligamento por inatividade funcionam no remoto. Desativar o local: novos ambientes só no remoto; os do local seguem.
@@ -22,7 +22,8 @@ Pré-requisitos: uma central (multi-tenant ou standalone) com um domínio HTTPS 
 9. **Esvaziar e mover** (US7): pôr em esvaziamento, mover um ambiente desligado ao outro host; conferir contagem e tamanho,
    abrir no destino, confirmar a limpeza da origem. Interromper um movimento no meio: o original segue intacto.
 10. **Perdido**: declarar o host perdido (nome + motivo); ambientes passam a *perdido*; um start posterior os recria do
-    Git em outro host.
+    Git em outro host. Anotar o tempo até o ambiente recriado abrir (meta: menos de 5 minutos, SC-012).
 11. **Remoção de tenant** com ambientes em dois hosts: pastas apagadas nos dois.
-12. **Desempenho**: 10 agentes falsos cadastrados, central sem ambientes ligados: memória do Averitor < 512 MB e custo
+12. **Capacidade** (SC-008): com o local no limite, acrescentar um host do mesmo tamanho e confirmar que cabem pelo menos 90% mais ambientes ligados ao mesmo tempo.
+13. **Desempenho**: 10 agentes falsos cadastrados, central sem ambientes ligados: memória do Averitor < 512 MB e custo
     da verificação medido.

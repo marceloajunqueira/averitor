@@ -99,7 +99,6 @@ specs/005-workspace-hosts/
 ```text
 cmd/averitor/
 ├── agent.go                       # subcomando `averitor agent` (servidor do agente)
-├── hosts_wiring.go                # monta o registro de hosts, jobs de saúde/reconciliação
 internal/
 ├── wshosts/                       # NOVO: registro, colocação, saúde, mover, regras por tenant
 │   ├── store.go  placement.go  health.go  reconcile.go  move.go  rules.go  runtime.go

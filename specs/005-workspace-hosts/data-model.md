@@ -11,10 +11,8 @@ Migração `internal/platformdb/migrations/0005_workspace_hosts.sql` (só `platf
 | name | TEXT UNIQUE | nome visível só a super admins |
 | address | TEXT | URL HTTPS do agente (domínio do host; remoto) |
 | secret_enc | BLOB | token cifrado (nunca devolvido) |
-| ai_upstream | TEXT | URL HTTPS do proxy de IA da central, usada pelo agente do host (remoto) |
 | state | TEXT | `available` \| `disabled` \| `draining` \| `lost` (a indisponibilidade é derivada, ver `unreachable_since`) |
-| accepts_new | INTEGER | 0/1 (host local desativável; derivado do `state` nos demais) |
-| mem_limit_pct, disk_limit_pct | INTEGER | 50–99; padrão = limiar de proteção da instalação |
+| mem_limit_pct, disk_limit_pct | INTEGER | 50–99; padrão 90 (`HOSTS_DEFAULT_LIMIT_PCT`) |
 | lost_reason, lost_at | TEXT | preenchidos ao declarar perdido |
 | unreachable_since | TEXT NULL | início da indisponibilidade; NULL = alcançável |
 | last_error | TEXT | último motivo, **sem** segredos |
@@ -23,7 +21,7 @@ Migração `internal/platformdb/migrations/0005_workspace_hosts.sql` (só `platf
 | image_ref, image_digest | TEXT | imagem do ambiente presente |
 | checked_at, created_at, updated_at | TEXT | |
 
-Estado exibido: `lost` > `unreachable_since` ≠ NULL → *indisponível* > `draining` > `disabled` > *disponível*.
+O servidor local (`kind='local'`) aceita só os estados `available` e `disabled`. Estado exibido: `lost` > `unreachable_since` ≠ NULL → *indisponível* > `draining` > `disabled` > *disponível*.
 Transições manuais: disponível ⇄ desativado; disponível/desativado → em esvaziamento → desativado; qualquer → perdido
 (irreversível). Remoção só sem colocações.
 
@@ -69,5 +67,6 @@ Um movimento ativo por ambiente (índice único parcial em `state IN ('copying',
 
 ## Chaves de configuração (instalação)
 
-`hosts.health_interval` (30 s), `hosts.fail_threshold` (3), `hosts.reconcile_interval` (5 min), `hosts.workers` (8) com os
-padrões acima; sem variável de ambiente nova obrigatória. O agente usa: `AGENT_LISTEN` (porta interna), `AGENT_TOKEN`, `AI_UPSTREAM`, `DOCKER_HOST`, `DATA_DIR`, `WORKSPACE_IMAGE` (e `AGENT_IMAGE_PREFIX` opcional para restringir imagens).
+Variáveis opcionais da central (todas com padrão, nenhuma obrigatória): `HOSTS_HEALTH_INTERVAL` (30s), `HOSTS_FAIL_THRESHOLD` (3),
+`HOSTS_RECONCILE_INTERVAL` (5m), `HOSTS_WORKERS` (8), `HOSTS_DEFAULT_LIMIT_PCT` (90) e `AI_PROXY_PUBLIC_URL` (URL HTTPS do proxy de IA, mostrada no
+comando de instalação dos hosts). O agente usa: `AGENT_LISTEN` (porta interna), `AGENT_TOKEN`, `AI_UPSTREAM`, `DOCKER_HOST`, `DATA_DIR`, `WORKSPACE_IMAGE` (e `AGENT_IMAGE_PREFIX` opcional para restringir imagens).
