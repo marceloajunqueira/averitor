@@ -377,6 +377,7 @@ export class CentralTenantPage extends LitElement {
             .misplaced=${d.misplaced ?? []}
             @changed=${() => void this.load()}
           ></tenant-server-panel>`}
+      ${this.renderDialog()}
       ${tn.state === 'provisioning' || tn.state === 'removed'
         ? nothing
         : html`<quota-card .usage=${d.usage}></quota-card>
@@ -390,7 +391,6 @@ export class CentralTenantPage extends LitElement {
                 <md-filled-button ?disabled=${this.busy} @click=${() => void this.saveQuota()}>${t('quota.save')}</md-filled-button>
               </div>
             </div>`}
-      ${this.renderDialog()}
     `;
   }
 }
