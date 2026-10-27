@@ -7,7 +7,6 @@ import (
 
 func p(v int64) *int64 { return &v }
 
-
 func TestNoLimitsAlwaysAdmits(t *testing.T) {
 	u := Usage{ReservedMemBytes: 99 << 30, ReservedCPUMillis: 99000, Running: 99, DiskBytes: 99 << 40, Created: 99}
 	if err := Admit(Limits{}, u, Request{Kind: Start, MemBytes: 1 << 30, CPUMillis: 4000, DiskBytes: 1 << 30}); err != nil {

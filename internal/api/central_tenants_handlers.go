@@ -10,6 +10,7 @@ import (
 
 	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/platform"
+	"github.com/averitor/averitor/internal/tenantlimits"
 )
 
 // CentralTenants são as rotas /api/v1/central/tenants/* e /central/audit.
@@ -55,8 +56,10 @@ func tenantErr(err error) error {
 	case errors.Is(err, platform.ErrSlugInvalid), errors.Is(err, platform.ErrAdminRequired), errors.Is(err, platform.ErrConfirmMismatch),
 		errors.Is(err, platform.ErrInvalidEmail), errors.Is(err, platform.ErrNoTenantDomain):
 		return apierr.BadRequest(err.Error(), nil)
-	case errors.Is(err, platform.ErrSlugTaken), errors.Is(err, platform.ErrSlugReserved), errors.Is(err, platform.ErrStateInvalid), errors.Is(err, platform.ErrInviteInvalid):
+	case errors.Is(err, platform.ErrSlugTaken), errors.Is(err, platform.ErrSlugReserved), errors.Is(err, platform.ErrStateInvalid), errors.Is(err, platform.ErrInviteInvalid), errors.Is(err, platform.ErrTenantMoving):
 		return apierr.Conflict(err.Error(), nil)
+	case errors.Is(err, platform.ErrHostInvalid), errors.Is(err, tenantlimits.ErrInvalid):
+		return apierr.BadRequest(err.Error(), nil)
 	}
 	return err
 }

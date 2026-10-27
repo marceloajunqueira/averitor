@@ -96,7 +96,7 @@ func (h *hostsWiring) backfillPlacements(ctx context.Context, multi bool, rt *pl
 				}
 			}
 			res = res.WithOverride(app.MemoryMB, app.DiskMB)
-			list = append(list, wshosts.BackfillApp{TenantID: org, AppID: app.ID, MemBytes: int64(res.MemoryMB) << 20, DiskBytes: int64(res.DiskMB) << 20, Running: ws.State == apps.StateRunning})
+			list = append(list, wshosts.BackfillApp{TenantID: org, AppID: app.ID, MemBytes: int64(res.MemoryMB) << 20, DiskBytes: int64(res.DiskMB) << 20, CPUMillis: int64(res.CPUs * 1000), Running: ws.State == apps.StateRunning})
 		}
 	})
 	if err := h.Store.Backfill(ctx, list); err != nil {

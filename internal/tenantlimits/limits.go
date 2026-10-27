@@ -3,6 +3,8 @@ package tenantlimits
 import (
 	"errors"
 	"fmt"
+
+	"github.com/averitor/averitor/internal/api/apierr"
 )
 
 // ErrInvalid indica um limite que não é um inteiro maior ou igual a 1.
@@ -72,6 +74,11 @@ type LimitError struct {
 
 func (e *LimitError) Error() string {
 	return fmt.Sprintf("tenant.limit.%s: uso %d, máximo %d", e.Limit, e.Current, e.Max)
+}
+
+// APIError devolve a recusa como erro de API: 409 tenant.limit.<limite> com o uso, o máximo e o que o pedido precisaria.
+func (e *LimitError) APIError() *apierr.Error {
+	return apierr.Conflict("tenant.limit."+e.Limit, map[string]any{"limit": e.Limit, "current": e.Current, "max": e.Max, "needs": e.Needs})
 }
 
 // LimitExceeded reconhece o erro de cota por interface, sem importar este pacote.

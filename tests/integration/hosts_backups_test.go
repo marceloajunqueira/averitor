@@ -83,7 +83,7 @@ func TestBackupsLiveOnTheHostOfTheEnvironmentAndAnOutageDoesNotBlockTheOthers(t 
 	}
 	_ = store.SetState(e.ctx, wshosts.LocalID, wshosts.StateAvailable)
 	_ = store.SetState(e.ctx, h.ID, wshosts.StateDisabled)
-	if err := (wshosts.ServiceAdapter{P: placer}).Place(e.ctx, e.org, app2.ID, 512<<20, 100<<20, ""); err != nil {
+	if err := (wshosts.ServiceAdapter{P: placer}).Place(e.ctx, e.org, app2.ID, 512<<20, 100<<20, 1000, ""); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ := store.PlacementOf(e.ctx, app2.ID); p.HostID != wshosts.LocalID {

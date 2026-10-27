@@ -99,7 +99,7 @@ type Runtime interface {
 // Placer escolhe e guarda o host do ambiente (wshosts.ServiceAdapter). Place reserva a capacidade e devolve um erro com
 // NoCapacity() verdadeiro quando nenhum host serve.
 type Placer interface {
-	Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes int64, image string) error
+	Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes, cpuMillis int64, image string) error
 	Confirm(ctx context.Context, appID string) error
 	Stopped(ctx context.Context, appID string) error
 	// Forget apaga a colocação (o ambiente de um host perdido é recriado em outro host).
@@ -769,7 +769,7 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 	image := ver.ImageFor(s.DefaultImage, s.ImageFor)
 	if s.Placer != nil {
 		// o host é escolhido na primeira ligação e depois é sempre o mesmo; a pasta de dados nasce nele
-		if err := s.Placer.Place(ctx, orgID, app.ID, int64(res.MemoryMB)<<20, int64(res.DiskMB)<<20, image); err != nil {
+		if err := s.Placer.Place(ctx, orgID, app.ID, int64(res.MemoryMB)<<20, int64(res.DiskMB)<<20, int64(res.CPUs*1000), image); err != nil {
 			slog.Warn("não foi possível colocar o ambiente num host", "app", app.Name, "err", err)
 			if soft := asSoftFailure(err); soft != nil { // sem capacidade ou com o host fora do ar, o ambiente só continua desligado
 				_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")

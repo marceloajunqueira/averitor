@@ -57,6 +57,7 @@ import (
 	"github.com/averitor/averitor/internal/scheduler"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/tenantlife"
+	"github.com/averitor/averitor/internal/tenantlimits"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/workspaces"
 	"github.com/averitor/averitor/internal/wshosts"
@@ -510,6 +511,17 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	per("disco", 5*time.Minute, 30*time.Minute, scheduler.DiskJob(diskDeps))
 	per("janelas-e-ttl", 15*time.Second, 0, wsSvc.Sweep)
 	per("metricas", 30*time.Second, 0, collector.Collect)
+	if multi { // consumo agregado por tenant para a central e para a admissão da cota (spec 006)
+		usageJob := &tenantlimits.UsageJob{Plat: rt.Plat, TenantOf: tenantOf, Workspaces: appRepo.Workspaces,
+			Latest: func(ctx context.Context, id string) (int64, int64, int64, string, error) {
+				return metrics.Latest(ctx, d, "workspace", id)
+			},
+			CountApps: func(ctx context.Context, id string) (int, error) {
+				list, err := appRepo.List(ctx, id)
+				return len(list), err
+			}}
+		per("uso-tenants", 30*time.Second, 0, usageJob.Run)
+	}
 	per("chave-ia", time.Hour, 0, aiProbe.Run)
 	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
 	per("retencao-auditoria", 24*time.Hour, 0, retention.Run)

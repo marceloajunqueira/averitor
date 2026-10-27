@@ -28,6 +28,7 @@ type Placement struct {
 	HostID       string
 	MemBytes     int64
 	DiskBytes    int64
+	CPUMillis    int64 // CPU reservada (limite efetivo × 1000), base da cota de CPU do tenant
 	Running      bool
 	PendingSince string
 	State        string
@@ -39,6 +40,7 @@ type PlaceRequest struct {
 	TenantID  string
 	AppID     string
 	MemBytes  int64 // limite de memória efetivo (receita com o override do app)
+	CPUMillis int64 // limite de CPU efetivo em milésimos de núcleo
 	DiskBytes int64
 	Image     string
 }
@@ -71,12 +73,12 @@ func (s *Store) PlacementOf(ctx context.Context, appID string) (*Placement, erro
 	return scanPlacement(s.DB.Read.QueryRowContext(ctx, placementSelect+` WHERE app_id = ?`, appID))
 }
 
-const placementSelect = `SELECT tenant_id, app_id, host_id, mem_bytes, disk_bytes, running, COALESCE(pending_since, ''), state FROM host_placements`
+const placementSelect = `SELECT tenant_id, app_id, host_id, mem_bytes, disk_bytes, cpu_millis, running, COALESCE(pending_since, ''), state FROM host_placements`
 
 func scanPlacement(r scanner) (*Placement, error) {
 	var p Placement
 	var running int
-	if err := r.Scan(&p.TenantID, &p.AppID, &p.HostID, &p.MemBytes, &p.DiskBytes, &running, &p.PendingSince, &p.State); err != nil {
+	if err := r.Scan(&p.TenantID, &p.AppID, &p.HostID, &p.MemBytes, &p.DiskBytes, &p.CPUMillis, &running, &p.PendingSince, &p.State); err != nil {
 		return nil, err
 	}
 	p.Running = running == 1
@@ -179,14 +181,14 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 			}
 		}
 		now := p.Store.now()
-		if _, err := tx.ExecContext(ctx, `UPDATE host_placements SET mem_bytes = ?, disk_bytes = ?, pending_since = ?, updated_at = ? WHERE app_id = ?`,
-			req.MemBytes, req.DiskBytes, now, now, req.AppID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE host_placements SET mem_bytes = ?, disk_bytes = ?, cpu_millis = ?, pending_since = ?, updated_at = ? WHERE app_id = ?`,
+			req.MemBytes, req.DiskBytes, req.CPUMillis, now, now, req.AppID); err != nil {
 			return nil, err
 		}
 		if err := tx.Commit(); err != nil {
 			return nil, err
 		}
-		cur.MemBytes, cur.DiskBytes, cur.PendingSince = req.MemBytes, req.DiskBytes, now
+		cur.MemBytes, cur.DiskBytes, cur.CPUMillis, cur.PendingSince = req.MemBytes, req.DiskBytes, req.CPUMillis, now
 		return cur, nil
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
@@ -246,14 +248,14 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 	chosen := cands[0].h
 	now := p.Store.now()
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, running, pending_since, state, placed_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, 'placed', ?, ?)`,
-		req.TenantID, req.AppID, chosen.ID, req.MemBytes, req.DiskBytes, now, now, now); err != nil {
+		`INSERT INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, cpu_millis, running, pending_since, state, placed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'placed', ?, ?)`,
+		req.TenantID, req.AppID, chosen.ID, req.MemBytes, req.DiskBytes, req.CPUMillis, now, now, now); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &Placement{TenantID: req.TenantID, AppID: req.AppID, HostID: chosen.ID, MemBytes: req.MemBytes, DiskBytes: req.DiskBytes, PendingSince: now, State: "placed", Fresh: true}, nil
+	return &Placement{TenantID: req.TenantID, AppID: req.AppID, HostID: chosen.ID, MemBytes: req.MemBytes, DiskBytes: req.DiskBytes, CPUMillis: req.CPUMillis, PendingSince: now, State: "placed", Fresh: true}, nil
 }
 
 // eligible diz se o host pode receber um ambiente novo: disponível, alcançável e com versão compatível do agente.
@@ -399,8 +401,8 @@ func rulesTx(ctx context.Context, q queryer, tenantID string) (allow map[string]
 type ServiceAdapter struct{ P *Placer }
 
 // Place reserva o host do ambiente.
-func (a ServiceAdapter) Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes int64, image string) error {
-	_, err := a.P.Place(ctx, PlaceRequest{TenantID: tenantID, AppID: appID, MemBytes: memBytes, DiskBytes: diskBytes, Image: image})
+func (a ServiceAdapter) Place(ctx context.Context, tenantID, appID string, memBytes, diskBytes, cpuMillis int64, image string) error {
+	_, err := a.P.Place(ctx, PlaceRequest{TenantID: tenantID, AppID: appID, MemBytes: memBytes, DiskBytes: diskBytes, CPUMillis: cpuMillis, Image: image})
 	return err
 }
 

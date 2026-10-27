@@ -357,10 +357,12 @@ type BackfillApp struct {
 	AppID     string
 	MemBytes  int64
 	DiskBytes int64
+	CPUMillis int64
 	Running   bool
 }
 
-// Backfill grava as colocações que faltam, sem alterar as existentes.
+// Backfill grava as colocações que faltam, sem alterar as existentes, exceto a CPU reservada: uma colocação anterior à spec 006
+// (cpu_millis = 0) recebe a CPU efetiva do app.
 func (s *Store) Backfill(ctx context.Context, apps []BackfillApp) error {
 	if len(apps) == 0 {
 		return nil
@@ -377,9 +379,14 @@ func (s *Store) Backfill(ctx context.Context, apps []BackfillApp) error {
 			run = 1
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT OR IGNORE INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, running, state, placed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'placed', ?, ?)`,
-			a.TenantID, a.AppID, LocalID, a.MemBytes, a.DiskBytes, run, now, now); err != nil {
+			`INSERT OR IGNORE INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, cpu_millis, running, state, placed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'placed', ?, ?)`,
+			a.TenantID, a.AppID, LocalID, a.MemBytes, a.DiskBytes, a.CPUMillis, run, now, now); err != nil {
 			return err
+		}
+		if a.CPUMillis > 0 {
+			if _, err := tx.ExecContext(ctx, `UPDATE host_placements SET cpu_millis = ? WHERE app_id = ? AND cpu_millis = 0`, a.CPUMillis, a.AppID); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()

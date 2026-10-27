@@ -277,3 +277,42 @@ func TestBackfillIsIdempotentAndKeepsExistingPlacements(t *testing.T) {
 	}
 	_ = agentwire.Version
 }
+
+// Uma colocação anterior à spec 006 (cpu_millis = 0) recebe a CPU efetiva no backfill da subida; a que já tem valor não muda.
+func TestBackfillFillsTheReservedCPUOfOldPlacements(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	_ = s.EnsureLocal(ctx)
+	if err := s.Backfill(ctx, []BackfillApp{{TenantID: "t1", AppID: "app00001a", MemBytes: gib}, {TenantID: "t1", AppID: "app00002a", MemBytes: gib, CPUMillis: 500}}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.PlacementOf(ctx, "app00001a"); p.CPUMillis != 0 {
+		t.Fatalf("sem CPU informada fica 0: %d", p.CPUMillis)
+	}
+	if err := s.Backfill(ctx, []BackfillApp{{TenantID: "t1", AppID: "app00001a", MemBytes: gib, CPUMillis: 2000}, {TenantID: "t1", AppID: "app00002a", MemBytes: gib, CPUMillis: 9000}}); err != nil {
+		t.Fatal(err)
+	}
+	p1, _ := s.PlacementOf(ctx, "app00001a")
+	p2, _ := s.PlacementOf(ctx, "app00002a")
+	if p1.CPUMillis != 2000 || p2.CPUMillis != 500 {
+		t.Fatalf("cpu p1=%d (esperado 2000) p2=%d (esperado 500, já tinha valor)", p1.CPUMillis, p2.CPUMillis)
+	}
+}
+
+func TestPlaceRecordsTheReservedCPUAndUpdatesItOnTheNextReservation(t *testing.T) {
+	p, _ := newPlacer(t)
+	ctx := context.Background()
+	r := req("app00001")
+	r.CPUMillis = 1500
+	pl, err := p.Place(ctx, r)
+	if err != nil || pl.CPUMillis != 1500 {
+		t.Fatalf("Place = %+v %v", pl, err)
+	}
+	r.CPUMillis = 3000
+	if _, err := p.Place(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := p.Store.PlacementOf(ctx, "app00001"); got.CPUMillis != 3000 {
+		t.Fatalf("cpu = %d", got.CPUMillis)
+	}
+}

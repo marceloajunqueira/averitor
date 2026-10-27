@@ -3,6 +3,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
 import { icon, type IconName } from '../components/icons';
+import { meter, meterStyles } from '../components/meter';
 import { filterSelect, iconButton, pageStyles } from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
@@ -24,6 +25,7 @@ const cpuPercent = (w: WorkspaceOps) =>
 export class OperationsPage extends LitElement {
   static override styles = [
     pageStyles,
+    meterStyles,
     css`
       .panels {
         display: grid;
@@ -110,27 +112,6 @@ export class OperationsPage extends LitElement {
         display: grid;
         gap: 6px;
         font-size: 0.8rem;
-      }
-      .meter {
-        display: grid;
-        gap: 3px;
-      }
-      .m {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-      .bar {
-        height: 4px;
-        border-radius: 2px;
-        background: color-mix(in srgb, var(--md-sys-color-on-surface) 12%, transparent);
-        overflow: hidden;
-      }
-      .bar span {
-        display: block;
-        height: 100%;
-        background: var(--md-sys-color-primary);
       }
       .ws-foot {
         display: flex;
@@ -219,20 +200,7 @@ export class OperationsPage extends LitElement {
 
   /** Medidor com o consumo e, quando há limite, uma barra com a fração usada (limitada a 100%). */
   private meter(ico: IconName, label: string, text: string, fraction: number, title = '') {
-    const value = Math.min(100, Math.max(0, Math.round(fraction * 100)));
-    return html`<div class="meter" title=${title}>
-      <span class="m"><span class="sr">${label}</span>${icon(ico, 16)}${text}</span>
-      <div
-        class="bar"
-        role="meter"
-        aria-label=${label}
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow=${value}
-      >
-        <span style="width:${value}%"></span>
-      </div>
-    </div>`;
+    return meter({ ico, label, text, fraction, title });
   }
 
   private workspace(w: WorkspaceOps) {

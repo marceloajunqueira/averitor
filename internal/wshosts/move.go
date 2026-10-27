@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/runtime/docker"
 )
@@ -42,6 +43,9 @@ type MovingError struct{}
 func (e *MovingError) Error() string   { return "o ambiente está sendo movido para outro servidor" }
 func (e *MovingError) HostDown() bool  { return true }
 func (e *MovingError) Is(t error) bool { return t == ErrMoveRefused }
+
+// APIError diz à pessoa que o tenant está em manutenção, sem nomes de servidor.
+func (e *MovingError) APIError() *apierr.Error { return apierr.Conflict("tenant.moving", nil) }
 
 // MoveEnv são as conferências que dependem do ambiente em si (o serviço de ambientes e o de backups).
 type MoveEnv interface {

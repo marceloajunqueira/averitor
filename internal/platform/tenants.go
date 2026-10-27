@@ -22,6 +22,10 @@ var (
 	ErrStateInvalid    = errors.New("tenant.state_invalid")
 	ErrConfirmMismatch = errors.New("tenant.confirm_mismatch")
 	ErrNoTenantDomain  = errors.New("tenant.domain_not_configured")
+	// ErrTenantMoving: o tenant está em manutenção por uma movimentação de servidor (suspender e remover esperam).
+	ErrTenantMoving = errors.New("tenant.moving")
+	// ErrHostInvalid: o servidor escolhido para o tenant não existe ou não pode receber tenants.
+	ErrHostInvalid = errors.New("tenant.host_invalid")
 )
 
 // Estados do tenant.
