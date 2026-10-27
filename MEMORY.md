@@ -44,7 +44,9 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
     apps criados; admissão na mesma transação de `reserve` e no `Guard.AdmitCreate`; alertas 80/100 (tenant e central) e sobrealocação (aviso).
   - **Operação da central** (`/central/operations`, histórico de 24 h em `host_samples`, 7 dias de retenção; alerta `server_capacity`); a Operação
     do **tenant** mostra a cota e nunca o servidor; menu lateral na central; lista de tenants com medidores.
-  - **`AGENT_ALLOW_CIDR`** (agente, opcional): origem fora da lista = `403 origin_forbidden` antes do token.
+  - **`AGENT_ALLOW_CIDR`** (agente, opcional): origem fora da lista = `403 origin_forbidden` antes do token; `AGENT_TRUSTED_PROXIES` limita quem pode
+    informar a origem por `X-Forwarded-For` (padrão: qualquer par privado). Revisão de código da 006 corrigiu: remover servidor com histórico de
+    movimentação, corrida Cancel×worker, mover ambiente com agente sem `copy-kind`.
   - Números (SC-010): central com 20 tenants/11 hosts + mover 6 GB pelo pipe = heap +2 MB, RSS 17 MB; lista de 50 tenants < 2 s.
   - Desvios: `tenantview.go` virou `Views` do `tenantlimits` + ordenação no handler; o alerta do admin do tenant se desduplica por tipo (não por
     limite); T020/T021 cobertos por testes de API e de integração com fakes. **Não testado contra servidores reais nem Coolify.**
@@ -59,7 +61,7 @@ DeepSeek-V4.1-Flash no Azure Foundry (sem visão) + Fireworks (2M TPM global, ~3
 Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP_TOKEN` (sem OIDC). Multi-tenant: `AVERITOR_MODE`, `TENANT_DOMAIN`,
 `SUPER_ADMIN_EMAILS`, `TENANT_DB_OPEN`, `PORTAL_UPSTREAM`. Opcionais: `AI_PROXY`, `AI_PROXY_ADDR`, `OIDC_*`, `*_CONCURRENCY`, `DATA_DIR`,
 `DATA_HOST_PATH`, `DOCKER_HOST`, `WORKSPACE_IMAGE[_OPENCODE]`, `ENABLE_AGENTS`, `WORKSPACE_UID`, `SERVER_PROTECT_PERCENT`, `AI_PROXY_PUBLIC_URL`,
-`HOSTS_HEALTH_INTERVAL|FAIL_THRESHOLD|RECONCILE_INTERVAL|WORKERS`; agente: `AGENT_TOKEN`, `AGENT_ALLOW_CIDR`, `AI_UPSTREAM`, `AGENT_LISTEN`,
+`HOSTS_HEALTH_INTERVAL|FAIL_THRESHOLD|RECONCILE_INTERVAL|WORKERS`; agente: `AGENT_TOKEN`, `AGENT_ALLOW_CIDR`, `AGENT_TRUSTED_PROXIES`, `AI_UPSTREAM`, `AGENT_LISTEN`,
 `AI_FORWARD_ADDR`. Gateway: `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_CONTROL_URL`,
 `GATEWAY_CONSOLE_URL`, `GATEWAY_LISTEN`, `GATEWAY_SECURE_COOKIES`, `GATEWAY_DATA_DIR`. Testes remotos (`tests/remote`): `AVERITOR_TEST_URL`,
 `AVERITOR_TEST_SESSION_COOKIE`, `AVERITOR_TEST_MUTATE`, `AVERITOR_TEST_APP_ID` (a pessoa preenche em **Variáveis** e apaga o cookie ao terminar).

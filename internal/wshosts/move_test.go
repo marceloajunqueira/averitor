@@ -375,3 +375,29 @@ func TestMovingAnAppAlsoCopiesItsBackups(t *testing.T) {
 		t.Fatal("a origem só perde os backups depois da confirmação")
 	}
 }
+
+// oldAgent é um agente anterior à 006: não anuncia `copy-kind`.
+type oldAgent struct{ *wshoststest.Fake }
+
+func (oldAgent) SupportsCopyKind(context.Context) (bool, error) { return false, nil }
+
+func TestMovingAnEnvironmentIsRefusedWhenAnAgentCannotCopyBackups(t *testing.T) {
+	e := newMoveEnv(t)
+	e.router.Dial = func(h *wshosts.Host) (wshosts.HostRuntime, error) {
+		if h.Name == "b" {
+			return oldAgent{e.fb}, nil
+		}
+		return e.fa, nil
+	}
+	_, err := e.svc.Start(context.Background(), "ana", app, e.b.ID)
+	var mr *wshosts.MoveRefusedError
+	if !errors.As(err, &mr) || mr.Reason != "agent_outdated" {
+		t.Fatalf("agente antigo no destino: %v", err)
+	}
+	if got, _ := e.fb.ExportData, 0; got == nil {
+		t.Fatal("sanidade")
+	}
+	if host, state := e.hostOf(); host != e.a.ID || state != "placed" {
+		t.Fatalf("nada pode mudar: %s %s", host, state)
+	}
+}

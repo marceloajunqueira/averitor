@@ -574,6 +574,10 @@ a chave real nunca chega ao host.
   endereço do `X-Forwarded-For`, o que o próprio proxy acrescentou. Valor inválido impede o agente de subir. Se o **Testar
   conexão** disser "origem não autorizada", a lista não inclui o endereço de onde a central acessa o servidor. Sem a variável o
   agente aceita qualquer origem com o token certo (e avisa no log).
+- **Quem pode informar a origem (`AGENT_TRUSTED_PROXIES`, opcional):** por padrão qualquer par privado, loopback ou *link-local* conta como
+  proxy e seu `X-Forwarded-For` vale; isso permite que outra máquina da mesma rede privada, ou um contêiner de ambiente na rede do
+  Docker, finja ser a central (o token continua exigido). Se essa rede não é de confiança, defina `AGENT_TRUSTED_PROXIES` com o
+  endereço (ou CIDR) do proxy reverso do host (por exemplo a rede do Traefik): só esses pares podem informar a origem.
 - No Traefik do host, reforce com um middleware `ipAllowList` para o IP da central; o token já é exigido, mas isso reduz a
   exposição. O agente bloqueia a origem por 1 minuto após 10 tokens errados.
 - O Traefik precisa repassar **WebSocket** (terminal, editor) e respostas longas sem *buffering* (gate T004 da spec; confirme num

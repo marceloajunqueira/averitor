@@ -456,3 +456,69 @@ func TestTenantReassignOnlyWhenTheCurrentServerIsLost(t *testing.T) {
 		t.Fatal("as colocações antigas deveriam ter sido esquecidas")
 	}
 }
+
+func TestAServerThatTookPartInATenantMoveCanBeRemovedOnceItIsEmpty(t *testing.T) {
+	e := newTMEnv(t)
+	ctx := context.Background()
+	if _, err := e.svc.Start(ctx, "ana", "t1", e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.wait("t1", wshosts.TMAwaiting)
+	if err := e.svc.ConfirmCleanup(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.Delete(ctx, e.a.ID); err != nil {
+		t.Fatalf("o histórico de movimentações não pode impedir a remoção do servidor vazio: %v", err)
+	}
+	var n int
+	_ = e.store.DB.Read.QueryRow(`SELECT COUNT(1) FROM tenant_moves WHERE from_host = ?`, e.a.ID).Scan(&n)
+	if n != 0 {
+		t.Fatal("o histórico do servidor removido deveria sair junto")
+	}
+	// o destino ainda hospeda o tenant: continua protegido
+	if err := e.store.Delete(ctx, e.b.ID); !errors.Is(err, wshosts.ErrHasPlacements) && !errors.Is(err, wshosts.ErrHasTenants) {
+		t.Fatalf("servidor com tenant não sai: %v", err)
+	}
+}
+
+func TestAServerInvolvedInAnActiveTenantMoveCannotBeRemoved(t *testing.T) {
+	e := newTMEnv(t)
+	ctx := context.Background()
+	e.addTenant("t9", e.a.ID) // sem ambientes: só a movimentação aponta para o servidor
+	e.exec(`INSERT INTO tenant_moves (id, tenant_id, from_host, to_host, state, queued_at) VALUES ('mq', 't9', ?, ?, 'copying', 't')`, e.a.ID, e.b.ID)
+	e.exec(`DELETE FROM host_placements`)
+	e.exec(`UPDATE tenants SET host_id = ? WHERE 1 = 1`, e.b.ID)
+	if err := e.store.Delete(ctx, e.a.ID); !errors.Is(err, wshosts.ErrHasTenants) {
+		t.Fatalf("movimentação ativa: %v", err)
+	}
+}
+
+func TestCancelRightAfterTheWorkerClaimsTheMoveStillCancelsAndNeverResurrectsIt(t *testing.T) {
+	e := newTMEnv(t)
+	ctx := context.Background()
+	gate := make(chan struct{})
+	e.fa.BlockExport = gate
+	for i := 0; i < 20; i++ { // várias rodadas para cair na janela entre pegar a movimentação e registrar o cancelamento
+		e.exec(`DELETE FROM tenant_move_apps`)
+		e.exec(`DELETE FROM tenant_moves`)
+		e.exec(`UPDATE host_placements SET state = 'placed'`)
+		if _, err := e.svc.Start(ctx, "ana", "t1", e.b.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.Cancel(ctx, "t1"); err != nil {
+			t.Fatal(err)
+		}
+		mv := e.wait("t1", wshosts.TMCanceled, wshosts.TMFailed, wshosts.TMAwaiting)
+		if mv.State != wshosts.TMCanceled {
+			t.Fatalf("rodada %d: o cancelamento deveria valer, ficou %s (%s)", i, mv.State, mv.Error)
+		}
+		time.Sleep(5 * time.Millisecond)
+		if after, _ := e.svc.Latest(ctx, "t1"); after.State != wshosts.TMCanceled {
+			t.Fatalf("rodada %d: a movimentação ressuscitou como %s", i, after.State)
+		}
+		if e.tenantHost("t1") != e.a.ID {
+			t.Fatalf("rodada %d: o servidor do tenant não pode mudar", i)
+		}
+	}
+	close(gate)
+}

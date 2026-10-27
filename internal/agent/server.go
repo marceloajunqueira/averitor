@@ -44,6 +44,9 @@ type Server struct {
 	Log       *slog.Logger
 	// Allow (opcional) restringe as origens aceitas (AGENT_ALLOW_CIDR): fora dela, 403 origin_forbidden antes de olhar o token.
 	Allow []netip.Prefix
+	// TrustedProxies (opcional, AGENT_TRUSTED_PROXIES) restringe quais pares podem informar a origem pelo X-Forwarded-For; vazio = qualquer
+	// par privado, loopback ou link-local (o proxy reverso do host). Defina para o endereço do proxy quando a rede privada não é de confiança.
+	TrustedProxies []netip.Prefix
 	// WebTarget (opcional, para testes) devolve host:porta do destino do proxy /web; o padrão é averitor-ws-{id}:{porta}.
 	WebTarget func(appID string, port int) string
 
@@ -104,7 +107,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// a origem vale antes do token: quem está fora da lista recebe o mesmo 403, com token certo ou errado, e não gasta a cota de falhas
 		if len(s.Allow) > 0 {
-			if o := OriginOf(r); !allowed(s.Allow, o) {
+			if o := originFor(r, s.TrustedProxies); !allowed(s.Allow, o) {
 				if key := o.String(); s.deny.should(key, time.Now()) {
 					s.log().Warn("pedido de origem não autorizada recusado", "origem", key)
 				}

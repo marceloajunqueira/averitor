@@ -17,7 +17,12 @@ var ParseAllow = agentwire.ParseAllow
 // OriginOf devolve o endereço de onde o pedido veio. Origem pública vale pelo socket. Se o socket é privado, loopback ou
 // *link-local* (o proxy reverso do host, na mesma máquina ou rede), vale o último item do X-Forwarded-For, o que o próprio proxy
 // acrescentou: os anteriores vêm do cliente e podem ser forjados. Sem o cabeçalho, vale o socket.
-func OriginOf(r *http.Request) netip.Addr {
+func OriginOf(r *http.Request) netip.Addr { return originFor(r, nil) }
+
+// originFor é OriginOf com a lista de proxies confiáveis: com ela definida (AGENT_TRUSTED_PROXIES), só um par que esteja na lista tem o
+// X-Forwarded-For levado em conta; qualquer outro vale pelo socket, e uma máquina da mesma rede privada (ou um contêiner de ambiente
+// na rede do Docker) não consegue fingir ser a central. Sem a lista, vale a regra do par privado, loopback ou link-local.
+func originFor(r *http.Request, trusted []netip.Prefix) netip.Addr {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
@@ -27,7 +32,14 @@ func OriginOf(r *http.Request) netip.Addr {
 		return netip.Addr{}
 	}
 	sock = sock.Unmap()
-	if !(sock.IsPrivate() || sock.IsLoopback() || sock.IsLinkLocalUnicast()) {
+	isProxy := sock.IsPrivate() || sock.IsLoopback() || sock.IsLinkLocalUnicast()
+	if len(trusted) > 0 {
+		isProxy = false
+		for _, p := range trusted {
+			isProxy = isProxy || p.Contains(sock)
+		}
+	}
+	if !isProxy {
 		return sock
 	}
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {

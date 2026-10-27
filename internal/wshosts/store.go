@@ -339,12 +339,27 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	if n > 0 {
 		return ErrHasTenants
 	}
+	// uma movimentação de tenant ainda ativa (na fila, desligando ou copiando) aponta para o servidor: só sai depois
+	if err := s.DB.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM tenant_moves WHERE (from_host = ? OR to_host = ?) AND state IN ('queued', 'stopping', 'copying')`, id, id).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrHasTenants
+	}
 	tx, err := s.DB.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for _, q := range []string{`DELETE FROM host_tenant_rules WHERE host_id = ?`, `DELETE FROM host_moves WHERE from_host = ? OR to_host = ?`, `DELETE FROM workspace_hosts WHERE id = ?`} {
+	// o histórico de movimentações (com chave estrangeira para o servidor) e as amostras saem junto com ele
+	for _, q := range []string{
+		`DELETE FROM host_tenant_rules WHERE host_id = ?`,
+		`DELETE FROM host_moves WHERE from_host = ? OR to_host = ?`,
+		`DELETE FROM tenant_move_apps WHERE move_id IN (SELECT id FROM tenant_moves WHERE from_host = ? OR to_host = ?)`,
+		`DELETE FROM tenant_moves WHERE from_host = ? OR to_host = ?`,
+		`DELETE FROM host_samples WHERE host_id = ?`,
+		`DELETE FROM workspace_hosts WHERE id = ?`,
+	} {
 		args := []any{id}
 		if strings.Contains(q, "OR") {
 			args = []any{id, id}

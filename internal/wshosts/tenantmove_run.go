@@ -27,12 +27,21 @@ func (s *TenantMoveService) Run(ctx context.Context) {
 
 func (s *TenantMoveService) drain(ctx context.Context) {
 	for ctx.Err() == nil {
+		s.setBusy(true)
 		id := s.claim(ctx)
 		if id == "" {
+			s.setBusy(false)
 			return
 		}
 		s.process(ctx, id)
+		s.setBusy(false)
 	}
+}
+
+func (s *TenantMoveService) setBusy(b bool) {
+	s.mu.Lock()
+	s.busy = b
+	s.mu.Unlock()
 }
 
 // claim passa a próxima movimentação da fila a "stopping" (o índice único recusa se outra já está em andamento).
@@ -75,6 +84,10 @@ func (s *TenantMoveService) process(parent context.Context, id string) {
 		s.cancels = map[string]context.CancelCauseFunc{}
 	}
 	s.cancels[mv.TenantID] = cancel
+	if s.cancelReq[mv.TenantID] { // o cancelamento chegou entre pegar a movimentação e registrar o contexto
+		delete(s.cancelReq, mv.TenantID)
+		cancel(errCanceled)
+	}
 	s.mu.Unlock()
 	defer func() {
 		cancel(nil)
@@ -141,7 +154,8 @@ func (s *TenantMoveService) process(parent context.Context, id string) {
 		s.abort(parent, mv, ctx, "cancelado")
 		return
 	}
-	if err := s.switchTenant(context.WithoutCancel(ctx), mv); err != nil {
+	// a troca respeita o cancelamento: um Cancel que chega antes do commit vence (a transação é desfeita) e depois dele não há o que cancelar
+	if err := s.switchTenant(ctx, mv); err != nil {
 		s.abort(parent, mv, ctx, "não foi possível trocar o servidor do tenant: "+safeReason(err))
 		return
 	}
@@ -236,6 +250,14 @@ func (s *TenantMoveService) switchTenant(ctx context.Context, mv *TenantMove) er
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// só troca se a movimentação ainda está em andamento (um Recover ou um cancelamento a encerrou)
+	res, err := tx.ExecContext(ctx, `UPDATE tenant_moves SET state = 'awaiting_cleanup', error = '', finished_at = ? WHERE id = ? AND state IN ('stopping', 'copying')`, now, mv.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return errors.New("a movimentação foi encerrada antes da troca")
+	}
 	apps, err := s.moveApps(ctx, tx.QueryContext, mv.ID)
 	if err != nil {
 		return err
@@ -262,9 +284,6 @@ func (s *TenantMoveService) switchTenant(ctx context.Context, mv *TenantMove) er
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tenants SET host_id = ? WHERE id = ?`, mv.To, mv.TenantID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tenant_moves SET state = 'awaiting_cleanup', error = '', finished_at = ? WHERE id = ?`, now, mv.ID); err != nil {
 		return err
 	}
 	return tx.Commit()

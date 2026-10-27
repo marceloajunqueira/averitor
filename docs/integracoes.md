@@ -22,6 +22,7 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 
 - `AGENT_ALLOW_CIDR` (opcional, só no agente): origens autorizadas (IPs ou CIDRs, até 16, separados por vírgula). Fora da lista:
   `403 origin_forbidden` antes do token. O valor pronto aparece ao cadastrar o servidor (campo *Origem da central*).
+- `AGENT_TRUSTED_PROXIES` (opcional, só no agente): proxies cujo `X-Forwarded-For` vale para a origem; sem ele, qualquer par privado/loopback.
 - `features` do `/v1/status` do agente: `web`, `tty`, `backups`, `files` e `copy-kind` (cópia da pasta de backups, exigida para mover
   um tenant). O status também informa `cpus` e `cpuPercent` (o histórico de 24 h da Operação da central); agente antigo informa 0
   e a tela mostra "—".

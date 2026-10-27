@@ -130,6 +130,10 @@ type TenantMoveService struct {
 	mu      sync.Mutex
 	wake    chan struct{}
 	cancels map[string]context.CancelCauseFunc // por tenant
+	// busy é verdadeiro do instante em que o worker pega uma movimentação até ela terminar; cancelReq guarda o pedido de cancelamento
+	// que chegou antes de o cancelamento do contexto ser registrado.
+	busy      bool
+	cancelReq map[string]bool
 }
 
 var errStalled = errors.New("travada")

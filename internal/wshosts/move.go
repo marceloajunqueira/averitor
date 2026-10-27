@@ -101,6 +101,18 @@ func scanMove(r scanner) (*MoveView, error) {
 	return &v, err
 }
 
+// supportsCopyKind diz se o agente do host copia a pasta de backups; o servidor local e os runtimes que não informam isso valem sim.
+func (m *MoveService) supportsCopyKind(ctx context.Context, h *Host) (bool, error) {
+	rt, err := m.Router.runtimeOf(h)
+	if err != nil {
+		return false, err
+	}
+	if c, ok := rt.(copyKindChecker); ok {
+		return c.SupportsCopyKind(ctx)
+	}
+	return true, nil
+}
+
 // Latest devolve o movimento mais recente do ambiente.
 func (m *MoveService) Latest(ctx context.Context, appID string) (*MoveView, error) {
 	return scanMove(m.Store.DB.Read.QueryRowContext(ctx, `SELECT `+moveCols+` FROM host_moves WHERE app_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`, appID))
@@ -163,6 +175,16 @@ func (m *MoveService) Start(ctx context.Context, actor, appID, toHost string) (*
 	}
 	if to.Kind == KindRemote && to.ImageDigest == "" {
 		return nil, refuse("o servidor de destino não tem a imagem do ambiente")
+	}
+	// o movimento copia também os backups: um agente sem `copy-kind` ignoraria o tipo e devolveria a pasta de dados no lugar deles
+	for _, h := range []*Host{from, to} {
+		ok, err := m.supportsCopyKind(ctx, h)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, refuse("agent_outdated")
+		}
 	}
 	if to.DiskTotal == 0 || usedDisk(to)+pl.DiskBytes > diskCap(to) {
 		return nil, refuse("o servidor de destino não tem espaço")

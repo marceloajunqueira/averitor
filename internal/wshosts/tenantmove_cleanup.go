@@ -29,13 +29,22 @@ func (s *TenantMoveService) Cancel(ctx context.Context, tenantID string) error {
 		// o worker pegou a movimentação agora: segue como em andamento
 	}
 	s.mu.Lock()
-	cancel := s.cancels[tenantID]
-	s.mu.Unlock()
-	if cancel == nil { // a central reiniciou no meio: nada corre, só o registro precisa ser corrigido
-		return s.Recover(ctx)
+	cancel, busy := s.cancels[tenantID], s.busy
+	if cancel == nil && busy { // o worker acabou de pegar a movimentação: ele cancela assim que registrar o contexto
+		if s.cancelReq == nil {
+			s.cancelReq = map[string]bool{}
+		}
+		s.cancelReq[tenantID] = true
 	}
-	cancel(errCanceled)
-	return nil
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel(errCanceled)
+		return nil
+	}
+	if busy {
+		return nil
+	}
+	return s.Recover(ctx) // a central reiniciou no meio e nenhum worker corre: só o registro precisa ser corrigido
 }
 
 var errCanceled = errors.New("cancelado")

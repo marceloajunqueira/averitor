@@ -38,6 +38,10 @@ func runAgent(ctx context.Context, log *slog.Logger, getenv func(string) string)
 	if err != nil {
 		return fmt.Errorf("AGENT_ALLOW_CIDR inválido (use IPs ou CIDRs separados por vírgula, no máximo 16, por exemplo 203.0.113.10,10.0.0.0/24): %w", err)
 	}
+	trusted, err := agent.ParseAllow(getenv("AGENT_TRUSTED_PROXIES"))
+	if err != nil {
+		return fmt.Errorf("AGENT_TRUSTED_PROXIES inválido (use IPs ou CIDRs separados por vírgula, no máximo 16): %w", err)
+	}
 	uid, err := strconv.Atoi(get("WORKSPACE_UID", "1000"))
 	if err != nil || uid < 1 {
 		return errors.New("WORKSPACE_UID deve ser um inteiro maior que zero")
@@ -64,7 +68,7 @@ func runAgent(ctx context.Context, log *slog.Logger, getenv func(string) string)
 		log.Info("diretório de dados no host", "path", hp)
 	}
 
-	srv := &agent.Server{Rt: wshosts.Local{Client: cl}, Token: token, AgentVersion: agentVersion(), AIForward: upstream != "", Allow: allow, Log: log}
+	srv := &agent.Server{Rt: wshosts.Local{Client: cl}, Token: token, AgentVersion: agentVersion(), AIForward: upstream != "", Allow: allow, TrustedProxies: trusted, Log: log}
 	if len(allow) == 0 {
 		log.Warn("AGENT_ALLOW_CIDR não definido: o agente aceita pedidos de qualquer origem com o token certo; recomenda-se limitá-lo ao endereço da central")
 	} else {

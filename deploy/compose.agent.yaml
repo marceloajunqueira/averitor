@@ -11,6 +11,9 @@
 #                sem espaços), por exemplo 203.0.113.10,10.0.0.0/24. Fora da lista o agente responde 403 origin_forbidden antes de olhar o
 #                token. Atrás do Traefik do Coolify, vale a origem que o proxy acrescenta ao X-Forwarded-For; para reforçar, use também
 #                um middleware ipAllowList no Traefik. Valor inválido impede o agente de subir.
+#   AGENT_TRUSTED_PROXIES  opcional: IPs ou CIDRs dos proxies que podem informar a origem pelo X-Forwarded-For (por exemplo a rede do
+#                Traefik). Sem ele, qualquer par privado vale como proxy; defina-o se a rede privada ou a rede do Docker (onde rodam os
+#                ambientes) não for de confiança, para que ninguém fora do proxy possa forjar a origem da central.
 #   AI_UPSTREAM  endereço HTTPS do proxy de IA da central (por exemplo https://ai.exemplo.com.br); sem ele os ambientes ficam sem IA.
 #   IMAGE        imagem do Averitor (a mesma versão da central, ou compatível), por exemplo ghcr.io/marceloajunqueira/averitor:latest.
 #   WORKSPACE_IMAGE  imagem do ambiente de edição (a mesma da central).
@@ -28,6 +31,7 @@ services:
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN:-}
       AGENT_ALLOW_CIDR: ${AGENT_ALLOW_CIDR:-}
+      AGENT_TRUSTED_PROXIES: ${AGENT_TRUSTED_PROXIES:-}
       AI_UPSTREAM: ${AI_UPSTREAM:-}
       DATA_DIR: /data
       DOCKER_HOST: tcp://docker-proxy:2375
