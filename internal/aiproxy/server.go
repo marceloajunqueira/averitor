@@ -44,10 +44,11 @@ type Server struct {
 	Idle      time.Duration     // corte por inatividade da resposta (padrão 120 s)
 	Now       func() time.Time
 
-	mu      sync.Mutex
-	slots   map[string]chan struct{}
-	noUsage map[string]bool // chaves cujo provedor recusou stream_options: não se injeta mais
-	holders map[string]holderEntry
+	mu       sync.Mutex
+	slots    map[string]chan struct{}
+	noUsage  map[string]bool // chaves cujo provedor recusou stream_options: não se injeta mais
+	holders  map[string]holderEntry
+	authFail map[string]*authFails // falhas de credencial por origem (ver authlimit.go)
 }
 
 type holderEntry struct {
@@ -207,6 +208,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "ai.route_not_found", "Esta rota de IA não é atendida pelo Averitor.")
 		return
 	}
+	origin := originOf(r)
+	if s.authBlocked(origin) {
+		writeError(w, http.StatusTooManyRequests, "ai.too_many_attempts", "Muitas tentativas com credencial inválida. Tente de novo em instantes.")
+		return
+	}
 	token := credentialOf(r)
 	prefix, ok := PrefixOf(token)
 	var tenantID string
@@ -226,6 +232,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
+		s.authFailed(origin)
 		writeError(w, http.StatusUnauthorized, "ai.credential_invalid", "A credencial de IA deste ambiente não vale mais. Desligue e ligue o ambiente de novo.")
 		return
 	}

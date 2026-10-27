@@ -667,3 +667,24 @@ func TestProxyRecordsWhatExplainsARateLimit(t *testing.T) {
 		t.Errorf("só cabeçalhos de limite e de identificação: %q", b.limits)
 	}
 }
+
+func TestRepeatedInvalidCredentialsFromOneOriginAreBlockedWithoutRevealingAnything(t *testing.T) {
+	e := newEnv(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{}`)) })
+	good := e.token
+	e.token = "AVT-inventada"
+	var last int
+	for i := 0; i < maxAuthFailures; i++ {
+		last = e.post("/v1/chat/completions", `{}`).StatusCode
+		if last != 401 {
+			t.Fatalf("a credencial inválida sempre responde 401 igual, veio %d na tentativa %d", last, i)
+		}
+	}
+	// passou do limite: a origem é bloqueada, mesmo com a credencial certa, até a janela acabar
+	if code := e.post("/v1/chat/completions", `{}`).StatusCode; code != http.StatusTooManyRequests {
+		t.Fatalf("depois do limite = %d", code)
+	}
+	e.token = good
+	if code := e.post("/v1/chat/completions", `{}`).StatusCode; code != http.StatusTooManyRequests {
+		t.Fatalf("a origem segue bloqueada = %d", code)
+	}
+}

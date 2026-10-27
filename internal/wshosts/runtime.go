@@ -90,6 +90,9 @@ func (e *HostUnavailableError) Is(t error) bool {
 	return t == ErrHostUnavailable
 }
 
+// HostDown diz ao serviço de ambientes que a falha é do host (o ambiente só continua desligado, sem virar erro).
+func (e *HostUnavailableError) HostDown() bool { return true }
+
 // DockerUnavailable faz o provisionamento tratar isto como "o servidor de ambientes está fora do ar".
 func (e *HostUnavailableError) DockerUnavailable() bool { return true }
 
@@ -102,6 +105,9 @@ type LostError struct{ HostID string }
 
 func (e *LostError) Error() string   { return "o host deste ambiente foi declarado perdido" }
 func (e *LostError) Is(t error) bool { return t == ErrHostLost }
+
+// HostDown: o host está perdido; o ambiente só continua desligado.
+func (e *LostError) HostDown() bool { return true }
 func (e *LostError) APIError() *apierr.Error {
 	return apierr.New(http.StatusConflict, "host.lost", nil)
 }

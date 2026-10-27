@@ -769,9 +769,9 @@ func (s *Service) start(ctx context.Context, orgID string, app *apps.App, ws *ap
 		// o host é escolhido na primeira ligação e depois é sempre o mesmo; a pasta de dados nasce nele
 		if err := s.Placer.Place(ctx, orgID, app.ID, int64(res.MemoryMB)<<20, int64(res.DiskMB)<<20, image); err != nil {
 			slog.Warn("não foi possível colocar o ambiente num host", "app", app.Name, "err", err)
-			if cerr := asCapacity(err); errors.Is(cerr, ErrCapacityFull) { // sem capacidade o ambiente só continua desligado
+			if soft := asSoftFailure(err); soft != nil { // sem capacidade ou com o host fora do ar, o ambiente só continua desligado
 				_ = s.Apps.SetWorkspaceRuntime(context.WithoutCancel(ctx), ws.ID, apps.StateStopped, "", "")
-				return cerr
+				return soft
 			}
 			return fail(err)
 		}
@@ -821,13 +821,18 @@ func (s *Service) placementStopped(ctx context.Context, appID string) {
 	}
 }
 
-// asCapacity traduz a falta de capacidade de hosts no erro de capacidade que a pessoa já conhece (sem nomes de servidor).
-func asCapacity(err error) error {
+// asSoftFailure reconhece as falhas de colocação em que o ambiente só continua desligado: a falta de capacidade (devolve o erro de
+// capacidade que a pessoa já conhece, sem nomes de servidor) e o host do ambiente fora do ar ou perdido. Outro erro: nil.
+func asSoftFailure(err error) error {
 	var nc interface{ NoCapacity() bool }
 	if errors.As(err, &nc) && nc.NoCapacity() {
 		return ErrCapacityFull
 	}
-	return err
+	var down interface{ HostDown() bool }
+	if errors.As(err, &down) && down.HostDown() {
+		return err
+	}
+	return nil
 }
 
 func clean(v string) string {
