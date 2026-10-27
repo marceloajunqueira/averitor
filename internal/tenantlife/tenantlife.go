@@ -28,6 +28,9 @@ type Env struct {
 	Resolver   *publications.Resolver
 	// DataDir é a pasta de dados; os diretórios dos apps ficam em <DataDir>/workspaces/<appId>.
 	DataDir string
+	// Remove (opcional) apaga a pasta, os backups e a colocação de um ambiente no host onde ele vive (spec 005). Um host fora do
+	// ar devolve erro e a remoção do tenant fica pendente (estado "removendo") até ele voltar; num host perdido não há o que apagar.
+	Remove func(ctx context.Context, appID string) error
 	// Seed semeia o que um tenant novo precisa (Receita padrão).
 	Seed func(ctx context.Context, tenantID string) error
 }
@@ -101,7 +104,7 @@ func (e *Env) eachPublished(ctx context.Context, tenantID string, fn func(contex
 
 // removeData apaga os diretórios dos apps do tenant; repositórios, apps publicados e conexões não são tocados.
 func (e *Env) removeData(ctx context.Context, tenantID string) error {
-	if e.Apps == nil || e.DataDir == "" {
+	if e.Apps == nil || (e.DataDir == "" && e.Remove == nil) {
 		return nil
 	}
 	list, err := e.Apps.List(ctx, tenantID)
@@ -110,6 +113,12 @@ func (e *Env) removeData(ctx context.Context, tenantID string) error {
 	}
 	for _, a := range list {
 		if a.ID == "" || a.ID != filepath.Base(a.ID) {
+			continue
+		}
+		if e.Remove != nil {
+			if err := e.Remove(ctx, a.ID); err != nil {
+				return fmt.Errorf("apagar os dados do app %s: %w", a.Name, err)
+			}
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(e.DataDir, "workspaces", a.ID)); err != nil {

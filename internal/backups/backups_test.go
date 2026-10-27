@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/averitor/averitor/internal/runtime/docker"
 )
 
 type fakeRuntime struct{ dir string }
@@ -18,6 +20,32 @@ func (f fakeRuntime) BackupDataDir(_ context.Context, appID, name string) error 
 	return os.WriteFile(filepath.Join(f.LocalBackupDir(appID), name), []byte("zip"), 0o600)
 }
 func (f fakeRuntime) RestoreDataDir(context.Context, string, string) error { return nil }
+func (f fakeRuntime) ListBackups(_ context.Context, appID string) ([]docker.BackupFile, error) {
+	entries, err := os.ReadDir(f.LocalBackupDir(appID))
+	if err != nil {
+		return nil, err
+	}
+	var out []docker.BackupFile
+	for _, e := range entries {
+		if fi, err := e.Info(); err == nil && !e.IsDir() {
+			out = append(out, docker.BackupFile{Name: e.Name(), Size: fi.Size(), ModTime: fi.ModTime()})
+		}
+	}
+	return out, nil
+}
+func (f fakeRuntime) StatBackup(_ context.Context, appID, name string) (docker.BackupFile, error) {
+	fi, err := os.Stat(filepath.Join(f.LocalBackupDir(appID), name))
+	if err != nil {
+		return docker.BackupFile{}, err
+	}
+	return docker.BackupFile{Name: name, Size: fi.Size(), ModTime: fi.ModTime()}, nil
+}
+func (f fakeRuntime) RemoveBackup(_ context.Context, appID, name string) error {
+	return os.Remove(filepath.Join(f.LocalBackupDir(appID), name))
+}
+func (f fakeRuntime) RemoveAllBackups(_ context.Context, appID string) error {
+	return os.RemoveAll(f.LocalBackupDir(appID))
+}
 
 func newSvc(t *testing.T, now time.Time) *Service {
 	t.Helper()
@@ -46,11 +74,11 @@ func TestCreateAndListNewestFirst(t *testing.T) {
 	if err != nil || b.Name != "20260711T030000Z-manual.tar.gz" || b.SizeBytes != 3 {
 		t.Fatalf("create = %+v %v", b, err)
 	}
-	list, err := s.list("app1")
+	list, err := s.list(context.Background(), "app1")
 	if err != nil || len(list) != 2 || list[0].Kind != KindManual || list[1].Kind != KindAuto {
 		t.Fatalf("list = %+v %v", list, err)
 	}
-	if empty, err := s.list("outro"); err != nil || len(empty) != 0 {
+	if empty, err := s.list(context.Background(), "outro"); err != nil || len(empty) != 0 {
 		t.Fatalf("sem pasta: %+v %v", empty, err)
 	}
 }
@@ -58,7 +86,7 @@ func TestCreateAndListNewestFirst(t *testing.T) {
 func TestPruneKeepsRecentAndTheNewest(t *testing.T) {
 	now := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 	s := newSvc(t, now)
-	dir := s.Runtime.LocalBackupDir("app1")
+	dir := s.Runtime.(fakeRuntime).LocalBackupDir("app1")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -67,18 +95,18 @@ func TestPruneKeepsRecentAndTheNewest(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.prune("app1", 7, now); err != nil {
+	if err := s.prune(context.Background(), "app1", 7, now); err != nil {
 		t.Fatal(err)
 	}
-	list, _ := s.list("app1")
+	list, _ := s.list(context.Background(), "app1")
 	if len(list) != 2 || list[0].Name != "20260720T030000Z-manual.tar.gz" || list[1].Name != "20260719T030000Z-auto.tar.gz" {
 		t.Fatalf("restaram: %+v", list)
 	}
 	// Se os backups novos pararem de sair, o último não é apagado mesmo vencido.
-	if err := s.prune("app1", 1, now.AddDate(0, 0, 60)); err != nil {
+	if err := s.prune(context.Background(), "app1", 1, now.AddDate(0, 0, 60)); err != nil {
 		t.Fatal(err)
 	}
-	list, _ = s.list("app1")
+	list, _ = s.list(context.Background(), "app1")
 	if len(list) != 1 || list[0].Name != "20260720T030000Z-manual.tar.gz" {
 		t.Fatalf("o mais recente deve ficar: %+v", list)
 	}
@@ -87,13 +115,13 @@ func TestPruneKeepsRecentAndTheNewest(t *testing.T) {
 func TestPruneRemovesStaleTmp(t *testing.T) {
 	now := time.Now()
 	s := newSvc(t, now)
-	dir := s.Runtime.LocalBackupDir("app1")
+	dir := s.Runtime.(fakeRuntime).LocalBackupDir("app1")
 	_ = os.MkdirAll(dir, 0o700)
 	old, fresh := filepath.Join(dir, ".a.tar.gz.tmp"), filepath.Join(dir, ".b.tar.gz.tmp")
 	_ = os.WriteFile(old, nil, 0o600)
 	_ = os.WriteFile(fresh, nil, 0o600)
 	_ = os.Chtimes(old, now.Add(-48*time.Hour), now.Add(-48*time.Hour))
-	if err := s.prune("app1", 7, now); err != nil {
+	if err := s.prune(context.Background(), "app1", 7, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {

@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -22,6 +21,7 @@ import (
 	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/runtime/docker"
 	"github.com/averitor/averitor/internal/settings"
 )
 
@@ -76,9 +76,13 @@ type Listing struct {
 
 // Runtime é a parte do cliente Docker que o serviço usa (docker.Client a implementa).
 type Runtime interface {
-	LocalBackupDir(appID string) string
 	BackupDataDir(ctx context.Context, appID, name string) error
 	RestoreDataDir(ctx context.Context, appID, name string) error
+	// ListBackups, StatBackup, RemoveBackup e RemoveAllBackups agem no host onde o ambiente vive (spec 005): os backups ficam nele.
+	ListBackups(ctx context.Context, appID string) ([]docker.BackupFile, error)
+	StatBackup(ctx context.Context, appID, name string) (docker.BackupFile, error)
+	RemoveBackup(ctx context.Context, appID, name string) error
+	RemoveAllBackups(ctx context.Context, appID string) error
 }
 
 // Stopper desliga o ambiente e roda fn com ele desligado e travado (workspaces.Service).
@@ -183,8 +187,8 @@ func parse(name string) (kind string, at time.Time, ok bool) {
 }
 
 // list devolve os backups do app, do mais novo ao mais velho; sem pasta ainda, a lista é vazia.
-func (s *Service) list(appID string) ([]Info, error) {
-	entries, err := os.ReadDir(s.Runtime.LocalBackupDir(appID))
+func (s *Service) list(ctx context.Context, appID string) ([]Info, error) {
+	files, err := s.Runtime.ListBackups(ctx, appID)
 	if errors.Is(err, os.ErrNotExist) {
 		return []Info{}, nil
 	}
@@ -192,16 +196,12 @@ func (s *Service) list(appID string) ([]Info, error) {
 		return nil, err
 	}
 	out := []Info{}
-	for _, e := range entries {
-		kind, at, ok := parse(e.Name())
-		if !ok || e.IsDir() {
+	for _, f := range files {
+		kind, at, ok := parse(f.Name)
+		if !ok {
 			continue
 		}
-		fi, err := e.Info()
-		if err != nil {
-			continue
-		}
-		out = append(out, Info{Name: e.Name(), Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: fi.Size()})
+		out = append(out, Info{Name: f.Name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: f.Size})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil
@@ -213,29 +213,25 @@ func (s *Service) create(ctx context.Context, appID, kind string) (*Info, error)
 	if err := s.Runtime.BackupDataDir(ctx, appID, name); err != nil {
 		return nil, err
 	}
-	fi, err := os.Stat(filepath.Join(s.Runtime.LocalBackupDir(appID), name))
+	fi, err := s.Runtime.StatBackup(ctx, appID, name)
 	if err != nil {
 		return nil, err
 	}
 	_, at, _ := parse(name)
-	return &Info{Name: name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: fi.Size()}, nil
+	return &Info{Name: name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: fi.Size}, nil
 }
 
 // prune apaga os backups com mais de days dias (e temporários esquecidos), mas nunca o mais recente: se os backups
 // novos estiverem falhando, o último bom não some.
-func (s *Service) prune(appID string, days int, now time.Time) error {
-	dir := s.Runtime.LocalBackupDir(appID)
-	if entries, err := os.ReadDir(dir); err == nil {
-		for _, e := range entries {
-			if !strings.HasSuffix(e.Name(), ".tmp") {
-				continue
-			}
-			if fi, err := e.Info(); err == nil && now.Sub(fi.ModTime()) > staleTmp {
-				_ = os.Remove(filepath.Join(dir, e.Name()))
+func (s *Service) prune(ctx context.Context, appID string, days int, now time.Time) error {
+	if files, err := s.Runtime.ListBackups(ctx, appID); err == nil {
+		for _, f := range files {
+			if strings.HasSuffix(f.Name, ".tmp") && now.Sub(f.ModTime) > staleTmp {
+				_ = s.Runtime.RemoveBackup(ctx, appID, f.Name)
 			}
 		}
 	}
-	list, err := s.list(appID)
+	list, err := s.list(ctx, appID)
 	if err != nil {
 		return err
 	}
@@ -248,7 +244,7 @@ func (s *Service) prune(appID string, days int, now time.Time) error {
 		if err != nil || !at.Before(cutoff) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(dir, b.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := s.Runtime.RemoveBackup(ctx, appID, b.Name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
@@ -261,7 +257,7 @@ func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, erro
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.list(app.ID)
+	list, err := s.list(ctx, app.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +309,7 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 	if _, _, ok := parse(name); !ok {
 		return ErrNotFound
 	}
-	if _, err := os.Stat(filepath.Join(s.Runtime.LocalBackupDir(app.ID), name)); err != nil {
+	if _, err := s.Runtime.StatBackup(ctx, app.ID, name); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return ErrNotFound
 		}
@@ -351,7 +347,7 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, appID, name string
 		return ErrBusy
 	}
 	defer s.end(app.ID)
-	if err := os.Remove(filepath.Join(s.Runtime.LocalBackupDir(app.ID), name)); err != nil {
+	if err := s.Runtime.RemoveBackup(ctx, app.ID, name); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return ErrNotFound
 		}
@@ -362,8 +358,8 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, appID, name string
 }
 
 // RemoveAll apaga todos os backups do app (usado quando o app é excluído).
-func (s *Service) RemoveAll(appID string) error {
-	return os.RemoveAll(s.Runtime.LocalBackupDir(appID))
+func (s *Service) RemoveAll(ctx context.Context, appID string) error {
+	return s.Runtime.RemoveAllBackups(ctx, appID)
 }
 
 // RunDaily é a tarefa do agendador (a cada hora): a partir da hora configurada, faz o backup automático dos apps que
@@ -422,6 +418,10 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 		err = s.dailyApp(ctx, app, st, now, due)
 		s.end(app.ID)
+		if hostDown(err) { // o host do ambiente não responde: pula este (o alerta é o de host indisponível) e retoma na rodada seguinte
+			s.log().Info("backup diário adiado: o host do ambiente não responde", "app", app.Name)
+			continue
+		}
 		if err != nil {
 			s.log().Error("backup diário falhou", "app", app.Name, "err", err)
 			s.alertFailed(ctx, app)
@@ -438,7 +438,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 
 func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Settings, now time.Time, due bool) error {
 	if due {
-		existing, err := s.list(app.ID)
+		existing, err := s.list(ctx, app.ID)
 		if err != nil {
 			return err
 		}
@@ -448,7 +448,7 @@ func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Sett
 			}
 		}
 	}
-	return s.prune(app.ID, st.BackupRetentionDays, now)
+	return s.prune(ctx, app.ID, st.BackupRetentionDays, now)
 }
 
 // hasAutoOn diz se já há backup automático no dia de now (no fuso de now).
@@ -468,4 +468,10 @@ func hasAutoOn(list []Info, now time.Time) bool {
 		}
 	}
 	return false
+}
+
+// hostDown diz se o erro é de um host de ambientes fora do ar ou perdido (spec 005).
+func hostDown(err error) bool {
+	var down interface{ HostDown() bool }
+	return errors.As(err, &down) && down.HostDown()
 }

@@ -278,14 +278,14 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	wsSvc.GateReady = true
 	wsSvc.HostMemory = metrics.ReadHostMemory
 	appsAPI.DisplayState = wsSvc.DisplayState
-	backupSvc := &backups.Service{Runtime: dockerClient, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
+	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
 			go func() { _ = syncer.SyncArea(context.WithoutCancel(ctx), orgID, areaID) }()
 		}}
-	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, dockerClient, backupSvc}, Queue: queue, Alerts: alertSvc}
+	deleter := &apps.Deleter{Apps: appRepo, Recipes: recipeRepo, Repos: registry, Publisher: registry, Audit: auditRec, Workspace: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer}, Queue: queue, Alerts: alertSvc}
 	organizeAPI := &api.OrganizeAPI{Areas: areaSvc, Mover: mover, Deleter: deleter}
 	areaSvc.OnMembersChanged = func(ctx context.Context, orgID, areaID string) {
 		go func() {
@@ -549,7 +549,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}
-		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir,
+		opts := centralOptions{Support: support, Hooks: (&tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer}.RemoveDataDir,
 			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}).Hooks()}
 		if accessAPI.Enabled() {
 			opts.Gateway = accessAPI
@@ -642,9 +642,12 @@ func serve(ctx context.Context, log *slog.Logger) error {
 
 // workspaceRemover junta o desligamento (serviço de ambientes) e a remoção do diretório (cliente Docker).
 type workspaceRemover struct {
-	svc     *workspaces.Service
-	rt      *docker.Client
+	svc *workspaces.Service
+	rt  interface {
+		RemoveDataDir(ctx context.Context, appID string) error
+	}
 	backups *backups.Service
+	placer  *wshosts.Placer
 }
 
 func (w workspaceRemover) Stop(ctx context.Context, orgID, actorID, appID, reason string) error {
@@ -655,7 +658,10 @@ func (w workspaceRemover) RemoveDataDir(ctx context.Context, appID string) error
 	if err := w.rt.RemoveDataDir(ctx, appID); err != nil {
 		return err
 	}
-	return w.backups.RemoveAll(appID)
+	if err := w.backups.RemoveAll(ctx, appID); err != nil {
+		return err
+	}
+	return w.placer.Forget(ctx, appID) // a colocação some junto com a pasta
 }
 
 // localProbe pede /healthz ao próprio servidor pelo endereço local: se falhar enquanto o resto responde, o travamento

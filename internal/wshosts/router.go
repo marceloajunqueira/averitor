@@ -225,8 +225,13 @@ func (r *Router) DiskUsage(ctx context.Context, appID string) (int64, error) {
 	return rt.DiskUsage(ctx, appID)
 }
 
+// RemoveDataDir apaga a pasta do ambiente no host dele; num host perdido não há o que apagar (FR-023).
 func (r *Router) RemoveDataDir(ctx context.Context, appID string) error {
 	rt, err := r.forApp(ctx, appID)
+	var lost *LostError
+	if errors.As(err, &lost) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -423,4 +428,59 @@ func (r *Router) PortOpen(ctx context.Context, addr string) bool {
 	}
 	_ = c.Close()
 	return true
+}
+
+// ---------- backups: sempre no host onde o ambiente vive ----------
+
+func (r *Router) BackupDataDir(ctx context.Context, appID, name string) error {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	return rt.BackupDataDir(ctx, appID, name)
+}
+
+func (r *Router) RestoreDataDir(ctx context.Context, appID, name string) error {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	return rt.RestoreDataDir(ctx, appID, name)
+}
+
+func (r *Router) ListBackups(ctx context.Context, appID string) ([]docker.BackupFile, error) {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	return rt.ListBackups(ctx, appID)
+}
+
+func (r *Router) StatBackup(ctx context.Context, appID, name string) (docker.BackupFile, error) {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return docker.BackupFile{}, err
+	}
+	return rt.StatBackup(ctx, appID, name)
+}
+
+func (r *Router) RemoveBackup(ctx context.Context, appID, name string) error {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	return rt.RemoveBackup(ctx, appID, name)
+}
+
+// RemoveAllBackups apaga os backups do app no host dele; num host perdido não há o que apagar (FR-023).
+func (r *Router) RemoveAllBackups(ctx context.Context, appID string) error {
+	rt, err := r.forApp(ctx, appID)
+	var lost *LostError
+	if errors.As(err, &lost) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return rt.RemoveAllBackups(ctx, appID)
 }
