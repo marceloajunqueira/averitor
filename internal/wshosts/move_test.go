@@ -107,7 +107,8 @@ func TestMovingCopiesVerifiesSwitchesTheHostAndOnlyDeletesTheOldCopyAfterConfirm
 	e := newMoveEnv(t)
 	ctx := context.Background()
 	mv, err := e.svc.Start(ctx, "ana@acme.com", app, e.b.ID)
-	if err != nil || mv.State != wshosts.MoveCopying {
+	// a cópia roda em segundo plano e, com o Docker falso, pode terminar antes de Start devolver a leitura
+	if err != nil || (mv.State != wshosts.MoveCopying && mv.State != wshosts.MoveVerifying && mv.State != wshosts.MoveAwaitingCleanup) {
 		t.Fatalf("Start = %+v %v", mv, err)
 	}
 	done := e.wait(wshosts.MoveAwaitingCleanup)
