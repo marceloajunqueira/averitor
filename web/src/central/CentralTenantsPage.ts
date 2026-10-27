@@ -2,10 +2,15 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
 import { hostsApi, type HostView } from '../api/hosts';
+import { cores, size } from '../components/format';
+import { quotaCell } from '../components/quota-cell';
 import { emptyQuota, parseQuota, quotaFields, type QuotaForm } from '../components/quota-fields';
+import { meterStyles } from '../components/meter';
 import { pageStyles, tableStyles, textField, dialog, filterSelect, selectField } from '../components/ui';
 import { t } from '../i18n';
 import { centralApi, tenantStates, type InviteRow, type TenantRow } from './api';
+
+type Sort = 'name' | 'memory' | 'cpu' | 'disk';
 
 /** Lista de tenants da central, com filtros e o cadastro de um tenant novo (nome, endereço, empresa e admins). */
 @customElement('central-tenants-page')
@@ -13,6 +18,7 @@ export class CentralTenantsPage extends LitElement {
   static override styles = [
     pageStyles,
     tableStyles,
+    meterStyles,
     css`
       .invite {
         display: grid;
@@ -28,6 +34,7 @@ export class CentralTenantsPage extends LitElement {
   @state() private items: TenantRow[] = [];
   @state() private state = '';
   @state() private q = '';
+  @state() private sort: Sort = 'name';
   @state() private loading = true;
   @state() private error = '';
   @state() private creating = false;
@@ -45,7 +52,7 @@ export class CentralTenantsPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.items = (await centralApi.tenants(this.state, this.q)).items;
+      this.items = (await centralApi.tenants(this.state, this.q, this.sort)).items;
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -186,6 +193,15 @@ export class CentralTenantsPage extends LitElement {
             void this.load();
           },
         )}
+        ${filterSelect(
+          t('central.ops.sort'),
+          this.sort,
+          (['name', 'memory', 'cpu', 'disk'] as Sort[]).map((k): [string, string] => [k, t(`central.tenants.sort.${k}`)]),
+          (v) => {
+            this.sort = v as Sort;
+            void this.load();
+          },
+        )}
         <span class="grow"></span>
         <md-filled-button @click=${() => this.startCreate()}>${t('central.tenants.new')}</md-filled-button>
       </div>
@@ -201,6 +217,12 @@ export class CentralTenantsPage extends LitElement {
                     <th>${t('central.tenants.name')}</th>
                     <th>${t('central.tenants.host')}</th>
                     <th>${t('central.tenants.state')}</th>
+                    <th>${t('central.ops.server')}</th>
+                    <th>${t('central.ops.mem')}</th>
+                    <th>${t('central.ops.cpu')}</th>
+                    <th>${t('central.ops.disk')}</th>
+                    <th>${t('quota.limit.running')}</th>
+                    <th>${t('quota.limit.created')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -209,6 +231,14 @@ export class CentralTenantsPage extends LitElement {
                       <td><a href=${`#/tenants/${encodeURIComponent(x.id)}`} @click=${() => this.open(x.id)}>${x.name}</a></td>
                       <td>${x.host}</td>
                       <td><span class="chip ${x.state === 'active' ? '' : 'warn'}">${t(`central.state.${x.state}`)}</span></td>
+                      <td>${x.hostId === 'local' ? t('hosts.local') : (x.hostName ?? '')}${x.move ? html` <span class="chip busy">${t(`central.server.state.${x.move.state}`, { n: 0 })}</span>` : nothing}</td>
+                      ${x.usage
+                        ? html`<td>${quotaCell(t('central.ops.mem'), x.usage.memory, size)}</td>
+                            <td>${quotaCell(t('central.ops.cpu'), x.usage.cpu, cores)}</td>
+                            <td>${x.usage.measuredAt ? quotaCell(t('central.ops.disk'), x.usage.disk, size) : html`<span class="muted">${t('quota.measuring_short')}</span>`}</td>
+                            <td>${quotaCell(t('quota.limit.running'), x.usage.running, String)}</td>
+                            <td>${quotaCell(t('quota.limit.created'), x.usage.created, String)}</td>`
+                        : html`<td colspan="5"></td>`}
                     </tr>`,
                   )}
                 </tbody>

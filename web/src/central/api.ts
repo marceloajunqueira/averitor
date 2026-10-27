@@ -30,6 +30,8 @@ export interface TenantRow {
   hostName?: string;
   /** Movimentação de servidor ativa, quando há. */
   move?: { id: string; state: MoveState; bytesCopied: number; bytesTotal: number };
+  /** Consumo e cota (só na lista da central, no multi-tenant). */
+  usage?: QuotaUsage;
 }
 
 /** Cota do tenant: cada campo vazio (nulo) é sem limite. Memória e disco em MB, CPU em milésimos de núcleo. */
@@ -242,8 +244,8 @@ export const centralApi = {
   setup: (token: string) => post<void>('/central/auth/setup', { token }),
   logout: () => post<void>('/central/auth/logout'),
 
-  tenants: (state = '', q = '') =>
-    get<{ items: TenantRow[]; total: number }>(`${base}/tenants?state=${enc(state)}&q=${enc(q)}`),
+  tenants: (state = '', q = '', sort: 'name' | 'memory' | 'cpu' | 'disk' = 'name') =>
+    get<{ items: TenantRow[]; total: number }>(`${base}/tenants?state=${enc(state)}&q=${enc(q)}&sort=${sort}`),
   createTenant: (body: { name: string; slug: string; company: Company; adminEmails: string[]; hostId?: string; limits?: QuotaLimits }) =>
     post<{ tenant: TenantRow; invites: InviteRow[] }>(`${base}/tenants`, body),
   tenant: (id: string) => get<TenantDetail>(`${base}/tenants/${enc(id)}`),

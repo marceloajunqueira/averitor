@@ -1,8 +1,9 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage } from '../api/client';
-import { cores, ofLimit, size } from '../components/format';
+import { cores, size } from '../components/format';
 import { meter, meterStyles } from '../components/meter';
+import { quotaCell } from '../components/quota-cell';
 import { dialog, filterSelect, pageStyles, tableStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import {
@@ -13,7 +14,6 @@ import {
   type OpsTenant,
   type OpsUsage,
   type PlatformEnv,
-  type QuotaItem,
 } from './api';
 
 const DEFAULT_REFRESH_S = 30;
@@ -257,16 +257,6 @@ export class CentralOperationsPage extends LitElement {
     </section>`;
   }
 
-  private cell(label: string, it: QuotaItem, fmt: (n: number) => string): TemplateResult {
-    const limit = it.limit == null ? null : fmt(it.limit);
-    return meter({
-      label,
-      text: ofLimit(fmt(it.used), limit),
-      fraction: it.limit == null || it.limit <= 0 ? undefined : it.used / it.limit,
-      showState: true,
-    });
-  }
-
   private renderEnvs(tn: OpsTenant) {
     const list = this.envs[tn.id];
     const cols = 7;
@@ -313,10 +303,10 @@ export class CentralOperationsPage extends LitElement {
             return html`<tr>
                 <td><a href=${`#/tenants/${encodeURIComponent(tn.id)}`}>${tn.name}</a></td>
                 <td>${tn.hostId === 'local' ? t('hosts.local') : tn.hostName}</td>
-                <td>${this.cell(t('central.ops.mem'), u.memory, size)}</td>
-                <td>${this.cell(t('central.ops.cpu'), u.cpu, cores)}</td>
-                <td>${this.cell(t('central.ops.disk'), u.disk, size)}</td>
-                <td>${this.cell(t('quota.limit.running'), u.running, String)}</td>
+                <td>${quotaCell(t('central.ops.mem'), u.memory, size)}</td>
+                <td>${quotaCell(t('central.ops.cpu'), u.cpu, cores)}</td>
+                <td>${quotaCell(t('central.ops.disk'), u.disk, size)}</td>
+                <td>${quotaCell(t('quota.limit.running'), u.running, String)}</td>
                 <td class="actions">
                   <md-text-button aria-expanded=${open ? 'true' : 'false'} @click=${() => this.toggle(tn.id)}
                     >${t(open ? 'central.ops.hide_envs' : 'central.ops.show_envs')}</md-text-button

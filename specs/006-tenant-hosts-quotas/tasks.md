@@ -171,14 +171,14 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 
 ### Tests for User Story 4 (escrever primeiro; devem falhar)
 
-- [ ] T065 [P] [US4] Test: `internal/platform/tenantview_test.go` — a leitura da lista junta `tenants`, `tenant_hosts`, `tenant_usage`, `tenant_limits`, reservado de `host_placements`, nome do servidor e movimentação ativa **em um número fixo de consultas** (não cresce com o número de tenants: 5 e 50 tenants usam o mesmo número); ordenação por `memory`, `cpu` e `disk`; "medindo" (`measuredAt` vazio) quando não há linha de uso
-- [ ] T066 [P] [US4] Test: e2e `tests/e2e/central_tenants_meters.spec.ts` — três tenants (sem cota, a 85%, acima do limite) com valores e texto de estado corretos, "sem limite", "medindo", ordenação por consumo, ausência de nome de servidor fora da central; teste de acessibilidade (axe) da lista
+- [X] T065 [P] [US4] Test: `internal/platform/tenantview_test.go` — a leitura da lista junta `tenants`, `tenant_hosts`, `tenant_usage`, `tenant_limits`, reservado de `host_placements`, nome do servidor e movimentação ativa **em um número fixo de consultas** (não cresce com o número de tenants: 5 e 50 tenants usam o mesmo número); ordenação por `memory`, `cpu` e `disk`; "medindo" (`measuredAt` vazio) quando não há linha de uso
+- [X] T066 [P] [US4] Test: e2e `tests/e2e/central_tenants_meters.spec.ts` — três tenants (sem cota, a 85%, acima do limite) com valores e texto de estado corretos, "sem limite", "medindo", ordenação por consumo, ausência de nome de servidor fora da central; teste de acessibilidade (axe) da lista
 
 ### Implementation for User Story 4
 
-- [ ] T067 [US4] `internal/platform/tenantview.go` (`TenantRows(ctx, filter, sort)` sobre `tenantlimits.Store.Views` e as tabelas da T004) e `internal/api/central_tenants_handlers.go` (`list` devolve `usage`, `hostId`, `hostName`, `move` e aceita `sort=name|memory|cpu|disk`); a T065 passa
-- [ ] T068 [US4] `web/src/central/CentralTenantsPage.ts`: colunas de memória, CPU e disco com o medidor da T011 (proporção da cota e estado em texto; valor e "sem limite" sem cota; "medindo" sem dado), ambientes ligados/criados, servidor e ordenação por consumo; sem consulta por tenant (uma chamada à lista); `web/src/central/api.ts` com os tipos; a T066 passa
-- [ ] T069 [US4] Textos da lista (rótulos dos medidores, estados "acima do limite", "perto do limite", "medindo", "sem limite") nos dois catálogos; `npm run i18n-lint` verde
+- [X] T067 [US4] `internal/platform/tenantview.go` (`TenantRows(ctx, filter, sort)` sobre `tenantlimits.Store.Views` e as tabelas da T004) e `internal/api/central_tenants_handlers.go` (`list` devolve `usage`, `hostId`, `hostName`, `move` e aceita `sort=name|memory|cpu|disk`); a T065 passa
+- [X] T068 [US4] `web/src/central/CentralTenantsPage.ts`: colunas de memória, CPU e disco com o medidor da T011 (proporção da cota e estado em texto; valor e "sem limite" sem cota; "medindo" sem dado), ambientes ligados/criados, servidor e ordenação por consumo; sem consulta por tenant (uma chamada à lista); `web/src/central/api.ts` com os tipos; a T066 passa
+- [X] T069 [US4] Textos da lista (rótulos dos medidores, estados "acima do limite", "perto do limite", "medindo", "sem limite") nos dois catálogos; `npm run i18n-lint` verde
 
 **Checkpoint**: US4 funciona sobre o uso agregado (a cota da US2 só afeta a proporção exibida).
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -102,6 +103,14 @@ func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	usage := map[string]*tenantlimits.View{}
+	if c.Limits != nil { // uma leitura agregada para a página inteira, nunca uma consulta por tenant
+		if usage, err = c.Limits.Views(r.Context()); err != nil {
+			apierr.Write(w, err)
+			return
+		}
+	}
+	sortTenants(items, usage, r.URL.Query().Get("sort"))
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	const size = 50
 	total := len(items)
@@ -113,6 +122,12 @@ func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
 	out := make([]tenantItem, len(items))
 	for i, t := range items {
 		out[i].Tenant = t
+		if c.Limits != nil {
+			out[i].Usage = usage[t.ID]
+			if out[i].Usage == nil {
+				out[i].Usage = &tenantlimits.View{}
+			}
+		}
 	}
 	c.attachMoves(r, out)
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{"items": out, "total": total})
@@ -121,7 +136,31 @@ func (c *CentralTenants) list(w http.ResponseWriter, r *http.Request) {
 // tenantItem é um tenant da lista da central, com a movimentação de servidor ativa quando há.
 type tenantItem struct {
 	platform.Tenant
-	Move *moveBrief `json:"move,omitempty"`
+	Move  *moveBrief         `json:"move,omitempty"`
+	Usage *tenantlimits.View `json:"usage,omitempty"`
+}
+
+// sortTenants ordena a lista: por nome (padrão) ou pelo maior consumo de memória reservada, CPU reservada ou disco medido.
+func sortTenants(items []platform.Tenant, usage map[string]*tenantlimits.View, by string) {
+	key := func(t platform.Tenant) int64 {
+		u := usage[t.ID]
+		if u == nil {
+			return 0
+		}
+		switch by {
+		case "memory":
+			return u.Memory.Used
+		case "cpu":
+			return u.CPU.Used
+		}
+		return u.Disk.Used
+	}
+	switch by {
+	case "memory", "cpu", "disk":
+		sort.SliceStable(items, func(i, j int) bool { return key(items[i]) > key(items[j]) })
+	default:
+		sort.SliceStable(items, func(i, j int) bool { return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name) })
+	}
 }
 
 type moveBrief struct {

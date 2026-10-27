@@ -33,7 +33,7 @@ export function quotaView(t: FakeTenant) {
   const view = {
     hasLimits: Object.values(l).some((v) => v != null), limits: l,
     memory: item(u.memory, l.memoryMb == null ? null : l.memoryMb * 1024 ** 2), cpu: item(u.cpu, l.cpuMillis), disk: item(u.disk, l.diskMb == null ? null : l.diskMb * 1024 ** 2),
-    running: item(u.running, l.maxRunning), created: item(u.created, l.maxCreated), real: { memBytes: GB, cpuMillis: 500 }, overLimit: false, measuredAt: "2026-10-27T14:00:00Z",
+    running: item(u.running, l.maxRunning), created: item(u.created, l.maxCreated), real: { memBytes: GB, cpuMillis: 500 }, overLimit: false, measuredAt: t.used ? "2026-10-27T14:00:00Z" : "",
   };
   view.overLimit = [view.memory, view.cpu, view.disk, view.running, view.created].some((i) => i.band === 100);
   return view;
@@ -173,7 +173,7 @@ export class FakeCentral {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const st = url.searchParams.get("state") ?? "";
       const items = this.tenants.filter((t) => (!st || t.state === st) && (!q || t.name.toLowerCase().includes(q) || t.slug.includes(q)));
-      return json({ items: items.map((t) => ({ ...t, move: t.move && ["queued", "stopping", "copying"].includes(t.move.state) ? t.move : undefined })), total: items.length });
+      return json({ items: items.map((t) => ({ ...t, usage: quotaView(t), move: t.move && ["queued", "stopping", "copying"].includes(t.move.state) ? t.move : undefined })), total: items.length });
     }
     const m = path.match(/^\/api\/v1\/central\/tenants\/([^/]+)(?:\/(.+))?$/);
     if (m) {

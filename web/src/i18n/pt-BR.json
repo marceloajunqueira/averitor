@@ -1489,5 +1489,10 @@
   "central.ops.sort.tenant": "Nome do tenant",
   "central.ops.sort.mem": "Maior memória",
   "central.ops.sort.cpu": "Maior CPU",
-  "central.ops.sort.disk": "Maior disco"
+  "central.ops.sort.disk": "Maior disco",
+  "quota.measuring_short": "medindo…",
+  "central.tenants.sort.name": "Nome",
+  "central.tenants.sort.memory": "Maior memória",
+  "central.tenants.sort.cpu": "Maior CPU",
+  "central.tenants.sort.disk": "Maior disco"
 }

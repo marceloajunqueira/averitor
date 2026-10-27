@@ -1489,5 +1489,10 @@
   "central.ops.sort.tenant": "Tenant name",
   "central.ops.sort.mem": "Most memory",
   "central.ops.sort.cpu": "Most CPU",
-  "central.ops.sort.disk": "Most disk"
+  "central.ops.sort.disk": "Most disk",
+  "quota.measuring_short": "measuring…",
+  "central.tenants.sort.name": "Name",
+  "central.tenants.sort.memory": "Most memory",
+  "central.tenants.sort.cpu": "Most CPU",
+  "central.tenants.sort.disk": "Most disk"
 }
