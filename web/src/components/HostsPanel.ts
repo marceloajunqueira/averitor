@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage } from '../api/client';
-import { hostsApi, type HostView, type InstallInfo, type PlatformAlert, type TestResult } from '../api/hosts';
+import { hostsApi, type HostEnvironment, type HostView, type InstallInfo, type PlatformAlert, type TestResult } from '../api/hosts';
 import { t } from '../i18n';
 import { icon } from './icons';
 import { dialog, pageStyles, tableStyles, textField } from './ui';
@@ -95,6 +95,8 @@ export class HostsPanel extends LitElement {
   @state() private testing: { host: HostView; result: TestResult } | null = null;
   @state() private editing: { host: HostView; mem: string; disk: string } | null = null;
   @state() private removing: HostView | null = null;
+  @state() private envs: { host: HostView; items: HostEnvironment[]; target: Record<string, string> } | null = null;
+  private envTimer: number | undefined;
   @state() private losing: { host: HostView; confirm: string; reason: string } | null = null;
   private timer: number | undefined;
 
@@ -106,6 +108,7 @@ export class HostsPanel extends LitElement {
 
   override disconnectedCallback(): void {
     window.clearInterval(this.timer);
+    window.clearInterval(this.envTimer);
     super.disconnectedCallback();
   }
 
@@ -201,6 +204,44 @@ export class HostsPanel extends LitElement {
     });
   }
 
+  private async openEnvs(h: HostView): Promise<void> {
+    await this.run(`envs:${h.id}`, async () => {
+      this.envs = { host: h, items: (await hostsApi.environments(h.id)).environments, target: {} };
+    });
+    window.clearInterval(this.envTimer);
+    this.envTimer = window.setInterval(() => void this.refreshEnvs(), 2000);
+  }
+
+  private async refreshEnvs(): Promise<void> {
+    const cur = this.envs;
+    if (!cur) return;
+    try {
+      this.envs = { ...cur, items: (await hostsApi.environments(cur.host.id)).environments };
+    } catch {
+      /* a próxima volta tenta de novo */
+    }
+  }
+
+  private closeEnvs(): void {
+    window.clearInterval(this.envTimer);
+    this.envs = null;
+  }
+
+  private async moveEnv(e: HostEnvironment, to: string): Promise<void> {
+    await this.run(`move:${e.appId}`, async () => {
+      await hostsApi.startMove(e.appId, to);
+    });
+    await this.refreshEnvs();
+  }
+
+  private async envAction(e: HostEnvironment, what: 'confirm' | 'cancel'): Promise<void> {
+    await this.run(`move:${e.appId}`, async () => {
+      if (what === 'confirm') await hostsApi.confirmMove(e.appId);
+      else await hostsApi.cancelMove(e.appId);
+    });
+    await this.refreshEnvs();
+  }
+
   private async readAlert(a: PlatformAlert): Promise<void> {
     await this.run(`alert:${a.id}`, () => hostsApi.readAlert(a.id));
   }
@@ -238,6 +279,7 @@ export class HostsPanel extends LitElement {
       ${h.rawState === 'draining' ? btn(t('hosts.activate'), () => void this.setState(h, 'available'), `state:${h.id}`) : nothing}
       ${h.kind === 'remote' && h.rawState === 'available' ? btn(t('hosts.drain'), () => void this.setState(h, 'draining'), `state:${h.id}`) : nothing}
       ${btn(t('hosts.limits'), () => (this.editing = { host: h, mem: String(h.memory.limitPct), disk: String(h.disk.limitPct) }), 'edit')}
+      ${h.environments > 0 ? btn(t('hosts.envs_open'), () => void this.openEnvs(h), `envs:${h.id}`) : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.credentials'), () => void this.rotate(h), `cred:${h.id}`) : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.remove'), () => (this.removing = h), 'remove') : nothing}
       ${h.kind === 'remote' ? btn(t('hosts.lost'), () => (this.losing = { host: h, confirm: '', reason: '' }), 'lost') : nothing}
@@ -325,6 +367,60 @@ export class HostsPanel extends LitElement {
     );
   }
 
+  private moveText(e: HostEnvironment): string {
+    const m = e.move;
+    if (!m) return '';
+    const pct = m.bytes > 0 ? Math.min(100, Math.round((m.copiedBytes * 100) / m.bytes)) : 0;
+    switch (m.state) {
+      case 'copying':
+      case 'verifying':
+        return t('hosts.move.copying', { pct });
+      case 'awaiting_cleanup':
+        return t('hosts.move.awaiting');
+      case 'failed':
+        return t('hosts.move.failed', { reason: m.error ?? '' });
+      default:
+        return t(`hosts.move.${m.state}`);
+    }
+  }
+
+  private renderEnvs() {
+    const cur = this.envs!;
+    const dests = this.hosts.filter((x) => x.id !== cur.host.id && x.acceptsNew);
+    return dialog(
+      t('hosts.envs_title', { name: cur.host.kind === 'local' ? t('hosts.local') : cur.host.name }),
+      html`<p class="hint">${t('hosts.envs_hint')}</p>
+        <ul class="checks">
+          ${cur.items.map((e) => {
+            const active = e.move && (e.move.state === 'copying' || e.move.state === 'verifying');
+            const target = cur.target[e.appId] ?? '';
+            return html`<li>
+              <strong>${e.appName || e.appId}</strong>
+              <span class="muted">${e.tenantName ?? ''}</span>
+              <span class="chip ${e.running ? 'ok' : 'idle'}">${e.running ? t('workspace.state.running') : t('workspace.state.stopped')}</span>
+              ${this.moveText(e) ? html`<span class="muted" role="status">${this.moveText(e)}</span>` : nothing}
+              ${active
+                ? html`<md-text-button @click=${() => void this.envAction(e, 'cancel')}>${t('common.cancel')}</md-text-button>`
+                : e.move?.state === 'awaiting_cleanup'
+                  ? html`<md-text-button @click=${() => void this.envAction(e, 'confirm')}>${t('hosts.move.confirm')}</md-text-button>`
+                  : html`<select
+                        class="filter"
+                        aria-label=${t('hosts.move.to', { name: e.appName || e.appId })}
+                        .value=${target}
+                        @change=${(ev: Event) => (cur.target = { ...cur.target, [e.appId]: (ev.target as HTMLSelectElement).value })}
+                      >
+                        <option value="">${t('hosts.move.choose')}</option>
+                        ${dests.map((d) => html`<option value=${d.id}>${d.kind === 'local' ? t('hosts.local') : d.name}</option>`)}
+                      </select>
+                      <md-text-button ?disabled=${!target || e.running} @click=${() => void this.moveEnv(e, target)}>${t('hosts.move.action')}</md-text-button>`}
+            </li>`;
+          })}
+        </ul>`,
+      html`<md-filled-button @click=${() => this.closeEnvs()}>${t('common.close')}</md-filled-button>`,
+      () => this.closeEnvs(),
+    );
+  }
+
   private renderLost() {
     const l = this.losing!;
     return dialog(
@@ -404,7 +500,7 @@ export class HostsPanel extends LitElement {
           </div>`}
       ${this.adding ? this.renderAdd() : nothing} ${this.install ? this.renderInstall() : nothing}
       ${this.testing ? this.renderTest() : nothing} ${this.editing ? this.renderEdit() : nothing}
-      ${this.removing ? this.renderRemove() : nothing} ${this.losing ? this.renderLost() : nothing}
+      ${this.removing ? this.renderRemove() : nothing} ${this.losing ? this.renderLost() : nothing} ${this.envs ? this.renderEnvs() : nothing}
     `;
   }
 }

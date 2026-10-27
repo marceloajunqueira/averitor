@@ -1344,5 +1344,19 @@
   "hosts.lost_title": "Declare {name} as lost?",
   "hosts.lost_hint": "Use only if the server will not be recovered. There is no way back: its workspaces become \"lost\" and can be recreated empty on another server from Git. What was not pushed to Git is lost.",
   "hosts.lost_confirm": "Type the server name to confirm",
-  "hosts.lost_reason": "Reason"
+  "hosts.lost_reason": "Reason",
+  "hosts.envs_open": "Workspaces",
+  "hosts.envs_title": "Workspaces on {name}",
+  "hosts.envs_hint": "Only a stopped workspace can be moved. The copy is verified (files and size) before the workspace moves to the new server; the old copy is only deleted when you confirm.",
+  "hosts.move.choose": "Move to…",
+  "hosts.move.to": "Destination server for {name}",
+  "hosts.move.action": "Move",
+  "hosts.move.copying": "Copying… {pct}%",
+  "hosts.move.awaiting": "Copied and verified. The old copy still exists.",
+  "hosts.move.confirm": "Delete the old copy",
+  "hosts.move.failed": "The copy failed and the workspace stays where it was. {reason}",
+  "hosts.move.canceled": "Canceled; the workspace stays where it was.",
+  "hosts.move.done": "Done.",
+  "error.host.move_refused": "It can't be moved now: {reason}.",
+  "error.host.move_not_found": "No move found."
 }

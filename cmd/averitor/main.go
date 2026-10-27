@@ -527,9 +527,21 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Proxy:    editorProxy,
 		Terminal: terminal,
 	}
+	moves := &wshosts.MoveService{Store: hosts.Store, Router: hosts.Router, Ctx: ctx, Log: log, Env: hostMoveEnv{apps: appRepo, backups: backupSvc}}
+	if err := moves.Recover(ctx); err != nil {
+		log.Warn("não foi possível recuperar os movimentos de ambientes interrompidos", "err", err)
+	}
 	hostsAPI := &api.HostsAPI{
 		Svc:   &wshosts.Service{Store: hosts.Store, Router: hosts.Router, Sealer: rt.Keyring.Platform(), AIUpstream: cfg.AIProxyPublicURL},
-		Audit: &platform.Audit{DB: rt.Plat}, Alerts: hosts.Alerts,
+		Audit: &platform.Audit{DB: rt.Plat}, Alerts: hosts.Alerts, Moves: moves,
+		Names: func(ctx context.Context, tenantID, appID string) (string, string) {
+			var tn string
+			_ = rt.Plat.Read.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, tenantID).Scan(&tn)
+			if app, err := appRepo.Get(orgctx.With(ctx, tenantID), tenantID, appID); err == nil {
+				return app.Name, tn
+			}
+			return "", tn
+		},
 	}
 	var handler http.Handler
 	if !multi { // no multi-tenant os hosts ficam só na central
@@ -765,3 +777,19 @@ func listTenants(ctx context.Context, rt *platform.Runtime) ([]api.PlatformTenan
 	}
 	return out, rows.Err()
 }
+
+// hostMoveEnv responde ao movimento de ambientes o que depende do ambiente em si: se está desligado e se há backup em andamento.
+type hostMoveEnv struct {
+	apps    *apps.Repo
+	backups *backups.Service
+}
+
+func (h hostMoveEnv) Stopped(ctx context.Context, tenantID, appID string) (bool, error) {
+	ws, err := h.apps.WorkspaceByApp(orgctx.With(ctx, tenantID), appID)
+	if err != nil {
+		return false, err
+	}
+	return ws.State == apps.StateStopped, nil
+}
+
+func (h hostMoveEnv) BackupBusy(appID string) bool { return h.backups.Busy(appID) }

@@ -63,7 +63,7 @@ func newHostsEnv(t *testing.T, guard func(http.Handler) http.Handler) *hostsEnv 
 	}
 	svc := &wshosts.Service{Store: store, Router: router, Sealer: box, AIUpstream: "https://ai.example.com"}
 	audit := &platform.Audit{DB: plat}
-	a := &api.HostsAPI{Svc: svc, Audit: audit, Alerts: &platform.Alerts{DB: plat}}
+	a := &api.HostsAPI{Svc: svc, Audit: audit, Alerts: &platform.Alerts{DB: plat}, Moves: &wshosts.MoveService{Store: store, Router: router, Ctx: ctx}}
 	if guard == nil {
 		guard = func(h http.Handler) http.Handler { return h }
 	}
@@ -312,5 +312,31 @@ func TestHostsAPIDeclaringAHostLostNeedsTheNameAndAReason(t *testing.T) {
 	rows, _ := e.audit.List(context.Background(), platform.AuditQuery{Action: "host.lost", Limit: 5})
 	if len(rows) != 1 || rows[0].Reason != "servidor apagado" {
 		t.Fatalf("auditoria = %+v", rows)
+	}
+}
+
+func TestHostsAPIMoveIsRefusedWithAReasonAndListsEnvironments(t *testing.T) {
+	e := newHostsEnv(t, nil)
+	_, out := e.call("POST", "/api/v1/platform/hosts", map[string]any{"name": "vps-1", "address": "https://v.example.com"})
+	id := out["host"].(map[string]any)["id"].(string)
+	// ambiente sem pasta em nenhum servidor
+	rr, body := e.call("POST", "/api/v1/platform/environments/app00001a/move", map[string]any{"toHost": id})
+	if rr.Code != http.StatusConflict || body["error"].(map[string]any)["code"] != "host.move_refused" {
+		t.Fatalf("mover ambiente sem pasta = %d %s", rr.Code, rr.Body)
+	}
+	if rr, _ := e.call("GET", "/api/v1/platform/environments/app00001a/move", nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("sem movimento = %d", rr.Code)
+	}
+	if _, err := e.store.DB.Write.Exec(`INSERT INTO host_placements (tenant_id, app_id, host_id, running, placed_at, updated_at) VALUES ('t', 'app00001a', 'local', 1, 'x', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	_, list := e.call("GET", "/api/v1/platform/hosts/local/environments", nil)
+	envs := list["environments"].([]any)
+	if len(envs) != 1 || envs[0].(map[string]any)["appId"] != "app00001a" || envs[0].(map[string]any)["running"] != true {
+		t.Fatalf("ambientes = %v", list)
+	}
+	// ligado: recusado, destino indisponível ainda não ativado também
+	if rr, _ := e.call("POST", "/api/v1/platform/environments/app00001a/move", map[string]any{"toHost": id}); rr.Code != http.StatusConflict {
+		t.Fatalf("mover ambiente ligado = %d", rr.Code)
 	}
 }

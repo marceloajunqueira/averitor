@@ -52,19 +52,19 @@ type Transporter interface {
 	Transport(appID string) http.RoundTripper
 }
 
-// Mover é implementado pelo runtime que sabe exportar e importar a pasta de um ambiente (agente e local).
+// Mover é implementado pelo runtime que sabe exportar e importar a pasta de um ambiente (docker.Client, pelo agente e local).
 type Mover interface {
-	ExportData(ctx context.Context, appID string, w io.Writer) (*Manifest, error)
-	ImportData(ctx context.Context, appID string, r io.Reader, want Manifest) error
+	ExportData(ctx context.Context, appID string, w io.Writer) error
+	// ImportData extrai o fluxo numa pasta de preparo e devolve o que foi extraído; CommitImport a troca pela pasta do app e
+	// DiscardImport a apaga. A pasta do app só muda no CommitImport, depois de a central conferir o resultado.
+	ImportData(ctx context.Context, appID string, r io.Reader) (*docker.Manifest, error)
+	CommitImport(ctx context.Context, appID string) error
+	DiscardImport(ctx context.Context, appID string) error
 	RemoveDataDir(ctx context.Context, appID string) error
 }
 
-// Manifest descreve o conteúdo de uma pasta copiada: usado para conferir a cópia (contagem de arquivos e bytes).
-type Manifest struct {
-	Files  int64  `json:"files"`
-	Bytes  int64  `json:"bytes"`
-	SHA256 string `json:"sha256"`
-}
+// Manifest descreve o conteúdo copiado: arquivos comuns, bytes e o sha256 do fluxo tar.
+type Manifest = docker.Manifest
 
 // Erros de host.
 var (

@@ -1344,5 +1344,19 @@
   "hosts.lost_title": "Declarar {name} como perdido?",
   "hosts.lost_hint": "Use só se o servidor não será recuperado. Não há volta: os ambientes dele passam a \"perdidos\" e podem ser recriados vazios em outro servidor, a partir do Git. O que não foi enviado ao Git se perde.",
   "hosts.lost_confirm": "Digite o nome do servidor para confirmar",
-  "hosts.lost_reason": "Motivo"
+  "hosts.lost_reason": "Motivo",
+  "hosts.envs_open": "Ambientes",
+  "hosts.envs_title": "Ambientes de {name}",
+  "hosts.envs_hint": "Só um ambiente desligado pode ser movido. A cópia é conferida (arquivos e tamanho) antes de o ambiente passar ao novo servidor; a cópia antiga só é apagada quando você confirmar.",
+  "hosts.move.choose": "Mover para…",
+  "hosts.move.to": "Servidor de destino de {name}",
+  "hosts.move.action": "Mover",
+  "hosts.move.copying": "Copiando… {pct}%",
+  "hosts.move.awaiting": "Copiado e conferido. A cópia antiga ainda existe.",
+  "hosts.move.confirm": "Apagar a cópia antiga",
+  "hosts.move.failed": "A cópia falhou e o ambiente continua onde estava. {reason}",
+  "hosts.move.canceled": "Cancelado; o ambiente continua onde estava.",
+  "hosts.move.done": "Concluído.",
+  "error.host.move_refused": "Não é possível mover agora: {reason}.",
+  "error.host.move_not_found": "Nenhum movimento encontrado."
 }

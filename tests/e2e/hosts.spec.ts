@@ -123,4 +123,32 @@ test.describe("Servidores de ambientes", () => {
     await expect.poll(() => body.confirm).toBe("vps-2");
     expect(body.reason).toBe("disco morto");
   });
+
+  test("move um ambiente desligado para outro servidor e confirma a limpeza", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    let moved: Record<string, string> = {};
+    let phase: "idle" | "awaiting" | "done" = "idle";
+    await page.route("**/api/v1/platform/hosts/local/environments", (r) => {
+      const move = phase === "awaiting" ? { id: "m1", appId: "app1", state: "awaiting_cleanup", files: 3, bytes: 10, copiedBytes: 10 } : undefined;
+      return r.fulfill({ json: { environments: phase === "done" ? [] : [{ tenantId: "t", appId: "app1", appName: "Controle de estoque", memBytes: 1024, running: false, state: "stopped", move }] } });
+    });
+    await page.route("**/api/v1/platform/environments/app1/move", (r) => {
+      moved = r.request().postDataJSON() as Record<string, string>;
+      phase = "awaiting";
+      return r.fulfill({ status: 202, json: { id: "m1", appId: "app1", state: "copying", files: 0, bytes: 0, copiedBytes: 0 } });
+    });
+    await page.route("**/api/v1/platform/environments/app1/move/confirm-cleanup", (r) => {
+      phase = "done";
+      return r.fulfill({ status: 204, body: "" });
+    });
+    await page.goto("/admin/hosts");
+    await page.getByRole("row").filter({ hasText: "Servidor local" }).getByRole("button", { name: "Ambientes" }).click();
+    await expect(page.getByText("Controle de estoque")).toBeVisible();
+    await page.getByRole("combobox", { name: "Servidor de destino de Controle de estoque" }).selectOption("h1");
+    await page.getByRole("button", { name: "Mover", exact: true }).click();
+    await expect.poll(() => moved.toHost).toBe("h1");
+    await expect(page.getByText("Copiado e conferido. A cópia antiga ainda existe.")).toBeVisible();
+    await page.getByRole("button", { name: "Apagar a cópia antiga" }).click();
+    await expect(page.getByText("Controle de estoque")).toHaveCount(0);
+  });
 });

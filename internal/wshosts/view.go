@@ -121,3 +121,39 @@ func (s *Service) refreshLocal(ctx context.Context) {
 		MemAvailable: st.MemAvailable, DiskTotal: st.DiskTotal, DiskFree: st.DiskFree, EnvMemUsed: st.EnvMemUsed, ImageRef: st.ImageRef, ImageDigest: st.ImageDigest,
 	})
 }
+
+// EnvOnHost é um ambiente que vive num host, como a operação o vê.
+type EnvOnHost struct {
+	TenantID string    `json:"tenantId"`
+	AppID    string    `json:"appId"`
+	MemBytes int64     `json:"memBytes"`
+	Running  bool      `json:"running"`
+	State    string    `json:"state"`
+	Move     *MoveView `json:"move,omitempty"`
+}
+
+// EnvironmentsOf lista os ambientes colocados no host, com o último movimento de cada um quando há.
+func (s *Service) EnvironmentsOf(ctx context.Context, hostID string) ([]EnvOnHost, error) {
+	rows, err := s.Store.DB.Read.QueryContext(ctx, `SELECT tenant_id, app_id, mem_bytes, running, state FROM host_placements WHERE host_id = ? ORDER BY tenant_id, app_id`, hostID)
+	if err != nil {
+		return nil, err
+	}
+	var out []EnvOnHost
+	for rows.Next() {
+		var e EnvOnHost
+		var run int
+		if err := rows.Scan(&e.TenantID, &e.AppID, &e.MemBytes, &run, &e.State); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		e.Running = run == 1
+		out = append(out, e)
+	}
+	rows.Close()
+	for i := range out {
+		if mv, err := scanMove(s.Store.DB.Read.QueryRowContext(ctx, `SELECT `+moveCols+` FROM host_moves WHERE app_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`, out[i].AppID)); err == nil && mv.State != MoveDone {
+			out[i].Move = mv
+		}
+	}
+	return out, nil
+}

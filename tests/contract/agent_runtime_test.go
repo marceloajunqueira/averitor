@@ -1,6 +1,8 @@
 package contract
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -297,4 +299,56 @@ func TestAgentTerminalOverWebSocket(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("o agente não repassou o redimensionamento do terminal")
+}
+
+func TestAgentCopiesAFolderBetweenHostsInTwoPhases(t *testing.T) {
+	src, srcFake, _, _ := agentEnv(t)
+	dst, dstFake, _, _ := agentEnv(t)
+	ctx := context.Background()
+	var data bytes.Buffer
+	tw := tar.NewWriter(&data)
+	for _, f := range []struct{ n, b string }{{"a.txt", "codigo"}, {"b/c.txt", "mais"}} {
+		_ = tw.WriteHeader(&tar.Header{Name: f.n, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(f.b))})
+		_, _ = tw.Write([]byte(f.b))
+	}
+	_ = tw.Close()
+	srcFake.Data[app1] = data.Bytes()
+
+	// a central lê da origem e escreve no destino em streaming, contando o que passa
+	pr, pw := io.Pipe()
+	counter := docker.NewCounter()
+	exportErr := make(chan error, 1)
+	go func() {
+		err := src.ExportData(ctx, app1, io.MultiWriter(counter, pw))
+		_ = pw.CloseWithError(err)
+		exportErr <- err
+	}()
+	got, err := dst.ImportData(ctx, app1, pr)
+	if err != nil || <-exportErr != nil {
+		t.Fatalf("copiar: %v", err)
+	}
+	want, err := counter.Finish(nil)
+	if err != nil || got.Files != want.Files || got.Bytes != want.Bytes || want.Files != 2 || want.Bytes != 10 {
+		t.Fatalf("manifesto: destino %+v, origem %+v (%v)", got, want, err)
+	}
+	// a pasta só vira a do ambiente no commit
+	if len(dstFake.Data[app1]) != 0 || len(dstFake.Staged[app1]) == 0 {
+		t.Fatal("antes do commit só existe a pasta de preparo")
+	}
+	if err := dst.CommitImport(ctx, app1); err != nil || !bytes.Equal(dstFake.Data[app1], data.Bytes()) {
+		t.Fatalf("commit: %v", err)
+	}
+	if err := dst.CommitImport(ctx, app1); err == nil {
+		t.Fatal("sem pasta de preparo o commit deve falhar")
+	}
+	if err := dst.DiscardImport(ctx, app1); err != nil {
+		t.Fatal(err)
+	}
+
+	// uma origem que falha no meio é erro para quem lê (nunca um fluxo "completo")
+	srcFake.ExportErr = errors.New("disco ilegível")
+	var sink bytes.Buffer
+	if err := src.ExportData(ctx, app1, &sink); err == nil {
+		t.Fatal("a falha da origem precisa chegar ao cliente")
+	}
 }

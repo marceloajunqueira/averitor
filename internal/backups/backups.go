@@ -150,6 +150,9 @@ func (s *Service) end(appID string) {
 	delete(s.busy, appID)
 }
 
+// Busy diz se há backup ou restauração do app em andamento.
+func (s *Service) Busy(appID string) bool { return s.busyOp(appID) != "" }
+
 func (s *Service) busyOp(appID string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

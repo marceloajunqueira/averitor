@@ -325,6 +325,64 @@ func (c *Client) RemoveAllBackups(ctx context.Context, appID string) error {
 	return c.do(ctx, 5*time.Minute, http.MethodDelete, appPath(appID, "/backups"), nil, nil, nil)
 }
 
+// ---------- copiar a pasta do ambiente (mover entre hosts) ----------
+
+var _ wshosts.Mover = (*Client)(nil)
+
+// ExportData lê da origem o fluxo tar da pasta do ambiente e o escreve em w; um fluxo cortado no meio é erro.
+func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(appPath(appID, "/export"), nil), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return c.unavailable(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return c.errorOf(resp)
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return c.unavailable(err)
+	}
+	return nil
+}
+
+// ImportData envia o fluxo tar de r ao destino, que o extrai numa pasta de preparo; devolve o que foi extraído.
+func (c *Client) ImportData(ctx context.Context, appID string, r io.Reader) (*docker.Manifest, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url(appPath(appID, "/import"), nil), io.NopCloser(r))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, c.unavailable(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, c.errorOf(resp)
+	}
+	var m agentwire.Manifest
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&m); err != nil {
+		return nil, c.unavailable(fmt.Errorf("resposta inválida do agente"))
+	}
+	return &docker.Manifest{Files: m.Files, Bytes: m.Bytes}, nil
+}
+
+// CommitImport troca a pasta de preparo pela pasta do ambiente.
+func (c *Client) CommitImport(ctx context.Context, appID string) error {
+	return c.do(ctx, 15*time.Minute, http.MethodPost, appPath(appID, "/import/commit"), nil, nil, nil)
+}
+
+// DiscardImport apaga a pasta de preparo.
+func (c *Client) DiscardImport(ctx context.Context, appID string) error {
+	return c.do(ctx, 5*time.Minute, http.MethodDelete, appPath(appID, "/import"), nil, nil, nil)
+}
+
 // ---------- editor, prévia e terminal ----------
 
 // Transport devolve o transporte que leva as requisições do proxy do editor e da prévia (http://averitor-ws-{id}:{porta}/…)

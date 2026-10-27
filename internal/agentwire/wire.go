@@ -152,3 +152,9 @@ type ResizeBody struct {
 	Cols uint   `json:"cols"`
 	Rows uint   `json:"rows"`
 }
+
+// Manifest é a resposta de PUT /v1/apps/{id}/import: o que de fato foi extraído e conferido no destino.
+type Manifest struct {
+	Files int64 `json:"files"`
+	Bytes int64 `json:"bytes"`
+}

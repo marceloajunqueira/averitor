@@ -156,6 +156,9 @@ func (p *Placer) reserve(ctx context.Context, req PlaceRequest, excluded map[str
 		if h.State == StateLost || cur.State == "lost" {
 			return nil, &LostError{HostID: h.ID}
 		}
+		if cur.State == "moving" {
+			return nil, &MovingError{}
+		}
 		if h.UnreachableSince != "" {
 			return nil, &HostUnavailableError{HostID: h.ID}
 		}
@@ -396,7 +399,9 @@ func (a ServiceAdapter) Place(ctx context.Context, tenantID, appID string, memBy
 }
 
 // Forget apaga a colocação do ambiente.
-func (a ServiceAdapter) Forget(ctx context.Context, appID string) error { return a.P.Forget(ctx, appID) }
+func (a ServiceAdapter) Forget(ctx context.Context, appID string) error {
+	return a.P.Forget(ctx, appID)
+}
 
 // Confirm marca o ambiente como ligado.
 func (a ServiceAdapter) Confirm(ctx context.Context, appID string) error {

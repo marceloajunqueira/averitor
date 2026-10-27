@@ -35,6 +35,30 @@ export interface HostView {
   checkedAt?: string;
 }
 
+export interface MoveView {
+  id: string;
+  tenantId: string;
+  appId: string;
+  from: string;
+  to: string;
+  state: 'copying' | 'verifying' | 'awaiting_cleanup' | 'done' | 'failed' | 'canceled';
+  files: number;
+  bytes: number;
+  copiedBytes: number;
+  error?: string;
+}
+
+export interface HostEnvironment {
+  tenantId: string;
+  tenantName?: string;
+  appId: string;
+  appName?: string;
+  memBytes: number;
+  running: boolean;
+  state: string;
+  move?: MoveView;
+}
+
 export interface TestCheck {
   name: string;
   ok: boolean;
@@ -88,6 +112,10 @@ export const hostsApi = {
   rules: (tenantId: string) => get<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`),
   saveRules: (tenantId: string, body: { allow: string[]; exclusive: string[] }) =>
     put<TenantHostRules>(`${base}/tenants/${enc(tenantId)}/hosts`, body),
+  environments: (id: string) => get<{ environments: HostEnvironment[] }>(`${base}/hosts/${enc(id)}/environments`),
+  startMove: (appId: string, toHost: string) => post<MoveView>(`${base}/environments/${enc(appId)}/move`, { toHost }),
+  confirmMove: (appId: string) => post<void>(`${base}/environments/${enc(appId)}/move/confirm-cleanup`),
+  cancelMove: (appId: string) => post<void>(`${base}/environments/${enc(appId)}/move/cancel`),
   alerts: (unread = false) => get<{ alerts: PlatformAlert[] }>(`${base}/alerts${unread ? '?unread=true' : ''}`),
   readAlert: (id: string) => post<void>(`${base}/alerts/${enc(id)}/read`),
 };

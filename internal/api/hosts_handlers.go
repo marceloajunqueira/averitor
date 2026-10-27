@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -17,6 +18,9 @@ type HostsAPI struct {
 	Svc    *wshosts.Service
 	Audit  *platform.Audit
 	Alerts *platform.Alerts
+	Moves  *wshosts.MoveService
+	// Names (opcional) devolve o nome do app e do tenant para as listas da operação.
+	Names func(ctx context.Context, tenantID, appID string) (appName, tenantName string)
 }
 
 // Mount registra as rotas; guard é o guarda de quem opera a plataforma.
@@ -31,6 +35,11 @@ func (a *HostsAPI) Mount(mux *http.ServeMux, guard func(http.Handler) http.Handl
 	mux.Handle("PUT /api/v1/platform/hosts/{id}/state", h(a.setState))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/lost", h(a.lost))
 	mux.Handle("POST /api/v1/platform/hosts/{id}/credentials", h(a.credentials))
+	mux.Handle("GET /api/v1/platform/hosts/{id}/environments", h(a.environments))
+	mux.Handle("GET /api/v1/platform/environments/{appId}/move", h(a.getMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move", h(a.startMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move/confirm-cleanup", h(a.confirmMove))
+	mux.Handle("POST /api/v1/platform/environments/{appId}/move/cancel", h(a.cancelMove))
 	mux.Handle("GET /api/v1/platform/tenants/{tenantId}/hosts", h(a.getRules))
 	mux.Handle("PUT /api/v1/platform/tenants/{tenantId}/hosts", h(a.putRules))
 	mux.Handle("GET /api/v1/platform/alerts", h(a.alerts))
@@ -81,6 +90,16 @@ func hostError(err error) error {
 		return apierr.Conflict("host.lost", nil)
 	case errors.Is(err, wshosts.ErrNeedsTestable):
 		return apierr.BadRequest("host.not_remote", nil)
+	case errors.Is(err, wshosts.ErrMoveRefused):
+		var mr *wshosts.MoveRefusedError
+		if errors.As(err, &mr) {
+			return apierr.Conflict("host.move_refused", map[string]any{"reason": mr.Reason})
+		}
+		return apierr.Conflict("host.move_refused", nil)
+	case errors.Is(err, wshosts.ErrMoveNotFound):
+		return apierr.NotFound()
+	case errors.Is(err, wshosts.ErrHostUnavailable):
+		return apierr.New(http.StatusServiceUnavailable, "host.unavailable", nil)
 	case errors.Is(err, wshosts.ErrConfirmName):
 		return apierr.BadRequest("host.confirm_name", nil)
 	case errors.Is(err, wshosts.ErrReasonNeeded):
@@ -310,4 +329,90 @@ func (a *HostsAPI) lost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, v)
+}
+
+type envRow struct {
+	wshosts.EnvOnHost
+	AppName    string `json:"appName"`
+	TenantName string `json:"tenantName"`
+}
+
+// environments lista os ambientes de um host (tenant e app), com o movimento em andamento, para a operação decidir o que mover.
+func (a *HostsAPI) environments(w http.ResponseWriter, r *http.Request) {
+	list, err := a.Svc.EnvironmentsOf(r.Context(), r.PathValue("id"))
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	out := make([]envRow, 0, len(list))
+	for _, e := range list {
+		row := envRow{EnvOnHost: e}
+		if a.Names != nil {
+			row.AppName, row.TenantName = a.Names(r.Context(), e.TenantID, e.AppID)
+		}
+		out = append(out, row)
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"environments": out})
+}
+
+func (a *HostsAPI) getMove(w http.ResponseWriter, r *http.Request) {
+	mv, err := a.Moves.Latest(r.Context(), r.PathValue("appId"))
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, mv)
+}
+
+// startMove inicia o movimento de um ambiente desligado para outro servidor (só a plataforma).
+func (a *HostsAPI) startMove(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ToHost string `json:"toHost"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	app := r.PathValue("appId")
+	mv, err := a.Moves.Start(r.Context(), hostActor(r), app, in.ToHost)
+	if err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	if a.Audit != nil {
+		_ = a.Audit.Record(r.Context(), platform.AuditEvent{Actor: hostActor(r), Action: "host.move.start", TenantID: mv.TenantID, TargetType: "app", TargetID: app,
+			Details: map[string]any{"from": mv.From, "to": mv.To}})
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, mv)
+}
+
+// confirmMove apaga a cópia antiga no servidor de origem, depois de o movimento ter sido conferido.
+func (a *HostsAPI) confirmMove(w http.ResponseWriter, r *http.Request) {
+	app := r.PathValue("appId")
+	if err := a.Moves.ConfirmCleanup(r.Context(), app); err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	a.auditMove(r, "host.move.cleanup", app)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *HostsAPI) cancelMove(w http.ResponseWriter, r *http.Request) {
+	app := r.PathValue("appId")
+	if err := a.Moves.Cancel(r.Context(), app); err != nil {
+		apierr.Write(w, hostError(err))
+		return
+	}
+	a.auditMove(r, "host.move.cancel", app)
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *HostsAPI) auditMove(r *http.Request, action, app string) {
+	if a.Audit == nil {
+		return
+	}
+	tenant := ""
+	if mv, err := a.Moves.Latest(r.Context(), app); err == nil {
+		tenant = mv.TenantID
+	}
+	_ = a.Audit.Record(r.Context(), platform.AuditEvent{Actor: hostActor(r), Action: action, TenantID: tenant, TargetType: "app", TargetID: app})
 }
