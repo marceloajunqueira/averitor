@@ -11,6 +11,11 @@ const Version = 1
 const (
 	// HeaderToken leva o token do host nas rotas /web, para não colidir com o Authorization do próprio app do ambiente.
 	HeaderToken = "X-Averitor-Token"
+
+	// QueryKind é o parâmetro das rotas de cópia: "data" (padrão) ou "backups".
+	QueryKind = "kind"
+	// FeatureCopyKind é a capacidade de copiar a pasta de backups (kind=backups); a central a exige para mover um tenant.
+	FeatureCopyKind = "copy-kind"
 )
 
 // Códigos de erro devolvidos em ErrorBody.Code.

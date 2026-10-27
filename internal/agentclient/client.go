@@ -330,8 +330,8 @@ func (c *Client) RemoveAllBackups(ctx context.Context, appID string) error {
 var _ wshosts.Mover = (*Client)(nil)
 
 // ExportData lê da origem o fluxo tar da pasta do ambiente e o escreve em w; um fluxo cortado no meio é erro.
-func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(appPath(appID, "/export"), nil), nil)
+func (c *Client) ExportData(ctx context.Context, appID string, kind docker.Kind, w io.Writer) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(appPath(appID, "/export"), kindQuery(kind)), nil)
 	if err != nil {
 		return err
 	}
@@ -351,8 +351,8 @@ func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) erro
 }
 
 // ImportData envia o fluxo tar de r ao destino, que o extrai numa pasta de preparo; devolve o que foi extraído.
-func (c *Client) ImportData(ctx context.Context, appID string, r io.Reader) (*docker.Manifest, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url(appPath(appID, "/import"), nil), io.NopCloser(r))
+func (c *Client) ImportData(ctx context.Context, appID string, kind docker.Kind, r io.Reader) (*docker.Manifest, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url(appPath(appID, "/import"), kindQuery(kind)), io.NopCloser(r))
 	if err != nil {
 		return nil, err
 	}
@@ -373,14 +373,22 @@ func (c *Client) ImportData(ctx context.Context, appID string, r io.Reader) (*do
 	return &docker.Manifest{Files: m.Files, Bytes: m.Bytes}, nil
 }
 
+// kindQuery acrescenta ?kind= (só quando não é o padrão, para falar com agentes antigos sem mudar nada).
+func kindQuery(kind docker.Kind) url.Values {
+	if kind == "" || kind == docker.KindData {
+		return nil
+	}
+	return url.Values{agentwire.QueryKind: {string(kind)}}
+}
+
 // CommitImport troca a pasta de preparo pela pasta do ambiente.
-func (c *Client) CommitImport(ctx context.Context, appID string) error {
-	return c.do(ctx, 15*time.Minute, http.MethodPost, appPath(appID, "/import/commit"), nil, nil, nil)
+func (c *Client) CommitImport(ctx context.Context, appID string, kind docker.Kind) error {
+	return c.do(ctx, 15*time.Minute, http.MethodPost, appPath(appID, "/import/commit"), kindQuery(kind), nil, nil)
 }
 
 // DiscardImport apaga a pasta de preparo.
-func (c *Client) DiscardImport(ctx context.Context, appID string) error {
-	return c.do(ctx, 5*time.Minute, http.MethodDelete, appPath(appID, "/import"), nil, nil, nil)
+func (c *Client) DiscardImport(ctx context.Context, appID string, kind docker.Kind) error {
+	return c.do(ctx, 5*time.Minute, http.MethodDelete, appPath(appID, "/import"), kindQuery(kind), nil, nil)
 }
 
 // ---------- editor, prévia e terminal ----------

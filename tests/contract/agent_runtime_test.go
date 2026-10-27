@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -319,11 +320,11 @@ func TestAgentCopiesAFolderBetweenHostsInTwoPhases(t *testing.T) {
 	counter := docker.NewCounter()
 	exportErr := make(chan error, 1)
 	go func() {
-		err := src.ExportData(ctx, app1, io.MultiWriter(counter, pw))
+		err := src.ExportData(ctx, app1, docker.KindData, io.MultiWriter(counter, pw))
 		_ = pw.CloseWithError(err)
 		exportErr <- err
 	}()
-	got, err := dst.ImportData(ctx, app1, pr)
+	got, err := dst.ImportData(ctx, app1, docker.KindData, pr)
 	if err != nil || <-exportErr != nil {
 		t.Fatalf("copiar: %v", err)
 	}
@@ -335,20 +336,76 @@ func TestAgentCopiesAFolderBetweenHostsInTwoPhases(t *testing.T) {
 	if len(dstFake.Data[app1]) != 0 || len(dstFake.Staged[app1]) == 0 {
 		t.Fatal("antes do commit só existe a pasta de preparo")
 	}
-	if err := dst.CommitImport(ctx, app1); err != nil || !bytes.Equal(dstFake.Data[app1], data.Bytes()) {
+	if err := dst.CommitImport(ctx, app1, docker.KindData); err != nil || !bytes.Equal(dstFake.Data[app1], data.Bytes()) {
 		t.Fatalf("commit: %v", err)
 	}
-	if err := dst.CommitImport(ctx, app1); err == nil {
+	if err := dst.CommitImport(ctx, app1, docker.KindData); err == nil {
 		t.Fatal("sem pasta de preparo o commit deve falhar")
 	}
-	if err := dst.DiscardImport(ctx, app1); err != nil {
+	if err := dst.DiscardImport(ctx, app1, docker.KindData); err != nil {
 		t.Fatal(err)
 	}
 
 	// uma origem que falha no meio é erro para quem lê (nunca um fluxo "completo")
 	srcFake.ExportErr = errors.New("disco ilegível")
 	var sink bytes.Buffer
-	if err := src.ExportData(ctx, app1, &sink); err == nil {
+	if err := src.ExportData(ctx, app1, docker.KindData, &sink); err == nil {
 		t.Fatal("a falha da origem precisa chegar ao cliente")
+	}
+}
+
+// A pasta de backups viaja como kind=backups, com o mesmo preparo e commit, sem tocar a pasta de dados; o agente anuncia a capacidade.
+func TestAgentCopiesBackupsAsAKindAndAdvertisesIt(t *testing.T) {
+	src, srcFake, _, _ := agentEnv(t)
+	dst, dstFake, ts, _ := agentEnv(t)
+	ctx := context.Background()
+	st, err := dst.StatusFull(ctx)
+	if err != nil || !slices.Contains(st.Features, agentwire.FeatureCopyKind) {
+		t.Fatalf("features = %v %v", st.Features, err)
+	}
+	var data bytes.Buffer
+	tw := tar.NewWriter(&data)
+	_ = tw.WriteHeader(&tar.Header{Name: "2026-10-27.tar.gz", Typeflag: tar.TypeReg, Mode: 0o600, Size: 5})
+	_, _ = tw.Write([]byte("12345"))
+	_ = tw.Close()
+	srcFake.BackupData = map[string][]byte{app1: data.Bytes()}
+	srcFake.Data[app1] = []byte("não deve ser copiado como backup")
+
+	var sink bytes.Buffer
+	if err := src.ExportData(ctx, app1, docker.KindBackups, &sink); err != nil || !bytes.Equal(sink.Bytes(), data.Bytes()) {
+		t.Fatalf("exportar backups: %v", err)
+	}
+	got, err := dst.ImportData(ctx, app1, docker.KindBackups, bytes.NewReader(sink.Bytes()))
+	if err != nil || got.Files != 1 || got.Bytes != 5 {
+		t.Fatalf("importar backups: %+v %v", got, err)
+	}
+	if len(dstFake.BackupData[app1]) != 0 || len(dstFake.Data[app1]) != 0 {
+		t.Fatal("antes do commit nada é a pasta viva")
+	}
+	if err := dst.CommitImport(ctx, app1, docker.KindBackups); err != nil || !bytes.Equal(dstFake.BackupData[app1], data.Bytes()) || len(dstFake.Data[app1]) != 0 {
+		t.Fatalf("commit dos backups: %v", err)
+	}
+	// um app sem backups exporta um tar vazio e a conferência conta zero arquivos
+	srcFake.BackupData = nil
+	sink.Reset()
+	if err := src.ExportData(ctx, app1, docker.KindBackups, &sink); err != nil {
+		t.Fatal(err)
+	}
+	c := docker.NewCounter()
+	_, _ = c.Write(sink.Bytes())
+	if m, err := c.Finish(nil); err != nil || m.Files != 0 {
+		t.Fatalf("tar vazio: %+v %v", m, err)
+	}
+
+	// kind desconhecido é 400
+	req, _ := http.NewRequest("GET", ts.URL+"/v1/apps/"+app1+"/export?kind=banana", nil)
+	req.Header.Set("Authorization", "Bearer "+agentToken)
+	resp, err := ts.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("kind inválido = %d", resp.StatusCode)
 	}
 }

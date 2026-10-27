@@ -33,10 +33,13 @@ type Fake struct {
 	Info     docker.Status
 	TTYs     []*TTY
 	// Data guarda, por ambiente, o fluxo tar da pasta de dados (o que ExportData devolve e ImportData grava).
-	Data          map[string][]byte
-	Staged        map[string][]byte // pasta de preparo da importação
-	WrongManifest bool              // ImportData devolve um manifesto que não confere
-	ImportErr     error             // se definido, ImportData falha depois de ler tudo
+	Data   map[string][]byte
+	Staged map[string][]byte // pasta de preparo da importação
+	// BackupData e BackupStaged são o equivalente para a pasta de backups (kind=backups).
+	BackupData    map[string][]byte
+	BackupStaged  map[string][]byte
+	WrongManifest bool  // ImportData devolve um manifesto que não confere
+	ImportErr     error // se definido, ImportData falha depois de ler tudo
 	ExportErr     error
 	BlockExport   chan struct{} // se definido, ExportData espera ele abrir (imita uma cópia demorada)
 }
@@ -344,9 +347,15 @@ func (f *Fake) RemoveAllBackups(_ context.Context, id string) error {
 var _ wshosts.Mover = (*Fake)(nil)
 
 // ExportData escreve o fluxo tar guardado (em partes, para o progresso e o cancelamento terem o que observar).
-func (f *Fake) ExportData(ctx context.Context, id string, w io.Writer) error {
+func (f *Fake) ExportData(ctx context.Context, id string, kind docker.Kind, w io.Writer) error {
 	f.mu.Lock()
 	data, ok := f.Data[id]
+	if kind == docker.KindBackups {
+		data, ok = f.BackupData[id]
+		if !ok { // app sem backups: um tar vazio, como o do contêiner auxiliar
+			data, ok = make([]byte, 1024), true
+		}
+	}
 	block, eerr := f.BlockExport, f.ExportErr
 	f.mu.Unlock()
 	if eerr != nil {
@@ -375,7 +384,7 @@ func (f *Fake) ExportData(ctx context.Context, id string, w io.Writer) error {
 }
 
 // ImportData lê o fluxo para a pasta de preparo; só CommitImport a torna a pasta do ambiente.
-func (f *Fake) ImportData(_ context.Context, id string, r io.Reader) (*docker.Manifest, error) {
+func (f *Fake) ImportData(_ context.Context, id string, kind docker.Kind, r io.Reader) (*docker.Manifest, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -391,6 +400,13 @@ func (f *Fake) ImportData(_ context.Context, id string, r io.Reader) (*docker.Ma
 	if f.ImportErr != nil {
 		return nil, f.ImportErr
 	}
+	if kind == docker.KindBackups {
+		if f.BackupStaged == nil {
+			f.BackupStaged = map[string][]byte{}
+		}
+		f.BackupStaged[id] = data
+		return &docker.Manifest{Files: got.Files, Bytes: got.Bytes}, nil
+	}
 	if f.Staged == nil {
 		f.Staged = map[string][]byte{}
 	}
@@ -402,9 +418,24 @@ func (f *Fake) ImportData(_ context.Context, id string, r io.Reader) (*docker.Ma
 }
 
 // CommitImport troca a pasta de preparo pela do ambiente; recusa se o ambiente já tem dados aqui.
-func (f *Fake) CommitImport(_ context.Context, id string) error {
+func (f *Fake) CommitImport(_ context.Context, id string, kind docker.Kind) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if kind == docker.KindBackups {
+		data, ok := f.BackupStaged[id]
+		if !ok {
+			return errors.New("sem pasta de preparo")
+		}
+		if len(f.BackupData[id]) > 0 {
+			return errors.New("o destino já tem dados")
+		}
+		if f.BackupData == nil {
+			f.BackupData = map[string][]byte{}
+		}
+		f.BackupData[id] = data
+		delete(f.BackupStaged, id)
+		return nil
+	}
 	data, ok := f.Staged[id]
 	if !ok {
 		return errors.New("sem pasta de preparo")
@@ -419,9 +450,13 @@ func (f *Fake) CommitImport(_ context.Context, id string) error {
 }
 
 // DiscardImport apaga a pasta de preparo.
-func (f *Fake) DiscardImport(_ context.Context, id string) error {
+func (f *Fake) DiscardImport(_ context.Context, id string, kind docker.Kind) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if kind == docker.KindBackups {
+		delete(f.BackupStaged, id)
+		return nil
+	}
 	delete(f.Staged, id)
 	return nil
 }

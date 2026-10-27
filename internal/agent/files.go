@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/averitor/averitor/internal/agentwire"
+	"github.com/averitor/averitor/internal/runtime/docker"
 	"github.com/averitor/averitor/internal/wshosts"
 )
 
@@ -14,6 +15,16 @@ func (s *Server) mountFiles(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /v1/apps/{id}/import", s.importData)
 	mux.HandleFunc("POST /v1/apps/{id}/import/commit", s.commitImport)
 	mux.HandleFunc("DELETE /v1/apps/{id}/import", s.discardImport)
+}
+
+// copyKind lê ?kind=data|backups (ausente = data); outro valor é 400.
+func copyKind(w http.ResponseWriter, r *http.Request) (docker.Kind, bool) {
+	k, err := docker.ParseKind(r.URL.Query().Get(agentwire.QueryKind))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, agentwire.CodeBadRequest, "tipo de cópia inválido")
+		return "", false
+	}
+	return k, true
 }
 
 func (s *Server) mover(w http.ResponseWriter) (wshosts.Mover, bool) {
@@ -29,6 +40,10 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	kind, ok := copyKind(w, r)
+	if !ok {
+		return
+	}
 	m, ok := s.mover(w)
 	if !ok {
 		return
@@ -38,7 +53,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 	if f, ok := w.(http.Flusher); ok {
 		f.Flush()
 	}
-	if err := m.ExportData(r.Context(), id, w); err != nil {
+	if err := m.ExportData(r.Context(), id, kind, w); err != nil {
 		// o cabeçalho já saiu: a falha é sinalizada derrubando a conexão, e o cliente trata o fluxo incompleto como erro
 		s.log().Warn("falha ao exportar a pasta do ambiente", "err", err)
 		panic(http.ErrAbortHandler)
@@ -50,11 +65,15 @@ func (s *Server) importData(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	kind, ok := copyKind(w, r)
+	if !ok {
+		return
+	}
 	m, ok := s.mover(w)
 	if !ok {
 		return
 	}
-	got, err := m.ImportData(r.Context(), id, r.Body)
+	got, err := m.ImportData(r.Context(), id, kind, r.Body)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -67,8 +86,12 @@ func (s *Server) commitImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	kind, ok := copyKind(w, r)
+	if !ok {
+		return
+	}
 	if m, ok := s.mover(w); ok {
-		if err := m.CommitImport(r.Context(), id); err != nil {
+		if err := m.CommitImport(r.Context(), id, kind); err != nil {
 			s.fail(w, err)
 			return
 		}
@@ -81,8 +104,12 @@ func (s *Server) discardImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	kind, ok := copyKind(w, r)
+	if !ok {
+		return
+	}
 	if m, ok := s.mover(w); ok {
-		if err := m.DiscardImport(r.Context(), id); err != nil {
+		if err := m.DiscardImport(r.Context(), id, kind); err != nil {
 			s.fail(w, err)
 			return
 		}

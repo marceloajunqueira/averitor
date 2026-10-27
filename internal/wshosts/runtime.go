@@ -54,12 +54,12 @@ type Transporter interface {
 
 // Mover é implementado pelo runtime que sabe exportar e importar a pasta de um ambiente (docker.Client, pelo agente e local).
 type Mover interface {
-	ExportData(ctx context.Context, appID string, w io.Writer) error
+	ExportData(ctx context.Context, appID string, kind docker.Kind, w io.Writer) error
 	// ImportData extrai o fluxo numa pasta de preparo e devolve o que foi extraído; CommitImport a troca pela pasta do app e
 	// DiscardImport a apaga. A pasta do app só muda no CommitImport, depois de a central conferir o resultado.
-	ImportData(ctx context.Context, appID string, r io.Reader) (*docker.Manifest, error)
-	CommitImport(ctx context.Context, appID string) error
-	DiscardImport(ctx context.Context, appID string) error
+	ImportData(ctx context.Context, appID string, kind docker.Kind, r io.Reader) (*docker.Manifest, error)
+	CommitImport(ctx context.Context, appID string, kind docker.Kind) error
+	DiscardImport(ctx context.Context, appID string, kind docker.Kind) error
 	RemoveDataDir(ctx context.Context, appID string) error
 }
 

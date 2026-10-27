@@ -221,7 +221,7 @@ func appID(w http.ResponseWriter, r *http.Request) (string, bool) {
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	out := agentwire.Status{AgentVersion: s.AgentVersion, APIVersion: agentwire.Version, AIForward: s.AIForward, Features: []string{"web", "tty", "backups", "files"}}
+	out := agentwire.Status{AgentVersion: s.AgentVersion, APIVersion: agentwire.Version, AIForward: s.AIForward, Features: []string{"web", "tty", "backups", "files", agentwire.FeatureCopyKind}}
 	out.DockerOK = s.Rt.Ping(ctx) == nil
 	if st, err := s.Rt.Status(ctx); err == nil && st != nil {
 		out.DockerVersion, out.DockerID, out.Arch = st.DockerVersion, st.DockerID, st.Arch

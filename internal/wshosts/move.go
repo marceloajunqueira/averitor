@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -223,7 +221,8 @@ func (m *MoveService) fail(ctx context.Context, id, appID, state, why string, to
 	bg := context.WithoutCancel(ctx)
 	if mv, ok := to.(Mover); ok {
 		dctx, cancel := context.WithTimeout(bg, time.Minute)
-		_ = mv.DiscardImport(dctx, appID)
+		_ = mv.DiscardImport(dctx, appID, docker.KindData)
+		_ = mv.DiscardImport(dctx, appID, docker.KindBackups)
 		cancel()
 	}
 	now := m.Store.now()
@@ -250,51 +249,24 @@ func (m *MoveService) run(ctx context.Context, id, appID string, from, to *Host)
 		return
 	}
 
-	counter := docker.NewCounter()
 	var lastSaved time.Time
-	counter.OnBytes = func(n int64) {
+	res, cerr := copyApp(ctx, appID, src, dst, func(n int64) {
 		if time.Since(lastSaved) < time.Second {
 			return
 		}
 		lastSaved = time.Now()
 		_, _ = m.Store.DB.Write.ExecContext(context.WithoutCancel(ctx), `UPDATE host_moves SET copied_bytes = ? WHERE id = ?`, n, id)
-	}
-	pr, pw := io.Pipe()
-	exportDone := make(chan error, 1)
-	go func() {
-		err := src.ExportData(ctx, appID, io.MultiWriter(counter, pw))
-		_ = pw.CloseWithError(err)
-		exportDone <- err
-	}()
-	got, importErr := dst.ImportData(ctx, appID, pr)
-	_ = pr.CloseWithError(importErr) // se a importação falhou, a exportação não fica presa escrevendo
-	exportErr := <-exportDone
-	want, countErr := counter.Finish(exportErr)
-
-	if ctx.Err() != nil {
-		m.fail(ctx, id, appID, MoveCanceled, "cancelado", dstRT)
+	})
+	if cerr != nil {
+		state := MoveFailed
+		var ce *copyError
+		if errors.As(cerr, &ce) && ce.canceled {
+			state = MoveCanceled
+		}
+		m.fail(ctx, id, appID, state, cerr.Error(), dstRT)
 		return
 	}
-	switch {
-	case exportErr != nil:
-		m.fail(ctx, id, appID, MoveFailed, "falha ao ler a origem: "+safeReason(exportErr), dstRT)
-		return
-	case importErr != nil:
-		m.fail(ctx, id, appID, MoveFailed, "falha ao gravar o destino: "+safeReason(importErr), dstRT)
-		return
-	case countErr != nil:
-		m.fail(ctx, id, appID, MoveFailed, countErr.Error(), dstRT)
-		return
-	}
-	_, _ = m.Store.DB.Write.ExecContext(ctx, `UPDATE host_moves SET state = 'verifying', files = ?, bytes = ?, sha256 = ?, copied_bytes = ? WHERE id = ?`, want.Files, want.Bytes, want.SHA256, want.Bytes, id)
-	if got.Files != want.Files || got.Bytes != want.Bytes {
-		m.fail(ctx, id, appID, MoveFailed, fmt.Sprintf("a conferência falhou: o destino tem %d arquivos e %d bytes, a origem %d e %d", got.Files, got.Bytes, want.Files, want.Bytes), dstRT)
-		return
-	}
-	if err := dst.CommitImport(ctx, appID); err != nil {
-		m.fail(ctx, id, appID, MoveFailed, "não foi possível concluir no destino: "+safeReason(err), dstRT)
-		return
-	}
+	_, _ = m.Store.DB.Write.ExecContext(ctx, `UPDATE host_moves SET files = ?, bytes = ?, sha256 = ?, copied_bytes = ? WHERE id = ?`, res.Files, res.DataBytes+res.BackupBytes, res.SHA256, res.DataBytes+res.BackupBytes, id)
 	// a cópia conferiu e foi gravada no destino: o ambiente passa ao novo host; a pasta antiga espera a confirmação
 	now := m.Store.now()
 	tx, err := m.Store.DB.Write.BeginTx(context.WithoutCancel(ctx), nil)
@@ -418,7 +390,8 @@ func (m *MoveService) discardInterrupted(ctx context.Context) {
 			dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 			if rt, err := m.Router.RuntimeOfHost(dctx, t.host); err == nil {
 				if mv, ok := rt.(Mover); ok {
-					_ = mv.DiscardImport(dctx, t.app)
+					_ = mv.DiscardImport(dctx, t.app, docker.KindData)
+					_ = mv.DiscardImport(dctx, t.app, docker.KindBackups)
 				}
 			}
 			cancel()

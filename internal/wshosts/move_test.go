@@ -347,3 +347,28 @@ func TestBackupsAndRemovalAreRefusedWhileTheFolderIsBeingCopied(t *testing.T) {
 		t.Fatal("nada pode ter sido apagado")
 	}
 }
+
+// A movimentação por ambiente também leva os backups (antes só a pasta de dados), então a limpeza da cópia antiga não os perde.
+func TestMovingAnAppAlsoCopiesItsBackups(t *testing.T) {
+	e := newMoveEnv(t)
+	ctx := context.Background()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Name: "2026-10-27.tar.gz", Typeflag: tar.TypeReg, Mode: 0o600, Size: 4})
+	_, _ = tw.Write([]byte("abcd"))
+	_ = tw.Close()
+	e.fa.BackupData = map[string][]byte{app: buf.Bytes()}
+	if _, err := e.svc.Start(ctx, "ana@acme.com", app, e.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := e.wait(wshosts.MoveAwaitingCleanup)
+	if done.Bytes != int64(len("codigo")+len("mais codigo")+len("dados")+4) {
+		t.Fatalf("os bytes devem somar dados e backups: %d", done.Bytes)
+	}
+	if !bytes.Equal(e.fb.BackupData[app], buf.Bytes()) {
+		t.Fatal("os backups deveriam estar no destino")
+	}
+	if len(e.fa.BackupData[app]) == 0 {
+		t.Fatal("a origem só perde os backups depois da confirmação")
+	}
+}

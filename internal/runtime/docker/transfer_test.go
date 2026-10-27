@@ -74,3 +74,29 @@ func TestCounterReportsABrokenOrInterruptedStream(t *testing.T) {
 		t.Fatalf("o erro do fluxo precisa chegar: %v", err)
 	}
 }
+
+func TestParseKindAcceptsDataBackupsAndEmptyOnly(t *testing.T) {
+	for in, want := range map[string]Kind{"": KindData, "data": KindData, "backups": KindBackups} {
+		if got, err := ParseKind(in); err != nil || got != want {
+			t.Errorf("ParseKind(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"all", "Data", "../workspaces", "backup"} {
+		if _, err := ParseKind(bad); err == nil {
+			t.Errorf("ParseKind(%q) deveria falhar", bad)
+		}
+	}
+	if KindData.base() != "/w" || KindBackups.base() != "/b" {
+		t.Fatalf("pastas-base: %s %s", KindData.base(), KindBackups.base())
+	}
+}
+
+// Um app sem backups exporta um tar vazio (o que `tar -c -T /dev/null` escreve): a conferência conta zero arquivos, sem erro.
+func TestCounterAcceptsTheEmptyArchiveOfAnAppWithoutBackups(t *testing.T) {
+	c := NewCounter()
+	_, _ = c.Write(make([]byte, 10240)) // um tar vazio é só blocos de zeros
+	m, err := c.Finish(nil)
+	if err != nil || m.Files != 0 || m.Bytes != 0 {
+		t.Fatalf("manifesto = %+v, %v", m, err)
+	}
+}

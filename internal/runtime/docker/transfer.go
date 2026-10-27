@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +19,50 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
+
+// Kind diz o que uma cópia leva: a pasta de dados do app ou a pasta de backups dele.
+type Kind string
+
+const (
+	// KindData é workspaces/{id}.
+	KindData Kind = "data"
+	// KindBackups é backups/{id}.
+	KindBackups Kind = "backups"
+)
+
+// ParseKind aceita "data", "backups" ou vazio (= data); qualquer outro valor é erro.
+func ParseKind(s string) (Kind, error) {
+	switch Kind(s) {
+	case "", KindData:
+		return KindData, nil
+	case KindBackups:
+		return KindBackups, nil
+	}
+	return "", fmt.Errorf("tipo de cópia desconhecido: %q", s)
+}
+
+// base é a pasta, dentro do contêiner auxiliar, onde ficam as pastas dos apps desse tipo.
+func (k Kind) base() string {
+	if k == KindBackups {
+		return "/b"
+	}
+	return "/w"
+}
+
+// binds devolve a montagem do auxiliar para o tipo; a pasta de backups é criada aqui para o Docker não criá-la como root.
+func (c *Client) kindBinds(k Kind, ro bool) ([]string, error) {
+	suffix := ""
+	if ro {
+		suffix = ":ro"
+	}
+	if k == KindBackups {
+		if err := os.MkdirAll(filepath.Join(c.cfg.DataDir, "backups"), 0o700); err != nil {
+			return nil, err
+		}
+		return []string{filepath.Join(c.cfg.HostPath, "backups") + ":/b" + suffix}, nil
+	}
+	return []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w" + suffix}, nil
+}
 
 // transferTimeout é o prazo do contêiner auxiliar ao copiar a pasta de um app: discos grandes demoram.
 const transferTimeout = 4 * time.Hour
@@ -95,10 +140,20 @@ func (c *Counter) Finish(err error) (*Manifest, error) {
 	return &Manifest{Files: c.files, Bytes: c.bytes, SHA256: hex.EncodeToString(c.hash.Sum(nil))}, nil
 }
 
-// ExportData escreve em w a pasta de dados do app como um fluxo tar, lida por um contêiner auxiliar de vida curta (os arquivos
+// exportScript escreve a pasta do app como tar; sem a pasta (um app sem backups), escreve um tar vazio.
+const exportScript = `if [ -d "$1/$2" ]; then exec tar -c -p --numeric-owner -C "$1/$2" .; else exec tar -c -T /dev/null; fi`
+
+// ExportData escreve em w a pasta de dados (ou de backups, conforme kind) do app como um fluxo tar, lida por um contêiner auxiliar de vida curta (os arquivos
 // pertencem ao uid do ambiente). O ambiente precisa estar desligado.
-func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) error {
+func (c *Client) ExportData(ctx context.Context, appID string, kind Kind, w io.Writer) error {
 	if err := checkID(appID); err != nil {
+		return err
+	}
+	if _, err := ParseKind(string(kind)); err != nil {
+		return err
+	}
+	binds, err := c.kindBinds(kind, true)
+	if err != nil {
 		return err
 	}
 	if c.cfg.HelperImage == "" {
@@ -109,11 +164,11 @@ func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) erro
 	}
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
 		Config: &container.Config{
-			Image: c.cfg.HelperImage, Entrypoint: []string{"tar"}, Cmd: []string{"-c", "-p", "--numeric-owner", "-C", "/w/" + appID, "."},
+			Image: c.cfg.HelperImage, Entrypoint: []string{"sh"}, Cmd: []string{"-c", exportScript, "_", kind.base(), appID},
 			User: "0", NetworkDisabled: true, AttachStdout: true, AttachStderr: true, Labels: map[string]string{"averitor.helper": "1"},
 		},
 		HostConfig: &container.HostConfig{
-			Binds:          []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w:ro"},
+			Binds:          binds,
 			CapDrop:        []string{"ALL"},
 			CapAdd:         []string{"DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER"},
 			ReadonlyRootfs: true,
@@ -144,12 +199,19 @@ func (c *Client) ExportData(ctx context.Context, appID string, w io.Writer) erro
 // ImportData extrai o fluxo tar de r numa pasta de preparo (/data/workspaces/.import-{id}), sem tocar na pasta do app, e devolve
 // o que de fato foi extraído (arquivos comuns e bytes), para a central conferir com o que saiu da origem. Se a extração falha,
 // a pasta de preparo é apagada. CommitImport troca a pasta de preparo pela do app; DiscardImport a apaga.
-func (c *Client) ImportData(ctx context.Context, appID string, r io.Reader) (*Manifest, error) {
+func (c *Client) ImportData(ctx context.Context, appID string, kind Kind, r io.Reader) (*Manifest, error) {
 	if err := checkID(appID); err != nil {
 		return nil, err
 	}
+	if _, err := ParseKind(string(kind)); err != nil {
+		return nil, err
+	}
+	binds, err := c.kindBinds(kind, false)
+	if err != nil {
+		return nil, err
+	}
 	const script = `set -eu
-stage="/w/.import-$1"
+stage="$2/.import-$1"
 rm -rf "$stage"
 mkdir "$stage"
 trap 'rm -rf "$stage"' EXIT
@@ -159,7 +221,7 @@ single=$(find "$stage" -type f -links 1 -printf '%s\n' | awk '{n++; s+=$1} END {
 multi=$(find "$stage" -type f -links +1 -printf '%i %s\n' | sort -u | awk '{n++; s+=$2} END {print n+0, s+0}')
 echo "MANIFEST $(echo "$single $multi" | awk '{print $1+$3, $2+$4}')"
 trap - EXIT`
-	out, err := c.streamHelper(ctx, []string{"sh", "-c", script, "_", appID}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "MKNOD", "SETGID", "SETUID"}, r)
+	out, err := c.streamHelper(ctx, []string{"sh", "-c", script, "_", appID, kind.base()}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "MKNOD", "SETGID", "SETUID"}, binds, r)
 	if err != nil {
 		return nil, err
 	}
@@ -167,34 +229,69 @@ trap - EXIT`
 	return &got, nil
 }
 
-// CommitImport troca a pasta de preparo pela pasta do app; recusa se o app já tem dados no destino.
-func (c *Client) CommitImport(ctx context.Context, appID string) error {
+// CommitImport troca a pasta de preparo pela pasta do app (ou pela de backups); recusa se já há dados no destino.
+func (c *Client) CommitImport(ctx context.Context, appID string, kind Kind) error {
 	if err := checkID(appID); err != nil {
+		return err
+	}
+	if _, err := ParseKind(string(kind)); err != nil {
 		return err
 	}
 	const script = `set -eu
-stage="/w/.import-$1"
+base="$2"
+stage="$base/.import-$1"
 [ -d "$stage" ] || { echo "sem pasta de preparo" >&2; exit 5; }
-if [ -e "/w/$1" ] && [ -n "$(ls -A "/w/$1" 2>/dev/null)" ]; then echo "o destino já tem dados" >&2; exit 4; fi
-rm -rf "/w/$1"
-mv "$stage" "/w/$1"
-chown "$2:$2" "/w/$1"`
+if [ -e "$base/$1" ] && [ -n "$(ls -A "$base/$1" 2>/dev/null)" ]; then echo "o destino já tem dados" >&2; exit 4; fi
+rm -rf "$base/$1"
+mv "$stage" "$base/$1"
+if [ "$base" = "/b" ]; then chown -R "$3:$4" "$base/$1"; chmod 700 "$base/$1"; else chown "$3:$3" "$base/$1"; fi`
+	owner := []string{strconv.Itoa(c.cfg.UID), strconv.Itoa(c.cfg.UID)}
+	var binds []string
+	if kind == KindBackups { // os backups ficam com o dono do Averitor, que os lista e apaga sem privilégios
+		owner = []string{strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid())}
+		bb, err := c.kindBinds(kind, false)
+		if err != nil {
+			return err
+		}
+		binds = bb
+	}
 	return c.reachable(ctx, c.runHelperWith(ctx, helperRun{
-		cmd: []string{"sh", "-c", script, "_", appID, strconv.Itoa(c.cfg.UID)}, caps: []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}, timeout: 10 * time.Minute,
+		cmd: append([]string{"sh", "-c", script, "_", appID, kind.base()}, owner...), caps: []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}, binds: backupOnly(binds, kind), timeout: 10 * time.Minute,
 	}))
 }
 
+// backupOnly devolve as montagens extras do auxiliar: só os backups precisam de uma além da de dados, que sempre existe.
+func backupOnly(binds []string, kind Kind) []string {
+	if kind == KindBackups {
+		return binds
+	}
+	return nil
+}
+
 // DiscardImport apaga a pasta de preparo (sem efeito se não existe).
-func (c *Client) DiscardImport(ctx context.Context, appID string) error {
+func (c *Client) DiscardImport(ctx context.Context, appID string, kind Kind) error {
 	if err := checkID(appID); err != nil {
 		return err
 	}
-	return c.reachable(ctx, c.runHelper(ctx, []string{"rm", "-rf", "/w/.import-" + appID}, []string{"DAC_OVERRIDE", "FOWNER"}))
+	if _, err := ParseKind(string(kind)); err != nil {
+		return err
+	}
+	var binds []string
+	if kind == KindBackups {
+		bb, err := c.kindBinds(kind, false)
+		if err != nil {
+			return err
+		}
+		binds = bb
+	}
+	return c.reachable(ctx, c.runHelperWith(ctx, helperRun{
+		cmd: []string{"rm", "-rf", kind.base() + "/.import-" + appID}, caps: []string{"DAC_OVERRIDE", "FOWNER"}, binds: binds,
+	}))
 }
 
 // streamHelper roda um contêiner auxiliar com r na entrada padrão e devolve o começo da saída; o código de saída diferente de
 // zero é erro, com o começo do stderr.
-func (c *Client) streamHelper(ctx context.Context, cmd, caps []string, r io.Reader) (string, error) {
+func (c *Client) streamHelper(ctx context.Context, cmd, caps, binds []string, r io.Reader) (string, error) {
 	if c.cfg.HelperImage == "" {
 		return "", errors.New("imagem do contêiner auxiliar não configurada")
 	}
@@ -207,7 +304,7 @@ func (c *Client) streamHelper(ctx context.Context, cmd, caps []string, r io.Read
 			OpenStdin: true, StdinOnce: true, AttachStdin: true, AttachStdout: true, AttachStderr: true, Labels: map[string]string{"averitor.helper": "1"},
 		},
 		HostConfig: &container.HostConfig{
-			Binds:          []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"},
+			Binds:          binds,
 			CapDrop:        []string{"ALL"},
 			CapAdd:         caps,
 			ReadonlyRootfs: true,
