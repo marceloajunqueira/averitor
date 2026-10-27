@@ -68,7 +68,23 @@ memória e disco (usados, reservados e limite) e quantos ambientes tem.
 5. Se um servidor não responde, ele aparece como indisponível, um alerta é gerado e ele volta sozinho quando responder.
    Se nunca mais voltar, use **Declarar perdido** (digite o nome e o motivo); depois, em **Apps**, **Recriar ambiente vazio**.
    Só o que já estava no repositório Git é recuperado.
-6. No central, a tela do tenant tem as regras **permitir** (só em certos servidores) e **exclusivo** (servidor só dele).
+6. No multi-tenant (central) o servidor é do **tenant**, não do ambiente: veja a seção seguinte.
+
+## Servidor e cota de um tenant (super admin, na central)
+
+1. **Criar tenant**: se houver mais de um servidor ativo, escolha o **Servidor de ambientes** (o de mais folga já vem marcado) e,
+   se quiser, preencha a **cota** (vazio = sem limite). Tudo isso pode mudar depois.
+2. **Mover o tenant** (página do tenant, card *Servidor de ambientes*): escolha o destino, confira o resumo (ambientes, tamanho,
+   espaço livre e posição na fila) e confirme. Os ambientes ligados são desligados antes e **ficam desligados** no novo servidor;
+   o tenant fica "em manutenção" até o fim. Acompanhe o progresso, cancele se precisar e, depois de conferir o tenant no novo
+   servidor, clique em **Apagar a cópia antiga**.
+3. **Cota** (card *Cota* da página do tenant): informe memória, CPU, disco, ambientes ligados e apps criados. Cada medidor mostra
+   usado, limite e disponível, com o estado também em texto ("perto do limite", "acima do limite"). Quem estoura um limite vê
+   uma mensagem clara ao abrir um ambiente ou criar um app e o admin do tenant recebe um alerta em 80% e 100%.
+4. **Operação** (menu lateral): cada servidor com memória, CPU, disco e o histórico de 24 horas; a lista de tenants por consumo
+   (ordene por memória, CPU ou disco) e, abrindo um tenant, os ambientes dele com **Desligar** (informe o motivo).
+5. **Lista de tenants**: memória, CPU e disco somados de cada tenant, com a proporção da cota quando houver.
+6. O admin do **tenant** vê, na Operação dele, só os ambientes e a cota; nunca dados de servidor.
 
 ## Dúvidas comuns
 

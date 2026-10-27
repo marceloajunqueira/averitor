@@ -102,6 +102,10 @@ imagem) resolvem o host do app; erro `HostUnavailable` é pulado e contado, sem 
   "primeiro start" de um app novo com repositório existente (verificar na implementação que o clone inicial cobre apps
   com repositório; ver tasks).
 
+> **Atualização (spec 006):** a movimentação passou a copiar **também os backups** do ambiente (parâmetro `kind=data|backups` nas rotas de
+> cópia do agente, capacidade `copy-kind`), e, no multi-tenant, a unidade de movimentação é o **tenant** (uma por vez, com fila; ver
+> `specs/006-tenant-hosts-quotas/`). O mover **por ambiente** continua valendo no standalone, agora copiando os backups junto.
+
 ## R7. Alcance do editor, da prévia e do proxy de IA (tudo por HTTPS)
 
 - **Central → editor/terminal/prévia**: o agente expõe `ANY /v1/apps/{id}/web/{porta}/...` como *reverse proxy* para

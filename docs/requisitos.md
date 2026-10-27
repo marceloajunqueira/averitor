@@ -53,6 +53,16 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     ambiente. Mover um ambiente desligado entre hosts é uma cópia conferida, com limpeza só após confirmação.
     Sem host remoto cadastrado, o comportamento é o de sempre.
 
+**Servidor por tenant, cota e Operação da central (spec 006, multi-tenant)**
+- O servidor de ambientes é escolhido **por tenant** (na criação) e o tenant inteiro pode ser movido (dados e backups, uma movimentação
+  por vez em toda a central, com fila; ambientes ficam desligados depois; cópia antiga só some com confirmação).
+- Cota por tenant (memória, CPU, disco, ambientes ligados, apps criados): recusa de ligar e de criar com mensagem clara, à prova de
+  pedidos simultâneos; alerta em 80% e 100%; aviso de sobrealocação do servidor sem bloquear.
+- Medidores de consumo na lista de tenants; tela Operação na central (servidores, histórico de 24 h, consumo por tenant e por ambiente);
+  a Operação do tenant mostra a cota e **nunca** dados de servidor; menu lateral na central.
+- Agente com origem autorizada opcional (`AGENT_ALLOW_CIDR`).
+- Standalone e multi-tenant só com o servidor local e sem limites se comportam como antes.
+
 **Regras e casos especiais**
 - Só um usuário detém o ambiente por vez (bloqueio com carência); abrir é recusado a quem não tem acesso à área.
 - Abrir um ambiente desligado respeita capacidade, limite de disco e fila (posição visível). Fila separada para
@@ -75,6 +85,8 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
 - Host remoto: agente `averitor agent` (menos de 50 MB), API HTTPS com token por host, sem acesso direto ao Docker; a
   central aguenta 10 hosts (e aceita mais) dentro do orçamento de 512 MB; o proxy de IA é alcançado por HTTPS
   (`AI_PROXY_PUBLIC_URL`), sem a chave real no host.
+- Movimentação de tenant: 6 GB pelo pipe da central com ~2 MB de heap a mais; central com 20 tenants e 11 servidores continua muito
+  abaixo de 512 MB (`tests/memory/tenant_quota_test.go`); a lista de 50 tenants abre em menos de 2 s.
 - Banco SQLite (pool de leitura e escrita); dados em `DATA_DIR` (backup: veja [deploy/README.md](../deploy/README.md)).
 - Provedores externos atrás de `RepoProvider` e `Publisher`, com erros de código estável e sem segredo em logs
   ([providers.md](providers.md)).

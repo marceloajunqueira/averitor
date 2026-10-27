@@ -167,3 +167,38 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
   nomes de banco do IndexedDB; `rewriteChat` recebe o ID do app (não o slug, que pode ser reaproveitado). O estado no servidor já era por
   app (`/data/workspaces/{appId}/home`, persistente). Dados antigos sem prefixo ficam no navegador sem uso (as conversas estão no servidor).
 - **Testes:** `internal/proxy/chat_test.go`, `tests/e2e/chat_isolation.spec.ts` (sonda + OpenCode real com `OPENCODE_BIN`).
+
+---
+
+## Arquivado do MEMORY.md em 2026-10-27 (ao concluir a spec 006)
+
+## Spec 005 — Hosts de ambientes (`specs/005-workspace-hosts/`; implementada, falta validar com servidores reais)
+
+- Ambientes podem rodar em outros servidores Docker; a central guarda o painel. Agente `averitor agent` (mesma imagem, `deploy/compose.agent.yaml`),
+  API HTTPS com token por host; sem SSH/VPN. Proxy de IA alcançado por `AI_PROXY_PUBLIC_URL` (domínio no Coolify → 8090). Pacote `internal/wshosts`
+  (`Router` implementa as interfaces estreitas do runtime; sem colocação = servidor local). Sem host remoto o comportamento é o de sempre (FR-004).
+- Decisões: capacidade por reserva (memória = Σ limites dos ligados ≤ `SERVER_PROTECT_PERCENT`% do total, padrão 90, por host); host perdido recria
+  do Git; backups no próprio host; mover = cópia conferida (arquivos/bytes/sha256) e a origem só some após confirmação; versão incompatível = só para de receber.
+- Medido (`tests/memory/hosts_test.go`): rodada de saúde com 40 hosts falsos ≈ 17 ms (proporcional); agente ≈ 21 MB RSS (orçamento 50 MB).
+- **Pendências:** gate T004 (Traefik do Coolify repassa WebSocket/streaming ao agente?), T083 (validação manual com 2 VPS, `quickstart.md`), testes
+  T045/T047/T049/T034/T056, botão de atualizar imagem por host. Não colocar ambientes reais em host remoto antes disso.
+
+## Migração para a central (2026-10-27, feita)
+
+- Central `averitor.marcelojunqueira.com.br` (`TENANT_DOMAIN=marcelojunqueira.com.br`, multi-tenant) recebeu por `tenant import-installation` os tenants
+  **growth, benati e dev** (mesmos endereços de antes). Os apps antigos ficam **parados, não apagados**, por alguns dias (caminho de volta); depois,
+  remover do Coolify. Backups dos bancos de origem em `/root/backups` do servidor. A instância `test-averitor` ficou de fora.
+- Este ambiente de edição (dev) **agora roda dentro da central**, não mais no app Dev antigo.
+- Armadilhas: o tenant só nasce como `<slug>.<TENANT_DOMAIN>` (para manter os endereços, `TENANT_DOMAIN` = domínio-pai); importar como root (`--user 0`) e
+  devolver o dono (`chown 10001`) de `platform.db*`/`tenants`; o **Stop do Coolify remove o contêiner** (a `SECRET_KEY` vem do `.env` do Coolify ou de
+  arquivo); depois de um redeploy a etiqueta `averitor:latest` pode sumir (usar o **ID** da imagem); a origem precisa estar parada e sem `-wal` pendente;
+  sockets nas pastas dos ambientes (`code-server-ipc.sock`) eram recusados (corrigido em `e77268d`); `docker run … alpine chown x*` sem `sh -c` não expande `*`.
+- Pendente: tirar os domínios dos apps antigos no Coolify quando confirmado; Cloudflare/webhooks conferidos só no Growth e no Benati.
+
+## Instâncias e novidades (2026-10-26)
+
+- Instância de **teste** (`test-averitor…`, deploy da `main`) já é multi-tenant (tenants `avt1`/`avt2`). A instância **antiga** segue standalone na tag
+  `v2026.10.21`; atualizar para a `main` é aditivo e reverter a imagem funciona.
+- **Memória e disco por app** (`PUT /api/v1/apps/{id}/resources`, vale no próximo start); **Cloudflare Access** com `allowedEmailDomains`.
+- Coolify: o compose **não** leva etiquetas do Traefik para tenants (`${VAR}` vira texto literal; roteador curinga em *Dynamic Configurations*);
+  Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare no DNS quebra o ACME.

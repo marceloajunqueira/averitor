@@ -18,6 +18,14 @@ Nunca grave valores de segredo no código nem neste arquivo: só os nomes das va
 
 Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 
+## Agente: variáveis e capacidades (spec 006)
+
+- `AGENT_ALLOW_CIDR` (opcional, só no agente): origens autorizadas (IPs ou CIDRs, até 16, separados por vírgula). Fora da lista:
+  `403 origin_forbidden` antes do token. O valor pronto aparece ao cadastrar o servidor (campo *Origem da central*).
+- `features` do `/v1/status` do agente: `web`, `tty`, `backups`, `files` e `copy-kind` (cópia da pasta de backups, exigida para mover
+  um tenant). O status também informa `cpus` e `cpuPercent` (o histórico de 24 h da Operação da central); agente antigo informa 0
+  e a tela mostra "—".
+
 ## Limites conhecidos
 
 - Ligar e criar apps passam por fila (`START_CONCURRENCY`, `PROVISION_CONCURRENCY`, `STOP_CONCURRENCY`).
@@ -33,6 +41,10 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
   mostrado e o proxy do host repassando WebSocket. **Testar conexão** mostra qual verificação falhou.
 - **Host recusa novos ambientes ("versão incompatível")**: atualize a imagem do agente para a versão da central.
 - **Ambiente remoto sem IA**: `AI_UPSTREAM` do agente deve ser o `AI_PROXY_PUBLIC_URL` da central (domínio no Coolify, porta 8090).
+- **"origem não autorizada" no Testar conexão**: o agente tem `AGENT_ALLOW_CIDR` e a lista não inclui o endereço de onde a central
+  o acessa. Corrija o valor (IPs ou CIDRs separados por vírgula, até 16) e reinicie o agente; é diferente de "token inválido".
+- **"agente desatualizado" ao mover um tenant**: o agente de algum servidor envolvido ainda não anuncia a capacidade `copy-kind`
+  (cópia de backups). Atualize a imagem do agente para a mesma versão da central.
 - **Muitos "token inválido"**: o agente bloqueia a origem por 1 minuto após 10 erros; corrija o token em **Credenciais**.
 
 | Sintoma | Causa provável | O que fazer |

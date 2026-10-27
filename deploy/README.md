@@ -567,8 +567,15 @@ a chave real nunca chega ao host.
 
 **Recomendações de segurança:**
 
-- No Traefik do host, restrinja a origem do domínio do agente ao IP da central (middleware `ipAllowList`); o token já é exigido,
-  mas isso reduz a exposição. O agente bloqueia a origem por 1 minuto após 10 tokens errados.
+- **Origem da central (`AGENT_ALLOW_CIDR`, opcional e recomendado):** ao cadastrar o servidor, informe em *Origem da central* o IP
+  (ou CIDR) de onde a central acessa o agente, por exemplo `203.0.113.10, 10.0.0.0/24` (até 16, separados por vírgula). A tela
+  mostra o `AGENT_ALLOW_CIDR` pronto nas variáveis de instalação; ponha-o no compose do agente. Fora da lista o agente responde
+  `403 origin_forbidden` **antes de olhar o token** (sem gastar a cota de falhas); atrás do Traefik do Coolify vale o último
+  endereço do `X-Forwarded-For`, o que o próprio proxy acrescentou. Valor inválido impede o agente de subir. Se o **Testar
+  conexão** disser "origem não autorizada", a lista não inclui o endereço de onde a central acessa o servidor. Sem a variável o
+  agente aceita qualquer origem com o token certo (e avisa no log).
+- No Traefik do host, reforce com um middleware `ipAllowList` para o IP da central; o token já é exigido, mas isso reduz a
+  exposição. O agente bloqueia a origem por 1 minuto após 10 tokens errados.
 - O Traefik precisa repassar **WebSocket** (terminal, editor) e respostas longas sem *buffering* (gate T004 da spec; confirme num
   Coolify de teste antes de colocar ambientes reais no host).
 - Gire o token em **Credenciais** sempre que precisar; o valor antigo deixa de valer na hora.
@@ -582,8 +589,32 @@ a chave real nunca chega ao host.
 - **Declarar perdido** (nome do host + motivo) quando o servidor não volta: os ambientes passam a *perdido* e **Recriar ambiente
   vazio** os refaz do repositório Git em outro host. O que não estava no Git se perde; por isso o backup de cada host fica no
   próprio host e deve ser copiado por você.
-- Regras por tenant (**permitir** só em certos hosts ou **exclusivo** de um host) ficam na tela do tenant na central.
 - A versão do agente precisa ser compatível; se não for, o host para de receber ambientes e um alerta é gerado.
+
+**Servidor por tenant, cota e Operação da central (spec 006, multi-tenant):**
+
+- **O servidor é do tenant, não do ambiente.** Ao criar um tenant na central, escolha o **servidor de ambientes** (o formulário só
+  pergunta com mais de um servidor ativo e já sugere o de mais folga). Todos os ambientes do tenant ficam nesse servidor; quem usa
+  o produto nunca vê nem escolhe servidor. Tenants que já existiam ficam no servidor onde a maioria dos ambientes está (ou no local).
+  As regras *permitir/exclusivo* e o mover por ambiente existem só no standalone (no multi-tenant respondem `409 host.per_tenant_only`).
+- **Mover o tenant** (página do tenant → *Servidor de ambientes* → **Mover tenant**): a tela mostra o resumo (ambientes, ligados,
+  dados e backups, espaço no destino, posição na fila). Uma movimentação por vez em toda a central; os demais ficam na fila.
+  Os ambientes ligados são desligados antes da cópia e **continuam desligados** no novo servidor; dados **e backups** são copiados e
+  conferidos (arquivos e bytes); a troca é atômica; a cópia antiga só é apagada quando você clicar em **Apagar a cópia antiga**.
+  Falha, cancelamento ou reinício da central deixam tudo onde estava. Enquanto houver movimentação (fila ou em andamento), ligar,
+  criar, suspender e remover o tenant respondem "em manutenção". O agente de **todos** os servidores envolvidos precisa ser a versão
+  nova (`copy-kind`), senão a prévia recusa com "agente desatualizado".
+- **Cota do tenant** (página do tenant → *Cota*): memória (MB), CPU (núcleos), disco (MB), ambientes ligados e apps criados, tudo
+  somado no tenant e opcional (vazio = sem limite). Memória e CPU contam o **reservado** pelos ambientes ligados; o disco é **medido**
+  (a cada 30 s; recusa quando o total medido já atingiu o limite). Reduzir abaixo do uso não desliga nada: só impede novas ligações.
+  Alertas ao subir para 80% e 100%; se a soma das cotas de memória dos tenants de um servidor passar da capacidade dele há um aviso
+  (sem bloquear).
+- **Operação da central** (menu lateral → *Operação*): um card por servidor (memória, CPU, disco, reservado, ligados, histórico de 24 h),
+  o consumo de cada tenant, e os ambientes de cada um com **Desligar** (motivo obrigatório, auditado, o admin do tenant é avisado).
+  Atualiza a cada 30 s. CPU do servidor aparece como "—" com agente antigo. O alerta de proteção (`server_capacity`) só vai para
+  a central, nunca para os tenants.
+- **Se o servidor do tenant for dado como perdido**, não há o que copiar: na página do tenant use **Reatribuir servidor** (digite o
+  endereço do tenant) e recrie os ambientes vazios a partir do Git.
 
 ## Rede por ambiente
 
