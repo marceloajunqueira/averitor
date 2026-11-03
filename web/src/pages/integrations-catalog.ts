@@ -29,7 +29,7 @@ export interface Integration {
   /** Id do catálogo (não é o da conexão). */
   id: string;
   category: ConnectionKind;
-  /** Provedor no servidor (gitea, github, coolify, cloudflare, oidc). */
+  /** Provedor no servidor (gitea, github, coolify, cloudflare, oidc, gdrive). */
   provider: string;
   /** Chave do logotipo em LOGOS. */
   logo: string;
@@ -241,6 +241,27 @@ export const CATALOG: Integration[] = [
     ],
   },
   {
+    id: 'gdrive',
+    category: 'backup',
+    provider: 'gdrive',
+    logo: 'gdrive',
+    desc: 'integrations.desc.gdrive',
+    fields: [
+      {
+        key: 'folderId',
+        label: 'integrations.field.folder_id',
+        hint: 'integrations.hint.folder_id',
+      },
+      {
+        key: 'credentials',
+        label: 'integrations.field.drive_credentials',
+        hint: 'integrations.hint.drive_credentials',
+        type: 'textarea',
+        required: true,
+      },
+    ],
+  },
+  {
     id: 'login-github',
     category: 'identity',
     provider: 'github',
@@ -357,7 +378,7 @@ export const CATALOG: Integration[] = [
   },
 ];
 
-export const CATEGORIES: ConnectionKind[] = ['repo', 'publisher', 'access', 'identity'];
+export const CATEGORIES: ConnectionKind[] = ['repo', 'publisher', 'access', 'identity', 'backup'];
 
 /** Item do catálogo que corresponde a uma conexão já cadastrada (para mostrar o logotipo e abrir a edição). */
 export function integrationOf(c: Connection): Integration {

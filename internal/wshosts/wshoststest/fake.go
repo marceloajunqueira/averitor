@@ -337,6 +337,33 @@ func (f *Fake) RemoveBackup(_ context.Context, id, name string) error {
 	return nil
 }
 
+// OpenBackup devolve um conteúdo fixo derivado do nome (o fake não guarda os bytes dos backups).
+func (f *Fake) OpenBackup(_ context.Context, id, name string) (io.ReadCloser, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.Backups[id][name]; !ok {
+		return nil, os.ErrNotExist
+	}
+	return io.NopCloser(strings.NewReader("fake-backup:" + name)), nil
+}
+
+func (f *Fake) WriteBackup(_ context.Context, id, name string, r io.Reader) error {
+	n, err := io.Copy(io.Discard, r)
+	if err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.down(); err != nil {
+		return err
+	}
+	if f.Backups[id] == nil {
+		f.Backups[id] = map[string]docker.BackupFile{}
+	}
+	f.Backups[id][name] = docker.BackupFile{Name: name, Size: n, ModTime: time.Now()}
+	return nil
+}
+
 func (f *Fake) RemoveAllBackups(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

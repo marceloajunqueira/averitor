@@ -397,12 +397,19 @@ Guarde também a `SECRET_KEY`. Os apps já publicados **não** dependem do Averi
 
 ### Backup dos dados dos apps
 
-Uma vez por dia, a partir da hora configurada em **Configurações → Backup dos dados dos apps** (padrão 3h, fuso do servidor), o Averitor compacta
+Uma vez por dia, a partir da hora configurada em **Configurações → Backups** (padrão 3h, fuso do servidor), o Averitor compacta
 `workspaces/{appId}` em `backups/{appId}/AAAAMMDDTHHMMSSZ-auto.tar.gz` e apaga os backups mais velhos que o prazo configurado (padrão 7 dias; 0 desliga;
-o mais recente nunca é apagado). Na lista de apps, o admin vê os backups, faz um manual, exclui ou restaura. Restaurar desliga o ambiente, guarda o estado
+o mais recente nunca é apagado). Em **Governança → Backups**, o admin vê todos os apps com o espaço ocupado pelos backups; ao clicar num app, vê os
+backups dele, faz um manual, exclui ou restaura (a lista de apps também leva a essa tela). Restaurar desliga o ambiente, guarda o estado
 atual como backup `pre-restore` e troca a pasta pelo conteúdo do backup. A compactação e a restauração rodam num contêiner auxiliar (a imagem do ambiente,
-que precisa ter `tar` e `gzip`) com acesso a `/data/workspaces` e `/data/backups`. Os backups ficam no mesmo disco do `/data`: para proteger também contra a
-perda do servidor, copie `backups/` para fora dele.
+que precisa ter `tar` e `gzip`) com acesso a `/data/workspaces` e `/data/backups`.
+
+**Onde guardar (Governança → Backups → Onde guardar os backups):** só no servidor (padrão: o mesmo disco do `/data`), só no **backup externo** ou nos dois.
+O destino externo é uma integração do tipo **Backup externo** (**Integrações → Backup externo**; hoje, Google Drive). Depois de gerar o backup, o
+Averitor o envia à integração (pelo agente, se o ambiente está em outro host) e, no modo só externo, tira a cópia do servidor. Restaurar uma cópia que só
+existe no externo baixa o arquivo antes de desligar o ambiente. Retenção e exclusão valem nos dois lugares; o backup "antes de restaurar" fica só no servidor.
+Se o envio falhar, o backup do servidor é mantido e o admin recebe o alerta de backup falhou. Excluir um app apaga os backups do servidor, **não** os do
+externo (apague-os no Drive se quiser). Sem integração cadastrada, tudo continua só no servidor.
 
 ## Acesso aos apps publicados
 

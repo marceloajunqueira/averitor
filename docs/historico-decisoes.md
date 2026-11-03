@@ -202,3 +202,22 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
 - **Memória e disco por app** (`PUT /api/v1/apps/{id}/resources`, vale no próximo start); **Cloudflare Access** com `allowedEmailDomains`.
 - Coolify: o compose **não** leva etiquetas do Traefik para tenants (`${VAR}` vira texto literal; roteador curinga em *Dynamic Configurations*);
   Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare no DNS quebra o ACME.
+
+## Spec 006 — detalhes (movido do MEMORY.md em 2026-11-03)
+
+- **006 servidor por tenant, cota e Operação da central** (`specs/006-tenant-hosts-quotas/`; implementada e testada com Docker/agentes falsos):
+  - Multi-tenant: o servidor é do **tenant** (`tenants.host_id`; nulo = local), escolhido na criação; `Placer.PerTenant` só usa o servidor do tenant;
+    as regras permitir/exclusivo e o mover por ambiente só existem no standalone. **Mover o tenant** (`wshosts.TenantMoveService`): uma por vez
+    na central, fila, desliga os ambientes e eles **ficam desligados**, copia dados **e backups** (agente com `copy-kind`), troca atômica, limpeza
+    só com confirmação; reatribuir só com servidor `lost`. Tenant em movimentação = `tenant.moving` (ligar/criar/suspender/remover).
+  - **Cota** (`internal/tenantlimits`): memória/CPU **reservadas**, disco **medido** (a cada 30 s; recusa com medido ≥ limite), ambientes ligados e
+    apps criados; admissão na mesma transação de `reserve` e no `Guard.AdmitCreate`; alertas 80/100 (tenant e central) e sobrealocação (aviso).
+  - **Operação da central** (`/central/operations`, histórico de 24 h em `host_samples`, 7 dias de retenção; alerta `server_capacity`); a Operação
+    do **tenant** mostra a cota e nunca o servidor; menu lateral na central; lista de tenants com medidores.
+  - **`AGENT_ALLOW_CIDR`** (agente, opcional): origem fora da lista = `403 origin_forbidden` antes do token; `AGENT_TRUSTED_PROXIES` limita quem pode
+    informar a origem por `X-Forwarded-For` (padrão: qualquer par privado). Revisão de código da 006 corrigiu: remover servidor com histórico de
+    movimentação, corrida Cancel×worker, mover ambiente com agente sem `copy-kind`.
+  - Validado (2026-10-27): suíte Go completa, vitest 85, Playwright 156, `tests/memory` verdes. **T095 (validação manual com servidores reais, `quickstart.md`) ainda pendente.**
+  - Números (SC-010): central com 20 tenants/11 hosts + mover 6 GB pelo pipe = heap +2 MB, RSS 17 MB; lista de 50 tenants < 2 s.
+  - Desvios: `tenantview.go` virou `Views` do `tenantlimits` + ordenação no handler; o alerta do admin do tenant se desduplica por tipo (não por
+    limite); T020/T021 cobertos por testes de API e de integração com fakes. **Não testado contra servidores reais nem Coolify.**

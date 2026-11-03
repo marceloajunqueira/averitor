@@ -304,6 +304,35 @@ export const pageStyles = css`
   }
 `;
 
+/** Abas (WAI-ARIA tablist) das páginas com seções separadas: Integrações e Configurações. */
+export const tabStyles = css`
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  }
+  .tabs button {
+    padding: 14px 20px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--md-sys-color-on-surface-variant);
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .tabs button:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  }
+  .tabs button[aria-selected='true'] {
+    border-bottom-color: var(--md-sys-color-primary);
+    color: var(--md-sys-color-primary);
+    font-weight: 500;
+  }
+`;
+
 /** Tabela compacta dentro de um `.wrap` (usada na auditoria, nas pessoas, nas áreas e nas chaves de IA). */
 export const tableStyles = css`
   .wrap {

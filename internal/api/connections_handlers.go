@@ -91,6 +91,12 @@ func (a *ConnectionsAPI) update(w http.ResponseWriter, r *http.Request) {
 
 func (a *ConnectionsAPI) remove(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if c, err := a.Conns.Get(r.Context(), orgOf(r), id); err == nil && c.Kind == connections.KindBackup {
+		if st, err := a.Settings.Get(r.Context(), orgOf(r)); err == nil && st.BackupConnectionID == id && st.BackupStorage != settings.StorageLocal {
+			apierr.Write(w, apierr.Conflict(apierr.CodeConnectionBackupInUse, nil))
+			return
+		}
+	}
 	if err := a.Conns.Delete(r.Context(), orgOf(r), id); err != nil {
 		writeErr(w, err)
 		return
@@ -126,6 +132,13 @@ func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
 		c, err := a.Conns.Get(r.Context(), orgOf(r), in.AppLoginConnectionID)
 		if err != nil || c.Kind != connections.KindIdentity {
 			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsAppLoginInvalid, map[string]any{"field": "appLoginConnectionId"}))
+			return
+		}
+	}
+	if in.BackupConnectionID != "" {
+		c, err := a.Conns.Get(r.Context(), orgOf(r), in.BackupConnectionID)
+		if err != nil || c.Kind != connections.KindBackup {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsInvalid, map[string]any{"field": "backupConnectionId"}))
 			return
 		}
 	}

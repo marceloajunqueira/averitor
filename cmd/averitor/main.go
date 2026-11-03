@@ -39,6 +39,7 @@ import (
 	"github.com/averitor/averitor/internal/jobs"
 	"github.com/averitor/averitor/internal/logging"
 	"github.com/averitor/averitor/internal/metrics"
+	"github.com/averitor/averitor/internal/offsite"
 	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/providers"
@@ -156,6 +157,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	registry.RegisterPublisher("coolify", coolify.New)
 	registry.RegisterAccess("cloudflare", cloudflare.New)
 	registry.SetIdentityTester(auth.TestIdentity)
+	registry.SetBackupTester(offsite.Test)
 	alertSvc := alerts.New(d)
 	settingsSvc := settings.New(d)
 	aiKeySvc := aikeys.New(d, sealer, nil)
@@ -292,7 +294,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	wsSvc.GateReady = true
 	wsSvc.HostMemory = metrics.ReadHostMemory
 	appsAPI.DisplayState = wsSvc.DisplayState
-	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx}
+	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx, Remotes: &offsite.Resolver{Conns: connSvc}}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -91,6 +92,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/apps/{id}/backups", s.backupCreate)
 	mux.HandleFunc("DELETE /v1/apps/{id}/backups", s.backupRemoveAll)
 	mux.HandleFunc("GET /v1/apps/{id}/backups/{name}", s.backupStat)
+	mux.HandleFunc("GET /v1/apps/{id}/backups/{name}/content", s.backupOpen)
+	mux.HandleFunc("PUT /v1/apps/{id}/backups/{name}/content", s.backupWrite)
 	mux.HandleFunc("POST /v1/apps/{id}/backups/{name}/restore", s.backupRestore)
 	mux.HandleFunc("DELETE /v1/apps/{id}/backups/{name}", s.backupRemove)
 
@@ -491,6 +494,35 @@ func (s *Server) backupStat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, agentwire.Backup{Name: b.Name, Size: b.Size, ModTime: b.ModTime})
+}
+
+// backupOpen entrega o arquivo do backup em fluxo (a central o envia ao destino externo).
+func (s *Server) backupOpen(w http.ResponseWriter, r *http.Request) {
+	id, ok := appID(w, r)
+	if !ok || !backupName(w, r.PathValue("name")) {
+		return
+	}
+	rc, err := s.Rt.OpenBackup(r.Context(), id, r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", "application/gzip")
+	_, _ = io.Copy(w, rc)
+}
+
+// backupWrite recebe o arquivo do backup em fluxo (vindo do destino externo, para restaurar).
+func (s *Server) backupWrite(w http.ResponseWriter, r *http.Request) {
+	id, ok := appID(w, r)
+	if !ok || !backupName(w, r.PathValue("name")) {
+		return
+	}
+	if err := s.Rt.WriteBackup(r.Context(), id, r.PathValue("name"), r.Body); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) backupRestore(w http.ResponseWriter, r *http.Request) {

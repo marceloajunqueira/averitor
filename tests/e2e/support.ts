@@ -311,6 +311,10 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         });
       case p === "/gateway/status":
         return json(route, { enabled: true });
+      case p === "/backups":
+        return json(route, sampleBackupOverview);
+      case p === "/apps/app1/backups":
+        return json(route, sampleBackupListing);
       case p === "/apps/app1/publication":
         return json(route, publicationSummary);
       case p === "/apps/app1/publication/env":
@@ -485,6 +489,35 @@ export async function mockApi(page: Page, s: State): Promise<void> {
   });
 }
 
+/** Backups de exemplo: só no servidor. */
+export const sampleBackupOverview = {
+  storage: "local",
+  connectionId: "",
+  externalName: "",
+  externalError: false,
+  count: 3,
+  localBytes: 5 * 1024 ** 2,
+  externalBytes: 0,
+  apps: [
+    { appId: "app1", appName: "orcamento", areaId: "a1", count: 2, localBytes: 3 * 1024 ** 2, externalBytes: 0, lastAt: "2026-10-20T03:00:00Z", busy: "", unavailable: false },
+    { appId: "app2", appName: "estoque", areaId: "a1", count: 1, localBytes: 2 * 1024 ** 2, externalBytes: 0, lastAt: "2026-10-19T03:00:00Z", busy: "", unavailable: false },
+  ],
+};
+
+export const sampleBackupListing = {
+  appName: "orcamento",
+  busy: "",
+  storage: "local",
+  externalName: "",
+  externalError: false,
+  localBytes: 3 * 1024 ** 2,
+  externalBytes: 0,
+  backups: [
+    { name: "20261020T030000Z-auto.tar.gz", kind: "auto", createdAt: "2026-10-20T03:00:00Z", sizeBytes: 2 * 1024 ** 2, local: true, external: false },
+    { name: "20261019T030000Z-manual.tar.gz", kind: "manual", createdAt: "2026-10-19T03:00:00Z", sizeBytes: 1024 ** 2, local: true, external: false },
+  ],
+};
+
 /** Dados fixos da gestão da publicação (spec 002). */
 export const publicationSummary = {
   state: "live",
@@ -641,6 +674,8 @@ export const adminRoutes = [
   "/admin/ai-keys",
   "/admin/ai-usage",
   "/admin/settings",
+  "/admin/backups",
+  "/admin/apps/app1/backups",
   "/admin/audit",
   "/admin/security",
 ];

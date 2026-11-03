@@ -301,7 +301,7 @@ test("sem o gateway em uso, o painel de acesso só informa e as configurações 
   await page.route("**/api/v1/gateway/status", (r) =>
     r.fulfill({ json: { enabled: false } }),
   );
-  await page.goto("/admin/settings");
+  await page.goto("/admin/settings?tab=publishing");
   await expect(
     page.getByText(/gateway de acesso aos apps não está em uso/),
   ).toBeVisible();

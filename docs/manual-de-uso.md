@@ -28,6 +28,16 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 3. Ao fechar, o ambiente continua ligado por um tempo de carência e depois desliga. O trabalho fica guardado e ele
    religa ao abrir de novo.
 
+## Backups dos apps (admin)
+
+- **Governança → Backups** lista todos os apps com a quantidade de backups, o espaço ocupado (no servidor e, se houver, no backup externo) e a data do
+  último. Clique num app para ver os backups dele, com os cartões de espaço, fazer um backup agora, restaurar ou excluir.
+- Em **Onde guardar os backups**, escolha **só no servidor**, **só no backup externo** ou **nos dois**. Para usar o externo, cadastre antes o Google Drive em
+  **Integrações → Backup externo** e clique em **Testar**.
+- Restaurar desliga o ambiente e troca os dados; uma cópia dos dados atuais fica guardada no servidor antes. Se o backup só existe no externo, ele é baixado primeiro.
+- Se a integração não responder, a tela avisa e mostra só o que está no servidor. O prazo de guarda e a hora do backup diário ficam em **Configurações → Backups**.
+- **Configurações** tem abas: Geral, Ambientes, Backups, Acesso e publicação, Personalização e Sistema.
+
 ## Variáveis do teste e reinício do app
 
 - O botão **Variáveis** grava o `.env` do app. O app só lê as variáveis quando **inicia**: por isso, se ele estiver

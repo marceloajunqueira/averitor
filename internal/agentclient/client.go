@@ -341,6 +341,60 @@ func (c *Client) RemoveBackup(ctx context.Context, appID, name string) error {
 	return c.do(ctx, callTimeout, http.MethodDelete, appPath(appID, "/backups/"+url.PathEscape(name)), nil, nil, nil)
 }
 
+// OpenBackup devolve o fluxo do arquivo do backup; quem chama fecha o corpo. O prazo vale para a conexão inteira (backupTimeout).
+func (c *Client) OpenBackup(ctx context.Context, appID, name string) (io.ReadCloser, error) {
+	ctx, cancel := context.WithTimeout(ctx, backupTimeout)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(appPath(appID, "/backups/"+url.PathEscape(name)+"/content"), nil), nil)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		cancel()
+		return nil, c.unavailable(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer cancel()
+		defer resp.Body.Close()
+		return nil, c.errorOf(resp)
+	}
+	return &cancelBody{ReadCloser: resp.Body, cancel: cancel}, nil
+}
+
+type cancelBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
+}
+
+// WriteBackup envia o arquivo do backup ao host, que o grava na pasta de backups do app.
+func (c *Client) WriteBackup(ctx context.Context, appID, name string, r io.Reader) error {
+	ctx, cancel := context.WithTimeout(ctx, backupTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, c.url(appPath(appID, "/backups/"+url.PathEscape(name)+"/content"), nil), io.NopCloser(r))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "application/gzip")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return c.unavailable(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		return c.errorOf(resp)
+	}
+	return nil
+}
+
 func (c *Client) RemoveAllBackups(ctx context.Context, appID string) error {
 	return c.do(ctx, 5*time.Minute, http.MethodDelete, appPath(appID, "/backups"), nil, nil, nil)
 }

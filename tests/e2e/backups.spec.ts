@@ -1,0 +1,163 @@
+import { expect, test } from '@playwright/test';
+import { admin, mockApi, sampleBackupListing, sampleBackupOverview, state } from './support';
+
+const drive = {
+  id: 'c9',
+  kind: 'backup',
+  provider: 'gdrive',
+  name: 'Drive da empresa',
+  config: { folderId: '1AbC_dEf-GhIj' },
+  credentialsSet: true,
+};
+
+test('Governança tem Backups: lista os apps e abre os backups do app clicado', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/apps');
+  await page.getByRole('link', { name: 'Backups' }).click();
+  await expect(page.getByRole('heading', { name: 'Backups dos apps' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'orcamento' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'estoque' })).toBeVisible();
+  await expect(page.getByText('Financeiro').first()).toBeVisible();
+  // sem destino externo, não há cartão nem coluna do externo
+  await expect(page.locator('.stat .label', { hasText: 'No backup externo' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'orcamento' }).click();
+  await expect(page).toHaveURL(/\/admin\/apps\/app1\/backups$/);
+  await expect(page.getByRole('heading', { name: 'Backups de orcamento' })).toBeVisible();
+  await expect(page.getByText('Total ocupado')).toBeVisible();
+  await expect(page.getByText('Espaço em disco')).toBeVisible();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+
+  // veio da página central: o botão volta para ela
+  await page.getByRole('button', { name: 'Voltar aos backups' }).click();
+  await expect(page.getByRole('heading', { name: 'Backups dos apps' })).toBeVisible();
+});
+
+test('escolher onde guardar: o backup externo usa a integração cadastrada e mostra o tamanho nela', async ({ page }) => {
+  await mockApi(page, state(admin));
+  const settings = {
+    ttlMinutes: 240, windowIdleMinutes: 60, graceMinutes: 5, maxRunning: 20, auditRetentionMonths: 12, metricsRetentionDays: 7,
+    appLoginConnectionId: '', appSessionHours: 8, revocationMinutes: 5, publicationLogRetentionDays: 30, publicationLogMaxKB: 256,
+    publicationsPerApp: 50, backupRetentionDays: 7, backupHour: 3, language: 'pt-BR', defaultMemoryMB: 2048, defaultCpus: 1, defaultDiskMB: 2048,
+    backupStorage: 'local', backupConnectionId: '',
+  };
+  const puts: Record<string, unknown>[] = [];
+  let current = { ...settings };
+  await page.route('**/api/v1/settings', (r) => {
+    if (r.request().method() === 'PUT') {
+      const body = r.request().postDataJSON() as typeof settings;
+      puts.push(body);
+      current = body;
+      return r.fulfill({ json: body });
+    }
+    return r.fulfill({ json: current });
+  });
+  await page.route('**/api/v1/connections**', (r) => r.fulfill({ json: [drive] }));
+  await page.route('**/api/v1/backups', (r) =>
+    r.fulfill({
+      json:
+        current.backupStorage === 'local'
+          ? sampleBackupOverview
+          : {
+              ...sampleBackupOverview,
+              storage: current.backupStorage,
+              connectionId: current.backupConnectionId,
+              externalName: 'Drive da empresa',
+              externalBytes: 4 * 1024 ** 2,
+              apps: sampleBackupOverview.apps.map((a) => ({ ...a, externalBytes: 2 * 1024 ** 2 })),
+            },
+    }),
+  );
+
+  await page.goto('/admin/backups');
+  const dest = page.locator('section.card', { has: page.getByRole('heading', { name: 'Onde guardar os backups' }) });
+  const save = dest.getByRole('button', { name: 'Salvar' });
+  await expect(save).toBeDisabled();
+
+  await dest.getByRole('combobox', { name: 'Armazenamento' }).click();
+  await page.getByRole('option', { name: 'No servidor e no backup externo' }).click();
+  await expect(dest.getByRole('combobox', { name: 'Integração de backup externo' })).toBeVisible();
+  await expect(save).toBeEnabled();
+  await save.click();
+
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0]).toMatchObject({ backupStorage: 'both', backupConnectionId: 'c9', backupRetentionDays: 7 });
+  await expect(page.getByText('Salvo')).toBeVisible();
+  await expect(page.locator('.stat .label', { hasText: 'No backup externo' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'No externo' })).toBeVisible();
+});
+
+test('sem integração de backup, escolher o destino externo manda cadastrar uma em Integrações', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/backups');
+  const dest = page.locator('section.card', { has: page.getByRole('heading', { name: 'Onde guardar os backups' }) });
+  await dest.getByRole('combobox', { name: 'Armazenamento' }).click();
+  await page.getByRole('option', { name: 'Só no backup externo (integração)' }).click();
+  await expect(dest.getByText('Nenhuma integração de backup externo cadastrada')).toBeVisible();
+  await expect(dest.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  await dest.getByRole('button', { name: 'Abrir Integrações' }).click();
+  await expect(page).toHaveURL(/\/admin\/integrations$/);
+});
+
+test('o backup externo avisa quando a integração não responde', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/apps/app1/backups', (r) =>
+    r.fulfill({ json: { ...sampleBackupListing, storage: 'external', externalName: 'Drive da empresa', externalError: true } }),
+  );
+  await page.goto('/admin/apps/app1/backups');
+  await expect(page.getByRole('alert').filter({ hasText: 'Drive da empresa não respondeu' })).toBeVisible();
+});
+
+test('Configurações tem abas; Backups leva ao destino', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/settings');
+  for (const name of ['Geral', 'Ambientes', 'Backups', 'Acesso e publicação', 'Personalização', 'Sistema'])
+    await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Geral' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Tempos e limites' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Ambientes' }).click();
+  await expect(page.getByRole('heading', { name: 'Tempos e limites' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toHaveCount(0);
+  await expect(page).toHaveURL(/tab=environments/);
+
+  // as setas trocam de aba
+  await page.getByRole('tab', { name: 'Ambientes' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toBeVisible();
+  await expect(page.getByText('Destino atual: Só no servidor.')).toBeVisible();
+  await page.getByRole('button', { name: 'Alterar o destino dos backups' }).click();
+  await expect(page).toHaveURL(/\/admin\/backups$/);
+});
+
+test('Integrações: a aba Backup externo oferece o Google Drive e envia a conexão do tipo backup', async ({ page }) => {
+  await mockApi(page, state(admin));
+  const posts: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/connections', (r) => {
+    if (r.request().method() === 'POST') {
+      posts.push(r.request().postDataJSON() as Record<string, unknown>);
+      return r.fulfill({ status: 201, json: drive });
+    }
+    return r.fallback();
+  });
+  await page.goto('/admin/integrations');
+  await page.getByRole('tab', { name: 'Backup externo' }).click();
+  await page.locator('button.tile', { hasText: 'Google Drive' }).click();
+  await expect(page.getByLabel('Credenciais do Google')).toBeVisible();
+  await expect(page.getByLabel('Pasta do Drive (opcional)')).toBeVisible();
+  const save = page.getByRole('button', { name: 'Salvar' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Credenciais do Google').fill('{"client_id":"a","client_secret":"b","refresh_token":"c"}');
+  await page.getByLabel('Pasta do Drive (opcional)').fill('1AbC_dEf-GhIj');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({
+    kind: 'backup',
+    provider: 'gdrive',
+    name: 'Google Drive',
+    config: { folderId: '1AbC_dEf-GhIj' },
+    credentials: '{"client_id":"a","client_secret":"b","refresh_token":"c"}',
+  });
+});

@@ -13,10 +13,22 @@ Nunca grave valores de segredo no código nem neste arquivo: só os nomes das va
 | Modelo de IA | Agente nos ambientes | API compatível com OpenAI (endereço, modelo, chave) | **Chaves de IA** (UI) |
 | Docker | Ambientes de edição | `docker-socket-proxy` (sem o socket direto) | `DOCKER_HOST`, `DATA_HOST_PATH`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_UID` |
 | Cloudflare Access (opcional) | Acesso aos apps publicados, no lugar do gateway | Token de API (*Access: Apps and Policies → Edit*) e ID da conta; opcionalmente a lista de domínios de e-mail da opção "Aberto para o domínio" | **Integrações → Acesso aos apps** (UI) |
+| Google Drive (opcional) | Backup externo: cópia dos backups dos apps fora do servidor | Chave JSON de uma conta de serviço (recomendado, com a pasta num Drive compartilhado) ou JSON com `client_id`, `client_secret` e `refresh_token`; escopo `drive`; pasta opcional | **Integrações → Backup externo** (UI); o destino é escolhido em **Governança → Backups** |
 | Hosts de ambientes (opcional) | Rodar ambientes em outros servidores Docker | Agente `averitor agent` por HTTPS, com token por host (cifrado na central com `SECRET_KEY`); o agente encaminha a IA ao proxy da central com a credencial do ambiente | Central: `AI_PROXY_PUBLIC_URL`, `HOSTS_HEALTH_INTERVAL`, `HOSTS_FAIL_THRESHOLD`, `HOSTS_RECONCILE_INTERVAL`, `HOSTS_WORKERS`, `SERVER_PROTECT_PERCENT`; agente: `AGENT_TOKEN`, `AI_UPSTREAM`, `AGENT_LISTEN`, `AI_FORWARD_ADDR`, `DOCKER_HOST`, `WORKSPACE_IMAGE` |
 | Gateway (opcional) | Acesso aos apps publicados | Token e chave compartilhados | `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_*` |
 
 Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
+
+## Google Drive (backup externo)
+
+- Os backups ficam numa pasta **Averitor backups** (dentro da pasta informada, ou na raiz do Drive), com o nome `{idDoApp}--{arquivo}.tar.gz` e propriedades
+  do arquivo que identificam app e backup. Não mexa nesses arquivos pelo Drive: a lista, a retenção e a restauração usam essas propriedades.
+- **Conta de serviço:** não tem espaço próprio no "Meu Drive"; use uma pasta de um **Drive compartilhado** onde a conta seja membro (edição), ou o envio
+  falha com "Service Accounts do not have storage quota". **Conta Google (OAuth):** use as credenciais de um cliente OAuth e o `refresh_token` com escopo `drive`.
+- O botão **Testar** cria a pasta dos backups e confirma o acesso. Falhas comuns: "credenciais recusadas" (JSON errado ou `refresh_token` revogado) e
+  "Confira o campo Pasta do Drive" (pasta inexistente ou não compartilhada com a conta).
+- O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
+- Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
 
 ## Agente: variáveis e capacidades (spec 006)
 

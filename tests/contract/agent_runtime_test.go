@@ -172,6 +172,26 @@ func TestAgentRuntimeImagesAndBackups(t *testing.T) {
 	if err := c.RestoreDataDir(ctx, app1, name); err != nil {
 		t.Fatal(err)
 	}
+	// o arquivo do backup passa pelo agente em fluxo, nos dois sentidos (backup externo)
+	rc, err := c.OpenBackup(ctx, app1, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(got) != "fake-backup:"+name {
+		t.Fatalf("conteúdo do backup = %q", got)
+	}
+	if _, err := c.OpenBackup(ctx, app1, "20261028T100000Z-manual.tar.gz"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("abrir backup inexistente = %v", err)
+	}
+	if err := c.WriteBackup(ctx, app1, "20261029T100000Z-manual.tar.gz", strings.NewReader("recebido")); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := c.StatBackup(ctx, app1, "20261029T100000Z-manual.tar.gz"); err != nil || b.Size != int64(len("recebido")) {
+		t.Fatalf("stat do recebido = %+v %v", b, err)
+	}
+	_ = c.RemoveBackup(ctx, app1, "20261029T100000Z-manual.tar.gz")
 	if err := c.RemoveBackup(ctx, app1, name); err != nil {
 		t.Fatal(err)
 	}

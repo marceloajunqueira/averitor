@@ -4,7 +4,7 @@ import { ApiError, api, del, errorMessage, get, post } from '../api/client';
 import type { Connection, ConnectionKind } from '../api/types';
 import { withBase } from '../base';
 import { brandLogo, brandName } from '../components/BrandLogo';
-import { pageStyles, selectField, textField } from '../components/ui';
+import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
 import {
@@ -46,6 +46,7 @@ const FIELD_LABELS: Record<string, string> = {
   baseUrl: 'integrations.field.github_url',
   accountId: 'integrations.field.account_id',
   sessionDuration: 'integrations.field.session_duration',
+  folderId: 'integrations.field.folder_id',
 };
 
 /** Integrações: catálogo de serviços por categoria (origem do código, destino de publicação e provedores de login). */
@@ -53,32 +54,8 @@ const FIELD_LABELS: Record<string, string> = {
 export class IntegrationsPage extends LitElement {
   static override styles = [
     pageStyles,
+    tabStyles,
     css`
-      .tabs {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 16px;
-        overflow-x: auto;
-        border-bottom: 1px solid var(--md-sys-color-outline-variant);
-      }
-      .tabs button {
-        padding: 14px 20px;
-        border: 0;
-        border-bottom: 3px solid transparent;
-        background: none;
-        color: var(--md-sys-color-on-surface-variant);
-        font: inherit;
-        white-space: nowrap;
-        cursor: pointer;
-      }
-      .tabs button:hover {
-        background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
-      }
-      .tabs button[aria-selected='true'] {
-        border-bottom-color: var(--md-sys-color-primary);
-        color: var(--md-sys-color-primary);
-        font-weight: 500;
-      }
       h2.section {
         margin: 24px 0 12px;
       }
@@ -263,7 +240,7 @@ export class IntegrationsPage extends LitElement {
       await post(`/api/v1/connections/${c.id}/test`);
       this.error = '';
     } catch (e) {
-      this.error = e instanceof ApiError ? errorMessage(e) : t('error.internal');
+      this.error = this.fieldError(e);
     } finally {
       this.testing = '';
       await this.load();

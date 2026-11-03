@@ -5,7 +5,7 @@ export interface Area {
   slug: string;
 }
 
-export type ConnectionKind = 'repo' | 'publisher' | 'identity' | 'access';
+export type ConnectionKind = 'repo' | 'publisher' | 'identity' | 'access' | 'backup';
 
 export interface Connection {
   id: string;
@@ -120,17 +120,25 @@ export interface Settings {
   publicationsPerApp: number;
   backupRetentionDays: number;
   backupHour: number;
+  /** Onde guardar os backups: no servidor, na integração de backup externo ou nos dois. */
+  backupStorage: BackupStorage;
+  backupConnectionId: string;
   defaultMemoryMB: number;
   defaultCpus: number;
   defaultDiskMB: number;
   language: string;
 }
 
+export type BackupStorage = 'local' | 'external' | 'both';
+
 export interface BackupInfo {
   name: string;
   kind: 'auto' | 'manual' | 'pre-restore';
   createdAt: string;
   sizeBytes: number;
+  /** Há cópia no servidor e/ou no destino externo. */
+  local: boolean;
+  external: boolean;
 }
 
 export interface BackupListing {
@@ -138,6 +146,37 @@ export interface BackupListing {
   backups: BackupInfo[];
   /** Operação em andamento no app: '' (nenhuma), 'backup' ou 'restore'. */
   busy: '' | 'backup' | 'restore';
+  storage: BackupStorage;
+  /** Nome da integração de backup externo em uso (vazio se não há). */
+  externalName: string;
+  /** O destino externo não respondeu: a lista traz só o que está no servidor. */
+  externalError: boolean;
+  localBytes: number;
+  externalBytes: number;
+}
+
+export interface BackupAppSummary {
+  appId: string;
+  appName: string;
+  areaId: string;
+  count: number;
+  localBytes: number;
+  externalBytes: number;
+  lastAt: string;
+  busy: '' | 'backup' | 'restore';
+  unavailable: boolean;
+}
+
+/** Página central de backups (GET /api/v1/backups). */
+export interface BackupOverview {
+  storage: BackupStorage;
+  connectionId: string;
+  externalName: string;
+  externalError: boolean;
+  count: number;
+  localBytes: number;
+  externalBytes: number;
+  apps: BackupAppSummary[];
 }
 
 export interface AreaInfo extends Area {

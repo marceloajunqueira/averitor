@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -491,6 +492,25 @@ func (r *Router) RemoveBackup(ctx context.Context, appID, name string) error {
 		return err
 	}
 	return rt.RemoveBackup(ctx, appID, name)
+}
+
+func (r *Router) OpenBackup(ctx context.Context, appID, name string) (io.ReadCloser, error) {
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return nil, err
+	}
+	return rt.OpenBackup(ctx, appID, name)
+}
+
+func (r *Router) WriteBackup(ctx context.Context, appID, name string, rd io.Reader) error {
+	if err := r.notMoving(ctx, appID); err != nil {
+		return err
+	}
+	rt, err := r.forApp(ctx, appID)
+	if err != nil {
+		return err
+	}
+	return rt.WriteBackup(ctx, appID, name, rd)
 }
 
 // RemoveAllBackups apaga os backups do app no host dele; num host perdido não há o que apagar (FR-023).

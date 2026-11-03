@@ -19,6 +19,7 @@ import './pages/AppDeniedPage';
 import './pages/AppLogPage';
 import './pages/AppPublicationPage';
 import './pages/AppsPage';
+import './pages/BackupsPage';
 import './pages/AuditPage';
 import './pages/AreasPage';
 import './pages/PeoplePage';

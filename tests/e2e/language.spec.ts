@@ -53,7 +53,7 @@ test('o idioma do sistema é só o padrão; cada pessoa troca o seu no menu late
   // o seletor do menu lateral troca a interface desta pessoa
   await page.getByLabel('Idioma do sistema').selectOption('en-US');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
-  await expect(page.getByText('Times and limits')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Workspaces' })).toBeVisible();
 
   await page.getByRole('combobox', { name: 'Language', exact: true }).click();
   await page.getByRole('option', { name: 'Português (Brasil)' }).click();

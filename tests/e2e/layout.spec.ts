@@ -173,7 +173,7 @@ test("configurações trazem a personalização e não têm mais a chave de IA",
   page,
 }) => {
   await mockApi(page, state(admin));
-  await page.goto("/admin/settings");
+  await page.goto("/admin/settings?tab=branding");
   await expect(
     page.getByRole("heading", { name: "Personalização" }),
   ).toBeVisible();

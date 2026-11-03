@@ -19,6 +19,7 @@ describe('menu lateral', () => {
     expect(gov?.items.map((i) => i.href)).toEqual([
       '/admin/operations',
       '/admin/hosts',
+      '/admin/backups',
       '/admin/ai-usage',
       '/admin/security',
       '/admin/audit',
@@ -26,7 +27,7 @@ describe('menu lateral', () => {
     // Servidores é função de plataforma: só o admin da instalação vê (o resto do menu é do admin)
     expect(gov?.items.filter((i) => i.platformOnly).map((i) => i.href)).toEqual(['/admin/hosts']);
     const outside = NAV.filter((s) => s !== gov).flatMap((s) => s.items.map((i) => i.href));
-    for (const h of ['/admin/operations', '/admin/ai-usage', '/admin/security', '/admin/audit'])
+    for (const h of ['/admin/operations', '/admin/backups', '/admin/ai-usage', '/admin/security', '/admin/audit'])
       expect(outside).not.toContain(h);
   });
 
@@ -52,9 +53,9 @@ describe('menu lateral', () => {
 });
 
 describe('catálogo de integrações', () => {
-  it('cobre as quatro categorias e todo item tem logotipo e descrição', () => {
+  it('cobre as cinco categorias e todo item tem logotipo e descrição', () => {
     expect(new Set(CATALOG.map((i) => i.category))).toEqual(
-      new Set(['repo', 'publisher', 'access', 'identity']),
+      new Set(['repo', 'publisher', 'access', 'identity', 'backup']),
     );
     for (const i of CATALOG) {
       expect(i.logo, i.id).toBeTruthy();
@@ -71,6 +72,19 @@ describe('catálogo de integrações', () => {
       'integrations.field.token',
     );
     expect(missingField(cf, { ...v, accountId: 'a'.repeat(32), credentials: 'x' }, false)).toBe('');
+  });
+
+  it('Google Drive (backup externo): credenciais obrigatórias e pasta opcional', () => {
+    const d = byId('gdrive');
+    expect(d.category).toBe('backup');
+    expect(missingField(d, {}, false)).toBe('integrations.field.drive_credentials');
+    expect(missingField(d, { credentials: '{}' }, false)).toBe('');
+    expect(missingField(d, {}, true)).toBe('');
+    expect(buildPayload(d, { folderId: ' 1AbC_dEf-GhIj ', credentials: '{"a":1}' })).toEqual({
+      config: { folderId: '1AbC_dEf-GhIj' },
+      credentials: '{"a":1}',
+    });
+    expect(buildPayload(d, { credentials: '{}' }, { folderId: 'velha' }).config).toEqual({});
   });
 
   it('GitHub registra o App por manifesto: a organização é opcional (vazio = conta pessoal)', () => {

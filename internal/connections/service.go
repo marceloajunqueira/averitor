@@ -20,6 +20,8 @@ const (
 	KindIdentity  = "identity"
 	// KindAccess é o provedor que controla quem abre os apps publicados (Cloudflare Zero Trust).
 	KindAccess = "access"
+	// KindBackup é o destino externo das cópias de backup (Google Drive).
+	KindBackup = "backup"
 )
 
 var (
@@ -36,6 +38,7 @@ var providersByKind = map[string][]string{
 	KindPublisher: {"coolify"},
 	KindIdentity:  {"oidc", "github"},
 	KindAccess:    {"cloudflare"},
+	KindBackup:    {"gdrive"},
 }
 
 // Connection é o que a API mostra; credenciais aparecem só como HasCredentials.

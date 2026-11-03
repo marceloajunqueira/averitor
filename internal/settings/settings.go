@@ -15,6 +15,13 @@ import (
 
 const keyGeneral = "general"
 
+// Onde guardar os backups: só no servidor, só na integração de backup externo ou nos dois.
+const (
+	StorageLocal    = "local"
+	StorageExternal = "external"
+	StorageBoth     = "both"
+)
+
 var ErrInvalid = errors.New("configuração inválida")
 
 // Settings são os valores configuráveis pelo admin.
@@ -38,6 +45,10 @@ type Settings struct {
 	// a hora do dia (0 a 23, no fuso do servidor) em que ele roda.
 	BackupRetentionDays int `json:"backupRetentionDays"`
 	BackupHour          int `json:"backupHour"`
+	// BackupStorage diz onde os backups ficam (local, external ou both); com external ou both, BackupConnectionID é a
+	// conexão de backup externo que recebe as cópias.
+	BackupStorage      string `json:"backupStorage"`
+	BackupConnectionID string `json:"backupConnectionId"`
 
 	// Limites padrão dos ambientes cujas Receitas não definem memória, CPU ou disco. Valem na próxima vez que o ambiente liga.
 	DefaultMemoryMB int     `json:"defaultMemoryMB"`
@@ -54,7 +65,7 @@ func Defaults() Settings {
 		TTLMinutes: 4 * 60, WindowIdleMinutes: 60, GraceMinutes: 5,
 		MaxRunning: 20, AuditRetentionMonths: 12, MetricsRetentionDays: 7,
 		AppSessionHours: 8, RevocationMinutes: 5, PublicationLogRetentionDays: 30, PublicationLogMaxKB: 256, PublicationsPerApp: 50,
-		BackupRetentionDays: 7, BackupHour: 3,
+		BackupRetentionDays: 7, BackupHour: 3, BackupStorage: StorageLocal,
 		DefaultMemoryMB: 2048, DefaultCPUs: 1, DefaultDiskMB: 2048,
 		Language: i18n.Default,
 	}
@@ -138,6 +149,18 @@ func normalize(st *Settings) error {
 	}
 	if st.DefaultCPUs < 0.1 || st.DefaultCPUs > 64 {
 		return &FieldError{Field: "defaultCpus", Reason: "fora da faixa 0,1 a 64"}
+	}
+	if st.BackupStorage == "" {
+		st.BackupStorage = StorageLocal
+	}
+	switch st.BackupStorage {
+	case StorageLocal:
+	case StorageExternal, StorageBoth:
+		if st.BackupConnectionID == "" {
+			return &FieldError{Field: "backupConnectionId", Reason: "obrigatório com backup externo"}
+		}
+	default:
+		return &FieldError{Field: "backupStorage", Reason: "valor desconhecido"}
 	}
 	if st.Language == "" {
 		st.Language = def.Language

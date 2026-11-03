@@ -166,3 +166,25 @@ func TestCloudflareAccessKeepsTheDomainsForOpenDomainApps(t *testing.T) {
 		t.Fatalf("sem domínios = %v", doms)
 	}
 }
+
+func TestBackupConnectionAcceptsOnlyGoogleDriveAndAValidFolder(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "s3", Name: "x"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("provedor desconhecido: %v", err)
+	}
+	var fe *FieldError
+	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "gdrive", Name: "ruim", Credentials: "{}", Config: json.RawMessage(`{"folderId":"../x"}`)}); !errors.As(err, &fe) || fe.Field != "folderId" {
+		t.Fatalf("pasta inválida: %v", err)
+	}
+	c, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "gdrive", Name: "drive", Credentials: "{}", Config: json.RawMessage(`{"folderId":" 1AbC_dEf-GhIjKlMnOp "}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfgOf(t, c)["folderId"] != "1AbC_dEf-GhIjKlMnOp" {
+		t.Fatalf("config = %s", c.Config)
+	}
+	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "gdrive", Name: "raiz", Credentials: "{}"}); err != nil {
+		t.Fatalf("a pasta é opcional: %v", err)
+	}
+}

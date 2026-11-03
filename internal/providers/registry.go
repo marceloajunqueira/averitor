@@ -3,10 +3,12 @@ package providers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/averitor/averitor/internal/connections"
+	"github.com/averitor/averitor/internal/offsite"
 )
 
 // Config é o que um construtor de adaptador recebe de uma conexão.
@@ -46,6 +48,13 @@ type Registry struct {
 	acc   map[string]func(Config) (AccessProvider, error)
 	// identity testa uma conexão de login (a descoberta do emissor OIDC); registrado por quem monta o login.
 	identity func(ctx context.Context, c connections.Connection, secret string) error
+	// backup testa uma conexão de backup externo (acesso ao Google Drive).
+	backup func(ctx context.Context, c connections.Connection, secret string) error
+}
+
+// SetBackupTester registra o teste das conexões de backup externo.
+func (r *Registry) SetBackupTester(f func(ctx context.Context, c connections.Connection, secret string) error) {
+	r.backup = f
 }
 
 // SetIdentityTester registra o teste das conexões de login.
@@ -179,6 +188,20 @@ func (r *Registry) Test(ctx context.Context, c connections.Connection, credentia
 			return &Error{Code: CodeUnreachable, Provider: c.Provider, Op: "test", Err: err}
 		}
 		return nil
+	case connections.KindBackup:
+		if r.backup == nil {
+			return fmt.Errorf("teste de backup externo não está disponível")
+		}
+		err := r.backup(ctx, c, credentials)
+		switch {
+		case err == nil:
+			return nil
+		case errors.Is(err, offsite.ErrCredentials):
+			return &Error{Code: CodeCredentialsInvalid, Provider: c.Provider, Op: "test", Err: err}
+		case errors.Is(err, offsite.ErrFolder):
+			return &connections.FieldError{Field: "folderId"}
+		}
+		return &Error{Code: CodeUnreachable, Provider: c.Provider, Op: "test", Err: err}
 	}
 	return fmt.Errorf("tipo de conexão %q não pode ser testado", c.Kind)
 }

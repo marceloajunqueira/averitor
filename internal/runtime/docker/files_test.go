@@ -2,10 +2,13 @@ package docker
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -54,6 +57,46 @@ func TestWriteRunFilesRejectsBadNames(t *testing.T) {
 	}
 	if m, err := c.writeRunFiles("app12345", nil); err != nil || m != nil {
 		t.Errorf("sem arquivos não grava nada: %v %v", m, err)
+	}
+}
+
+func TestOpenAndWriteBackup(t *testing.T) {
+	c := &Client{cfg: Config{DataDir: t.TempDir()}}
+	ctx := context.Background()
+	const name = "20261027T100000Z-manual.tar.gz"
+	if _, err := c.OpenBackup(ctx, "app12345", name); !os.IsNotExist(err) {
+		t.Fatalf("sem arquivo = %v", err)
+	}
+	if err := c.WriteBackup(ctx, "app12345", name, strings.NewReader("conteudo")); err != nil {
+		t.Fatal(err)
+	}
+	rc, err := c.OpenBackup(ctx, "app12345", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(rc)
+	rc.Close()
+	if string(b) != "conteudo" {
+		t.Fatalf("conteúdo = %q", b)
+	}
+	if list, _ := c.ListBackups(ctx, "app12345"); len(list) != 1 {
+		t.Fatalf("não deve sobrar temporário: %+v", list)
+	}
+	// fluxo que falha no meio não deixa backup pela metade nem temporário
+	cut := io.MultiReader(strings.NewReader("par"), iotest.ErrReader(errors.New("corte")))
+	if err := c.WriteBackup(ctx, "app12345", "20261028T100000Z-manual.tar.gz", cut); err == nil {
+		t.Fatal("fluxo cortado deveria falhar")
+	}
+	if list, _ := c.ListBackups(ctx, "app12345"); len(list) != 1 {
+		t.Fatalf("depois do corte: %+v", list)
+	}
+	for _, bad := range []string{"../x.tar.gz", "a/b.tar.gz", "x.zip", ".x.tar.gz.tmp"} {
+		if err := c.WriteBackup(ctx, "app12345", bad, strings.NewReader("x")); err == nil {
+			t.Errorf("nome %q deveria ser recusado", bad)
+		}
+		if _, err := c.OpenBackup(ctx, "app12345", bad); err == nil || os.IsNotExist(err) {
+			t.Errorf("abrir %q deveria ser recusado: %v", bad, err)
+		}
 	}
 }
 

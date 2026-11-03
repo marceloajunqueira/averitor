@@ -35,22 +35,16 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
   por servidor (`SERVER_PROTECT_PERCENT`), perdido recria do Git, mover = cópia conferida + limpeza com confirmação. **Pendências:** gate T004
   (Traefik do Coolify repassa WebSocket/streaming ao agente?) e T083 (validação manual com 2 VPS). **Não colocar ambientes reais em servidor
   remoto antes disso.**
-- **006 servidor por tenant, cota e Operação da central** (`specs/006-tenant-hosts-quotas/`; implementada e testada com Docker/agentes falsos):
-  - Multi-tenant: o servidor é do **tenant** (`tenants.host_id`; nulo = local), escolhido na criação; `Placer.PerTenant` só usa o servidor do tenant;
-    as regras permitir/exclusivo e o mover por ambiente só existem no standalone. **Mover o tenant** (`wshosts.TenantMoveService`): uma por vez
-    na central, fila, desliga os ambientes e eles **ficam desligados**, copia dados **e backups** (agente com `copy-kind`), troca atômica, limpeza
-    só com confirmação; reatribuir só com servidor `lost`. Tenant em movimentação = `tenant.moving` (ligar/criar/suspender/remover).
-  - **Cota** (`internal/tenantlimits`): memória/CPU **reservadas**, disco **medido** (a cada 30 s; recusa com medido ≥ limite), ambientes ligados e
-    apps criados; admissão na mesma transação de `reserve` e no `Guard.AdmitCreate`; alertas 80/100 (tenant e central) e sobrealocação (aviso).
-  - **Operação da central** (`/central/operations`, histórico de 24 h em `host_samples`, 7 dias de retenção; alerta `server_capacity`); a Operação
-    do **tenant** mostra a cota e nunca o servidor; menu lateral na central; lista de tenants com medidores.
-  - **`AGENT_ALLOW_CIDR`** (agente, opcional): origem fora da lista = `403 origin_forbidden` antes do token; `AGENT_TRUSTED_PROXIES` limita quem pode
-    informar a origem por `X-Forwarded-For` (padrão: qualquer par privado). Revisão de código da 006 corrigiu: remover servidor com histórico de
-    movimentação, corrida Cancel×worker, mover ambiente com agente sem `copy-kind`.
-  - Validado (2026-10-27): suíte Go completa, vitest 85, Playwright 156, `tests/memory` verdes. **T095 (validação manual com servidores reais, `quickstart.md`) ainda pendente.**
-  - Números (SC-010): central com 20 tenants/11 hosts + mover 6 GB pelo pipe = heap +2 MB, RSS 17 MB; lista de 50 tenants < 2 s.
-  - Desvios: `tenantview.go` virou `Views` do `tenantlimits` + ordenação no handler; o alerta do admin do tenant se desduplica por tipo (não por
-    limite); T020/T021 cobertos por testes de API e de integração com fakes. **Não testado contra servidores reais nem Coolify.**
+- **006 servidor por tenant, cota e Operação da central** (`specs/006-tenant-hosts-quotas/`; implementada, testada com Docker/agentes falsos): servidor
+  é do **tenant** (`tenants.host_id`), mover o tenant (fila, ambientes ficam desligados, dados **e backups**), cota em `internal/tenantlimits`,
+  Operação da central (`/central/operations`), `AGENT_ALLOW_CIDR`. **T095 (validação com servidores reais) pendente.** Detalhes em `docs/historico-decisoes.md`.
+
+- **Backups centralizados + backup externo** (2026-11-03, sem spec; **não testado contra o Google Drive real**, só contra um fake HTTP): página
+  Governança → Backups (`/admin/backups`, `backups.Service.Overview`), cartões de tamanho na página do app, conexão `kind=backup`/`gdrive`
+  (migração 0027 recria `connections`), `internal/offsite` (Drive: pasta "Averitor backups" plana, nome `{appId}--{arquivo}`, `appProperties`),
+  settings `backupStorage` (local|external|both) + `backupConnectionId`, agente com `GET|PUT /v1/apps/{id}/backups/{name}/content`.
+  Decisões: pre-restore sempre só local; app excluído não apaga o externo; envio falho mantém o local e alerta; destino escolhido na página
+  Backups (Configurações só mostra e leva até lá). Configurações agora tem abas (`?tab=`). Pendência: validar com Drive real e agente real.
 
 ## Contexto de negócio (IA)
 
@@ -76,6 +70,8 @@ Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP
 - Ambientes do portal dividem a origem (`/w/{slug}/`): todo armazenamento do navegador dos agentes de conversa passa pelo prefixo `averitor:<appId>:`.
 - Coolify: o compose **não** leva etiquetas do Traefik para tenants; Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare quebra o ACME.
 - Testes web: o primeiro `md-outlined-text-field` da página do tenant deve ser o do diálogo (o diálogo é renderizado antes dos cards).
+- `internal/platform` `TestRenameKeepsAliasReservesSlugAndEndsSessions` falha desde antes dos backups externos (checado em HEAD limpo); não é regressão.
+- `getByText('No backup externo')` no Playwright também acha a opção do select: use `.stat .label`.
 
 ## Integrações e documentação
 

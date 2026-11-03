@@ -22,7 +22,7 @@ test('Configurações: os recursos padrão aparecem, são gravados e os mínimos
     }
     return r.fulfill({ json: settings });
   });
-  await page.goto('/admin/settings');
+  await page.goto('/admin/settings?tab=environments');
 
   await expect(page.getByRole('heading', { name: 'Recursos padrão dos ambientes' })).toBeVisible();
   const memory = page.getByRole('spinbutton', { name: 'Memória padrão' });

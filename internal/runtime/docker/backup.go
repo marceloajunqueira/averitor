@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -137,6 +138,47 @@ func (c *Client) RemoveBackup(_ context.Context, appID, name string) error {
 		return fmt.Errorf("nome de backup inválido: %q", name)
 	}
 	return os.Remove(filepath.Join(c.LocalBackupDir(appID), name))
+}
+
+// OpenBackup abre o arquivo do backup para leitura (envio ao destino externo); ErrBackupNotFound se não existe.
+func (c *Client) OpenBackup(_ context.Context, appID, name string) (io.ReadCloser, error) {
+	if err := checkID(appID); err != nil {
+		return nil, err
+	}
+	if !backupNameRe.MatchString(name) {
+		return nil, fmt.Errorf("nome de backup inválido: %q", name)
+	}
+	return os.Open(filepath.Join(c.LocalBackupDir(appID), name))
+}
+
+// WriteBackup grava o backup vindo do destino externo (para restaurar). Escreve num temporário e só renomeia no fim,
+// então um fluxo cortado não deixa um backup pela metade.
+func (c *Client) WriteBackup(_ context.Context, appID, name string, r io.Reader) error {
+	if err := checkID(appID); err != nil {
+		return err
+	}
+	if !backupNameRe.MatchString(name) {
+		return fmt.Errorf("nome de backup inválido: %q", name)
+	}
+	dir := c.LocalBackupDir(appID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, "."+name+".tmp")
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, r); err != nil {
+		f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, name))
 }
 
 // RemoveAllBackups apaga a pasta de backups do app.

@@ -43,6 +43,9 @@ type HostRuntime interface {
 	ListBackups(ctx context.Context, appID string) ([]docker.BackupFile, error)
 	StatBackup(ctx context.Context, appID, name string) (docker.BackupFile, error)
 	RemoveBackup(ctx context.Context, appID, name string) error
+	// OpenBackup e WriteBackup levam o arquivo do backup entre o host e a central (backup externo).
+	OpenBackup(ctx context.Context, appID, name string) (io.ReadCloser, error)
+	WriteBackup(ctx context.Context, appID, name string, r io.Reader) error
 	RemoveAllBackups(ctx context.Context, appID string) error
 }
 

@@ -2,6 +2,7 @@ package backups
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -45,6 +46,19 @@ func (f fakeRuntime) RemoveBackup(_ context.Context, appID, name string) error {
 }
 func (f fakeRuntime) RemoveAllBackups(_ context.Context, appID string) error {
 	return os.RemoveAll(f.LocalBackupDir(appID))
+}
+func (f fakeRuntime) OpenBackup(_ context.Context, appID, name string) (io.ReadCloser, error) {
+	return os.Open(filepath.Join(f.LocalBackupDir(appID), name))
+}
+func (f fakeRuntime) WriteBackup(_ context.Context, appID, name string, r io.Reader) error {
+	if err := os.MkdirAll(f.LocalBackupDir(appID), 0o700); err != nil {
+		return err
+	}
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(f.LocalBackupDir(appID), name), b, 0o600)
 }
 
 func newSvc(t *testing.T, now time.Time) *Service {

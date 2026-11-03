@@ -46,6 +46,14 @@ export const LOGOS: Record<string, Logo> = {
       },
     ],
   },
+  gdrive: {
+    title: 'Google Drive',
+    paths: [
+      { d: 'M9 3h6l7 12h-6z', fill: '#FFBA00' },
+      { d: 'M9 3 2 15l3 5.2L12 8.2z', fill: '#00AC47' },
+      { d: 'M5 20.2 8 15h14l-3 5.2z', fill: '#2684FC' },
+    ],
+  },
   google: {
     title: 'Google',
     paths: [

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/averitor/averitor/internal/apps"
 	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/db"
+	"github.com/averitor/averitor/internal/offsite"
 	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/runtime/docker"
 	"github.com/averitor/averitor/internal/settings"
@@ -59,19 +61,27 @@ type codedError struct {
 func (e *codedError) Error() string           { return e.msg }
 func (e *codedError) APIError() *apierr.Error { return apierr.New(e.status, e.code, nil) }
 
-// Info descreve um backup guardado.
+// Info descreve um backup guardado; Local e External dizem onde há cópia dele (no servidor, no destino externo ou nos dois).
 type Info struct {
 	Name      string `json:"name"`
 	Kind      string `json:"kind"`
 	CreatedAt string `json:"createdAt"`
 	SizeBytes int64  `json:"sizeBytes"`
+	Local     bool   `json:"local"`
+	External  bool   `json:"external"`
 }
 
 // Listing é a resposta da listagem: os backups, do mais novo ao mais velho, e a operação em andamento (se houver).
+// ExternalError avisa que o destino externo não respondeu (a lista traz só as cópias do servidor).
 type Listing struct {
-	AppName string `json:"appName"`
-	Backups []Info `json:"backups"`
-	Busy    string `json:"busy"`
+	AppName       string `json:"appName"`
+	Backups       []Info `json:"backups"`
+	Busy          string `json:"busy"`
+	Storage       string `json:"storage"`
+	ExternalName  string `json:"externalName"`
+	ExternalError bool   `json:"externalError"`
+	LocalBytes    int64  `json:"localBytes"`
+	ExternalBytes int64  `json:"externalBytes"`
 }
 
 // Runtime é a parte do cliente Docker que o serviço usa (docker.Client a implementa).
@@ -83,6 +93,9 @@ type Runtime interface {
 	StatBackup(ctx context.Context, appID, name string) (docker.BackupFile, error)
 	RemoveBackup(ctx context.Context, appID, name string) error
 	RemoveAllBackups(ctx context.Context, appID string) error
+	// OpenBackup e WriteBackup levam o arquivo entre o host e o destino externo.
+	OpenBackup(ctx context.Context, appID, name string) (io.ReadCloser, error)
+	WriteBackup(ctx context.Context, appID, name string, r io.Reader) error
 }
 
 // Stopper desliga o ambiente e roda fn com ele desligado e travado (workspaces.Service).
@@ -100,6 +113,8 @@ type Service struct {
 	Audit    *audit.Recorder
 	DB       *db.DB
 	Log      *slog.Logger
+	// Remotes (opcional) monta o destino externo da conexão escolhida nas configurações; sem ele, tudo fica no servidor.
+	Remotes Remotes
 	// Ctx é o contexto do processo: backup e restauração manuais seguem depois que a requisição termina.
 	Ctx context.Context
 	Now func() time.Time
@@ -204,7 +219,7 @@ func (s *Service) list(ctx context.Context, appID string) ([]Info, error) {
 		if !ok {
 			continue
 		}
-		out = append(out, Info{Name: f.Name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: f.Size})
+		out = append(out, Info{Name: f.Name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: f.Size, Local: true})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
 	return out, nil
@@ -221,12 +236,26 @@ func (s *Service) create(ctx context.Context, appID, kind string) (*Info, error)
 		return nil, err
 	}
 	_, at, _ := parse(name)
-	return &Info{Name: name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: fi.Size}, nil
+	return &Info{Name: name, Kind: kind, CreatedAt: at.Format(time.RFC3339), SizeBytes: fi.Size, Local: true}, nil
 }
 
-// prune apaga os backups com mais de days dias (e temporários esquecidos), mas nunca o mais recente: se os backups
-// novos estiverem falhando, o último bom não some.
+// prune apaga os backups do servidor com mais de days dias (e temporários esquecidos), mas nunca o mais recente: se os
+// backups novos estiverem falhando, o último bom não some.
 func (s *Service) prune(ctx context.Context, appID string, days int, now time.Time) error {
+	list, err := s.list(ctx, appID)
+	if err != nil {
+		return err
+	}
+	keep := ""
+	if len(list) > 0 {
+		keep = list[0].Name
+	}
+	return s.pruneKeeping(ctx, appID, days, now, keep)
+}
+
+// pruneKeeping é o prune do servidor com o backup que nunca sai (keep) escolhido por quem chama: com destino externo, o mais
+// recente de todos pode estar lá e não aqui.
+func (s *Service) pruneKeeping(ctx context.Context, appID string, days int, now time.Time, keep string) error {
 	if files, err := s.Runtime.ListBackups(ctx, appID); err == nil {
 		for _, f := range files {
 			if strings.HasSuffix(f.Name, ".tmp") && now.Sub(f.ModTime) > staleTmp {
@@ -239,8 +268,8 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 		return err
 	}
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
-	for i, b := range list {
-		if i == 0 {
+	for _, b := range list {
+		if b.Name == keep {
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, b.CreatedAt)
@@ -254,17 +283,34 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 	return nil
 }
 
-// List devolve os backups do app e a operação em andamento.
+// List devolve os backups do app (os do servidor e os do destino externo) e a operação em andamento.
 func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, error) {
 	app, err := s.Apps.Get(ctx, orgID, appID)
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.list(ctx, app.ID)
+	local, err := s.list(ctx, app.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &Listing{AppName: app.Name, Backups: list, Busy: s.busyOp(app.ID)}, nil
+	dest, err := s.destination(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+	out := &Listing{AppName: app.Name, Busy: s.busyOp(app.ID), Storage: dest.storage}
+	var objs []offsite.Object
+	if dest.external() {
+		out.ExternalName = s.Remotes.Name(ctx, orgID, dest.connID)
+		if dest.store == nil {
+			out.ExternalError = true
+		} else if objs, err = dest.store.List(ctx, app.ID); err != nil {
+			s.log().Warn("backup externo não respondeu", "app", app.Name, "err", err)
+			out.ExternalError, objs = true, nil
+		}
+	}
+	out.Backups = merge(local, objs)
+	out.LocalBytes, out.ExternalBytes = sumBytes(out.Backups)
+	return out, nil
 }
 
 // run executa fn em segundo plano com o app marcado como ocupado; falha vira log e alerta.
@@ -292,12 +338,15 @@ func (s *Service) StartBackup(ctx context.Context, orgID, actorID, appID string)
 		return ErrBusy
 	}
 	s.run(ctx, app, OpBackup, func(ctx context.Context) error {
-		b, err := s.create(ctx, app.ID, KindManual)
+		dest, err := s.destination(ctx, orgID)
 		if err != nil {
 			return err
 		}
-		s.record(ctx, orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes})
-		return nil
+		b, err := s.createStored(ctx, dest, app.ID, KindManual)
+		if b != nil {
+			s.record(ctx, orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes, "storage": dest.storage})
+		}
+		return err
 	})
 	return nil
 }
@@ -312,16 +361,47 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 	if _, _, ok := parse(name); !ok {
 		return ErrNotFound
 	}
+	dest, err := s.destination(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	local := true
 	if _, err := s.Runtime.StatBackup(ctx, app.ID, name); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		local = false
+	}
+	if !local {
+		if dest.store == nil {
+			if dest.err != nil {
+				return dest.err
+			}
 			return ErrNotFound
 		}
-		return err
+		found, err := hasExternal(ctx, dest.store, app.ID, name)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return ErrNotFound
+		}
 	}
 	if !s.begin(app.ID, OpRestore) {
 		return ErrBusy
 	}
 	s.run(ctx, app, OpRestore, func(ctx context.Context) error {
+		// a cópia que só existe no destino externo desce antes de o ambiente ser desligado: o tempo parado é só o da troca
+		if !local {
+			if err := s.download(ctx, dest.store, app.ID, name); err != nil {
+				return err
+			}
+			defer func() {
+				if !dest.keepsLocal() {
+					_ = s.Runtime.RemoveBackup(context.WithoutCancel(ctx), app.ID, name)
+				}
+			}()
+		}
 		err := s.Stopper.WithStopped(ctx, orgID, actorID, app.ID, "backup_restore", func(ctx context.Context) error {
 			if _, err := s.create(ctx, app.ID, KindPreRestore); err != nil {
 				return fmt.Errorf("backup de segurança antes de restaurar: %w", err)
@@ -337,7 +417,7 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 	return nil
 }
 
-// Delete apaga um backup.
+// Delete apaga um backup (no servidor e no destino externo).
 func (s *Service) Delete(ctx context.Context, orgID, actorID, appID, name string) error {
 	app, err := s.Apps.Get(ctx, orgID, appID)
 	if err != nil {
@@ -346,18 +426,50 @@ func (s *Service) Delete(ctx context.Context, orgID, actorID, appID, name string
 	if _, _, ok := parse(name); !ok {
 		return ErrNotFound
 	}
+	dest, err := s.destination(ctx, orgID)
+	if err != nil {
+		return err
+	}
 	if !s.begin(app.ID, OpBackup) {
 		return ErrBusy
 	}
 	defer s.end(app.ID)
-	if err := s.Runtime.RemoveBackup(ctx, app.ID, name); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return ErrNotFound
-		}
+	found := false
+	if err := s.Runtime.RemoveBackup(ctx, app.ID, name); err == nil {
+		found = true
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if dest.external() {
+		if dest.store == nil {
+			return dest.err
+		}
+		had, err := hasExternal(ctx, dest.store, app.ID, name)
+		if err != nil {
+			return err
+		}
+		if had {
+			if err := dest.store.Delete(ctx, app.ID, name); err != nil {
+				return err
+			}
+			found = true
+		}
+	}
+	if !found {
+		return ErrNotFound
 	}
 	s.record(ctx, orgID, actorID, "backup.delete", app.ID, map[string]any{"name": name})
 	return nil
+}
+
+// download traz do destino externo o backup que não está no servidor.
+func (s *Service) download(ctx context.Context, store offsite.Store, appID, name string) error {
+	rc, err := store.Open(ctx, appID, name)
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	return s.Runtime.WriteBackup(ctx, appID, name, rc)
 }
 
 // RemoveAll apaga todos os backups do app (usado quando o app é excluído).
@@ -407,6 +519,25 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	if err != nil {
 		return err
 	}
+	dest, err := s.destination(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	// uma consulta só traz as cópias externas de todos os apps; sem ela não dá para saber o que já existe e nada é feito
+	var ext map[string][]offsite.Object
+	if dest.external() {
+		if dest.store == nil {
+			return dest.err
+		}
+		all, err := dest.store.List(ctx, "")
+		if err != nil {
+			return err
+		}
+		ext = map[string][]offsite.Object{}
+		for _, o := range all {
+			ext[o.AppID] = append(ext[o.AppID], o)
+		}
+	}
 	now := s.now()
 	due := now.Hour() >= st.BackupHour
 	var firstErr error
@@ -419,7 +550,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		if !s.begin(app.ID, OpBackup) {
 			continue
 		}
-		err = s.dailyApp(ctx, app, st, now, due)
+		err = s.dailyApp(ctx, app, st, dest, ext[app.ID], now, due)
 		s.end(app.ID)
 		if hostDown(err) { // o host do ambiente não responde: pula este (o alerta é o de host indisponível) e retoma na rodada seguinte
 			s.log().Info("backup diário adiado: o host do ambiente não responde", "app", app.Name)
@@ -439,19 +570,42 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	return firstErr
 }
 
-func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Settings, now time.Time, due bool) error {
-	if due {
-		existing, err := s.list(ctx, app.ID)
+func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Settings, dest *destination, objs []offsite.Object, now time.Time, due bool) error {
+	local, err := s.list(ctx, app.ID)
+	if err != nil {
+		return err
+	}
+	merged := merge(local, objs)
+	if due && !hasAutoOn(merged, now) {
+		b, err := s.createStored(ctx, dest, app.ID, KindAuto)
 		if err != nil {
 			return err
 		}
-		if !hasAutoOn(existing, now) {
-			if _, err := s.create(ctx, app.ID, KindAuto); err != nil {
-				return err
-			}
-		}
+		local, objs = s.afterCreate(local, objs, b)
+		merged = merge(local, objs)
 	}
-	return s.prune(ctx, app.ID, st.BackupRetentionDays, now)
+	keep := ""
+	if len(merged) > 0 {
+		keep = merged[0].Name
+	}
+	if err := s.pruneKeeping(ctx, app.ID, st.BackupRetentionDays, now, keep); err != nil {
+		return err
+	}
+	if dest.store != nil {
+		return s.pruneExternal(ctx, dest.store, app.ID, objs, st.BackupRetentionDays, now, keep)
+	}
+	return nil
+}
+
+// afterCreate acrescenta o backup recém-criado às listas já lidas, para a poda do dia enxergar o mais novo.
+func (s *Service) afterCreate(local []Info, objs []offsite.Object, b *Info) ([]Info, []offsite.Object) {
+	if b.Local {
+		local = append(local, *b)
+	}
+	if b.External {
+		objs = append(objs, offsite.Object{Name: b.Name, Size: b.SizeBytes})
+	}
+	return local, objs
 }
 
 // hasAutoOn diz se já há backup automático no dia de now (no fuso de now).

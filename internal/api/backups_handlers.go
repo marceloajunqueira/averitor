@@ -14,10 +14,20 @@ type BackupsAPI struct {
 
 // Mount registra as rotas.
 func (a *BackupsAPI) Mount(mux *http.ServeMux, g Guards) {
+	mux.Handle("GET /api/v1/backups", g.Admin(http.HandlerFunc(a.overview)))
 	mux.Handle("GET /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.create)))
 	mux.Handle("POST /api/v1/apps/{id}/backups/{name}/restore", g.AppManager(http.HandlerFunc(a.restore)))
 	mux.Handle("DELETE /api/v1/apps/{id}/backups/{name}", g.AppManager(http.HandlerFunc(a.remove)))
+}
+
+func (a *BackupsAPI) overview(w http.ResponseWriter, r *http.Request) {
+	o, err := a.Svc.Overview(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, o)
 }
 
 func (a *BackupsAPI) list(w http.ResponseWriter, r *http.Request) {

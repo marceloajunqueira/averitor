@@ -2,19 +2,14 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, del, errorMessage, get, post } from '../api/client';
 import type { BackupInfo, BackupListing } from '../api/types';
-import { iconButton, pageStyles } from '../components/ui';
+import { iconButton, pageStyles, statCard } from '../components/ui';
+import { bytesLabel } from '../components/bytes';
 import { t } from '../i18n';
-import { navigate, registerRoute } from '../router';
+import { cameFrom, navigate, registerRoute } from '../router';
 
 const POLL_MS = 3000;
 
 const when = (iso: string) => new Date(iso).toLocaleString();
-
-const size = (bytes: number) => {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
-  return `${(bytes / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 2 })} GB`;
-};
 
 /** Backups da pasta de dados de um app: lista, backup manual, restauração e exclusão (admin). */
 @customElement('app-backups-page')
@@ -68,6 +63,13 @@ export class AppBackupsPage extends LitElement {
     return `/api/v1/apps/${this.params.id}/backups`;
   }
 
+  /** Volta à página central quando foi de lá que a pessoa veio; senão, à lista de apps. */
+  private get back(): { path: string; label: string } {
+    return cameFrom()?.startsWith('/admin/backups')
+      ? { path: '/admin/backups', label: t('backups.back_all') }
+      : { path: '/admin/apps', label: t('backups.back') };
+  }
+
   private async load(): Promise<void> {
     try {
       this.data = await get<BackupListing>(this.base);
@@ -95,7 +97,8 @@ export class AppBackupsPage extends LitElement {
   }
 
   private removeBackup(b: BackupInfo): void {
-    if (!confirm(t('backups.delete_confirm', { when: when(b.createdAt) }))) return;
+    const key = b.external ? 'backups.delete_confirm_external' : 'backups.delete_confirm';
+    if (!confirm(t(key, { when: when(b.createdAt), name: this.data?.externalName ?? '' }))) return;
     void this.act(() => del(`${this.base}/${b.name}`));
   }
 
@@ -105,20 +108,28 @@ export class AppBackupsPage extends LitElement {
       return html`${
         this.error
           ? html`<p class="error" role="alert">${this.error}</p>
-              <md-text-button @click=${() => navigate('/admin/apps')}
-                >${t('backups.back')}</md-text-button
+              <md-text-button @click=${() => navigate(this.back.path)}
+                >${this.back.label}</md-text-button
               >`
           : html`<p class="muted">${t('app.loading')}</p>`
       }`;
     }
     const busy = d.busy !== '';
+    const external = d.storage !== 'local';
     return html`
       <div class="toolbar">
-        <md-text-button @click=${() => navigate('/admin/apps')}>${t('backups.back')}</md-text-button>
+        <md-text-button @click=${() => navigate(this.back.path)}>${this.back.label}</md-text-button>
       </div>
       <h1>${t('backups.title', { name: d.appName })}</h1>
       <p class="hint">${t('backups.hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${d.externalError ? html`<p class="warning" role="alert">${t('backups.external_error', { name: d.externalName || t('backups.external_default') })}</p>` : nothing}
+      <div class="stats">
+        ${statCard('history', t('backups.stat_count'), String(d.backups.length))}
+        ${statCard('disk', t('backups.stat_local'), bytesLabel(d.localBytes), t('backups.stat_local_sub'))}
+        ${external ? statCard('backup', t('backups.stat_external'), bytesLabel(d.externalBytes), d.externalName) : nothing}
+        ${statCard('chart', t('backups.stat_total'), bytesLabel(d.localBytes + d.externalBytes), external ? t(`backups.dest.${d.storage}`) : '')}
+      </div>
       ${this.info && !busy ? html`<p class="ok" role="status">${this.info}</p>` : nothing}
       ${busy ? html`<p class="muted" role="status">${t(`backups.busy_${d.busy}`)}</p>` : nothing}
       <div class="toolbar">
@@ -136,6 +147,7 @@ export class AppBackupsPage extends LitElement {
                   <th>${t('backups.col_date')}</th>
                   <th>${t('backups.col_kind')}</th>
                   <th>${t('backups.col_size')}</th>
+                  <th>${t('backups.col_where')}</th>
                   <th></th>
                 </tr>
               </thead>
@@ -144,7 +156,11 @@ export class AppBackupsPage extends LitElement {
                   (b) => html`<tr>
                     <td>${when(b.createdAt)}</td>
                     <td><span class="chip">${t(`backups.kind.${b.kind}`)}</span></td>
-                    <td>${size(b.sizeBytes)}</td>
+                    <td>${bytesLabel(b.sizeBytes)}</td>
+                    <td>
+                      ${b.local ? html`<span class="chip">${t('backups.where_local')}</span> ` : nothing}
+                      ${b.external ? html`<span class="chip ok">${d.externalName || t('backups.external_default')}</span>` : nothing}
+                    </td>
                     <td class="actions">
                       ${iconButton('history', t('backups.restore'), () => this.restore(b), { disabled: busy, caption: t('backups.restore') })}
                       ${iconButton('trash', t('backups.delete'), () => this.removeBackup(b), { disabled: busy, cls: 'danger' })}
