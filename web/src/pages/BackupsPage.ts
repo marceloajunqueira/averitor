@@ -135,6 +135,11 @@ export class BackupsPage extends LitElement {
     );
   }
 
+  /** Com o servidor desligado como destino, a cópia local só aparece se sobrou algo (por exemplo, a de antes de restaurar). */
+  private showLocal(d: BackupOverview): boolean {
+    return d.storage !== 'external' || d.localBytes > 0;
+  }
+
   private open(a: BackupAppSummary): void {
     navigate(`/admin/apps/${a.appId}/backups`);
   }
@@ -191,13 +196,14 @@ export class BackupsPage extends LitElement {
 
   private renderRow(a: BackupAppSummary) {
     const external = this.data!.storage !== 'local';
+    const local = this.showLocal(this.data!);
     return html`<tr class="app" @click=${() => this.open(a)}>
       <td>
         <button class="link" @click=${(e: Event) => (e.stopPropagation(), this.open(a))}>${a.appName}</button>
       </td>
       <td>${this.areas.get(a.areaId) ?? '—'}</td>
       <td class="num">${a.count}</td>
-      <td class="num">${bytesLabel(a.localBytes)}</td>
+      ${local ? html`<td class="num">${bytesLabel(a.localBytes)}</td>` : nothing}
       ${external ? html`<td class="num">${bytesLabel(a.externalBytes)}</td>` : nothing}
       <td>${when(a.lastAt)}</td>
       <td>
@@ -218,6 +224,7 @@ export class BackupsPage extends LitElement {
       return html`${this.error ? html`<p class="error" role="alert">${this.error}</p>` : html`<p class="muted">${t('app.loading')}</p>`}`;
     }
     const external = d.storage !== 'local';
+    const showLocal = this.showLocal(d);
     const q = this.filter.trim().toLowerCase();
     const apps = d.apps.filter((a) => !q || a.appName.toLowerCase().includes(q));
     return html`
@@ -229,7 +236,7 @@ export class BackupsPage extends LitElement {
       <div class="stats">
         ${statCard('apps', t('backups.stat_apps'), String(d.apps.length))}
         ${statCard('history', t('backups.stat_count'), String(d.count))}
-        ${statCard('disk', t('backups.stat_local'), bytesLabel(d.localBytes), t('backups.stat_local_sub'))}
+        ${showLocal ? statCard('disk', t('backups.stat_local'), bytesLabel(d.localBytes), t('backups.stat_local_sub')) : nothing}
         ${
           external
             ? statCard('backup', t('backups.stat_external'), bytesLabel(d.externalBytes), d.externalName)
@@ -258,7 +265,7 @@ export class BackupsPage extends LitElement {
                     <th>${t('backups.col_app')}</th>
                     <th>${t('backups.col_area')}</th>
                     <th class="num">${t('backups.col_count')}</th>
-                    <th class="num">${t('backups.col_local')}</th>
+                    ${showLocal ? html`<th class="num">${t('backups.col_local')}</th>` : nothing}
                     ${external ? html`<th class="num">${t('backups.col_external')}</th>` : nothing}
                     <th>${t('backups.col_last')}</th>
                     <th></th>

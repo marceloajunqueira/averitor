@@ -116,6 +116,7 @@ export class AppBackupsPage extends LitElement {
     }
     const busy = d.busy !== '';
     const external = d.storage !== 'local';
+    const showLocal = d.storage !== 'external' || d.localBytes > 0;
     return html`
       <div class="toolbar">
         <md-text-button @click=${() => navigate(this.back.path)}>${this.back.label}</md-text-button>
@@ -126,7 +127,7 @@ export class AppBackupsPage extends LitElement {
       ${d.externalError ? html`<p class="warning" role="alert">${t('backups.external_error', { name: d.externalName || t('backups.external_default') })}</p>` : nothing}
       <div class="stats">
         ${statCard('history', t('backups.stat_count'), String(d.backups.length))}
-        ${statCard('disk', t('backups.stat_local'), bytesLabel(d.localBytes), t('backups.stat_local_sub'))}
+        ${showLocal ? statCard('disk', t('backups.stat_local'), bytesLabel(d.localBytes), t('backups.stat_local_sub')) : nothing}
         ${external ? statCard('backup', t('backups.stat_external'), bytesLabel(d.externalBytes), d.externalName) : nothing}
         ${statCard('chart', t('backups.stat_total'), bytesLabel(d.localBytes + d.externalBytes), external ? t(`backups.dest.${d.storage}`) : '')}
       </div>

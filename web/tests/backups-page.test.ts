@@ -118,6 +118,29 @@ describe('página central de backups', () => {
     expect(text).toContain('Drive da empresa não respondeu');
   });
 
+  it('com o servidor desligado como destino, não mostra o tamanho local (só o externo)', async () => {
+    stub({
+      '/api/v1/settings': { ...settings, backupStorage: 'external', backupConnectionId: 'c1' },
+      '/api/v1/connections': [{ id: 'c1', kind: 'backup', provider: 'gdrive', name: 'Drive da empresa', config: {}, credentialsSet: true }],
+      '/api/v1/areas': [],
+      '/api/v1/backups': overview({
+        storage: 'external',
+        connectionId: 'c1',
+        externalName: 'Drive da empresa',
+        localBytes: 0,
+        externalBytes: 5 * 1024 * 1024,
+        apps: overview().apps.map((a) => ({ ...a, localBytes: 0, externalBytes: 2 * 1024 * 1024 })),
+      }),
+    });
+    const el = document.createElement('backups-page');
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('estoque'));
+    const headers = [...el.shadowRoot!.querySelectorAll('th')].map((h) => h.textContent?.trim());
+    expect(headers).toContain('No externo');
+    expect(headers).not.toContain('No servidor');
+    expect(el.shadowRoot!.querySelectorAll('.stat .label').length).toBe(3);
+  });
+
   it('salvar o destino envia as configurações com o armazenamento e a integração escolhidos', async () => {
     const calls = stub({
       '/api/v1/settings': settings,
