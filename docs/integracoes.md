@@ -48,9 +48,11 @@ Drive compartilhado só existe no Google Workspace. Com Gmail pessoal, use a op�
 Os backups usam o espaço da conta que autorizar. Use, de preferência, uma conta só para isso: o escopo `drive` dá acesso a todo o Drive dela.
 
 1. No [Google Cloud Console](https://console.cloud.google.com/), crie (ou escolha) um projeto e ative a **Google Drive API** (passos 1 e 2 da opção A).
-2. **Google Auth Platform** (ou **APIs e serviços → Tela de consentimento OAuth**): tipo de usuário **Externo** (ou **Interno**, no Workspace), adicione sua
-   conta como usuário de teste e mude o status para **Em produção**. Em **Teste**, o Google **revoga o acesso em 7 dias** e os backups passam a falhar.
-   Em produção sem verificação, o Google mostra "app não verificado" na hora de autorizar: é seu próprio app, continue em *Avançado*.
+2. **Google Auth Platform** (ou **APIs e serviços → Tela de consentimento OAuth**):
+   - **Conta Google Workspace (recomendado):** crie o projeto **logado com a conta do Workspace**, para ele ficar dentro da organização, e escolha o tipo de usuário
+     **Interno**. Não precisa publicar, verificar nem ter política de privacidade, e o acesso **não expira em 7 dias**. Só contas da sua organização podem autorizar.
+   - **Gmail pessoal:** tipo **Externo**, adicione sua conta como usuário de teste e mude o status para **Em produção** (em **Teste**, o Google revoga o acesso em
+     7 dias). Sem verificação, o Google mostra "app não verificado" na hora de autorizar: é seu próprio app, continue em *Avançado*.
 3. **Credenciais → Criar credenciais → ID do cliente OAuth**, tipo **Aplicativo da Web**. Em *URIs de redirecionamento autorizados*, cadastre o endereço que o
    Averitor mostra no formulário da integração (`https://SEU_AVERITOR/api/v1/google-drive/callback`). Anote o **ID do cliente** e a **chave secreta**.
 4. No Averitor, **Integrações → Backup externo → Google Drive**, deixe **Como conectar = Entrar com o Google**, preencha o ID do cliente, a chave secreta e

@@ -1574,7 +1574,7 @@
   "integrations.field.drive_client_id": "ID do cliente OAuth",
   "integrations.hint.drive_client_id": "Do Google Cloud Console: Credenciais → ID do cliente OAuth, tipo Aplicativo da Web. Termina em .apps.googleusercontent.com.",
   "integrations.field.drive_client_secret": "Chave secreta do cliente OAuth",
-  "integrations.google_intro": "Cadastre o endereço abaixo em “URIs de redirecionamento autorizados” do cliente OAuth e deixe o app OAuth “Em produção” (em modo Teste, o acesso expira em 7 dias). Depois clique em Salvar e entrar com o Google: o Averitor guarda o acesso e o renova sozinho.",
+  "integrations.google_intro": "Cadastre o endereço abaixo em “URIs de redirecionamento autorizados” do cliente OAuth. Com Google Workspace, crie o projeto na sua organização e use o tipo de usuário Interno (sem publicar nem verificar); com Gmail pessoal, deixe o app “Em produção” (em modo Teste, o acesso expira em 7 dias). Depois clique em Salvar e entrar com o Google: o Averitor guarda o acesso e o renova sozinho.",
   "integrations.google_save_login": "Salvar e entrar com o Google",
   "integrations.google_login": "Entrar com o Google",
   "integrations.google_relogin": "Entrar de novo com o Google",

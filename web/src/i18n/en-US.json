@@ -1574,7 +1574,7 @@
   "integrations.field.drive_client_id": "OAuth client ID",
   "integrations.hint.drive_client_id": "From the Google Cloud Console: Credentials → OAuth client ID, type Web application. Ends in .apps.googleusercontent.com.",
   "integrations.field.drive_client_secret": "OAuth client secret",
-  "integrations.google_intro": "Register the address below under “Authorized redirect URIs” of the OAuth client and keep the OAuth app “In production” (in Testing mode, access expires after 7 days). Then click Save and sign in with Google: Averitor keeps the access and renews it by itself.",
+  "integrations.google_intro": "Register the address below under “Authorized redirect URIs” of the OAuth client. With Google Workspace, create the project in your organization and use the Internal user type (no publishing or verification); with a personal Gmail, keep the app “In production” (in Testing mode, access expires after 7 days). Then click Save and sign in with Google: Averitor keeps the access and renews it by itself.",
   "integrations.google_save_login": "Save and sign in with Google",
   "integrations.google_login": "Sign in with Google",
   "integrations.google_relogin": "Sign in with Google again",
