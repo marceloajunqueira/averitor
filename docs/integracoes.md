@@ -21,12 +21,61 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 
 ## Google Drive (backup externo)
 
-- Os backups ficam numa pasta **Averitor backups** (dentro da pasta informada, ou na raiz do Drive), com o nome `{idDoApp}--{arquivo}.tar.gz` e propriedades
-  do arquivo que identificam app e backup. Não mexa nesses arquivos pelo Drive: a lista, a retenção e a restauração usam essas propriedades.
-- **Conta de serviço:** não tem espaço próprio no "Meu Drive"; use uma pasta de um **Drive compartilhado** onde a conta seja membro (edição), ou o envio
-  falha com "Service Accounts do not have storage quota". **Conta Google (OAuth):** use as credenciais de um cliente OAuth e o `refresh_token` com escopo `drive`.
-- O botão **Testar** cria a pasta dos backups e confirma o acesso. Falhas comuns: "credenciais recusadas" (JSON errado ou `refresh_token` revogado) e
-  "Confira o campo Pasta do Drive" (pasta inexistente ou não compartilhada com a conta).
+Escolha **uma** das duas formas de credencial. Os nomes dos menus do Google podem variar um pouco com o tempo.
+
+### Opção A: conta de serviço + Drive compartilhado (recomendada, exige Google Workspace)
+
+Drive compartilhado só existe no Google Workspace. Com Gmail pessoal, use a opção B.
+
+1. No [Google Cloud Console](https://console.cloud.google.com/), crie (ou escolha) um projeto.
+2. **APIs e serviços → Biblioteca**: procure **Google Drive API** e clique em **Ativar**.
+3. **IAM e administrador → Contas de serviço → Criar conta de serviço** (por exemplo, `averitor-backup`). Não precisa dar papéis.
+4. Abra a conta criada, aba **Chaves → Adicionar chave → Criar nova chave → JSON**. O arquivo baixado é a credencial: cole o **conteúdo inteiro** em
+   *Credenciais do Google*. Guarde o arquivo em local seguro ou apague-o depois (a chave fica cifrada no Averitor). Se a opção de criar chave não aparecer,
+   a política da organização `iam.disableServiceAccountKeyCreation` está bloqueando.
+5. No Google Drive, crie um **Drive compartilhado** (ou use um existente) e, em **Gerenciar membros**, adicione o e-mail da conta de serviço (o campo
+   `client_email` do JSON, algo como `averitor-backup@projeto.iam.gserviceaccount.com`) com o papel **Gerenciador de conteúdo** (ou superior).
+6. Informe a **pasta** (veja abaixo): com conta de serviço ela é **obrigatória**, porque a conta não tem espaço próprio e, sem pasta, o envio falha com
+   "Service Accounts do not have storage quota". Pode ser a raiz do Drive compartilhado ou uma pasta dentro dele.
+
+### Opção B: conta Google pessoal ou de trabalho (OAuth)
+
+Os backups usam o espaço da conta que autorizar. Use, de preferência, uma conta só para isso: o escopo `drive` dá acesso a todo o Drive dela.
+
+1. No Cloud Console, crie (ou escolha) um projeto e ative a **Google Drive API** (passos 1 e 2 acima).
+2. **Google Auth Platform** (ou **APIs e serviços → Tela de consentimento OAuth**): configure o app com tipo de usuário **Externo** (ou **Interno**, no Workspace),
+   adicione sua conta como usuário de teste e, em **Público-alvo**, mude o status para **Em produção**. Em **Teste**, o Google **revoga o `refresh_token`
+   em 7 dias** e os backups passam a falhar. Em produção sem verificação, o Google mostra "app não verificado" na hora de autorizar: é seu próprio app,
+   continue em *Avançado*.
+3. **Credenciais → Criar credenciais → ID do cliente OAuth**, tipo **Aplicativo da Web**, e em *URIs de redirecionamento autorizados* informe
+   `https://developers.google.com/oauthplayground`. Anote o **ID do cliente** e a **chave secreta**.
+4. Abra o [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), clique na engrenagem, marque **Use your own OAuth credentials** e cole o ID e a chave.
+5. No passo 1, digite o escopo `https://www.googleapis.com/auth/drive`, clique em **Authorize APIs** e entre com a conta que vai guardar os backups.
+6. No passo 2, clique em **Exchange authorization code for tokens** e copie o **Refresh token**.
+7. Em *Credenciais do Google*, cole um JSON assim:
+
+   ```json
+   {"client_id": "SEU_ID.apps.googleusercontent.com", "client_secret": "SUA_CHAVE", "refresh_token": "SEU_REFRESH_TOKEN"}
+   ```
+
+### Como pegar o identificador da pasta
+
+1. No Google Drive, abra a pasta (ou crie uma, por exemplo `Backups`; no Drive compartilhado, pode ser a raiz dele).
+2. O endereço fica assim: `https://drive.google.com/drive/folders/1AbC_dEf-GhIjKlMnOpQrStUvWxYz`. O identificador é o trecho **depois de `/folders/`**
+   (sem `?` nem o que vem depois): `1AbC_dEf-GhIjKlMnOpQrStUvWxYz`.
+3. Com OAuth o campo é **opcional** (vazio = raiz do seu Drive). Dentro da pasta, o Averitor cria sozinho a pasta **Averitor backups**.
+4. Com conta de serviço, a pasta precisa estar no Drive compartilhado em que a conta é membro (ou compartilhada diretamente com o e-mail dela, com permissão de edição).
+
+### Depois de preencher
+
+- Clique em **Salvar** e em **Testar**: o teste cria a pasta dos backups e confirma o acesso. Em seguida, marque **Backup externo** em **Configurações → Backups**.
+- Falhas comuns: "credenciais recusadas" (JSON errado, chave apagada ou `refresh_token` revogado/expirado) e "Confira o campo Pasta do Drive" (identificador errado
+  ou pasta não compartilhada com a conta).
+
+### Como os arquivos ficam
+
+- Numa pasta **Averitor backups**, com o nome `{idDoApp}--{arquivo}.tar.gz` e propriedades do arquivo que identificam app e backup. Não renomeie nem mova esses
+  arquivos pelo Drive: a lista, a retenção e a restauração usam essas propriedades.
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
 - Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
 
