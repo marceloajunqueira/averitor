@@ -512,6 +512,11 @@ export const sampleBackupListing = {
   externalError: false,
   localBytes: 3 * 1024 ** 2,
   externalBytes: 0,
+  step: "",
+  done: 0,
+  total: 0,
+  lastError: "",
+  lastErrorAt: "",
   backups: [
     { name: "20261020T030000Z-auto.tar.gz", kind: "auto", createdAt: "2026-10-20T03:00:00Z", sizeBytes: 2 * 1024 ** 2, local: true, external: false },
     { name: "20261019T030000Z-manual.tar.gz", kind: "manual", createdAt: "2026-10-19T03:00:00Z", sizeBytes: 1024 ** 2, local: true, external: false },

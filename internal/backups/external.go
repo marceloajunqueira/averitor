@@ -76,16 +76,6 @@ func merge(local []Info, ext []offsite.Object) []Info {
 	return out
 }
 
-// upload envia o backup do servidor ao destino externo.
-func (s *Service) upload(ctx context.Context, store offsite.Store, appID string, b *Info) error {
-	rc, err := s.Runtime.OpenBackup(ctx, appID, b.Name)
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	return store.Put(ctx, appID, b.Name, b.SizeBytes, rc)
-}
-
 // createStored gera o backup no servidor e, conforme o destino, o envia ao externo (e tira a cópia do servidor se o destino
 // é só o externo). Falha no envio devolve o erro e deixa a cópia do servidor no lugar: nenhum backup se perde.
 func (s *Service) createStored(ctx context.Context, dest *destination, appID, kind string) (*Info, error) {
@@ -100,7 +90,7 @@ func (s *Service) createStored(ctx context.Context, dest *destination, appID, ki
 	if dest.store == nil {
 		return b, dest.err
 	}
-	if err := s.upload(ctx, dest.store, appID, b); err != nil {
+	if err := s.uploadWatched(ctx, dest.store, appID, b); err != nil {
 		return b, err
 	}
 	b.External = true

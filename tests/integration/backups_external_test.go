@@ -145,4 +145,30 @@ func TestBackupsExternalOnlyUploadsListsRestoresAndDeletes(t *testing.T) {
 	if err := svc.StartRestore(e.ctx, e.org, e.admin.ID, e.app.ID, "20260101T030000Z-auto.tar.gz"); err == nil {
 		t.Fatal("restaurar do destino indisponível deveria falhar")
 	}
+
+	// o backup que falha no envio deixa o motivo visível na listagem (e o backup do servidor fica)
+	if err := svc.StartBackup(e.ctx, e.org, e.admin.ID, e.app.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, svc, e, e.app.ID)
+	l, _ = svc.List(e.ctx, e.org, e.app.ID)
+	if !strings.Contains(l.LastError, "credenciais recusadas") || l.LastErrorAt == "" {
+		t.Fatalf("o motivo da falha deveria aparecer: %+v", l)
+	}
+
+	// o backup geral cobre todos os apps e, ao dar certo, limpa a falha
+	remotes.err = nil
+	res, err := svc.StartBackupAll(e.ctx, e.org, e.admin.ID)
+	if err != nil || res.Started < 1 {
+		t.Fatalf("backup geral = %+v %v", res, err)
+	}
+	waitIdle(t, svc, e, e.app.ID)
+	l, _ = svc.List(e.ctx, e.org, e.app.ID)
+	if l.LastError != "" || len(store.files) != 1 {
+		t.Fatalf("depois do backup geral: erro=%q externos=%d", l.LastError, len(store.files))
+	}
+	if res2, err := svc.StartBackupAll(e.ctx, e.org, e.admin.ID); err != nil || res2.Started+res2.Skipped < 1 {
+		t.Fatalf("segundo backup geral = %+v %v", res2, err)
+	}
+	waitIdle(t, svc, e, e.app.ID)
 }

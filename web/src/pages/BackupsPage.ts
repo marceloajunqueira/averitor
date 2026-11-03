@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { errorMessage, get } from '../api/client';
-import type { Area, BackupAppSummary, BackupOverview } from '../api/types';
+import { errorMessage, get, post } from '../api/client';
+import type { Area, BackupAllResult, BackupAppSummary, BackupOverview } from '../api/types';
 import { bytesLabel } from '../components/bytes';
 import { pageStyles, statCard, tableStyles } from '../components/ui';
 import { t } from '../i18n';
@@ -46,6 +46,8 @@ export class BackupsPage extends LitElement {
   @state() private areas = new Map<string, string>();
   @state() private error = '';
   @state() private filter = '';
+  @state() private info = '';
+  @state() private starting = false;
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -85,6 +87,22 @@ export class BackupsPage extends LitElement {
     return d.storage !== 'external' || d.localBytes > 0;
   }
 
+  private async backupAll(): Promise<void> {
+    if (!confirm(t('backups.create_all_confirm'))) return;
+    this.starting = true;
+    try {
+      const r = await post<BackupAllResult>('/api/v1/backups');
+      this.info = t('backups.create_all_started', { started: r.started, skipped: r.skipped });
+      this.error = '';
+      await this.loadOverview();
+    } catch (e) {
+      this.info = '';
+      this.error = errorMessage(e);
+    } finally {
+      this.starting = false;
+    }
+  }
+
   private open(a: BackupAppSummary): void {
     navigate(`/admin/apps/${a.appId}/backups`);
   }
@@ -94,11 +112,16 @@ export class BackupsPage extends LitElement {
       ? `${t(`backups.dest.${d.storage}`)} (${d.externalName})`
       : t(`backups.dest.${d.storage}`);
     return html`<div class="toolbar">
-      <span class="muted">${t('backups.dest_summary', { where })}</span>
-      <md-text-button @click=${() => navigate('/admin/settings?tab=backups')}
-        >${t('backups.dest_change')}</md-text-button
-      >
-    </div>`;
+        <span class="muted">${t('backups.dest_summary', { where })}</span>
+        <md-text-button @click=${() => navigate('/admin/settings?tab=backups')}
+          >${t('backups.dest_change')}</md-text-button
+        >
+        <span class="grow"></span>
+        <md-filled-button ?disabled=${this.starting} @click=${() => void this.backupAll()}
+          >${t('backups.create_all')}</md-filled-button
+        >
+      </div>
+      ${this.info ? html`<p class="ok" role="status">${this.info}</p>` : nothing}`;
   }
 
   private renderRow(a: BackupAppSummary) {

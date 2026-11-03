@@ -70,6 +70,21 @@ export class AppBackupsPage extends LitElement {
       : { path: '/admin/apps', label: t('backups.back') };
   }
 
+  /** Diz o que o app está fazendo agora; no envio e no download mostra o andamento. */
+  private busyText(d: BackupListing): string {
+    if (!d.step) return t(`backups.busy_${d.busy}`);
+    if ((d.step === 'upload' || d.step === 'download') && d.total > 0) {
+      const pct = Math.min(100, Math.floor((d.done / d.total) * 100));
+      return t(`backups.step_${d.step}_progress`, {
+        name: d.externalName || t('backups.external_default'),
+        done: bytesLabel(d.done),
+        total: bytesLabel(d.total),
+        pct,
+      });
+    }
+    return t(`backups.step_${d.step}`, { name: d.externalName || t('backups.external_default') });
+  }
+
   private async load(): Promise<void> {
     try {
       this.data = await get<BackupListing>(this.base);
@@ -132,9 +147,18 @@ export class AppBackupsPage extends LitElement {
         ${statCard('chart', t('backups.stat_total'), bytesLabel(d.localBytes + d.externalBytes), external ? t(`backups.dest.${d.storage}`) : '')}
       </div>
       ${this.info && !busy ? html`<p class="ok" role="status">${this.info}</p>` : nothing}
-      ${busy ? html`<p class="muted" role="status">${t(`backups.busy_${d.busy}`)}</p>` : nothing}
+      ${busy ? html`<p class="muted" role="status">${this.busyText(d)}</p>` : nothing}
+      ${
+        d.lastError && !busy
+          ? html`<p class="warning" role="alert">
+              ${t('backups.last_error', { when: when(d.lastErrorAt), message: d.lastError })}
+            </p>`
+          : nothing
+      }
       <div class="toolbar">
-        <md-filled-button ?disabled=${busy} @click=${() => void this.act(() => post(this.base), true)}
+        <md-filled-button
+          ?disabled=${busy}
+          @click=${() => void this.act(() => post(this.base), true)}
           >${t('backups.create')}</md-filled-button
         >
         <md-text-button @click=${() => void this.load()}>${t('backups.refresh')}</md-text-button>
@@ -154,19 +178,20 @@ export class AppBackupsPage extends LitElement {
               </thead>
               <tbody>
                 ${d.backups.map(
-                  (b) => html`<tr>
-                    <td>${when(b.createdAt)}</td>
-                    <td><span class="chip">${t(`backups.kind.${b.kind}`)}</span></td>
-                    <td>${bytesLabel(b.sizeBytes)}</td>
-                    <td>
-                      ${b.local ? html`<span class="chip">${t('backups.where_local')}</span> ` : nothing}
-                      ${b.external ? html`<span class="chip ok">${d.externalName || t('backups.external_default')}</span>` : nothing}
-                    </td>
-                    <td class="actions">
-                      ${iconButton('history', t('backups.restore'), () => this.restore(b), { disabled: busy, caption: t('backups.restore') })}
-                      ${iconButton('trash', t('backups.delete'), () => this.removeBackup(b), { disabled: busy, cls: 'danger' })}
-                    </td>
-                  </tr>`,
+                  (b) =>
+                    html`<tr>
+                      <td>${when(b.createdAt)}</td>
+                      <td><span class="chip">${t(`backups.kind.${b.kind}`)}</span></td>
+                      <td>${bytesLabel(b.sizeBytes)}</td>
+                      <td>
+                        ${b.local ? html`<span class="chip">${t('backups.where_local')}</span> ` : nothing}
+                        ${b.external ? html`<span class="chip ok">${d.externalName || t('backups.external_default')}</span>` : nothing}
+                      </td>
+                      <td class="actions">
+                        ${iconButton('history', t('backups.restore'), () => this.restore(b), { disabled: busy, caption: t('backups.restore') })}
+                        ${iconButton('trash', t('backups.delete'), () => this.removeBackup(b), { disabled: busy, cls: 'danger' })}
+                      </td>
+                    </tr>`,
                 )}
               </tbody>
             </table>`
@@ -175,4 +200,9 @@ export class AppBackupsPage extends LitElement {
   }
 }
 
-registerRoute({ pattern: '/admin/apps/:id/backups', tag: 'app-backups-page', adminOnly: true, areaAdmin: true });
+registerRoute({
+  pattern: '/admin/apps/:id/backups',
+  tag: 'app-backups-page',
+  adminOnly: true,
+  areaAdmin: true,
+});

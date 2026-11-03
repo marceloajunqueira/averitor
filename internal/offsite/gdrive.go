@@ -79,8 +79,10 @@ func NewDrive(credentials, folderID string) (*Drive, error) {
 	default:
 		return nil, fmt.Errorf("%w: use a chave JSON de uma conta de serviço ou client_id, client_secret e refresh_token", ErrCredentials)
 	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = 10 * time.Minute // vale depois de o corpo ser enviado: o Drive confirma arquivos grandes devagar
 	return &Drive{
-		creds: c, FolderID: folderID, HC: &http.Client{},
+		creds: c, FolderID: folderID, HC: &http.Client{Transport: tr},
 		TokenURL: driveTokenURL, APIBase: driveAPIBase, UploadBase: driveUploadURL, Now: time.Now,
 	}, nil
 }

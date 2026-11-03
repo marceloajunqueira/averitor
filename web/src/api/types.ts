@@ -153,6 +153,18 @@ export interface BackupListing {
   externalError: boolean;
   localBytes: number;
   externalBytes: number;
+  /** Etapa em andamento e quanto já foi transferido (compress, upload, download ou restore). */
+  step: '' | 'compress' | 'upload' | 'download' | 'restore';
+  done: number;
+  total: number;
+  /** Motivo da última falha (vazio se a última operação deu certo). */
+  lastError: string;
+  lastErrorAt: string;
+}
+
+export interface BackupAllResult {
+  started: number;
+  skipped: number;
 }
 
 export interface BackupAppSummary {

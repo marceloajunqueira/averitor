@@ -165,3 +165,44 @@ test('Integrações: a aba Backup externo oferece o Google Drive e envia a conex
     credentials: '{"client_id":"a","client_secret":"b","refresh_token":"c"}',
   });
 });
+
+test('Backups: o botão de backup de tudo pede confirmação e dispara o backup geral', async ({ page }) => {
+  await mockApi(page, state(admin));
+  const posts: string[] = [];
+  await page.route('**/api/v1/backups', (r) => {
+    if (r.request().method() === 'POST') {
+      posts.push(r.request().url());
+      return r.fulfill({ status: 202, json: { started: 2, skipped: 0 } });
+    }
+    return r.fallback();
+  });
+  await page.goto('/admin/backups');
+  page.once('dialog', (d) => void d.dismiss());
+  await page.getByRole('button', { name: 'Fazer backup de tudo agora' }).click();
+  expect(posts).toHaveLength(0);
+
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Fazer backup de tudo agora' }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  await expect(page.getByText('Backup iniciado em 2 apps')).toBeVisible();
+});
+
+test('a página do app mostra o andamento do envio e o motivo da última falha', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/apps/app1/backups', (r) =>
+    r.fulfill({
+      json: { ...sampleBackupListing, storage: 'external', externalName: 'Drive da empresa', busy: 'backup', step: 'upload', done: 5 * 1024 ** 2, total: 20 * 1024 ** 2 },
+    }),
+  );
+  await page.goto('/admin/apps/app1/backups');
+  await expect(page.getByText('Enviando ao Drive da empresa… 5 MB de 20 MB (25%)')).toBeVisible();
+
+  await page.unroute('**/api/v1/apps/app1/backups');
+  await page.route('**/api/v1/apps/app1/backups', (r) =>
+    r.fulfill({
+      json: { ...sampleBackupListing, storage: 'external', externalName: 'Drive da empresa', lastError: 'envio ao destino externo: cota', lastErrorAt: '2026-10-20T03:00:00Z' },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: 'A última operação falhou' })).toContainText('cota');
+});

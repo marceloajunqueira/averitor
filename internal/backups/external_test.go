@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -293,5 +294,47 @@ func TestSettingsRequireConnectionForExternalStorage(t *testing.T) {
 	in.BackupStorage = "nuvem"
 	if _, err := set.Save(context.Background(), org, in); err == nil {
 		t.Fatal("valor desconhecido deveria ser recusado")
+	}
+}
+
+func TestTransferCancelsWhenItStopsMoving(t *testing.T) {
+	old := stallAfter
+	stallAfter = 60 * time.Millisecond
+	defer func() { stallAfter = old }()
+	s := newSvc(t, time.Now())
+	block := make(chan struct{})
+	defer close(block)
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	err := s.transfer(context.Background(), "app1", "o envio", pr, func(ctx context.Context, r io.Reader) error {
+		go func() { <-ctx.Done(); pr.CloseWithError(ctx.Err()) }()
+		_, err := io.Copy(io.Discard, r) // nunca recebe nada: simula a rede parada
+		return err
+	})
+	if err == nil || !strings.Contains(err.Error(), "parou de andar") {
+		t.Fatalf("envio parado deveria virar erro claro: %v", err)
+	}
+}
+
+func TestTransferReportsProgress(t *testing.T) {
+	s := newSvc(t, time.Now())
+	s.setStep("app1", StepUpload, 8)
+	err := s.transfer(context.Background(), "app1", "o envio", strings.NewReader("12345678"), func(ctx context.Context, r io.Reader) error {
+		_, err := io.Copy(io.Discard, r)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, done, total := s.stepOf("app1"); name != StepUpload || done != 8 || total != 8 {
+		t.Fatalf("andamento = %s %d/%d", name, done, total)
+	}
+	s.fail("app1", errors.New("Google Drive: cota"))
+	if msg, at := s.lastFail("app1"); msg != "Google Drive: cota" || at == "" {
+		t.Fatalf("falha = %q %q", msg, at)
+	}
+	s.clearFail("app1")
+	if msg, _ := s.lastFail("app1"); msg != "" {
+		t.Fatal("a falha deveria sumir")
 	}
 }

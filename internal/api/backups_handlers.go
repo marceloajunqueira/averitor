@@ -15,10 +15,21 @@ type BackupsAPI struct {
 // Mount registra as rotas.
 func (a *BackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/backups", g.Admin(http.HandlerFunc(a.overview)))
+	mux.Handle("POST /api/v1/backups", g.Admin(http.HandlerFunc(a.createAll)))
 	mux.Handle("GET /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.create)))
 	mux.Handle("POST /api/v1/apps/{id}/backups/{name}/restore", g.AppManager(http.HandlerFunc(a.restore)))
 	mux.Handle("DELETE /api/v1/apps/{id}/backups/{name}", g.AppManager(http.HandlerFunc(a.remove)))
+}
+
+// createAll começa o backup de todos os apps (um de cada vez) e volta na hora com quantos entraram na fila.
+func (a *BackupsAPI) createAll(w http.ResponseWriter, r *http.Request) {
+	res, err := a.Svc.StartBackupAll(r.Context(), orgOf(r), actorOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, res)
 }
 
 func (a *BackupsAPI) overview(w http.ResponseWriter, r *http.Request) {

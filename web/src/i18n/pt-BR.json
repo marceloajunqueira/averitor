@@ -1555,5 +1555,15 @@
   "settings.backup_integration": "Integração de backup externo",
   "settings.backup_no_integration": "Nenhuma integração de backup externo cadastrada. Cadastre o Google Drive em Integrações, na aba Backup externo.",
   "settings.backup_open_integrations": "Abrir Integrações",
-  "settings.backup_open_list": "Ver os backups"
+  "settings.backup_open_list": "Ver os backups",
+  "backups.create_all": "Fazer backup de tudo agora",
+  "backups.create_all_confirm": "Fazer o backup de todos os apps agora? Eles são feitos um de cada vez, em segundo plano, e seguem o destino escolhido em Configurações.",
+  "backups.create_all_started": "Backup iniciado em {started} apps (um de cada vez); {skipped} ficaram de fora por estarem ocupados ou em preparo.",
+  "backups.step_compress": "Compactando os dados…",
+  "backups.step_upload": "Enviando ao {name}…",
+  "backups.step_upload_progress": "Enviando ao {name}… {done} de {total} ({pct}%)",
+  "backups.step_download": "Baixando de {name}…",
+  "backups.step_download_progress": "Baixando de {name}… {done} de {total} ({pct}%)",
+  "backups.step_restore": "Restaurando… o ambiente foi desligado e os dados estão sendo trocados.",
+  "backups.last_error": "A última operação falhou em {when}: {message}"
 }

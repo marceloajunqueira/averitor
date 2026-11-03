@@ -82,6 +82,12 @@ type Listing struct {
 	ExternalError bool   `json:"externalError"`
 	LocalBytes    int64  `json:"localBytes"`
 	ExternalBytes int64  `json:"externalBytes"`
+	// Step, Done e Total mostram o andamento da operação em curso (compactar, enviar, baixar); LastError é o motivo da última falha.
+	Step        string `json:"step"`
+	Done        int64  `json:"done"`
+	Total       int64  `json:"total"`
+	LastError   string `json:"lastError"`
+	LastErrorAt string `json:"lastErrorAt"`
 }
 
 // Runtime é a parte do cliente Docker que o serviço usa (docker.Client a implementa).
@@ -119,8 +125,10 @@ type Service struct {
 	Ctx context.Context
 	Now func() time.Time
 
-	mu   sync.Mutex
-	busy map[string]string // appID -> operação em andamento
+	mu    sync.Mutex
+	busy  map[string]string  // appID -> operação em andamento
+	steps map[string]*step   // appID -> etapa e andamento da operação
+	fails map[string]failure // appID -> última falha, até a próxima operação dar certo
 }
 
 func (s *Service) now() time.Time {
@@ -163,6 +171,7 @@ func (s *Service) end(appID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.busy, appID)
+	delete(s.steps, appID)
 }
 
 // Busy diz se há backup ou restauração do app em andamento.
@@ -227,6 +236,7 @@ func (s *Service) list(ctx context.Context, appID string) ([]Info, error) {
 
 // create gera o backup agora; o chamador já garantiu a exclusividade (begin).
 func (s *Service) create(ctx context.Context, appID, kind string) (*Info, error) {
+	s.setStep(appID, StepCompress, 0)
 	name := s.now().UTC().Format(stampLayout) + "-" + kind + ".tar.gz"
 	if err := s.Runtime.BackupDataDir(ctx, appID, name); err != nil {
 		return nil, err
@@ -298,6 +308,8 @@ func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, erro
 		return nil, err
 	}
 	out := &Listing{AppName: app.Name, Busy: s.busyOp(app.ID), Storage: dest.storage}
+	out.Step, out.Done, out.Total = s.stepOf(app.ID)
+	out.LastError, out.LastErrorAt = s.lastFail(app.ID)
 	var objs []offsite.Object
 	if dest.external() {
 		out.ExternalName = s.Remotes.Name(ctx, orgID, dest.connID)
@@ -323,7 +335,10 @@ func (s *Service) run(req context.Context, app *apps.App, op string, fn func(ctx
 		defer s.end(app.ID)
 		if err := fn(bg); err != nil && bg.Err() == nil {
 			s.log().Error("backup falhou", "app", app.Name, "op", op, "err", err)
+			s.fail(app.ID, err)
 			s.alertFailed(bg, app)
+		} else if err == nil {
+			s.clearFail(app.ID)
 		}
 	}()
 }
@@ -402,6 +417,7 @@ func (s *Service) StartRestore(ctx context.Context, orgID, actorID, appID, name 
 				}
 			}()
 		}
+		s.setStep(app.ID, StepRestore, 0)
 		err := s.Stopper.WithStopped(ctx, orgID, actorID, app.ID, "backup_restore", func(ctx context.Context) error {
 			if _, err := s.create(ctx, app.ID, KindPreRestore); err != nil {
 				return fmt.Errorf("backup de segurança antes de restaurar: %w", err)
@@ -469,7 +485,10 @@ func (s *Service) download(ctx context.Context, store offsite.Store, appID, name
 		return err
 	}
 	defer rc.Close()
-	return s.Runtime.WriteBackup(ctx, appID, name, rc)
+	s.setStep(appID, StepDownload, 0)
+	return s.transfer(ctx, appID, "o download do destino externo", rc, func(ctx context.Context, r io.Reader) error {
+		return s.Runtime.WriteBackup(ctx, appID, name, r)
+	})
 }
 
 // RemoveAll apaga todos os backups do app (usado quando o app é excluído).
@@ -558,6 +577,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 		if err != nil {
 			s.log().Error("backup diário falhou", "app", app.Name, "err", err)
+			s.fail(app.ID, err)
 			s.alertFailed(ctx, app)
 			if firstErr == nil {
 				firstErr = err

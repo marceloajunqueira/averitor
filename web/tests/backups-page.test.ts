@@ -150,6 +150,31 @@ describe('página central de backups', () => {
   });
 });
 
+describe('backup de tudo', () => {
+  it('o botão pede confirmação, dispara o backup geral e conta quantos apps entraram', async () => {
+    const calls: { url: string; method: string }[] = [];
+    vi.stubGlobal('confirm', () => true);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        calls.push({ url: String(url), method });
+        if (method === 'POST') return new Response(JSON.stringify({ started: 2, skipped: 1 }), { status: 202 });
+        const body = String(url).startsWith('/api/v1/areas') ? [] : overview();
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    const el = document.createElement('backups-page');
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('estoque'));
+    const button = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) => b.textContent?.includes('Fazer backup de tudo agora')) as HTMLElement;
+    button.click();
+    await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/v1/backups')).toBe(true));
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Backup iniciado em 2 apps'));
+    expect(el.shadowRoot!.textContent).toContain('1 ficaram de fora');
+  });
+});
+
 describe('backups de um app', () => {
   it('mostra os cartões de tamanho e onde cada backup está guardado', async () => {
     stub({
@@ -178,5 +203,35 @@ describe('backups de um app', () => {
     expect(text).toContain('Drive da empresa');
     expect(el.shadowRoot!.querySelectorAll('tbody tr').length).toBe(2);
     expect(el.shadowRoot!.querySelectorAll('tbody tr')[1]!.textContent).not.toContain('Servidor');
+  });
+
+  it('mostra o andamento do envio ao destino externo e o motivo da última falha', async () => {
+    const base = {
+      appName: 'orcamento',
+      storage: 'external',
+      externalName: 'Drive da empresa',
+      externalError: false,
+      localBytes: 0,
+      externalBytes: 0,
+      backups: [],
+      step: '',
+      done: 0,
+      total: 0,
+      lastError: '',
+      lastErrorAt: '',
+    };
+    stub({ '/api/v1/apps/a1/backups': { ...base, busy: 'backup', step: 'upload', done: 5 * 1024 * 1024, total: 20 * 1024 * 1024 } });
+    let el = document.createElement('app-backups-page') as HTMLElement & { params: Record<string, string> };
+    el.params = { id: 'a1' };
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Enviando ao Drive da empresa… 5 MB de 20 MB (25%)'));
+    document.body.innerHTML = '';
+
+    stub({ '/api/v1/apps/a1/backups': { ...base, busy: '', lastError: 'envio ao destino externo: Google Drive: Service Accounts do not have storage quota. (HTTP 403)', lastErrorAt: '2026-10-20T03:00:00Z' } });
+    el = document.createElement('app-backups-page') as HTMLElement & { params: Record<string, string> };
+    el.params = { id: 'a1' };
+    document.body.append(el);
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('A última operação falhou'));
+    expect(el.shadowRoot!.textContent).toContain('do not have storage quota');
   });
 });
