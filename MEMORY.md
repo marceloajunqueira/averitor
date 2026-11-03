@@ -44,7 +44,7 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
   (migração 0027 recria `connections`), `internal/offsite` (Drive: pasta "Averitor backups" plana, nome `{appId}--{arquivo}`, `appProperties`),
   settings `backupStorage` (local|external|both) + `backupConnectionId`, agente com `GET|PUT /v1/apps/{id}/backups/{name}/content`.
   Decisões: pre-restore sempre só local; app excluído não apaga o externo; envio falho mantém o local e alerta; destino escolhido em Configurações → Backups
-  (caixas Servidor/Backup externo; a página Backups só mostra o destino e leva até lá). Configurações agora tem abas (`?tab=`). Pendência: validar com Drive real e agente real.
+  (caixas Servidor/Backup externo; a página Backups só mostra o destino e leva até lá). Configurações agora tem abas (`?tab=`). Drive: a pasta indicada é usada direto, com subpasta por app (nome do app; achada por `appProperties`); conta de serviço NÃO guarda arquivo em Meu Drive (quota) — Testar envia um arquivo minúsculo. Pendência: validar com agente real.
 
 ## Contexto de negócio (IA)
 

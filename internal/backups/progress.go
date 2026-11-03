@@ -220,7 +220,7 @@ func (s *Service) StartBackupAll(ctx context.Context, orgID, actorID string) (*B
 // backupOne é o backup manual de um app dentro do backup geral; libera o app no fim.
 func (s *Service) backupOne(ctx context.Context, orgID, actorID string, app *apps.App, dest *destination) {
 	defer s.end(app.ID)
-	b, err := s.createStored(ctx, dest, app.ID, KindManual)
+	b, err := s.createStored(offsite.WithLabel(ctx, app.Name), dest, app.ID, KindManual)
 	if b != nil {
 		s.record(ctx, orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes, "storage": dest.storage})
 	}

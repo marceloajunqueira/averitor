@@ -14,6 +14,10 @@ var ErrNotFound = errors.New("backup externo não encontrado")
 // ErrCredentials indica credenciais ausentes, mal formadas ou recusadas pelo serviço.
 var ErrCredentials = errors.New("credenciais de backup externo inválidas")
 
+// ErrServiceAccountQuota indica que o Google recusou o arquivo porque contas de serviço não têm espaço próprio: só guardam arquivos num Drive
+// compartilhado (ou com credenciais OAuth de uma conta com espaço).
+var ErrServiceAccountQuota = errors.New("o Google não deixa conta de serviço guardar arquivos fora de um Drive compartilhado")
+
 // ErrFolder indica que a pasta configurada não existe, não é pasta ou não está acessível às credenciais.
 var ErrFolder = errors.New("pasta de backup externo inacessível")
 

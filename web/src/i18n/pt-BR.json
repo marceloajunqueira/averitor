@@ -1541,9 +1541,9 @@
   "integrations.category_hint.backup": "Onde guardar cópias dos backups fora do servidor. Depois de cadastrar, escolha o destino em Configurações → Backups.",
   "integrations.desc.gdrive": "Guarda os backups dos apps numa pasta do Google Drive (ou de um Drive compartilhado).",
   "integrations.field.folder_id": "Pasta do Drive (opcional)",
-  "integrations.hint.folder_id": "Abra a pasta no Google Drive e copie o trecho do endereço depois de /folders/. O Averitor cria dentro dela a pasta “Averitor backups”. Em branco, usa a raiz do Drive da conta (só com OAuth; conta de serviço exige a pasta de um Drive compartilhado). A pasta precisa estar compartilhada com a conta das credenciais, com permissão de edição.",
+  "integrations.hint.folder_id": "Abra a pasta no Google Drive e copie o trecho do endereço depois de /folders/. Os backups ficam dentro dela, numa subpasta por app (a pasta é usada como está). Em branco, o Averitor cria a pasta “Averitor backups” na raiz do Drive da conta (só com OAuth). A pasta precisa estar compartilhada com a conta das credenciais, com permissão de edição.",
   "integrations.field.drive_credentials": "Credenciais do Google",
-  "integrations.hint.drive_credentials": "Cole o JSON da chave de uma conta de serviço (recomendado, com a pasta num Drive compartilhado) ou um JSON {\"client_id\", \"client_secret\", \"refresh_token\"} de uma conta Google, com o escopo drive. O passo a passo está em docs/integracoes.md.",
+  "integrations.hint.drive_credentials": "Chave JSON de uma conta de serviço (só funciona com pasta de um Drive compartilhado) ou um JSON {\"client_id\", \"client_secret\", \"refresh_token\"} de uma conta Google com o escopo drive (use este para pastas do seu Meu Drive). O passo a passo está em docs/integracoes.md.",
   "error.connection.backup_in_use": "Esta conexão é o destino dos backups. Mude o destino em Configurações → Backups antes de excluí-la.",
   "backups.dest_summary": "Destino dos backups: {where}.",
   "backups.dest_change": "Alterar em Configurações",
@@ -1565,5 +1565,7 @@
   "backups.step_download": "Baixando de {name}…",
   "backups.step_download_progress": "Baixando de {name}… {done} de {total} ({pct}%)",
   "backups.step_restore": "Restaurando… o ambiente foi desligado e os dados estão sendo trocados.",
-  "backups.last_error": "A última operação falhou em {when}: {message}"
+  "backups.last_error": "A última operação falhou em {when}: {message}",
+  "error.backup.service_account_quota": "O Google não deixa uma conta de serviço guardar arquivos fora de um Drive compartilhado (ela não tem espaço próprio), mesmo com a pasta compartilhada. Use uma pasta de um Drive compartilhado ou troque as credenciais para OAuth (passo a passo em docs/integracoes.md).",
+  "backups.failed": "Falhou"
 }

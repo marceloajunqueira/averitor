@@ -198,6 +198,8 @@ func (r *Registry) Test(ctx context.Context, c connections.Connection, credentia
 			return nil
 		case errors.Is(err, offsite.ErrCredentials):
 			return &Error{Code: CodeCredentialsInvalid, Provider: c.Provider, Op: "test", Err: err}
+		case errors.Is(err, offsite.ErrServiceAccountQuota):
+			return &Error{Code: CodeServiceAccountQuota, Provider: c.Provider, Op: "test", Err: err}
 		case errors.Is(err, offsite.ErrFolder):
 			return &connections.FieldError{Field: "folderId"}
 		}

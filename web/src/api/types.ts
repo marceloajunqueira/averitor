@@ -176,6 +176,8 @@ export interface BackupAppSummary {
   externalBytes: number;
   lastAt: string;
   busy: '' | 'backup' | 'restore';
+  /** Motivo da última falha do app (vazio se a última operação deu certo). */
+  lastError: string;
   unavailable: boolean;
 }
 

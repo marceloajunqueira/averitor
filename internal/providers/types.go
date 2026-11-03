@@ -18,6 +18,8 @@ const (
 	CodeCredentialsInvalid = "provider.credentials_invalid"
 	CodeConflict           = "provider.conflict"
 	CodeNotFound           = "provider.not_found"
+	// CodeServiceAccountQuota: o Google não deixa conta de serviço guardar arquivos fora de um Drive compartilhado.
+	CodeServiceAccountQuota = "backup.service_account_quota"
 )
 
 // Error é o erro de um adaptador; nunca carrega segredos.
@@ -44,6 +46,8 @@ func (e *Error) APIError() *apierr.Error {
 		return apierr.New(http.StatusFailedDependency, apierr.CodeProviderCreds, map[string]any{"provider": e.Provider})
 	case CodeUnreachable:
 		return apierr.New(http.StatusFailedDependency, apierr.CodeProviderDown, map[string]any{"provider": e.Provider})
+	case CodeServiceAccountQuota:
+		return apierr.New(http.StatusFailedDependency, CodeServiceAccountQuota, map[string]any{"provider": e.Provider})
 	case CodeNotFound:
 		return apierr.New(http.StatusFailedDependency, apierr.CodeStepFailed, map[string]any{"provider": e.Provider, "reason": "not_found"})
 	default:

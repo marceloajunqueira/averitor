@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -89,7 +90,7 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 			if fl.Parent == "" || !strings.Contains(q, "'"+fl.Parent+"' in parents") {
 				continue
 			}
-			if strings.Contains(q, "name='"+fl.Name+"'") != strings.HasPrefix(q, "name=") {
+			if strings.HasPrefix(q, "name=") && !strings.Contains(q, "name='"+fl.Name+"'") {
 				continue
 			}
 			if strings.Contains(q, "mimeType!='"+folderMIME+"'") && fl.Mime == folderMIME {
@@ -125,10 +126,11 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 		var m struct {
 			Name, MimeType string
 			Parents        []string
+			AppProperties  map[string]string
 		}
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		id := f.newID()
-		f.files[id] = &fakeFile{ID: id, Name: m.Name, Mime: m.MimeType, Parent: m.Parents[0]}
+		f.files[id] = &fakeFile{ID: id, Name: m.Name, Mime: m.MimeType, Parent: m.Parents[0], Props: m.AppProperties}
 		_, _ = w.Write([]byte(`{"id":"` + id + `"}`))
 	case r.Method == http.MethodPost && p == "/upload/drive/v3/files":
 		var m struct {
@@ -139,7 +141,7 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&m)
 		if f.quota {
 			w.WriteHeader(http.StatusForbidden)
-			_, _ = w.Write([]byte(`{"error":{"message":"Service Accounts do not have storage quota."}}`))
+			_, _ = w.Write([]byte(`{"error":{"message":"Service Accounts do not have storage quota. Leverage shared drives.","errors":[{"reason":"storageQuotaExceeded"}]}}`))
 			return
 		}
 		id := f.newID()
@@ -172,14 +174,32 @@ func TestDriveRoundTrip(t *testing.T) {
 	if err := d.Test(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if n := countFiles(f, false); n != 0 {
+		t.Fatalf("o teste não pode deixar o arquivo de prova: %d", n)
+	}
+	ctx = WithLabel(ctx, "Orçamento")
 	if err := d.Put(ctx, "app12345", "20260701T030000Z-auto.tar.gz", 5, strings.NewReader("zip-1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Put(ctx, "app12345", "20260702T030000Z-manual.tar.gz", 5, strings.NewReader("zip-2")); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Put(ctx, "outroapp1", "20260702T030000Z-manual.tar.gz", 5, strings.NewReader("zip-3")); err != nil {
+	if err := d.Put(WithLabel(context.Background(), "Estoque"), "outroapp1", "20260702T030000Z-manual.tar.gz", 5, strings.NewReader("zip-3")); err != nil {
 		t.Fatal(err)
+	}
+	// a pasta indicada é usada como está (sem subpasta "Averitor backups") e cada app ganha a sua, com o nome dele
+	var names []string
+	for _, fl := range f.files {
+		if fl.Mime == folderMIME && fl.ID != "pasta-compartilhada" {
+			if fl.Parent != "pasta-compartilhada" {
+				t.Fatalf("a pasta de %q deveria ficar direto na pasta indicada: %+v", fl.Name, fl)
+			}
+			names = append(names, fl.Name)
+		}
+	}
+	sort.Strings(names)
+	if strings.Join(names, ",") != "Estoque,Orçamento" {
+		t.Fatalf("pastas = %v", names)
 	}
 
 	list, err := d.List(ctx, "app12345")
@@ -232,21 +252,66 @@ func TestDriveRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDriveRootFolderIsCreatedOnceAndReused(t *testing.T) {
-	ctx := context.Background()
-	f := newFakeDrive(t)
-	d := f.drive(t, oauthCreds, "pasta-compartilhada")
-	_ = d.Test(ctx)
-	d2 := f.drive(t, oauthCreds, "pasta-compartilhada")
-	_ = d2.Test(ctx)
+func countFiles(f *fakeDrive, folders bool) int {
 	n := 0
 	for _, fl := range f.files {
-		if fl.Name == RootFolderName {
+		if (fl.Mime == folderMIME) == folders && fl.ID != "pasta-compartilhada" {
 			n++
 		}
 	}
-	if n != 1 {
-		t.Fatalf("pastas %q = %d", RootFolderName, n)
+	return n
+}
+
+func TestDriveReusesTheAppFolder(t *testing.T) {
+	ctx := WithLabel(context.Background(), "Orçamento")
+	f := newFakeDrive(t)
+	for i := 0; i < 2; i++ {
+		d := f.drive(t, oauthCreds, "pasta-compartilhada") // instâncias novas: a pasta vem da busca, não da memória
+		name := "2026070" + strconv.Itoa(i+1) + "T030000Z-auto.tar.gz"
+		if err := d.Put(ctx, "app12345", name, 3, strings.NewReader("zip")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := countFiles(f, true); n != 1 {
+		t.Fatalf("pastas do app = %d", n)
+	}
+	d := f.drive(t, oauthCreds, "pasta-compartilhada")
+	if l, err := d.List(ctx, "app12345"); err != nil || len(l) != 2 {
+		t.Fatalf("lista = %+v %v", l, err)
+	}
+	if l, err := d.List(ctx, "semnada1"); err != nil || len(l) != 0 {
+		t.Fatalf("app sem pasta = %+v %v", l, err)
+	}
+	if n := countFiles(f, true); n != 1 {
+		t.Fatal("listar não pode criar pasta")
+	}
+}
+
+func TestDriveWithoutAFolderUsesAveritorBackupsInTheRoot(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeDrive(t)
+	d := f.drive(t, oauthCreds, "")
+	if err := d.Put(ctx, "app12345", "20260701T030000Z-auto.tar.gz", 3, strings.NewReader("zip")); err != nil {
+		t.Fatal(err)
+	}
+	var root *fakeFile
+	for _, fl := range f.files {
+		if fl.Name == RootFolderName {
+			root = fl
+		}
+	}
+	if root == nil || root.Parent != "root" {
+		t.Fatalf("a pasta %q deveria nascer na raiz: %+v", RootFolderName, root)
+	}
+	// sem pasta de app com label, o nome da pasta é o id do app
+	found := false
+	for _, fl := range f.files {
+		if fl.Mime == folderMIME && fl.Parent == root.ID && fl.Name == "app12345" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("a pasta do app deveria ficar dentro de Averitor backups")
 	}
 }
 
@@ -268,8 +333,12 @@ func TestDriveErrors(t *testing.T) {
 	f.quota = true
 	d := f.drive(t, oauthCreds, "pasta-compartilhada")
 	err := d.Put(ctx, "app12345", "20260701T030000Z-auto.tar.gz", 3, strings.NewReader("zip"))
-	if err == nil || !strings.Contains(err.Error(), "storage quota") {
+	if !errors.Is(err, ErrServiceAccountQuota) || !strings.Contains(err.Error(), "storage quota") {
 		t.Fatalf("cota = %v", err)
+	}
+	// o teste da conexão pega o problema antes do primeiro backup (criar pasta funciona; guardar arquivo não)
+	if err := d.Test(ctx); !errors.Is(err, ErrServiceAccountQuota) {
+		t.Fatalf("Test com conta de serviço sem espaço = %v", err)
 	}
 }
 

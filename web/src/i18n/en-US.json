@@ -1541,9 +1541,9 @@
   "integrations.category_hint.backup": "Where to keep copies of the backups outside the server. After registering, choose the destination in Settings → Backups.",
   "integrations.desc.gdrive": "Stores the apps' backups in a Google Drive folder (or a shared drive).",
   "integrations.field.folder_id": "Drive folder (optional)",
-  "integrations.hint.folder_id": "Open the folder in Google Drive and copy the part of the address after /folders/. Averitor creates the “Averitor backups” folder inside it. Blank, it uses the account's Drive root (OAuth only; a service account needs a shared drive folder). The folder must be shared with the credentials' account with edit permission.",
+  "integrations.hint.folder_id": "Open the folder in Google Drive and copy the part of the address after /folders/. Backups go inside it, in one subfolder per app (the folder is used as is). Blank, Averitor creates the “Averitor backups” folder in the account's Drive root (OAuth only). The folder must be shared with the credentials' account with edit permission.",
   "integrations.field.drive_credentials": "Google credentials",
-  "integrations.hint.drive_credentials": "Paste the JSON key of a service account (recommended, with the folder in a shared drive) or a JSON {\"client_id\", \"client_secret\", \"refresh_token\"} of a Google account, with the drive scope. Step by step in docs/integracoes.md.",
+  "integrations.hint.drive_credentials": "JSON key of a service account (only works with a shared drive folder) or a JSON {\"client_id\", \"client_secret\", \"refresh_token\"} of a Google account with the drive scope (use this for folders in your My Drive). Step by step in docs/integracoes.md.",
   "error.connection.backup_in_use": "This connection is the backup destination. Change the destination in Settings → Backups before deleting it.",
   "backups.dest_summary": "Backup destination: {where}.",
   "backups.dest_change": "Change in Settings",
@@ -1565,5 +1565,7 @@
   "backups.step_download": "Downloading from {name}…",
   "backups.step_download_progress": "Downloading from {name}… {done} of {total} ({pct}%)",
   "backups.step_restore": "Restoring… the workspace was stopped and its data is being replaced.",
-  "backups.last_error": "The last operation failed on {when}: {message}"
+  "backups.last_error": "The last operation failed on {when}: {message}",
+  "error.backup.service_account_quota": "Google does not let a service account store files outside a shared drive (it has no storage of its own), even with the folder shared. Use a folder in a shared drive or switch the credentials to OAuth (step by step in docs/integracoes.md).",
+  "backups.failed": "Failed"
 }

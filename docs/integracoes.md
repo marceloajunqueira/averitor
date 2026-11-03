@@ -23,6 +23,10 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 
 Escolha **uma** das duas formas de credencial. Os nomes dos menus do Google podem variar um pouco com o tempo.
 
+> **Pasta do seu "Meu Drive" (conta pessoal ou de trabalho): use a opção B.** O Google não deixa uma conta de serviço guardar arquivos no Meu Drive de ninguém,
+> mesmo com a pasta compartilhada com ela: criar pastas funciona, mas o envio falha com "Service Accounts do not have storage quota". Conta de serviço só
+> serve com pasta de um **Drive compartilhado** (Workspace). O botão **Testar** envia e apaga um arquivo minúsculo justamente para apontar isso na hora.
+
 ### Opção A: conta de serviço + Drive compartilhado (recomendada, exige Google Workspace)
 
 Drive compartilhado só existe no Google Workspace. Com Gmail pessoal, use a opção B.
@@ -63,19 +67,21 @@ Os backups usam o espaço da conta que autorizar. Use, de preferência, uma cont
 1. No Google Drive, abra a pasta (ou crie uma, por exemplo `Backups`; no Drive compartilhado, pode ser a raiz dele).
 2. O endereço fica assim: `https://drive.google.com/drive/folders/1AbC_dEf-GhIjKlMnOpQrStUvWxYz`. O identificador é o trecho **depois de `/folders/`**
    (sem `?` nem o que vem depois): `1AbC_dEf-GhIjKlMnOpQrStUvWxYz`.
-3. Com OAuth o campo é **opcional** (vazio = raiz do seu Drive). Dentro da pasta, o Averitor cria sozinho a pasta **Averitor backups**.
+3. Os backups ficam **dentro da pasta indicada**, numa subpasta por app (com o nome do app). Com OAuth o campo é **opcional**: vazio, o Averitor cria a
+   pasta **Averitor backups** na raiz do seu Drive e as subpastas dentro dela.
 4. Com conta de serviço, a pasta precisa estar no Drive compartilhado em que a conta é membro (ou compartilhada diretamente com o e-mail dela, com permissão de edição).
 
 ### Depois de preencher
 
-- Clique em **Salvar** e em **Testar**: o teste cria a pasta dos backups e confirma o acesso. Em seguida, marque **Backup externo** em **Configurações → Backups**.
+- Clique em **Salvar** e em **Testar**: o teste envia e apaga um arquivo minúsculo na pasta. Em seguida, marque **Backup externo** em **Configurações → Backups**.
 - Falhas comuns: "credenciais recusadas" (JSON errado, chave apagada ou `refresh_token` revogado/expirado) e "Confira o campo Pasta do Drive" (identificador errado
   ou pasta não compartilhada com a conta).
 
 ### Como os arquivos ficam
 
-- Numa pasta **Averitor backups**, com o nome `{idDoApp}--{arquivo}.tar.gz` e propriedades do arquivo que identificam app e backup. Não renomeie nem mova esses
-  arquivos pelo Drive: a lista, a retenção e a restauração usam essas propriedades.
+- `{pasta indicada}/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz`. Cada subpasta e cada arquivo guardam propriedades que identificam app e backup:
+  não renomeie nem mova esses itens pelo Drive (renomear a pasta do app é seguro, mover o arquivo para outra pasta não). Renomear o app no Averitor não
+  cria outra pasta.
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
 - Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
 

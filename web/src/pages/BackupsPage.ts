@@ -142,9 +142,11 @@ export class BackupsPage extends LitElement {
         ${
           a.busy
             ? html`<span class="chip busy">${t(`backups.busy_short_${a.busy}`)}</span>`
-            : a.unavailable
-              ? html`<span class="chip warn">${t('backups.unavailable')}</span>`
-              : nothing
+            : a.lastError
+              ? html`<span class="chip warn" title=${a.lastError}>${t('backups.failed')}</span>`
+              : a.unavailable
+                ? html`<span class="chip warn">${t('backups.unavailable')}</span>`
+                : nothing
         }
       </td>
     </tr>`;

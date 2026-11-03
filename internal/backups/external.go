@@ -144,6 +144,8 @@ type AppSummary struct {
 	ExternalBytes int64  `json:"externalBytes"`
 	LastAt        string `json:"lastAt"`
 	Busy          string `json:"busy"`
+	// LastError é o motivo da última falha do app (vazio se a última operação deu certo).
+	LastError string `json:"lastError"`
 	// Unavailable é verdadeiro quando o servidor do ambiente não respondeu: os números do servidor ficam de fora.
 	Unavailable bool `json:"unavailable"`
 }
@@ -198,6 +200,7 @@ func (s *Service) Overview(ctx context.Context, orgID string) (*Overview, error)
 			defer func() { <-sem }()
 			app := list[i]
 			sum := AppSummary{AppID: app.ID, AppName: app.Name, AreaID: app.AreaID, Busy: s.busyOp(app.ID)}
+			sum.LastError, _ = s.lastFail(app.ID)
 			local, err := s.list(ctx, app.ID)
 			if err != nil {
 				sum.Unavailable = true

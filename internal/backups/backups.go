@@ -357,7 +357,7 @@ func (s *Service) StartBackup(ctx context.Context, orgID, actorID, appID string)
 		if err != nil {
 			return err
 		}
-		b, err := s.createStored(ctx, dest, app.ID, KindManual)
+		b, err := s.createStored(offsite.WithLabel(ctx, app.Name), dest, app.ID, KindManual)
 		if b != nil {
 			s.record(ctx, orgID, actorID, "backup.create", app.ID, map[string]any{"name": b.Name, "sizeBytes": b.SizeBytes, "storage": dest.storage})
 		}
@@ -597,7 +597,7 @@ func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Sett
 	}
 	merged := merge(local, objs)
 	if due && !hasAutoOn(merged, now) {
-		b, err := s.createStored(ctx, dest, app.ID, KindAuto)
+		b, err := s.createStored(offsite.WithLabel(ctx, app.Name), dest, app.ID, KindAuto)
 		if err != nil {
 			return err
 		}

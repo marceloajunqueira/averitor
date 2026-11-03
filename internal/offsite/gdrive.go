@@ -59,6 +59,7 @@ type Drive struct {
 	token   string
 	expires time.Time
 	rootID  string
+	folders map[string]string // appID -> pasta do app
 }
 
 // NewDrive lê as credenciais (JSON) e devolve o destino; folderID é opcional.
@@ -195,6 +196,7 @@ func scrubNet(err error) error {
 type apiError struct {
 	Status  int
 	Message string
+	Reason  string
 }
 
 func (e *apiError) Error() string {
@@ -206,6 +208,9 @@ func driveErr(resp *http.Response) error {
 	var body struct {
 		Error struct {
 			Message string `json:"message"`
+			Errors  []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(raw, &body)
@@ -213,7 +218,15 @@ func driveErr(resp *http.Response) error {
 	if msg == "" {
 		msg = http.StatusText(resp.StatusCode)
 	}
-	return &apiError{Status: resp.StatusCode, Message: msg}
+	ae := &apiError{Status: resp.StatusCode, Message: msg}
+	if len(body.Error.Errors) > 0 {
+		ae.Reason = body.Error.Errors[0].Reason
+	}
+	// conta de serviço não tem espaço próprio: o Google recusa arquivos num Meu Drive mesmo com a pasta compartilhada
+	if resp.StatusCode == http.StatusForbidden && strings.Contains(strings.ToLower(msg), "service accounts do not have storage quota") {
+		return fmt.Errorf("%w (%s)", ErrServiceAccountQuota, msg)
+	}
+	return ae
 }
 
 // call faz um pedido autenticado; o chamador fecha o corpo da resposta (nunca nil quando err é nil).
@@ -291,7 +304,21 @@ func (d *Drive) search(ctx context.Context, query string) ([]driveFile, error) {
 	}
 }
 
-// root devolve o id da pasta "Averitor backups", criando-a se não existe.
+type labelKey struct{}
+
+// WithLabel informa o nome legível do app, usado ao criar a pasta dele no destino (a pasta é achada pelo id do app, então renomear o app não duplica).
+func WithLabel(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, labelKey{}, strings.TrimSpace(name))
+}
+
+func labelOf(ctx context.Context, fallback string) string {
+	if n, _ := ctx.Value(labelKey{}).(string); n != "" {
+		return n
+	}
+	return fallback
+}
+
+// root devolve a pasta onde ficam as pastas dos apps: a indicada na conexão, usada como está, ou, sem ela, "Averitor backups" na raiz do Drive.
 func (d *Drive) root(ctx context.Context) (string, error) {
 	d.mu.Lock()
 	cached := d.rootID
@@ -299,12 +326,10 @@ func (d *Drive) root(ctx context.Context) (string, error) {
 	if cached != "" {
 		return cached, nil
 	}
-	parent := d.FolderID
-	if parent == "" {
-		parent = "root"
-	} else {
+	id := d.FolderID
+	if id != "" {
 		var f driveFile
-		if err := d.getJSON(ctx, "/files/"+url.PathEscape(parent), url.Values{"fields": {"id,mimeType"}, "supportsAllDrives": {"true"}}, &f); err != nil {
+		if err := d.getJSON(ctx, "/files/"+url.PathEscape(id), url.Values{"fields": {"id,mimeType"}, "supportsAllDrives": {"true"}}, &f); err != nil {
 			var ae *apiError
 			if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
 				return "", fmt.Errorf("%w: não existe ou não está compartilhada com as credenciais", ErrFolder)
@@ -314,29 +339,16 @@ func (d *Drive) root(ctx context.Context) (string, error) {
 		if f.MimeType != folderMIME {
 			return "", fmt.Errorf("%w: o identificador não é de uma pasta", ErrFolder)
 		}
-	}
-	found, err := d.search(ctx, fmt.Sprintf("name='%s' and mimeType='%s' and '%s' in parents and trashed=false", RootFolderName, folderMIME, esc(parent)))
-	if err != nil {
-		return "", err
-	}
-	id := ""
-	if len(found) > 0 {
-		id = found[0].ID
 	} else {
-		meta, _ := json.Marshal(map[string]any{"name": RootFolderName, "mimeType": folderMIME, "parents": []string{parent}})
-		resp, err := d.call(ctx, http.MethodPost, d.APIBase+"/files?supportsAllDrives=true&fields=id", strings.NewReader(string(meta)), int64(len(meta)), map[string]string{"Content-Type": "application/json"})
+		found, err := d.search(ctx, fmt.Sprintf("name='%s' and mimeType='%s' and 'root' in parents and trashed=false", RootFolderName, folderMIME))
 		if err != nil {
 			return "", err
 		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return "", driveErr(resp)
+		if len(found) > 0 {
+			id = found[0].ID
+		} else if id, err = d.createFolder(ctx, RootFolderName, "root", nil); err != nil {
+			return "", err
 		}
-		var created driveFile
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&created); err != nil || created.ID == "" {
-			return "", errors.New("resposta inválida do Google Drive")
-		}
-		id = created.ID
 	}
 	d.mu.Lock()
 	d.rootID = id
@@ -344,56 +356,128 @@ func (d *Drive) root(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// Test confere o acesso e a permissão de criar a pasta dos backups.
+func (d *Drive) createFolder(ctx context.Context, name, parent string, props map[string]string) (string, error) {
+	m := map[string]any{"name": name, "mimeType": folderMIME, "parents": []string{parent}}
+	if props != nil {
+		m["appProperties"] = props
+	}
+	meta, _ := json.Marshal(m)
+	resp, err := d.call(ctx, http.MethodPost, d.APIBase+"/files?supportsAllDrives=true&fields=id", strings.NewReader(string(meta)), int64(len(meta)), map[string]string{"Content-Type": "application/json"})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", driveErr(resp)
+	}
+	var created driveFile
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&created); err != nil || created.ID == "" {
+		return "", errors.New("resposta inválida do Google Drive")
+	}
+	return created.ID, nil
+}
+
+// appFolder devolve a pasta do app dentro da raiz; sem create, devolve "" se ela ainda não existe.
+func (d *Drive) appFolder(ctx context.Context, appID string, create bool) (string, error) {
+	d.mu.Lock()
+	cached := d.folders[appID]
+	d.mu.Unlock()
+	if cached != "" {
+		return cached, nil
+	}
+	root, err := d.root(ctx)
+	if err != nil {
+		return "", err
+	}
+	found, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false and appProperties has { key='%s' and value='%s' }", esc(root), folderMIME, propApp, esc(appID)))
+	if err != nil {
+		return "", err
+	}
+	id := ""
+	switch {
+	case len(found) > 0:
+		id = found[0].ID
+	case create:
+		if id, err = d.createFolder(ctx, labelOf(ctx, appID), root, map[string]string{propApp: appID}); err != nil {
+			return "", err
+		}
+	default:
+		return "", nil
+	}
+	d.mu.Lock()
+	if d.folders == nil {
+		d.folders = map[string]string{}
+	}
+	d.folders[appID] = id
+	d.mu.Unlock()
+	return id, nil
+}
+
+// Test confere o acesso e a permissão de gravar: envia um arquivo minúsculo à pasta e o apaga. Só criar pasta não basta, porque uma
+// conta de serviço cria pastas num Meu Drive mas não consegue guardar arquivos nele.
 func (d *Drive) Test(ctx context.Context) error {
-	_, err := d.root(ctx)
-	return err
-}
-
-func (d *Drive) find(ctx context.Context, root, appID, name string) ([]driveFile, error) {
-	return d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and appProperties has { key='%s' and value='%s' } and appProperties has { key='%s' and value='%s' }",
-		esc(root), propApp, esc(appID), propName, esc(name)))
-}
-
-// Put envia o arquivo pelo envio retomável do Drive (uma só requisição em fluxo) e apaga cópias anteriores com o mesmo nome.
-func (d *Drive) Put(ctx context.Context, appID, name string, size int64, r io.Reader) error {
 	root, err := d.root(ctx)
 	if err != nil {
 		return err
 	}
-	if err := d.Delete(ctx, appID, name); err != nil {
+	id, err := d.upload(ctx, root, ".averitor-teste", nil, 2, strings.NewReader("ok"))
+	if err != nil {
 		return err
 	}
-	meta, _ := json.Marshal(map[string]any{
-		"name": appID + nameSep + name, "parents": []string{root},
-		"appProperties": map[string]string{propApp: appID, propName: name},
-	})
+	return d.deleteFile(ctx, id)
+}
+
+func (d *Drive) find(ctx context.Context, folder, name string) ([]driveFile, error) {
+	return d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and appProperties has { key='%s' and value='%s' }", esc(folder), propName, esc(name)))
+}
+
+// upload envia o arquivo à pasta pelo envio retomável do Drive (uma só requisição em fluxo) e devolve o id criado.
+func (d *Drive) upload(ctx context.Context, parent, name string, props map[string]string, size int64, r io.Reader) (string, error) {
+	m := map[string]any{"name": name, "parents": []string{parent}}
+	if props != nil {
+		m["appProperties"] = props
+	}
+	meta, _ := json.Marshal(m)
 	resp, err := d.call(ctx, http.MethodPost, d.UploadBase+"/files?uploadType=resumable&supportsAllDrives=true&fields=id", strings.NewReader(string(meta)), int64(len(meta)), map[string]string{
 		"Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/gzip", "X-Upload-Content-Length": strconv.FormatInt(size, 10),
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	loc := resp.Header.Get("Location")
-	status := resp.StatusCode
-	if status != http.StatusOK {
+	if resp.StatusCode != http.StatusOK {
 		err := driveErr(resp)
 		resp.Body.Close()
-		return err
+		return "", err
 	}
 	resp.Body.Close()
 	if loc == "" {
-		return errors.New("o Google Drive não devolveu o endereço de envio")
+		return "", errors.New("o Google Drive não devolveu o endereço de envio")
 	}
 	up, err := d.call(ctx, http.MethodPut, loc, io.NopCloser(r), size, map[string]string{"Content-Type": "application/gzip"})
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer up.Body.Close()
 	if up.StatusCode != http.StatusOK && up.StatusCode != http.StatusCreated {
-		return driveErr(up)
+		return "", driveErr(up)
 	}
-	return nil
+	var created driveFile
+	_ = json.NewDecoder(io.LimitReader(up.Body, 1<<20)).Decode(&created)
+	return created.ID, nil
+}
+
+// Put grava o backup na pasta do app (criada na primeira vez) e apaga cópias anteriores com o mesmo nome.
+func (d *Drive) Put(ctx context.Context, appID, name string, size int64, r io.Reader) error {
+	folder, err := d.appFolder(ctx, appID, true)
+	if err != nil {
+		return err
+	}
+	if err := d.deleteNamed(ctx, folder, name); err != nil {
+		return err
+	}
+	_, err = d.upload(ctx, folder, name, map[string]string{propApp: appID, propName: name}, size, r)
+	return err
 }
 
 func sizeOf(f driveFile) int64 {
@@ -401,38 +485,72 @@ func sizeOf(f driveFile) int64 {
 	return n
 }
 
+const folderBatch = 20
+
 // List devolve as cópias do app (ou de todos, com appID vazio), só as que o Averitor criou.
 func (d *Drive) List(ctx context.Context, appID string) ([]Object, error) {
-	root, err := d.root(ctx)
-	if err != nil {
-		return nil, err
-	}
-	q := fmt.Sprintf("'%s' in parents and trashed=false and mimeType!='%s'", esc(root), folderMIME)
+	owner := map[string]string{} // pasta -> app
 	if appID != "" {
-		q += fmt.Sprintf(" and appProperties has { key='%s' and value='%s' }", propApp, esc(appID))
-	}
-	files, err := d.search(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Object, 0, len(files))
-	for _, f := range files {
-		app, name := f.AppProperties[propApp], f.AppProperties[propName]
-		if app == "" || name == "" {
-			continue
+		f, err := d.appFolder(ctx, appID, false)
+		if err != nil || f == "" {
+			return []Object{}, err
 		}
-		out = append(out, Object{AppID: app, Name: name, Size: sizeOf(f)})
+		owner[f] = appID
+	} else {
+		root, err := d.root(ctx)
+		if err != nil {
+			return nil, err
+		}
+		dirs, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false", esc(root), folderMIME))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range dirs {
+			if app := f.AppProperties[propApp]; app != "" {
+				owner[f.ID] = app
+			}
+		}
+	}
+	ids := make([]string, 0, len(owner))
+	for id := range owner {
+		ids = append(ids, id)
+	}
+	out := []Object{}
+	for i := 0; i < len(ids); i += folderBatch {
+		end := min(i+folderBatch, len(ids))
+		parents := make([]string, 0, end-i)
+		for _, id := range ids[i:end] {
+			parents = append(parents, fmt.Sprintf("'%s' in parents", esc(id)))
+		}
+		files, err := d.search(ctx, fmt.Sprintf("(%s) and trashed=false and mimeType!='%s'", strings.Join(parents, " or "), folderMIME))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range files {
+			name := f.AppProperties[propName]
+			if name == "" {
+				continue
+			}
+			app := f.AppProperties[propApp]
+			if app == "" {
+				continue
+			}
+			out = append(out, Object{AppID: app, Name: name, Size: sizeOf(f)})
+		}
 	}
 	return out, nil
 }
 
 // Open abre o conteúdo da cópia.
 func (d *Drive) Open(ctx context.Context, appID, name string) (io.ReadCloser, error) {
-	root, err := d.root(ctx)
+	folder, err := d.appFolder(ctx, appID, false)
 	if err != nil {
 		return nil, err
 	}
-	files, err := d.find(ctx, root, appID, name)
+	if folder == "" {
+		return nil, ErrNotFound
+	}
+	files, err := d.find(ctx, folder, name)
 	if err != nil {
 		return nil, err
 	}
@@ -455,28 +573,34 @@ func (d *Drive) Open(ctx context.Context, appID, name string) (io.ReadCloser, er
 
 // Delete apaga as cópias com esse nome.
 func (d *Drive) Delete(ctx context.Context, appID, name string) error {
-	root, err := d.root(ctx)
-	if err != nil {
+	folder, err := d.appFolder(ctx, appID, false)
+	if err != nil || folder == "" {
 		return err
 	}
-	files, err := d.find(ctx, root, appID, name)
+	return d.deleteNamed(ctx, folder, name)
+}
+
+func (d *Drive) deleteNamed(ctx context.Context, folder, name string) error {
+	files, err := d.find(ctx, folder, name)
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		resp, err := d.call(ctx, http.MethodDelete, d.APIBase+"/files/"+url.PathEscape(f.ID)+"?supportsAllDrives=true", nil, 0, nil)
-		if err != nil {
+		if err := d.deleteFile(ctx, f.ID); err != nil {
 			return err
 		}
-		status := resp.StatusCode
-		var derr error
-		if status != http.StatusNoContent && status != http.StatusNotFound {
-			derr = driveErr(resp)
-		}
-		resp.Body.Close()
-		if derr != nil {
-			return derr
-		}
+	}
+	return nil
+}
+
+func (d *Drive) deleteFile(ctx context.Context, id string) error {
+	resp, err := d.call(ctx, http.MethodDelete, d.APIBase+"/files/"+url.PathEscape(id)+"?supportsAllDrives=true", nil, 0, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotFound {
+		return driveErr(resp)
 	}
 	return nil
 }
