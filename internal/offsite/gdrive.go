@@ -66,7 +66,7 @@ type Drive struct {
 func NewDrive(credentials, folderID string) (*Drive, error) {
 	var c driveCreds
 	if err := json.Unmarshal([]byte(credentials), &c); err != nil {
-		return nil, fmt.Errorf("%w: precisam ser um JSON (chave de conta de serviço ou cliente OAuth com refresh token)", ErrCredentials)
+		return nil, fmt.Errorf("%w: falta entrar com o Google (ou colar o JSON de uma chave de conta de serviço)", ErrCredentials)
 	}
 	switch {
 	case c.Type == "service_account":
@@ -78,7 +78,7 @@ func NewDrive(credentials, folderID string) (*Drive, error) {
 		}
 	case c.ClientID != "" && c.ClientSecret != "" && c.RefreshToken != "":
 	default:
-		return nil, fmt.Errorf("%w: use a chave JSON de uma conta de serviço ou client_id, client_secret e refresh_token", ErrCredentials)
+		return nil, fmt.Errorf("%w: falta entrar com o Google (ou usar a chave JSON de uma conta de serviço)", ErrCredentials)
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 10 * time.Minute // vale depois de o corpo ser enviado: o Drive confirma arquivos grandes devagar

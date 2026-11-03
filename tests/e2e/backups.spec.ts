@@ -135,35 +135,72 @@ test('Configurações tem abas; Backups leva ao destino', async ({ page }) => {
   await expect(page).toHaveURL(/\/admin\/backups$/);
 });
 
-test('Integrações: a aba Backup externo oferece o Google Drive e envia a conexão do tipo backup', async ({ page }) => {
+test('Integrações: o Drive conecta com o login do Google e leva à autorização depois de salvar', async ({ page }) => {
   await mockApi(page, state(admin));
   const posts: Record<string, unknown>[] = [];
   await page.route('**/api/v1/connections', (r) => {
     if (r.request().method() === 'POST') {
       posts.push(r.request().postDataJSON() as Record<string, unknown>);
-      return r.fulfill({ status: 201, json: drive });
+      return r.fulfill({ status: 201, json: { ...drive, config: { mode: 'google', clientId: 'x.apps.googleusercontent.com' } } });
     }
     return r.fallback();
+  });
+  let authorize = '';
+  await page.route('**/api/v1/connections/c9/google/authorize', (r) => {
+    authorize = r.request().url();
+    return r.fulfill({ contentType: 'text/html', body: '<h1>Google</h1>' });
   });
   await page.goto('/admin/integrations');
   await page.getByRole('tab', { name: 'Backup externo' }).click();
   await page.locator('button.tile', { hasText: 'Google Drive' }).click();
-  await expect(page.getByLabel('Credenciais do Google')).toBeVisible();
-  await expect(page.getByLabel('Pasta do Drive (opcional)')).toBeVisible();
-  const save = page.getByRole('button', { name: 'Salvar' });
-  await expect(save).toBeDisabled();
-  await page.getByLabel('Credenciais do Google').fill('{"client_id":"a","client_secret":"b","refresh_token":"c"}');
+  await expect(page.getByLabel('ID do cliente OAuth')).toBeVisible();
+  await expect(page.getByText('/api/v1/google-drive/callback')).toBeVisible();
+  await expect(page.getByLabel('Credenciais do Google')).toHaveCount(0);
+  const login = page.getByRole('button', { name: 'Salvar e entrar com o Google' });
+  await expect(login).toBeDisabled();
+  await page.getByLabel('ID do cliente OAuth').fill('x.apps.googleusercontent.com');
+  await page.getByLabel('Chave secreta do cliente OAuth').fill('segredo');
   await page.getByLabel('Pasta do Drive (opcional)').fill('1AbC_dEf-GhIj');
-  await expect(save).toBeEnabled();
-  await save.click();
+  await login.click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatchObject({
     kind: 'backup',
     provider: 'gdrive',
     name: 'Google Drive',
-    config: { folderId: '1AbC_dEf-GhIj' },
-    credentials: '{"client_id":"a","client_secret":"b","refresh_token":"c"}',
+    config: { mode: 'google', clientId: 'x.apps.googleusercontent.com', folderId: '1AbC_dEf-GhIj' },
+    credentials: 'segredo',
   });
+  await expect.poll(() => authorize).toContain('/api/v1/connections/c9/google/authorize');
+});
+
+test('Integrações: a conexão mostra a conta conectada, e sem login mostra o aviso', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/connections', (r) =>
+    r.fulfill({
+      json: [
+        { ...drive, config: { mode: 'google', clientId: 'x', connected: true, account: 'ana@gmail.com' } },
+        { ...drive, id: 'c10', name: 'Drive novo', config: { mode: 'google', clientId: 'x' } },
+      ],
+    }),
+  );
+  await page.goto('/admin/integrations?google_drive=connected');
+  await expect(page.getByText('Conta Google conectada')).toBeVisible();
+  await expect(page.getByText('Conectado: ana@gmail.com')).toBeVisible();
+  await expect(page.getByText('Falta entrar com o Google')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar de novo com o Google' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entrar com o Google', exact: true })).toBeVisible();
+});
+
+test('Integrações: o JSON de conta de serviço continua disponível', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.goto('/admin/integrations');
+  await page.getByRole('tab', { name: 'Backup externo' }).click();
+  await page.locator('button.tile', { hasText: 'Google Drive' }).click();
+  await page.getByRole('combobox', { name: 'Como conectar' }).click();
+  await page.getByRole('option', { name: /Colar as credenciais em JSON/ }).click();
+  await expect(page.getByLabel('Credenciais do Google')).toBeVisible();
+  await expect(page.getByLabel('ID do cliente OAuth')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Salvar e entrar com o Google' })).toHaveCount(0);
 });
 
 test('Backups: o botão de backup de tudo pede confirmação e dispara o backup geral', async ({ page }) => {

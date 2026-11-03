@@ -39,6 +39,7 @@ func (f fakeValidator) Validate(context.Context, aikeys.AI, string) error { retu
 
 type adminEnv struct {
 	ops    *OperationsAPI // a operação do tenant, para os testes trocarem a cota e o servidor
+	gdrive *GoogleDriveAPI
 	h      http.Handler
 	admin  *http.Cookie
 	user   *http.Cookie
@@ -116,6 +117,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	aikapi := &AIKeysAPI{Svc: aiKeys, Audit: au}
 	ghapi := &GitHubAppAPI{Conns: conns, Audit: au, PublicURL: "https://averitor.test", MasterKey: bytes.Repeat([]byte{8}, 32),
 		AfterConnectionCreated: func(ctx context.Context, orgID string) { _, _ = seeder.EnsureDefault(ctx, orgID) }}
+	e.gdrive = &GoogleDriveAPI{Conns: conns, Audit: au, PublicURL: "https://averitor.test", MasterKey: bytes.Repeat([]byte{9}, 32)}
 	brapi := &BrandingAPI{Svc: &branding.Service{DB: d}, Audit: au}
 	usageapi := &AIUsageAPI{DB: d, Enabled: true}
 	opapi := &OperationsAPI{DB: d, Apps: e.apps, Areas: e.areas, Recipes: e.rec, Settings: set, Lock: e.lock, Alerts: e.alerts,
@@ -126,7 +128,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	e.ops = opapi
 	e.h = Router(Deps{
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Apps: e.apps, Settings: set,
-		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount, usageapi.Mount},
+		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount, usageapi.Mount, e.gdrive.Mount},
 	})
 	return e
 }

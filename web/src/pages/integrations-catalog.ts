@@ -44,6 +44,8 @@ export interface Integration {
 const isManifest = (v: Values) => v.authMode === 'manifest';
 const isApp = (v: Values) => v.authMode === 'app';
 const isToken = (v: Values) => v.authMode === 'token';
+/** Google Drive: entrar com a conta Google (padrão) ou colar o JSON das credenciais. */
+const isGoogleLogin = (v: Values) => v.mode !== 'json';
 
 const loginFields = (issuerHint: string): Field[] => [
   {
@@ -246,11 +248,30 @@ export const CATALOG: Integration[] = [
     provider: 'gdrive',
     logo: 'gdrive',
     desc: 'integrations.desc.gdrive',
+    defaults: { mode: 'google' },
     fields: [
       {
-        key: 'folderId',
-        label: 'integrations.field.folder_id',
-        hint: 'integrations.hint.folder_id',
+        key: 'mode',
+        label: 'integrations.field.drive_mode',
+        type: 'select',
+        options: [
+          ['google', 'integrations.drive_mode.google'],
+          ['json', 'integrations.drive_mode.json'],
+        ],
+      },
+      {
+        key: 'clientId',
+        label: 'integrations.field.drive_client_id',
+        hint: 'integrations.hint.drive_client_id',
+        required: true,
+        when: isGoogleLogin,
+      },
+      {
+        key: 'credentials',
+        label: 'integrations.field.drive_client_secret',
+        type: 'password',
+        required: true,
+        when: isGoogleLogin,
       },
       {
         key: 'credentials',
@@ -258,6 +279,12 @@ export const CATALOG: Integration[] = [
         hint: 'integrations.hint.drive_credentials',
         type: 'textarea',
         required: true,
+        when: (v) => !isGoogleLogin(v),
+      },
+      {
+        key: 'folderId',
+        label: 'integrations.field.folder_id',
+        hint: 'integrations.hint.folder_id',
       },
     ],
   },
@@ -419,6 +446,7 @@ export function initialValues(i: Integration, c?: Connection): Values {
           : '';
   }
   if (i.id === 'github') out.authMode = cfg.authMode === 'app' ? 'app' : 'token';
+  if (i.id === 'gdrive') out.mode = cfg.mode === 'google' ? 'google' : 'json'; // sem o campo, a conexão é de antes do login com o Google: tem o JSON
   return out;
 }
 
@@ -446,6 +474,11 @@ export function buildPayload(
         : value;
   }
   if (i.id === 'github' && v.authMode !== 'app') delete config.authMode;
+  // uma chave nova invalida o login anterior: é preciso entrar com o Google de novo
+  if (i.id === 'gdrive' && (v.credentials ?? '') !== '') {
+    delete config.connected;
+    delete config.account;
+  }
   if (i.category === 'identity') config.preset = i.preset ?? '';
   const secret = i.fields.find((f) => f.key === 'credentials' && isVisible(f, v));
   return { config, credentials: secret ? (v.credentials ?? '') : '' };

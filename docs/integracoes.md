@@ -21,9 +21,9 @@ Segredos das integrações ficam criptografados em repouso com `SECRET_KEY`.
 
 ## Google Drive (backup externo)
 
-Escolha **uma** das duas formas de credencial. Os nomes dos menus do Google podem variar um pouco com o tempo.
+Escolha **uma** das duas formas de conectar. Os nomes dos menus do Google podem variar um pouco com o tempo.
 
-> **Pasta do seu "Meu Drive" (conta pessoal ou de trabalho): use a opção B.** O Google não deixa uma conta de serviço guardar arquivos no Meu Drive de ninguém,
+> **Pasta do seu "Meu Drive" (conta pessoal ou de trabalho): use a opção B (Entrar com o Google).** O Google não deixa uma conta de serviço guardar arquivos no Meu Drive de ninguém,
 > mesmo com a pasta compartilhada com ela: criar pastas funciona, mas o envio falha com "Service Accounts do not have storage quota". Conta de serviço só
 > serve com pasta de um **Drive compartilhado** (Workspace). O botão **Testar** envia e apaga um arquivo minúsculo justamente para apontar isso na hora.
 
@@ -42,25 +42,27 @@ Drive compartilhado só existe no Google Workspace. Com Gmail pessoal, use a op�
 6. Informe a **pasta** (veja abaixo): com conta de serviço ela é **obrigatória**, porque a conta não tem espaço próprio e, sem pasta, o envio falha com
    "Service Accounts do not have storage quota". Pode ser a raiz do Drive compartilhado ou uma pasta dentro dele.
 
-### Opção B: conta Google pessoal ou de trabalho (OAuth)
+### Opção B: entrar com o Google (conta pessoal ou de trabalho; recomendada para "Meu Drive")
 
 Os backups usam o espaço da conta que autorizar. Use, de preferência, uma conta só para isso: o escopo `drive` dá acesso a todo o Drive dela.
 
-1. No Cloud Console, crie (ou escolha) um projeto e ative a **Google Drive API** (passos 1 e 2 acima).
-2. **Google Auth Platform** (ou **APIs e serviços → Tela de consentimento OAuth**): configure o app com tipo de usuário **Externo** (ou **Interno**, no Workspace),
-   adicione sua conta como usuário de teste e, em **Público-alvo**, mude o status para **Em produção**. Em **Teste**, o Google **revoga o `refresh_token`
-   em 7 dias** e os backups passam a falhar. Em produção sem verificação, o Google mostra "app não verificado" na hora de autorizar: é seu próprio app,
-   continue em *Avançado*.
-3. **Credenciais → Criar credenciais → ID do cliente OAuth**, tipo **Aplicativo da Web**, e em *URIs de redirecionamento autorizados* informe
-   `https://developers.google.com/oauthplayground`. Anote o **ID do cliente** e a **chave secreta**.
-4. Abra o [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), clique na engrenagem, marque **Use your own OAuth credentials** e cole o ID e a chave.
-5. No passo 1, digite o escopo `https://www.googleapis.com/auth/drive`, clique em **Authorize APIs** e entre com a conta que vai guardar os backups.
-6. No passo 2, clique em **Exchange authorization code for tokens** e copie o **Refresh token**.
-7. Em *Credenciais do Google*, cole um JSON assim:
+1. No [Google Cloud Console](https://console.cloud.google.com/), crie (ou escolha) um projeto e ative a **Google Drive API** (passos 1 e 2 da opção A).
+2. **Google Auth Platform** (ou **APIs e serviços → Tela de consentimento OAuth**): tipo de usuário **Externo** (ou **Interno**, no Workspace), adicione sua
+   conta como usuário de teste e mude o status para **Em produção**. Em **Teste**, o Google **revoga o acesso em 7 dias** e os backups passam a falhar.
+   Em produção sem verificação, o Google mostra "app não verificado" na hora de autorizar: é seu próprio app, continue em *Avançado*.
+3. **Credenciais → Criar credenciais → ID do cliente OAuth**, tipo **Aplicativo da Web**. Em *URIs de redirecionamento autorizados*, cadastre o endereço que o
+   Averitor mostra no formulário da integração (`https://SEU_AVERITOR/api/v1/google-drive/callback`). Anote o **ID do cliente** e a **chave secreta**.
+4. No Averitor, **Integrações → Backup externo → Google Drive**, deixe **Como conectar = Entrar com o Google**, preencha o ID do cliente, a chave secreta e
+   (opcional) a pasta, e clique em **Salvar e entrar com o Google**. Autorize na tela do Google: o Averitor volta sozinho, guarda o acesso e mostra
+   "Conectado: seu@email".
+5. Clique em **Testar**. Para trocar de conta ou renovar o acesso, use **Entrar de novo com o Google** no cartão da conexão.
 
-   ```json
-   {"client_id": "SEU_ID.apps.googleusercontent.com", "client_secret": "SUA_CHAVE", "refresh_token": "SEU_REFRESH_TOKEN"}
-   ```
+**O acesso expira?** Não por tempo. O Averitor guarda um token de renovação e pede um token de acesso novo (vale 1 hora) sozinho, a cada uso. Ele só deixa de
+valer se: o app OAuth ficou em modo **Teste** (7 dias), você **revogou** o acesso em *Conta Google → Segurança → Acesso de terceiros*, ficou **6 meses sem uso**
+ou você autorizou mais de 100 vezes o mesmo cliente. Nesses casos, o backup falha com "credenciais recusadas" e basta **Entrar de novo com o Google**.
+
+Alternativa sem o botão: escolha **Colar as credenciais em JSON** e informe `{"client_id": "...", "client_secret": "...", "refresh_token": "..."}`,
+obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.com/oauthplayground) com o escopo `https://www.googleapis.com/auth/drive`.
 
 ### Como pegar o identificador da pasta
 

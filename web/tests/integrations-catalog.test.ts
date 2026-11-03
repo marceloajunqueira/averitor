@@ -27,7 +27,13 @@ describe('menu lateral', () => {
     // Servidores é função de plataforma: só o admin da instalação vê (o resto do menu é do admin)
     expect(gov?.items.filter((i) => i.platformOnly).map((i) => i.href)).toEqual(['/admin/hosts']);
     const outside = NAV.filter((s) => s !== gov).flatMap((s) => s.items.map((i) => i.href));
-    for (const h of ['/admin/operations', '/admin/backups', '/admin/ai-usage', '/admin/security', '/admin/audit'])
+    for (const h of [
+      '/admin/operations',
+      '/admin/backups',
+      '/admin/ai-usage',
+      '/admin/security',
+      '/admin/audit',
+    ])
       expect(outside).not.toContain(h);
   });
 
@@ -74,17 +80,64 @@ describe('catálogo de integrações', () => {
     expect(missingField(cf, { ...v, accountId: 'a'.repeat(32), credentials: 'x' }, false)).toBe('');
   });
 
-  it('Google Drive (backup externo): credenciais obrigatórias e pasta opcional', () => {
+  it('Google Drive: entrar com o Google pede ID e chave do cliente; o JSON é a alternativa para conta de serviço', () => {
     const d = byId('gdrive');
     expect(d.category).toBe('backup');
-    expect(missingField(d, {}, false)).toBe('integrations.field.drive_credentials');
-    expect(missingField(d, { credentials: '{}' }, false)).toBe('');
-    expect(missingField(d, {}, true)).toBe('');
-    expect(buildPayload(d, { folderId: ' 1AbC_dEf-GhIj ', credentials: '{"a":1}' })).toEqual({
-      config: { folderId: '1AbC_dEf-GhIj' },
-      credentials: '{"a":1}',
+    const v = initialValues(d);
+    expect(v.mode).toBe('google');
+    expect(missingField(d, v, false)).toBe('integrations.field.drive_client_id');
+    expect(missingField(d, { ...v, clientId: 'x.apps.googleusercontent.com' }, false)).toBe(
+      'integrations.field.drive_client_secret',
+    );
+    const ok = {
+      ...v,
+      clientId: ' x.apps.googleusercontent.com ',
+      credentials: 'segredo',
+      folderId: ' 1AbC_dEf-GhIj ',
+    };
+    expect(missingField(d, ok, false)).toBe('');
+    expect(buildPayload(d, ok)).toEqual({
+      config: {
+        mode: 'google',
+        clientId: 'x.apps.googleusercontent.com',
+        folderId: '1AbC_dEf-GhIj',
+      },
+      credentials: 'segredo',
     });
-    expect(buildPayload(d, { credentials: '{}' }, { folderId: 'velha' }).config).toEqual({});
+    // editar sem digitar a chave mantém o login; uma chave nova o invalida
+    expect(missingField(d, { ...v, clientId: 'x' }, true)).toBe('');
+    expect(
+      buildPayload(d, { ...v, clientId: 'x' }, { connected: true, account: 'a@b.com' }).config,
+    ).toMatchObject({ connected: true, account: 'a@b.com' });
+    expect(
+      buildPayload(
+        d,
+        { ...v, clientId: 'x', credentials: 'nova' },
+        { connected: true, account: 'a@b.com' },
+      ).config,
+    ).not.toHaveProperty('connected');
+
+    const json = { mode: 'json' };
+    expect(missingField(d, json, false)).toBe('integrations.field.drive_credentials');
+    expect(missingField(d, { ...json, credentials: '{}' }, false)).toBe('');
+    expect(
+      buildPayload(d, { ...json, credentials: '{"a":1}' }, { clientId: 'velho' }).config,
+    ).toEqual({ mode: 'json' });
+  });
+
+  it('conexões do Drive criadas antes do login com o Google abrem no modo JSON', () => {
+    const legacy: Connection = {
+      id: '9',
+      kind: 'backup',
+      provider: 'gdrive',
+      name: 'Drive',
+      config: { folderId: 'abc' },
+      credentialsSet: true,
+    };
+    expect(initialValues(byId('gdrive'), legacy).mode).toBe('json');
+    expect(
+      initialValues(byId('gdrive'), { ...legacy, config: { mode: 'google', clientId: 'x' } }).mode,
+    ).toBe('google');
   });
 
   it('GitHub registra o App por manifesto: a organização é opcional (vazio = conta pessoal)', () => {

@@ -144,7 +144,10 @@ export class IntegrationsPage extends LitElement {
     const q = new URLSearchParams(location.search);
     if (q.get('github_installed')) this.notice = t('integrations.github_installed');
     if (q.get('github_app') === 'error') this.error = t('integrations.github_app_error');
-    if (q.has('github_installed') || q.has('github_app'))
+    if (q.get('google_drive') === 'connected') this.notice = t('integrations.google_connected');
+    if (q.get('google_drive') === 'error') this.error = t('integrations.google_error');
+    if (q.has('google_drive')) this.tab = CATEGORIES.indexOf('backup');
+    if (q.has('github_installed') || q.has('github_app') || q.has('google_drive'))
       history.replaceState(null, '', location.pathname);
   }
 
@@ -191,7 +194,7 @@ export class IntegrationsPage extends LitElement {
     const d = this.draft;
     if (!d) return;
     const values = { ...d.values, [key]: value };
-    if (key === 'authMode') values.credentials = ''; // o segredo de um modo não serve ao outro
+    if (key === 'authMode' || key === 'mode') values.credentials = ''; // o segredo de um modo não serve ao outro
     this.draft = { ...d, values };
   }
 
@@ -207,16 +210,22 @@ export class IntegrationsPage extends LitElement {
     return errorMessage(e);
   }
 
-  private async save(): Promise<void> {
+  /** Salva a conexão; com login, segue para a autorização do Google (a navegação sai da SPA e volta a esta tela). */
+  private async save(login = false): Promise<void> {
     const d = this.draft;
     if (!d) return;
     const { config, credentials } = buildPayload(d.integration, d.values, d.current);
     this.busy = true;
     try {
+      let saved: Connection;
       if (d.id) {
-        await api('PATCH', `/api/v1/connections/${d.id}`, { name: d.name, config, credentials });
+        saved = await api<Connection>('PATCH', `/api/v1/connections/${d.id}`, {
+          name: d.name,
+          config,
+          credentials,
+        });
       } else {
-        await post('/api/v1/connections', {
+        saved = await post<Connection>('/api/v1/connections', {
           kind: d.integration.category,
           provider: d.integration.provider,
           name: d.name,
@@ -226,12 +235,20 @@ export class IntegrationsPage extends LitElement {
       }
       this.draft = null;
       this.error = '';
+      if (login) {
+        this.googleLogin(saved.id);
+        return;
+      }
       await this.load();
     } catch (e) {
       this.error = this.fieldError(e);
     } finally {
       this.busy = false;
     }
+  }
+
+  private googleLogin(id: string): void {
+    location.assign(withBase(`/api/v1/connections/${id}/google/authorize`));
   }
 
   private async test(c: Connection): Promise<void> {
@@ -337,7 +354,11 @@ export class IntegrationsPage extends LitElement {
       allowedEmailDomains?: string[];
       authMode?: string;
       enabled?: boolean;
+      mode?: string;
+      connected?: boolean;
+      account?: string;
     };
+    const googleLogin = c.kind === 'backup' && cfg.mode === 'google';
     const where = cfg.issuer ?? cfg.baseUrl ?? '';
     const domains = cfg.allowedEmailDomains ?? [];
     return html`
@@ -357,9 +378,17 @@ export class IntegrationsPage extends LitElement {
               ? html`<span class="chip warn">${t('integrations.enabled.off')}</span>`
               : nothing
           }
-          <span class="chip ${c.credentialsSet ? '' : 'warn'}"
-            >${c.credentialsSet ? t('integrations.credentials_set') : t('integrations.credentials_missing')}</span
-          >
+          ${
+            googleLogin
+              ? cfg.connected
+                ? html`<span class="chip ok"
+                    >${t('integrations.google_connected_as', { account: cfg.account || '—' })}</span
+                  >`
+                : html`<span class="chip warn">${t('integrations.google_login_missing')}</span>`
+              : html`<span class="chip ${c.credentialsSet ? '' : 'warn'}"
+                  >${c.credentialsSet ? t('integrations.credentials_set') : t('integrations.credentials_missing')}</span
+                >`
+          }
         </header>
         ${where ? html`<span class="muted">${where}</span>` : nothing}
         ${cfg.org ? html`<span class="muted">${t('integrations.field.github_org')}: ${cfg.org}</span>` : nothing}
@@ -379,6 +408,13 @@ export class IntegrationsPage extends LitElement {
             : nothing
         }
         <div class="toolbar">
+          ${
+            googleLogin
+              ? html`<md-filled-button @click=${() => this.googleLogin(c.id)}
+                  >${cfg.connected ? t('integrations.google_relogin') : t('integrations.google_login')}</md-filled-button
+                >`
+              : nothing
+          }
           <md-outlined-button ?disabled=${this.testing === c.id} @click=${() => void this.test(c)}
             >${t('integrations.test')}</md-outlined-button
           >
@@ -434,6 +470,13 @@ export class IntegrationsPage extends LitElement {
     if (i.id === 'github' && v.authMode === 'app') {
       return html`<div class="info">${t('integrations.github_app_intro')}</div>`;
     }
+    if (i.id === 'gdrive' && v.mode !== 'json') {
+      return html`<div class="info">
+        <p>${t('integrations.google_intro')}</p>
+        ${t('integrations.redirect_uri')}:
+        <code>${location.origin}${withBase('/api/v1/google-drive/callback')}</code>
+      </div>`;
+    }
     if (i.category === 'identity') {
       return html`<div class="info">
         ${t('integrations.redirect_uri')}:
@@ -447,6 +490,7 @@ export class IntegrationsPage extends LitElement {
     const i = d.integration;
     const missing = missingField(i, d.values, d.id !== '');
     const manifest = usesManifest(i, d.values);
+    const googleLogin = i.id === 'gdrive' && d.values.mode !== 'json';
     const ready = (manifest || d.name.trim() !== '') && missing === '' && !this.busy;
     return html`
       <div class="form">
@@ -467,9 +511,20 @@ export class IntegrationsPage extends LitElement {
                   @click=${() => location.assign(withBase(githubRegisterPath(d.values.org ?? '', d.values.baseUrl ?? '')))}
                   >${t('integrations.github_register')}</md-filled-button
                 >`
-              : html`<md-filled-button ?disabled=${!ready} @click=${() => void this.save()}
-                  >${t('common.save')}</md-filled-button
-                >`
+              : html`${
+                  googleLogin
+                    ? html`<md-filled-button
+                          ?disabled=${!ready}
+                          @click=${() => void this.save(true)}
+                          >${t('integrations.google_save_login')}</md-filled-button
+                        >
+                        <md-outlined-button ?disabled=${!ready} @click=${() => void this.save()}
+                          >${t('common.save')}</md-outlined-button
+                        >`
+                    : html`<md-filled-button ?disabled=${!ready} @click=${() => void this.save()}
+                        >${t('common.save')}</md-filled-button
+                      >`
+                }`
           }
           <md-text-button @click=${() => ((this.draft = null), (this.error = ''))}
             >${t('common.cancel')}</md-text-button

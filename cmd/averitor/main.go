@@ -383,6 +383,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	})
 
 	recipesAPI := &api.RecipesAPI{Svc: recipeSvc, AIKeys: aiKeySvc, Brand: brandSvc, Settings: settingsSvc, Updater: &apps.RecipeUpdater{Apps: appRepo, Recipes: recipeRepo, Audit: auditRec}}
+	googleDriveAPI := &api.GoogleDriveAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
+		MasterKey: cfg.SecretKey, PublicURLFor: rt.PublicURL, MasterKeyFor: rt.SecretKey}
 	githubAppAPI := &api.GitHubAppAPI{Conns: connSvc, Audit: auditRec, Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath,
 		MasterKey: cfg.SecretKey, PublicURLFor: rt.PublicURL, MasterKeyFor: rt.SecretKey, AfterConnectionCreated: seedDefault}
 	connAPI := &api.ConnectionsAPI{Conns: connSvc, Settings: settingsSvc, Audit: auditRec, AfterConnectionCreated: seedDefault}
@@ -584,7 +586,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 		Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
 		SessionTTL: sessionTTL, Mode: string(rt.Mode),
-		Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
+		Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, googleDriveAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
 		Public:   []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 		Proxy:    editorProxy,
 		Terminal: terminal,
