@@ -47,6 +47,11 @@ const FIELD_LABELS: Record<string, string> = {
   accountId: 'integrations.field.account_id',
   sessionDuration: 'integrations.field.session_duration',
   folderId: 'integrations.field.folder_id',
+  endpoint: 'integrations.field.s3_endpoint',
+  region: 'integrations.field.s3_region',
+  bucket: 'integrations.field.s3_bucket',
+  prefix: 'integrations.field.s3_prefix',
+  accessKeyId: 'integrations.field.s3_access_key',
 };
 
 /** Integrações: catálogo de serviços por categoria (origem do código, destino de publicação e provedores de login). */
@@ -355,11 +360,17 @@ export class IntegrationsPage extends LitElement {
       authMode?: string;
       enabled?: boolean;
       mode?: string;
+      endpoint?: string;
+      bucket?: string;
+      prefix?: string;
       connected?: boolean;
       account?: string;
     };
     const googleLogin = c.kind === 'backup' && cfg.mode === 'google';
-    const where = cfg.issuer ?? cfg.baseUrl ?? '';
+    const where =
+      c.kind === 'backup' && c.provider === 's3'
+        ? `${cfg.endpoint || 'AWS S3'} · ${cfg.bucket}${cfg.prefix ? `/${cfg.prefix}` : ''}`
+        : (cfg.issuer ?? cfg.baseUrl ?? '');
     const domains = cfg.allowedEmailDomains ?? [];
     return html`
       <div class="card">

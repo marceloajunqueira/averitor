@@ -15,6 +15,11 @@ var (
 	accountIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// duração de sessão do Cloudflare Access, como 30m, 24h ou 168h
 	durationRe = regexp.MustCompile(`^[1-9][0-9]{0,3}(m|h)$`)
+	// bucket do S3, região, prefixo de chaves e ID da chave de acesso
+	bucketRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+	regionRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,30}$`)
+	prefixRe    = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,100}$`)
+	accessKeyRe = regexp.MustCompile(`^[A-Za-z0-9_+=/.-]{4,128}$`)
 	// identificador de pasta do Google Drive
 	driveIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{10,100}$`)
 	emailRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
@@ -101,6 +106,31 @@ func normalizeConfig(kind, provider string, raw json.RawMessage) (json.RawMessag
 		cfg["allowedEmailDomains"] = domains
 		if _, set := cfg["enabled"].(bool); !set {
 			cfg["enabled"] = true
+		}
+	case kind == KindBackup && provider == "s3":
+		bucket := strings.ToLower(str("bucket"))
+		if !bucketRe.MatchString(bucket) {
+			return nil, &FieldError{Field: "bucket"}
+		}
+		cfg["bucket"] = bucket
+		if ep := strings.TrimRight(str("endpoint"), "/"); ep != "" && !httpURL(ep) {
+			return nil, &FieldError{Field: "endpoint"}
+		} else {
+			cfg["endpoint"] = ep
+		}
+		if r := str("region"); r != "" && !regionRe.MatchString(r) {
+			return nil, &FieldError{Field: "region"}
+		}
+		if cfg["endpoint"] == "" && str("region") == "" {
+			return nil, &FieldError{Field: "region"} // na AWS a região faz parte do endereço
+		}
+		prefix := strings.Trim(str("prefix"), "/")
+		if prefix != "" && !prefixRe.MatchString(prefix) {
+			return nil, &FieldError{Field: "prefix"}
+		}
+		cfg["prefix"] = prefix
+		if !accessKeyRe.MatchString(str("accessKeyId")) {
+			return nil, &FieldError{Field: "accessKeyId"}
 		}
 	case kind == KindBackup:
 		// pasta do Drive (ou do Drive compartilhado) onde o Averitor cria a pasta dos backups; vazio = a raiz da conta

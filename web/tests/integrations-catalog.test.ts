@@ -125,6 +125,34 @@ describe('catálogo de integrações', () => {
     ).toEqual({ mode: 'json' });
   });
 
+  it('S3: bucket, ID da chave e chave secreta são obrigatórios; endereço, região e pasta são opcionais', () => {
+    const d = byId('s3');
+    expect(d.category).toBe('backup');
+    expect(missingField(d, {}, false)).toBe('integrations.field.s3_bucket');
+    expect(missingField(d, { bucket: 'b' }, false)).toBe('integrations.field.s3_access_key');
+    expect(missingField(d, { bucket: 'b', accessKeyId: 'K' }, false)).toBe(
+      'integrations.field.s3_secret',
+    );
+    const ok = {
+      bucket: ' meu-bucket ',
+      accessKeyId: 'K0041',
+      credentials: 'segredo',
+      endpoint: 'https://s3.us-west-004.backblazeb2.com',
+      prefix: 'averitor',
+    };
+    expect(missingField(d, ok, false)).toBe('');
+    expect(buildPayload(d, ok)).toEqual({
+      config: {
+        bucket: 'meu-bucket',
+        accessKeyId: 'K0041',
+        endpoint: 'https://s3.us-west-004.backblazeb2.com',
+        prefix: 'averitor',
+      },
+      credentials: 'segredo',
+    });
+    expect(missingField(d, { bucket: 'b', accessKeyId: 'K' }, true)).toBe(''); // editar: a chave secreta em branco é mantida
+  });
+
   it('conexões do Drive criadas antes do login com o Google abrem no modo JSON', () => {
     const legacy: Connection = {
       id: '9',

@@ -54,7 +54,7 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     Sem host remoto cadastrado, o comportamento é o de sempre.
 17. **Backups centralizados e backup externo**: a página **Governança → Backups** (admin) lista todos os apps com o espaço ocupado e abre os backups
     de cada um, com cartões de tamanho (servidor e externo). O admin escolhe onde guardar em **Configurações → Backups**, com caixas: Servidor (padrão), Backup externo ou as duas.
-    O destino externo é uma integração do tipo **Backup externo** (primeiro provedor: Google Drive). Retenção, exclusão e restauração valem nos dois
+    O destino externo é uma integração do tipo **Backup externo** (Google Drive e S3 e compatíveis: Backblaze B2, Cloudflare R2, Wasabi, MinIO, AWS S3). Retenção, exclusão e restauração valem nos dois
     lugares; falha no envio nunca perde o backup do servidor e gera alerta. Sem integração, nada muda. **Configurações** é dividida em abas.
 
 **Servidor por tenant, cota e Operação da central (spec 006, multi-tenant)**

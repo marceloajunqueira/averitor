@@ -1581,5 +1581,15 @@
   "integrations.google_login_missing": "Falta entrar com o Google",
   "integrations.google_connected_as": "Conectado: {account}",
   "integrations.google_connected": "Conta Google conectada. Clique em Testar para confirmar o acesso à pasta.",
-  "integrations.google_error": "Não foi possível entrar com o Google. Confira o ID e a chave do cliente, o endereço de redirecionamento e se o acesso não foi negado; o motivo está no log do servidor."
+  "integrations.google_error": "Não foi possível entrar com o Google. Confira o ID e a chave do cliente, o endereço de redirecionamento e se o acesso não foi negado; o motivo está no log do servidor.",
+  "integrations.desc.s3": "Guarda os backups em um bucket S3 ou compatível (Backblaze B2, Cloudflare R2, Wasabi, MinIO, AWS S3), com chaves fixas que não expiram.",
+  "integrations.field.s3_endpoint": "Endereço do serviço (endpoint)",
+  "integrations.hint.s3_endpoint": "Em branco, usa a AWS S3. Backblaze B2: https://s3.REGIÃO.backblazeb2.com. Cloudflare R2: https://ID_DA_CONTA.r2.cloudflarestorage.com. Wasabi: https://s3.REGIÃO.wasabisys.com.",
+  "integrations.field.s3_region": "Região",
+  "integrations.hint.s3_region": "Obrigatória na AWS (por exemplo, sa-east-1). Nos outros serviços, o Averitor tira a região do endereço; no Cloudflare R2 use auto.",
+  "integrations.field.s3_bucket": "Bucket",
+  "integrations.field.s3_prefix": "Pasta dentro do bucket (opcional)",
+  "integrations.hint.s3_prefix": "Os backups ficam em PASTA/ID_DO_APP/arquivo.tar.gz. Em branco, vão na raiz do bucket.",
+  "integrations.field.s3_access_key": "ID da chave de acesso",
+  "integrations.field.s3_secret": "Chave secreta de acesso"
 }

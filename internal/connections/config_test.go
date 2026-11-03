@@ -170,7 +170,7 @@ func TestCloudflareAccessKeepsTheDomainsForOpenDomainApps(t *testing.T) {
 func TestBackupConnectionAcceptsOnlyGoogleDriveAndAValidFolder(t *testing.T) {
 	s, org, _ := newSvc(t, nil)
 	ctx := context.Background()
-	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "s3", Name: "x"}); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "ftp", Name: "x"}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("provedor desconhecido: %v", err)
 	}
 	var fe *FieldError
@@ -186,5 +186,36 @@ func TestBackupConnectionAcceptsOnlyGoogleDriveAndAValidFolder(t *testing.T) {
 	}
 	if _, err := s.Create(ctx, org, Input{Kind: KindBackup, Provider: "gdrive", Name: "raiz", Credentials: "{}"}); err != nil {
 		t.Fatalf("a pasta é opcional: %v", err)
+	}
+}
+
+func TestS3BackupConnectionValidatesTheBucketEndpointAndKey(t *testing.T) {
+	s, org, _ := newSvc(t, nil)
+	ctx := context.Background()
+	mk := func(name, cfg string) (*Connection, error) {
+		return s.Create(ctx, org, Input{Kind: KindBackup, Provider: "s3", Name: name, Credentials: "segredo", Config: json.RawMessage(cfg)})
+	}
+	for field, cfg := range map[string]string{
+		"bucket":      `{"bucket":"Ruim_Bucket","accessKeyId":"AKIA1234","region":"us-east-1"}`,
+		"endpoint":    `{"bucket":"meu-bucket","accessKeyId":"AKIA1234","endpoint":"ftp://x"}`,
+		"region":      `{"bucket":"meu-bucket","accessKeyId":"AKIA1234"}`, // AWS: a região é obrigatória
+		"prefix":      `{"bucket":"meu-bucket","accessKeyId":"AKIA1234","region":"us-east-1","prefix":"a b"}`,
+		"accessKeyId": `{"bucket":"meu-bucket","region":"us-east-1"}`,
+	} {
+		var fe *FieldError
+		if _, err := mk("ruim-"+field, cfg); !errors.As(err, &fe) || fe.Field != field {
+			t.Fatalf("%s: err = %v", field, err)
+		}
+	}
+	c, err := mk("b2", `{"bucket":" Meu-Bucket ","accessKeyId":"K0041234","endpoint":"https://s3.us-west-004.backblazeb2.com/","prefix":"/averitor/prod/"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := cfgOf(t, c)
+	if cfg["bucket"] != "meu-bucket" || cfg["endpoint"] != "https://s3.us-west-004.backblazeb2.com" || cfg["prefix"] != "averitor/prod" {
+		t.Fatalf("config = %v", cfg)
+	}
+	if _, err := mk("aws", `{"bucket":"meu-bucket","accessKeyId":"AKIA1234","region":"sa-east-1"}`); err != nil {
+		t.Fatalf("AWS com região: %v", err)
 	}
 }

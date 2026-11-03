@@ -289,6 +289,45 @@ export const CATALOG: Integration[] = [
     ],
   },
   {
+    id: 's3',
+    category: 'backup',
+    provider: 's3',
+    logo: 's3',
+    desc: 'integrations.desc.s3',
+    fields: [
+      {
+        key: 'endpoint',
+        label: 'integrations.field.s3_endpoint',
+        hint: 'integrations.hint.s3_endpoint',
+        placeholder: 'https://s3.us-west-004.backblazeb2.com',
+      },
+      {
+        key: 'region',
+        label: 'integrations.field.s3_region',
+        hint: 'integrations.hint.s3_region',
+        placeholder: 'us-east-1',
+      },
+      { key: 'bucket', label: 'integrations.field.s3_bucket', required: true },
+      {
+        key: 'prefix',
+        label: 'integrations.field.s3_prefix',
+        hint: 'integrations.hint.s3_prefix',
+        placeholder: 'averitor',
+      },
+      {
+        key: 'accessKeyId',
+        label: 'integrations.field.s3_access_key',
+        required: true,
+      },
+      {
+        key: 'credentials',
+        label: 'integrations.field.s3_secret',
+        type: 'password',
+        required: true,
+      },
+    ],
+  },
+  {
     id: 'login-github',
     category: 'identity',
     provider: 'github',

@@ -14,6 +14,7 @@ Nunca grave valores de segredo no código nem neste arquivo: só os nomes das va
 | Docker | Ambientes de edição | `docker-socket-proxy` (sem o socket direto) | `DOCKER_HOST`, `DATA_HOST_PATH`, `WORKSPACE_IMAGE`, `WORKSPACE_IMAGE_OPENCODE`, `WORKSPACE_UID` |
 | Cloudflare Access (opcional) | Acesso aos apps publicados, no lugar do gateway | Token de API (*Access: Apps and Policies → Edit*) e ID da conta; opcionalmente a lista de domínios de e-mail da opção "Aberto para o domínio" | **Integrações → Acesso aos apps** (UI) |
 | Google Drive (opcional) | Backup externo: cópia dos backups dos apps fora do servidor | Chave JSON de uma conta de serviço (recomendado, com a pasta num Drive compartilhado) ou JSON com `client_id`, `client_secret` e `refresh_token`; escopo `drive`; pasta opcional | **Integrações → Backup externo** (UI); o destino é escolhido em **Configurações → Backups** |
+| S3 e compatíveis (opcional) | Backup externo: Backblaze B2, Cloudflare R2, Wasabi, MinIO, AWS S3 | Chave de acesso fixa (ID + chave secreta), sem expirar | **Integrações → Backup externo → S3 compatível** (UI); o destino é escolhido em **Configurações → Backups** |
 | Hosts de ambientes (opcional) | Rodar ambientes em outros servidores Docker | Agente `averitor agent` por HTTPS, com token por host (cifrado na central com `SECRET_KEY`); o agente encaminha a IA ao proxy da central com a credencial do ambiente | Central: `AI_PROXY_PUBLIC_URL`, `HOSTS_HEALTH_INTERVAL`, `HOSTS_FAIL_THRESHOLD`, `HOSTS_RECONCILE_INTERVAL`, `HOSTS_WORKERS`, `SERVER_PROTECT_PERCENT`; agente: `AGENT_TOKEN`, `AI_UPSTREAM`, `AGENT_LISTEN`, `AI_FORWARD_ADDR`, `DOCKER_HOST`, `WORKSPACE_IMAGE` |
 | Gateway (opcional) | Acesso aos apps publicados | Token e chave compartilhados | `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_*` |
 
@@ -86,6 +87,25 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
   cria outra pasta.
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
 - Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
+
+## S3 e compatíveis (backup externo)
+
+Guarda os backups em `{pasta}/{idDoApp}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` de um bucket. Usa chaves fixas (sem login, sem expirar) e funciona com qualquer
+serviço que fale a API do S3. O Averitor assina as requisições (SigV4) e envia o arquivo em fluxo, sem biblioteca externa. Limites: um envio simples vai até
+**5 GB** por backup (acima disso o backup falha com erro claro); o bucket precisa ser **privado**.
+
+Campos: **endereço** (em branco = AWS), **região**, **bucket**, **pasta** (opcional), **ID da chave** e **chave secreta**. O botão **Testar** envia e apaga um
+arquivo minúsculo (confere endereço, bucket, chaves e permissão de gravar). Erros de chave aparecem como "credenciais recusadas" e de bucket como "Confira o campo Bucket".
+
+- **Backblaze B2** (10 GB grátis): crie um bucket privado; em *Application Keys*, crie uma chave **restrita a esse bucket** com leitura e escrita (o `keyID` e a
+  `applicationKey` aparecem uma só vez). O endereço está nos detalhes do bucket (`s3.REGIÃO.backblazeb2.com`, use com `https://`); a região é tirada dele.
+- **Cloudflare R2** (10 GB grátis): crie o bucket; em *R2 → Manage API tokens*, crie um token com **Object Read & Write** para o bucket. Endereço
+  `https://ID_DA_CONTA.r2.cloudflarestorage.com`, região `auto`.
+- **Wasabi / MinIO**: endereço do serviço e a chave de um usuário com acesso ao bucket.
+- **AWS S3**: deixe o endereço em branco, informe a região do bucket e use um usuário IAM com `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` e `s3:ListBucket`
+  só nesse bucket.
+
+Retenção, listagem, restauração e exclusão funcionam como no Google Drive. Excluir um app não apaga os backups dele no bucket.
 
 ## Agente: variáveis e capacidades (spec 006)
 

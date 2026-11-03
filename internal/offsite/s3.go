@@ -1,0 +1,348 @@
+package offsite
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	s3Algorithm    = "AWS4-HMAC-SHA256"
+	s3Unsigned     = "UNSIGNED-PAYLOAD"
+	s3EmptyHash    = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	s3MaxPut       = 5 << 30 // limite de um PUT simples do S3
+	s3ProbeName    = ".averitor-teste"
+	s3DefaultRegio = "us-east-1"
+)
+
+// S3 é o destino de qualquer serviço compatível com a API do S3 (AWS S3, Backblaze B2, Cloudflare R2, Wasabi, MinIO...), com chaves fixas.
+// Os backups ficam em {prefixo}/{idDoApp}/{arquivo}. As requisições são assinadas com SigV4 sem biblioteca externa; o corpo do envio vai
+// em fluxo, com o hash "UNSIGNED-PAYLOAD".
+type S3 struct {
+	// Endpoint vazio = AWS (endereço virtual-hosted do bucket); com valor, o bucket vai no caminho (path-style).
+	Endpoint  *url.URL
+	Region    string
+	Bucket    string
+	Prefix    string // sem barra no começo, com barra no fim quando não vazio
+	AccessKey string
+	Secret    string
+	HC        *http.Client
+	Now       func() time.Time
+}
+
+// NewS3 monta o destino; secret é a chave secreta de acesso.
+func NewS3(endpoint, region, bucket, prefix, accessKey, secret string) (*S3, error) {
+	if accessKey == "" || strings.TrimSpace(secret) == "" || bucket == "" {
+		return nil, fmt.Errorf("%w: faltam o ID da chave, a chave secreta ou o bucket", ErrCredentials)
+	}
+	s := &S3{Region: region, Bucket: bucket, AccessKey: accessKey, Secret: strings.TrimSpace(secret), Now: time.Now}
+	if endpoint != "" {
+		u, err := url.Parse(strings.TrimRight(endpoint, "/"))
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return nil, errors.New("endereço do S3 inválido")
+		}
+		s.Endpoint = u
+	}
+	if s.Region == "" {
+		s.Region = regionFrom(s.Endpoint)
+	}
+	if p := strings.Trim(prefix, "/"); p != "" {
+		s.Prefix = p + "/"
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = 10 * time.Minute // vale depois de o corpo ser enviado
+	s.HC = &http.Client{Transport: tr}
+	return s, nil
+}
+
+// regionFrom tira a região de endereços como s3.us-west-004.backblazeb2.com ou s3.eu-central-1.wasabisys.com.
+func regionFrom(u *url.URL) string {
+	if u != nil {
+		parts := strings.Split(u.Hostname(), ".")
+		if len(parts) > 2 && (parts[0] == "s3" || strings.HasPrefix(parts[0], "s3-")) {
+			return strings.TrimPrefix(parts[1], "s3-")
+		}
+	}
+	return s3DefaultRegio
+}
+
+func hmacSHA256(key []byte, data string) []byte {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(data))
+	return m.Sum(nil)
+}
+
+// uriEncode codifica como a AWS pede (só A-Z a-z 0-9 - _ . ~ ficam); keepSlash mantém a barra dos caminhos.
+func uriEncode(s string, keepSlash bool) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-', c == '_', c == '.', c == '~':
+			b.WriteByte(c)
+		case c == '/' && keepSlash:
+			b.WriteByte(c)
+		default:
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+func canonicalQuery(q url.Values) string {
+	keys := make([]string, 0, len(q))
+	for k := range q {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, k := range keys {
+		for _, v := range q[k] {
+			parts = append(parts, uriEncode(k, false)+"="+uriEncode(v, false))
+		}
+	}
+	return strings.Join(parts, "&")
+}
+
+// signV4 devolve o valor do cabeçalho Authorization. headers traz os cabeçalhos assinados em minúsculas (inclui host).
+func signV4(method, encodedPath, query string, headers map[string]string, payloadHash, amzDate, region, accessKey, secret string) string {
+	names := make([]string, 0, len(headers))
+	for k := range headers {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	var canon strings.Builder
+	for _, k := range names {
+		canon.WriteString(k + ":" + strings.TrimSpace(headers[k]) + "\n")
+	}
+	signed := strings.Join(names, ";")
+	creq := strings.Join([]string{method, encodedPath, query, canon.String(), signed, payloadHash}, "\n")
+	date := amzDate[:8]
+	scope := date + "/" + region + "/s3/aws4_request"
+	sum := sha256.Sum256([]byte(creq))
+	sts := strings.Join([]string{s3Algorithm, amzDate, scope, hex.EncodeToString(sum[:])}, "\n")
+	key := hmacSHA256([]byte("AWS4"+secret), date)
+	key = hmacSHA256(key, region)
+	key = hmacSHA256(key, "s3")
+	key = hmacSHA256(key, "aws4_request")
+	sig := hex.EncodeToString(hmacSHA256(key, sts))
+	return fmt.Sprintf("%s Credential=%s/%s, SignedHeaders=%s, Signature=%s", s3Algorithm, accessKey, scope, signed, sig)
+}
+
+type s3Error struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+func (e *s3Error) Error() string {
+	return fmt.Sprintf("S3: %s: %s (HTTP %d)", e.Code, e.Message, e.Status)
+}
+
+func s3Err(resp *http.Response) error {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var x struct {
+		Code    string `xml:"Code"`
+		Message string `xml:"Message"`
+	}
+	_ = xml.Unmarshal(raw, &x)
+	if x.Code == "" {
+		x.Code = http.StatusText(resp.StatusCode)
+	}
+	e := &s3Error{Status: resp.StatusCode, Code: x.Code, Message: x.Message}
+	switch x.Code {
+	case "InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken", "InvalidSecurity":
+		return fmt.Errorf("%w: %s", ErrCredentials, e.Error())
+	case "NoSuchBucket":
+		return fmt.Errorf("%w: %s", ErrBucket, e.Error())
+	}
+	return e
+}
+
+// do assina e envia; o chamador fecha o corpo (nunca nil quando err é nil). key vazio endereça o próprio bucket.
+func (s *S3) do(ctx context.Context, method, key string, q url.Values, body io.Reader, size int64) (*http.Response, error) {
+	var host, path string
+	scheme := "https"
+	if s.Endpoint == nil {
+		host = s.Bucket + ".s3." + s.Region + ".amazonaws.com"
+		path = "/" + key
+	} else {
+		scheme, host = s.Endpoint.Scheme, s.Endpoint.Host
+		path = strings.TrimRight(s.Endpoint.Path, "/") + "/" + s.Bucket + "/" + key
+		if key == "" {
+			path = strings.TrimRight(s.Endpoint.Path, "/") + "/" + s.Bucket
+		}
+	}
+	encoded := uriEncode(path, true)
+	query := canonicalQuery(q)
+	now := s.Now().UTC()
+	amz := now.Format("20060102T150405Z")
+	hash := s3EmptyHash
+	if body != nil {
+		hash = s3Unsigned
+	}
+	headers := map[string]string{"host": host, "x-amz-content-sha256": hash, "x-amz-date": amz}
+	u := &url.URL{Scheme: scheme, Host: host, Path: path, RawPath: encoded, RawQuery: query}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.ContentLength = size
+	}
+	req.Header.Set("x-amz-content-sha256", hash)
+	req.Header.Set("x-amz-date", amz)
+	req.Header.Set("Authorization", signV4(method, encoded, query, headers, hash, amz, s.Region, s.AccessKey, s.Secret))
+	resp, err := s.HC.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("o servidor S3 não respondeu: %w", scrubNet(err))
+	}
+	return resp, nil
+}
+
+func (s *S3) key(appID, name string) (string, error) {
+	if appID == "" || name == "" || strings.ContainsAny(appID+name, "/\\") || name == "." || name == ".." {
+		return "", errors.New("nome de backup inválido")
+	}
+	return s.Prefix + appID + "/" + name, nil
+}
+
+// Test envia e apaga um arquivo minúsculo: confere endereço, bucket, chaves e permissão de gravar.
+func (s *S3) Test(ctx context.Context) error {
+	probe := s.Prefix + s3ProbeName
+	resp, err := s.do(ctx, http.MethodPut, probe, nil, strings.NewReader("ok"), 2)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return s3Err(resp)
+	}
+	return s.remove(ctx, probe)
+}
+
+// Put grava o backup; um PUT simples vai até 5 GB.
+func (s *S3) Put(ctx context.Context, appID, name string, size int64, r io.Reader) error {
+	key, err := s.key(appID, name)
+	if err != nil {
+		return err
+	}
+	if size > s3MaxPut {
+		return fmt.Errorf("o backup tem %d bytes, acima dos 5 GB que o envio simples do S3 aceita", size)
+	}
+	resp, err := s.do(ctx, http.MethodPut, key, nil, io.NopCloser(r), size)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return s3Err(resp)
+	}
+	return nil
+}
+
+type s3List struct {
+	Truncated bool   `xml:"IsTruncated"`
+	Next      string `xml:"NextContinuationToken"`
+	Contents  []struct {
+		Key  string `xml:"Key"`
+		Size int64  `xml:"Size"`
+	} `xml:"Contents"`
+}
+
+// List devolve as cópias do app (ou de todos, com appID vazio).
+func (s *S3) List(ctx context.Context, appID string) ([]Object, error) {
+	prefix := s.Prefix
+	if appID != "" {
+		prefix += appID + "/"
+	}
+	out := []Object{}
+	token := ""
+	for {
+		q := url.Values{"list-type": {"2"}, "prefix": {prefix}}
+		if token != "" {
+			q.Set("continuation-token", token)
+		}
+		resp, err := s.do(ctx, http.MethodGet, "", q, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		var page s3List
+		if resp.StatusCode/100 != 2 {
+			err := s3Err(resp)
+			resp.Body.Close()
+			return nil, err
+		}
+		err = xml.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(&page)
+		resp.Body.Close()
+		if err != nil {
+			return nil, errors.New("resposta inválida do S3")
+		}
+		for _, c := range page.Contents {
+			app, name, ok := strings.Cut(strings.TrimPrefix(c.Key, s.Prefix), "/")
+			if !ok || app == "" || name == "" || strings.Contains(name, "/") {
+				continue
+			}
+			out = append(out, Object{AppID: app, Name: name, Size: c.Size})
+		}
+		if !page.Truncated || page.Next == "" {
+			return out, nil
+		}
+		token = page.Next
+	}
+}
+
+// Open abre o conteúdo da cópia.
+func (s *S3) Open(ctx context.Context, appID, name string) (io.ReadCloser, error) {
+	key, err := s.key(appID, name)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.do(ctx, http.MethodGet, key, nil, nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		defer resp.Body.Close()
+		if e := s3Err(resp); errors.Is(e, ErrBucket) {
+			return nil, e
+		}
+		return nil, ErrNotFound
+	}
+	if resp.StatusCode/100 != 2 {
+		defer resp.Body.Close()
+		return nil, s3Err(resp)
+	}
+	return resp.Body, nil
+}
+
+// Delete apaga a cópia (apagar o que não existe não é erro).
+func (s *S3) Delete(ctx context.Context, appID, name string) error {
+	key, err := s.key(appID, name)
+	if err != nil {
+		return err
+	}
+	return s.remove(ctx, key)
+}
+
+func (s *S3) remove(ctx context.Context, key string) error {
+	resp, err := s.do(ctx, http.MethodDelete, key, nil, nil, 0)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusNotFound {
+		return s3Err(resp)
+	}
+	return nil
+}

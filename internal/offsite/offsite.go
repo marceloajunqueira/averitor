@@ -18,6 +18,9 @@ var ErrCredentials = errors.New("credenciais de backup externo inválidas")
 // compartilhado (ou com credenciais OAuth de uma conta com espaço).
 var ErrServiceAccountQuota = errors.New("o Google não deixa conta de serviço guardar arquivos fora de um Drive compartilhado")
 
+// ErrBucket indica que o bucket do S3 não existe ou não está acessível às credenciais.
+var ErrBucket = errors.New("bucket de backup externo inacessível")
+
 // ErrFolder indica que a pasta configurada não existe, não é pasta ou não está acessível às credenciais.
 var ErrFolder = errors.New("pasta de backup externo inacessível")
 

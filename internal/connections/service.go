@@ -38,7 +38,7 @@ var providersByKind = map[string][]string{
 	KindPublisher: {"coolify"},
 	KindIdentity:  {"oidc", "github"},
 	KindAccess:    {"cloudflare"},
-	KindBackup:    {"gdrive"},
+	KindBackup:    {"gdrive", "s3"},
 }
 
 // Connection é o que a API mostra; credenciais aparecem só como HasCredentials.

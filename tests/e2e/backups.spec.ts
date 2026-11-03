@@ -191,6 +191,37 @@ test('Integrações: a conexão mostra a conta conectada, e sem login mostra o a
   await expect(page.getByRole('button', { name: 'Entrar com o Google', exact: true })).toBeVisible();
 });
 
+test('Integrações: o S3 oferece os campos do bucket e envia a conexão do tipo backup', async ({ page }) => {
+  await mockApi(page, state(admin));
+  const posts: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/connections', (r) => {
+    if (r.request().method() === 'POST') {
+      posts.push(r.request().postDataJSON() as Record<string, unknown>);
+      return r.fulfill({ status: 201, json: { ...drive, id: 'c11', provider: 's3', name: 'S3 compatível', config: { bucket: 'meu-bucket' } } });
+    }
+    return r.fallback();
+  });
+  await page.goto('/admin/integrations');
+  await page.getByRole('tab', { name: 'Backup externo' }).click();
+  await page.locator('button.tile', { hasText: 'S3 compatível' }).click();
+  const save = page.getByRole('button', { name: 'Salvar' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Endereço do serviço (endpoint)').fill('https://s3.us-west-004.backblazeb2.com');
+  await page.getByLabel('Bucket', { exact: true }).fill('meu-bucket');
+  await page.getByLabel('Pasta dentro do bucket (opcional)').fill('averitor');
+  await page.getByLabel('ID da chave de acesso').fill('K0041234');
+  await page.getByLabel('Chave secreta de acesso').fill('segredo');
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({
+    kind: 'backup',
+    provider: 's3',
+    config: { endpoint: 'https://s3.us-west-004.backblazeb2.com', bucket: 'meu-bucket', prefix: 'averitor', accessKeyId: 'K0041234' },
+    credentials: 'segredo',
+  });
+});
+
 test('Integrações: o JSON de conta de serviço continua disponível', async ({ page }) => {
   await mockApi(page, state(admin));
   await page.goto('/admin/integrations');

@@ -1581,5 +1581,15 @@
   "integrations.google_login_missing": "Sign-in with Google missing",
   "integrations.google_connected_as": "Connected: {account}",
   "integrations.google_connected": "Google account connected. Click Test to confirm access to the folder.",
-  "integrations.google_error": "Could not sign in with Google. Check the client ID and secret, the redirect address and that access was not denied; the reason is in the server log."
+  "integrations.google_error": "Could not sign in with Google. Check the client ID and secret, the redirect address and that access was not denied; the reason is in the server log.",
+  "integrations.desc.s3": "Stores the backups in an S3 or compatible bucket (Backblaze B2, Cloudflare R2, Wasabi, MinIO, AWS S3), with fixed keys that do not expire.",
+  "integrations.field.s3_endpoint": "Service address (endpoint)",
+  "integrations.hint.s3_endpoint": "Blank, it uses AWS S3. Backblaze B2: https://s3.REGION.backblazeb2.com. Cloudflare R2: https://ACCOUNT_ID.r2.cloudflarestorage.com. Wasabi: https://s3.REGION.wasabisys.com.",
+  "integrations.field.s3_region": "Region",
+  "integrations.hint.s3_region": "Required on AWS (for example, sa-east-1). On the other services, Averitor takes the region from the address; on Cloudflare R2 use auto.",
+  "integrations.field.s3_bucket": "Bucket",
+  "integrations.field.s3_prefix": "Folder inside the bucket (optional)",
+  "integrations.hint.s3_prefix": "Backups go in FOLDER/APP_ID/file.tar.gz. Blank, they go in the bucket root.",
+  "integrations.field.s3_access_key": "Access key ID",
+  "integrations.field.s3_secret": "Secret access key"
 }
