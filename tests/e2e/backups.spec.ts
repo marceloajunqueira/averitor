@@ -33,7 +33,7 @@ test('Governança tem Backups: lista os apps e abre os backups do app clicado', 
   await expect(page.getByRole('heading', { name: 'Backups dos apps' })).toBeVisible();
 });
 
-test('escolher onde guardar: o backup externo usa a integração cadastrada e mostra o tamanho nela', async ({ page }) => {
+test('Configurações → Backups: escolher onde guardar com caixas de seleção e escolher a integração', async ({ page }) => {
   await mockApi(page, state(admin));
   const settings = {
     ttlMinutes: 240, windowIdleMinutes: 60, graceMinutes: 5, maxRunning: 20, auditRetentionMonths: 12, metricsRetentionDays: 7,
@@ -42,61 +42,65 @@ test('escolher onde guardar: o backup externo usa a integração cadastrada e mo
     backupStorage: 'local', backupConnectionId: '',
   };
   const puts: Record<string, unknown>[] = [];
-  let current = { ...settings };
   await page.route('**/api/v1/settings', (r) => {
     if (r.request().method() === 'PUT') {
       const body = r.request().postDataJSON() as typeof settings;
       puts.push(body);
-      current = body;
       return r.fulfill({ json: body });
     }
-    return r.fulfill({ json: current });
+    return r.fulfill({ json: settings });
   });
-  await page.route('**/api/v1/connections**', (r) => r.fulfill({ json: [drive] }));
-  await page.route('**/api/v1/backups', (r) =>
-    r.fulfill({
-      json:
-        current.backupStorage === 'local'
-          ? sampleBackupOverview
-          : {
-              ...sampleBackupOverview,
-              storage: current.backupStorage,
-              connectionId: current.backupConnectionId,
-              externalName: 'Drive da empresa',
-              externalBytes: 4 * 1024 ** 2,
-              apps: sampleBackupOverview.apps.map((a) => ({ ...a, externalBytes: 2 * 1024 ** 2 })),
-            },
-    }),
-  );
+  await page.route('**/api/v1/connections', (r) => r.fulfill({ json: [drive] }));
 
-  await page.goto('/admin/backups');
-  const dest = page.locator('section.card', { has: page.getByRole('heading', { name: 'Onde guardar os backups' }) });
-  const save = dest.getByRole('button', { name: 'Salvar' });
-  await expect(save).toBeDisabled();
+  await page.goto('/admin/settings?tab=backups');
+  const server = page.getByRole('checkbox', { name: /Servidor/ });
+  const external = page.getByRole('checkbox', { name: /Backup externo \(integração\)/ });
+  await expect(server).toBeChecked();
+  await expect(external).not.toBeChecked();
+  // a única caixa marcada não pode ser desmarcada: sempre há um destino
+  await expect(server).toBeDisabled();
+  await expect(page.getByRole('combobox', { name: 'Integração de backup externo' })).toHaveCount(0);
 
-  await dest.getByRole('combobox', { name: 'Armazenamento' }).click();
-  await page.getByRole('option', { name: 'No servidor e no backup externo' }).click();
-  await expect(dest.getByRole('combobox', { name: 'Integração de backup externo' })).toBeVisible();
-  await expect(save).toBeEnabled();
-  await save.click();
-
+  await external.check();
+  await expect(page.getByRole('combobox', { name: 'Integração de backup externo' })).toBeVisible();
+  await server.uncheck(); // só no externo: o arquivo local é apagado depois do envio
+  await expect(external).toBeDisabled();
+  await page.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => puts.length).toBe(1);
-  expect(puts[0]).toMatchObject({ backupStorage: 'both', backupConnectionId: 'c9', backupRetentionDays: 7 });
-  await expect(page.getByText('Salvo')).toBeVisible();
-  await expect(page.locator('.stat .label', { hasText: 'No backup externo' })).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: 'No externo' })).toBeVisible();
+  expect(puts[0]).toMatchObject({ backupStorage: 'external', backupConnectionId: 'c9', backupRetentionDays: 7 });
 });
 
-test('sem integração de backup, escolher o destino externo manda cadastrar uma em Integrações', async ({ page }) => {
+test('sem integração de backup, marcar o backup externo manda cadastrar uma e não deixa salvar', async ({ page }) => {
   await mockApi(page, state(admin));
-  await page.goto('/admin/backups');
-  const dest = page.locator('section.card', { has: page.getByRole('heading', { name: 'Onde guardar os backups' }) });
-  await dest.getByRole('combobox', { name: 'Armazenamento' }).click();
-  await page.getByRole('option', { name: 'Só no backup externo (integração)' }).click();
-  await expect(dest.getByText('Nenhuma integração de backup externo cadastrada')).toBeVisible();
-  await expect(dest.getByRole('button', { name: 'Salvar' })).toBeDisabled();
-  await dest.getByRole('button', { name: 'Abrir Integrações' }).click();
+  await page.goto('/admin/settings?tab=backups');
+  await page.getByRole('checkbox', { name: /Backup externo \(integração\)/ }).check();
+  await expect(page.getByText('Nenhuma integração de backup externo cadastrada')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Abrir Integrações' }).click();
   await expect(page).toHaveURL(/\/admin\/integrations$/);
+});
+
+test('a página Backups mostra o tamanho no externo e o destino atual, sem seleção', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/backups', (r) =>
+    r.fulfill({
+      json: {
+        ...sampleBackupOverview,
+        storage: 'both',
+        externalName: 'Drive da empresa',
+        externalBytes: 4 * 1024 ** 2,
+        apps: sampleBackupOverview.apps.map((a) => ({ ...a, externalBytes: 2 * 1024 ** 2 })),
+      },
+    }),
+  );
+  await page.goto('/admin/backups');
+  await expect(page.getByText('Destino dos backups: No servidor e no backup externo (Drive da empresa).')).toBeVisible();
+  await expect(page.locator('md-outlined-select')).toHaveCount(0);
+  await expect(page.locator('.stat .label', { hasText: 'No backup externo' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'No externo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Alterar em Configurações' }).click();
+  await expect(page).toHaveURL(/\/admin\/settings\?tab=backups$/);
+  await expect(page.getByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('o backup externo avisa quando a integração não responde', async ({ page }) => {
@@ -126,8 +130,8 @@ test('Configurações tem abas; Backups leva ao destino', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toBeVisible();
-  await expect(page.getByText('Destino atual: Só no servidor.')).toBeVisible();
-  await page.getByRole('button', { name: 'Alterar o destino dos backups' }).click();
+  await expect(page.getByRole('checkbox', { name: /Servidor/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Ver os backups' }).click();
   await expect(page).toHaveURL(/\/admin\/backups$/);
 });
 

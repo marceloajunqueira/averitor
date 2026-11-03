@@ -28,6 +28,7 @@ export class SettingsPage extends LitElement {
   @state() private error = '';
   @state() private saved = false;
   @state() private logins: Connection[] = [];
+  @state() private drives: Connection[] = [];
   @state() private copied = false;
   @state() private gateway = false;
   @state() private tab: Tab = this.tabFromUrl();
@@ -40,8 +41,9 @@ export class SettingsPage extends LitElement {
   private async load(): Promise<void> {
     try {
       this.s = await get<Settings>('/api/v1/settings');
-      const all = await get<Connection[]>('/api/v1/connections?kind=identity');
+      const all = await get<Connection[]>('/api/v1/connections');
       this.logins = all.filter((c) => c.kind === 'identity');
+      this.drives = all.filter((c) => c.kind === 'backup');
       this.gateway = (await get<{ enabled: boolean }>('/api/v1/gateway/status')).enabled;
     } catch (e) {
       this.error = errorMessage(e);
@@ -61,7 +63,11 @@ export class SettingsPage extends LitElement {
       this.saved = true;
     } catch (e) {
       this.error =
-        e instanceof ApiError && e.code === 'settings.invalid' && e.params.field
+        e instanceof ApiError &&
+        e.code === 'settings.invalid' &&
+        e.params.field &&
+        !String(e.params.field).startsWith('backupStorage') &&
+        !String(e.params.field).startsWith('backupConnection')
           ? t('error.settings.invalid_field', { field: t(`settings.field.${e.params.field}`) })
           : errorMessage(e);
       this.saved = false;
@@ -198,7 +204,63 @@ export class SettingsPage extends LitElement {
     `;
   }
 
+  /** Os destinos viram duas caixas; marcar as duas guarda nos dois lugares. */
+  private setDestination(local: boolean, external: boolean): void {
+    const s = this.s;
+    if (!s || (!local && !external)) return;
+    this.patch({
+      backupStorage: local && external ? 'both' : external ? 'external' : 'local',
+      backupConnectionId: s.backupConnectionId || this.drives[0]?.id || '',
+    });
+  }
+
+  private renderDestination(s: Settings) {
+    const local = s.backupStorage !== 'external';
+    const external = s.backupStorage !== 'local' && !!s.backupStorage;
+    const check = (
+      label: string,
+      hint: string,
+      checked: boolean,
+      onChange: (v: boolean) => void,
+      disabled: boolean,
+    ) =>
+      html`<label class="check"
+        ><md-checkbox
+          aria-label=${label}
+          ?checked=${checked}
+          ?disabled=${disabled}
+          @change=${(e: Event) => onChange((e.target as HTMLInputElement).checked)}
+        ></md-checkbox
+        ><span>${label}<br /><span class="muted">${hint}</span></span></label
+      >`;
+    return html`
+      <h2>${t('settings.backup_where')}</h2>
+      <span class="muted">${t('settings.backup_where_hint')}</span>
+      ${check(t('settings.backup_local'), t('settings.backup_local_hint'), local, (v) => this.setDestination(v, external), local && !external)}
+      ${check(t('settings.backup_external'), t('settings.backup_external_hint'), external, (v) => this.setDestination(local, v), external && !local)}
+      ${
+        external
+          ? this.drives.length === 0
+            ? html`<p class="warning" role="status">
+                ${t('settings.backup_no_integration')}
+                <md-text-button @click=${() => navigate('/admin/integrations')}
+                  >${t('settings.backup_open_integrations')}</md-text-button
+                >
+              </p>`
+            : selectField(
+                t('settings.backup_integration'),
+                s.backupConnectionId,
+                this.drives.map((c) => [c.id, c.name] as [string, string]),
+                (v) => this.patch({ backupConnectionId: v }),
+              )
+          : nothing
+      }
+    `;
+  }
+
   private renderBackups(s: Settings) {
+    const needsDrive =
+      s.backupStorage !== 'local' && (this.drives.length === 0 || !s.backupConnectionId);
     return html`<section>
       <div class="form">
         <h2>${t('settings.backups')}</h2>
@@ -207,14 +269,14 @@ export class SettingsPage extends LitElement {
           ${this.num(t('settings.backup_hour'), 'backupHour', t('settings.backup_hour_hint'))}
         </div>
         <span class="muted">${t('settings.backup_retention_hint')}</span>
-        ${this.actions()}
-        <h2>${t('settings.backup_where')}</h2>
-        <span class="muted" id="backup-where"
-          >${t('settings.backup_where_now', { where: t(`backups.dest.${s.backupStorage || 'local'}`) })}</span
-        >
+        ${this.renderDestination(s)}
         <div class="toolbar">
+          <md-filled-button ?disabled=${needsDrive} @click=${() => void this.save()}
+            >${t('common.save')}</md-filled-button
+          >
+          ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
           <md-outlined-button @click=${() => navigate('/admin/backups')}
-            >${t('settings.backup_where_open')}</md-outlined-button
+            >${t('settings.backup_open_list')}</md-outlined-button
           >
         </div>
       </div>
@@ -279,7 +341,9 @@ export class SettingsPage extends LitElement {
             </button>`,
         )}
       </div>
-      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>${this.renderTab(s)}</div>
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>
+        ${this.renderTab(s)}
+      </div>
     `;
   }
 }

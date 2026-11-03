@@ -53,7 +53,7 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     ambiente. Mover um ambiente desligado entre hosts é uma cópia conferida, com limpeza só após confirmação.
     Sem host remoto cadastrado, o comportamento é o de sempre.
 17. **Backups centralizados e backup externo**: a página **Governança → Backups** (admin) lista todos os apps com o espaço ocupado e abre os backups
-    de cada um, com cartões de tamanho (servidor e externo). O admin escolhe onde guardar: só no servidor (padrão), só no backup externo ou nos dois.
+    de cada um, com cartões de tamanho (servidor e externo). O admin escolhe onde guardar em **Configurações → Backups**, com caixas: Servidor (padrão), Backup externo ou as duas.
     O destino externo é uma integração do tipo **Backup externo** (primeiro provedor: Google Drive). Retenção, exclusão e restauração valem nos dois
     lugares; falha no envio nunca perde o backup do servidor e gera alerta. Sem integração, nada muda. **Configurações** é dividida em abas.
 

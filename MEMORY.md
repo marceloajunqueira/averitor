@@ -43,8 +43,8 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
   Governança → Backups (`/admin/backups`, `backups.Service.Overview`), cartões de tamanho na página do app, conexão `kind=backup`/`gdrive`
   (migração 0027 recria `connections`), `internal/offsite` (Drive: pasta "Averitor backups" plana, nome `{appId}--{arquivo}`, `appProperties`),
   settings `backupStorage` (local|external|both) + `backupConnectionId`, agente com `GET|PUT /v1/apps/{id}/backups/{name}/content`.
-  Decisões: pre-restore sempre só local; app excluído não apaga o externo; envio falho mantém o local e alerta; destino escolhido na página
-  Backups (Configurações só mostra e leva até lá). Configurações agora tem abas (`?tab=`). Pendência: validar com Drive real e agente real.
+  Decisões: pre-restore sempre só local; app excluído não apaga o externo; envio falho mantém o local e alerta; destino escolhido em Configurações → Backups
+  (caixas Servidor/Backup externo; a página Backups só mostra o destino e leva até lá). Configurações agora tem abas (`?tab=`). Pendência: validar com Drive real e agente real.
 
 ## Contexto de negócio (IA)
 

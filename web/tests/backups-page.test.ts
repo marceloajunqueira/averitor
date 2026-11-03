@@ -52,12 +52,6 @@ function stub(routes: Record<string, unknown>) {
   return calls;
 }
 
-/** O md-outlined-select não monta as opções no jsdom: fixa o valor e dispara o evento que a tela escuta. */
-function pick(select: HTMLElement, value: string) {
-  Object.defineProperty(select, 'value', { get: () => value, set: () => undefined, configurable: true });
-  select.dispatchEvent(new Event('change'));
-}
-
 describe('página central de backups', () => {
   it('lista os apps com área, quantidade e tamanho, e os cartões somam o espaço', async () => {
     stub({
@@ -141,40 +135,18 @@ describe('página central de backups', () => {
     expect(el.shadowRoot!.querySelectorAll('.stat .label').length).toBe(3);
   });
 
-  it('salvar o destino envia as configurações com o armazenamento e a integração escolhidos', async () => {
-    const calls = stub({
-      '/api/v1/settings': settings,
-      '/api/v1/connections': [{ id: 'c1', kind: 'backup', provider: 'gdrive', name: 'Drive da empresa', config: {}, credentialsSet: true }],
-      '/api/v1/areas': [],
-      '/api/v1/backups': overview(),
-    });
+  it('mostra o destino atual e leva às Configurações para mudá-lo', async () => {
+    stub({ '/api/v1/areas': [], '/api/v1/backups': overview({ storage: 'both', externalName: 'Drive da empresa' }) });
+    const push = vi.spyOn(history, 'pushState');
     const el = document.createElement('backups-page');
     document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('md-outlined-select')).toBeTruthy());
-    const select = el.shadowRoot!.querySelector('md-outlined-select') as HTMLSelectElement;
-    pick(select, 'external');
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelectorAll('md-outlined-select').length).toBe(2));
-    const save = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) => b.textContent?.includes('Salvar')) as HTMLElement;
-    save.click();
-    await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
-    const put = calls.find((c) => c.method === 'PUT')!;
-    expect(put.url).toBe('/api/v1/settings');
-    expect(JSON.parse(put.body!)).toMatchObject({ backupStorage: 'external', backupConnectionId: 'c1', backupRetentionDays: 7 });
-  });
-
-  it('avisa quando não há integração de backup cadastrada', async () => {
-    stub({
-      '/api/v1/settings': settings,
-      '/api/v1/connections': [],
-      '/api/v1/areas': [],
-      '/api/v1/backups': overview(),
-    });
-    const el = document.createElement('backups-page');
-    document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('md-outlined-select')).toBeTruthy());
-    const select = el.shadowRoot!.querySelector('md-outlined-select') as HTMLSelectElement;
-    pick(select, 'both');
-    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Nenhuma integração de backup externo'));
+    await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('estoque'));
+    expect(el.shadowRoot!.textContent).toContain('Destino dos backups: No servidor e no backup externo (Drive da empresa).');
+    expect(el.shadowRoot!.querySelector('md-outlined-select')).toBeNull();
+    const change = [...el.shadowRoot!.querySelectorAll('md-text-button')].find((b) => b.textContent?.includes('Alterar em Configurações')) as HTMLElement;
+    change.click();
+    expect(push.mock.calls.at(-1)?.[2]).toContain('/admin/settings?tab=backups');
+    push.mockRestore();
   });
 });
 

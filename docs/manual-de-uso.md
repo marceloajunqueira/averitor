@@ -32,7 +32,7 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 
 - **Governança → Backups** lista todos os apps com a quantidade de backups, o espaço ocupado (no servidor e, se houver, no backup externo) e a data do
   último. Clique num app para ver os backups dele, com os cartões de espaço, fazer um backup agora, restaurar ou excluir.
-- Em **Onde guardar os backups**, escolha **só no servidor**, **só no backup externo** ou **nos dois**. Para usar o externo, cadastre antes o Google Drive em
+- Em **Configurações → Backups → Onde guardar os backups**, marque **Servidor**, **Backup externo (integração)** ou as duas caixas. Para usar o externo, cadastre antes o Google Drive em
   **Integrações → Backup externo** e clique em **Testar**.
 - Restaurar desliga o ambiente e troca os dados; uma cópia dos dados atuais fica guardada no servidor antes. Se o backup só existe no externo, ele é baixado primeiro.
 - Se a integração não responder, a tela avisa e mostra só o que está no servidor. O prazo de guarda e a hora do backup diário ficam em **Configurações → Backups**.

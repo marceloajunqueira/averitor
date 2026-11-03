@@ -404,7 +404,7 @@ backups dele, faz um manual, exclui ou restaura (a lista de apps também leva a 
 atual como backup `pre-restore` e troca a pasta pelo conteúdo do backup. A compactação e a restauração rodam num contêiner auxiliar (a imagem do ambiente,
 que precisa ter `tar` e `gzip`) com acesso a `/data/workspaces` e `/data/backups`.
 
-**Onde guardar (Governança → Backups → Onde guardar os backups):** só no servidor (padrão: o mesmo disco do `/data`), só no **backup externo** ou nos dois.
+**Onde guardar (Configurações → Backups → Onde guardar os backups):** duas caixas, **Servidor** (padrão: o mesmo disco do `/data`) e **Backup externo (integração)**; marque uma ou as duas.
 O destino externo é uma integração do tipo **Backup externo** (**Integrações → Backup externo**; hoje, Google Drive). Depois de gerar o backup, o
 Averitor o envia à integração (pelo agente, se o ambiente está em outro host) e, no modo só externo, tira a cópia do servidor. Restaurar uma cópia que só
 existe no externo baixa o arquivo antes de desligar o ambiente. Retenção e exclusão valem nos dois lugares; o backup "antes de restaurar" fica só no servidor.
