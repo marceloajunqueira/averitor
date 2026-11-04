@@ -221,3 +221,10 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
   - Números (SC-010): central com 20 tenants/11 hosts + mover 6 GB pelo pipe = heap +2 MB, RSS 17 MB; lista de 50 tenants < 2 s.
   - Desvios: `tenantview.go` virou `Views` do `tenantlimits` + ordenação no handler; o alerta do admin do tenant se desduplica por tipo (não por
     limite); T020/T021 cobertos por testes de API e de integração com fakes. **Não testado contra servidores reais nem Coolify.**
+
+## 2026-11-04 — Backups menores
+
+- **Problema:** `/data/backups` com 35 GB contra ~13,5 GB de dados: cada backup diário (7 dias) compactava a home inteira, caches inclusos.
+- **Decisão:** o `tar` do backup exclui `.cache`, `.config/chromium*` e `.local/share/code-server/User/History` (`backupExcludes`). Conversas
+  (`.copilot`, `.local/share/opencode`), `.local/apt`, `.ssh` e código continuam. Não houve migração: backups já feitos ficam como estão.
+- **Teste:** `internal/runtime/docker/backup_test.go` (tar real sobre uma árvore de exemplo).

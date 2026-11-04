@@ -65,6 +65,7 @@ Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP
 - `ctx` sem tenant falha no banco roteado de propósito: todo trabalho em segundo plano precisa de `orgctx.With(ctx, tenantID)`.
 - O portal devolve o SPA para qualquer GET desconhecido: testes checam o conteúdo, não o status.
 - Mudança nas Receitas/AGENTS.md vale na próxima vez que o ambiente liga; só ambientes ligados depois usam o proxy de IA.
+- Backups dos apps excluem caches (`backupExcludes` em `internal/runtime/docker/backup.go`); excluir backup pela tela/retenção apaga também do Drive.
 - Não criar arquivo e rodar comando dependente na mesma leva paralela; não usar `pkill`; `gofmt -w` depois de patches em Python.
 - Ambientes do portal dividem a origem (`/w/{slug}/`): todo armazenamento do navegador dos agentes de conversa passa pelo prefixo `averitor:<appId>:`.
 - Coolify: o compose **não** leva etiquetas do Traefik para tenants; Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare quebra o ACME.
