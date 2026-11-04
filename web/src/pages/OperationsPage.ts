@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get } from '../api/client';
 import type { Operations, QueueStats, Sample, WorkspaceOps } from '../api/types';
+import '../components/PublishedOpsSection';
 import '../components/QuotaCard';
 import { icon, type IconName } from '../components/icons';
 import { meter, meterStyles } from '../components/meter';
@@ -344,6 +345,7 @@ export class OperationsPage extends LitElement {
           : nothing
       }
       <div class="ws-grid">${this.sorted(o.workspaces).map((w) => this.workspace(w))}</div>
+      <published-ops-section .apps=${o.publishedApps ?? []}></published-ops-section>
     `;
   }
 }

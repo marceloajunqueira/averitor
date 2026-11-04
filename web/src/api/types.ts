@@ -1,4 +1,5 @@
 import type { QuotaUsage } from '../central/api';
+import type { PublishedOpsApp } from './operations-published-types';
 export interface Area {
   id: string;
   name: string;
@@ -406,6 +407,8 @@ export interface Operations {
   /** Cota e consumo do tenant (só no multi-tenant, no lugar do servidor). */
   quota?: { hasLimits: boolean; usage: QuotaUsage };
   workspaces: WorkspaceOps[];
+  /** Apps publicados e gerenciados pelo Averitor (spec 007); vazio quando não há. */
+  publishedApps?: PublishedOpsApp[];
 }
 
 export interface Sample {

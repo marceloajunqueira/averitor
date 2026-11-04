@@ -1727,5 +1727,22 @@
   "error.published_backup.unsupported": "This app's publication is not managed by Averitor, so there is no backup of it here.",
   "error.published_backup.no_space": "There is not enough free space on the server for this backup.",
   "error.restore.mounts_missing": "The app does not have all the data folders in the backup.",
-  "error.restore.volume_limit_exceeded": "The backup's data exceeds this app's size limit."
+  "error.restore.volume_limit_exceeded": "The backup's data exceeds this app's size limit.",
+  "operations.published.title": "Published apps",
+  "operations.published.hint": "Consumption of the apps Averitor publishes on this server. Storage shows the last measurement of the app's data and its size limit.",
+  "operations.published.state.running": "Running",
+  "operations.published.state.stopped": "Stopped",
+  "operations.published.state.unknown": "Unknown",
+  "operations.published.no_monitoring": "Not monitored",
+  "operations.published.reason.not_found_here": "The app is not on this server, so Averitor cannot read its consumption.",
+  "operations.published.reason.publisher_unsupported": "The publishing target does not allow reading consumption.",
+  "operations.published.reason.read_failed": "Consumption could not be read right now; Averitor will try again shortly.",
+  "operations.published.reason.pending": "Waiting for the first reading.",
+  "operations.published.reason.stale": "The last reading is too old to be shown as current.",
+  "operations.published.storage": "App data",
+  "operations.published.storage_title": "Measured at {when}",
+  "operations.published.storage_never": "App data: not measured yet",
+  "operations.published.cpu_millis": "{n} millicores",
+  "operations.published.cpu_history": "Processing over the last 7 days",
+  "operations.published.mem_history": "Memory over the last 7 days"
 }
