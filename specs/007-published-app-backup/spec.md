@@ -1,0 +1,156 @@
+# Feature Specification: Backup dos apps publicados (volumes persistentes e variáveis)
+
+**Feature Branch**: `007-published-app-backup`
+
+**Created**: 2026-11-04
+
+**Status**: Draft
+
+**Input**: User description: "Eu gostaria de abrir uma feature nova para o backup dos apps publicados. O backup do Coolify não vai funcionar, ele salva a imagem e não os persistant volumes e também não tem como salvar no Google drive. Outra questão é que a feature do averitor vai funcionar somente quando a publicação for gerenciada pelo Averitor. Hoje temos somente a integração com o Coolify, o que ele precisa salvas são os persistant volumes e as variáveis de ambiente para poder restaurar. Uma questão que talvez seja um problema é o acesso as pastas dos volumes persistentes, se estiver no mesmo servidor eu consigo dar acesso na pasta do coolify manualmente, mas se o coolify estiver em um servidor diferente ai não sei como seria feito o acesso."
+
+## Contexto
+
+O Averitor já faz backup do **ambiente de edição** de cada app (código e dados do workspace), do **próprio Averitor** e já envia esses arquivos para a pasta do servidor ("Averitor Padrão"), Google Drive ou S3/B2/R2 (specs anteriores). O que **não** é protegido hoje é o app **depois de publicado**: os **dados que ele grava em produção** (volumes persistentes: bancos SQLite, uploads, arquivos gerados) e as **variáveis de ambiente** configuradas no destino de publicação.
+
+O backup nativo do Coolify não resolve: guarda a imagem/configuração e não o conteúdo dos volumes persistentes, e não grava no Google Drive. Sem esses dados, um app publicado que perca o servidor ou o volume não pode ser restaurado, mesmo com o código no Git.
+
+Esta funcionalidade só vale para apps cuja **publicação é gerenciada pelo Averitor** (app vinculado a um destino de publicação cadastrado). Hoje o único destino suportado é o Coolify; apps publicados por fora do Averitor ficam fora do escopo. Nesta versão, o backup dos volumes cobre o destino de publicação **no mesmo servidor do Averitor**; destino em **outro servidor** fica para uma versão futura (as variáveis, por virem pela integração, continuam protegidas nos dois casos).
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Backup automático dos dados e variáveis do app publicado (Priority: P1)
+
+O administrador (ou quem gerencia a publicação do app) quer ter certeza de que os dados de produção do app publicado e a sua configuração são copiados periodicamente para um lugar seguro, sem precisar fazer nada manualmente.
+
+**Why this priority**: É o motivo da funcionalidade. Sem a cópia dos volumes persistentes e das variáveis não existe restauração possível, e o backup do Coolify não cobre isso.
+
+**Independent Test**: Publicar um app com um volume persistente contendo arquivos conhecidos e algumas variáveis de ambiente (uma delas secreta); disparar o backup; verificar que aparece um backup concluído no destino configurado contendo todos os arquivos do volume e todas as variáveis, e que o conteúdo secreto não fica legível em texto claro.
+
+**Acceptance Scenarios**:
+
+1. **Given** um app publicado com publicação gerenciada pelo Averitor, com volume(s) persistente(s) e variáveis, **When** chega o horário do backup agendado, **Then** o sistema copia o conteúdo de todos os volumes persistentes e todas as variáveis do app e registra um backup concluído com data, tamanho e destino.
+2. **Given** um app publicado cujo volume persistente está no mesmo servidor do Averitor, **When** o backup é executado, **Then** o conteúdo do volume é copiado sem que a pessoa precise liberar acesso manual a pastas.
+3. **Given** um app publicado cujo destino de publicação está em outro servidor, **When** o backup é executado, **Then** apenas as variáveis são copiadas e o app aparece como "só variáveis" com o motivo (volumes de servidor remoto ainda não suportados).
+4. **Given** variáveis marcadas como secretas, **When** o backup é gravado em qualquer destino (pasta, Drive ou S3), **Then** o arquivo não expõe esses valores em texto claro.
+5. **Given** um app publicado sem volumes persistentes, **When** o backup é executado, **Then** apenas as variáveis são copiadas e o backup é registrado como concluído (sem erro por "não haver volumes").
+
+---
+
+### User Story 2 - Restaurar o app publicado a partir de um backup (Priority: P1)
+
+Depois de uma falha (volume apagado, servidor perdido, alteração indevida), quem administra quer restaurar os dados e as variáveis do app publicado a partir de um backup escolhido, a partir do próprio Averitor.
+
+**Why this priority**: Um backup que não pode ser restaurado não protege nada; os dados e as variáveis são salvos justamente "para poder restaurar".
+
+**Independent Test**: Com um backup existente, apagar os arquivos do volume e alterar uma variável do app publicado; restaurar o backup pela tela do Averitor; confirmar que os arquivos voltaram idênticos, as variáveis voltaram aos valores do backup e o app volta a funcionar.
+
+**Acceptance Scenarios**:
+
+1. **Given** um backup concluído de um app publicado, **When** o administrador escolhe restaurar e confirma, **Then** os volumes persistentes voltam ao conteúdo do backup e as variáveis do app no destino de publicação voltam aos valores do backup.
+2. **Given** uma restauração em andamento, **When** ela termina, **Then** o app é reiniciado e a pessoa vê o resultado (sucesso ou o motivo da falha).
+3. **Given** que a restauração vai sobrescrever dados atuais, **When** o administrador pede para restaurar, **Then** o sistema pede confirmação explícita e guarda antes uma cópia de segurança do estado atual (para desfazer), como nos backups de apps existentes.
+4. **Given** um destino de publicação novo ou recriado (app apagado e republicado), **When** o administrador restaura um backup, **Then** o app é recomposto com os dados e variáveis do backup no novo destino.
+
+---
+
+### User Story 3 - Acompanhar e configurar os backups dos apps publicados (Priority: P2)
+
+O administrador quer ver, na área de backups já existente, a situação dos backups dos apps publicados (último sucesso, falhas, tamanho), disparar um backup na hora e decidir quais apps entram, usando os mesmos destinos (Averitor Padrão, Google Drive, S3) e a mesma política de agendamento e retenção já usados nos demais backups.
+
+**Why this priority**: Dá visibilidade e controle; o backup em si (US1) já protege os dados mesmo com configuração padrão.
+
+**Independent Test**: Abrir Governança → Backups, ver o app publicado listado com a data do último backup, disparar um backup manual e ver o novo item aparecer; desativar o backup de um app e confirmar que ele deixa de ser copiado.
+
+**Acceptance Scenarios**:
+
+1. **Given** apps publicados com e sem backup, **When** o administrador abre a tela de backups, **Then** vê para cada app publicado o último backup concluído, o último erro (se houver) e o destino usado.
+2. **Given** um app publicado, **When** o administrador clica em "fazer backup agora", **Then** um backup é executado e aparece na lista ao concluir.
+3. **Given** um app com backup desativado, **When** chega o horário agendado, **Then** nada é copiado para ele.
+4. **Given** uma falha em um backup (destino inacessível, servidor fora do ar), **When** isso acontece, **Then** o administrador é alertado com o motivo, a falha de um app não impede o backup dos demais, e o último backup bom continua disponível.
+
+---
+
+### User Story 4 - Cobertura clara do que é e do que não é protegido (Priority: P3)
+
+Quem administra precisa saber, antes de depender do backup, quando ele **não** pode ser feito: app publicado fora do Averitor, destino de publicação sem acesso aos volumes, volumes grandes demais, etc.
+
+**Why this priority**: Evita falsa sensação de segurança; é um aviso, não bloqueia o valor central.
+
+**Independent Test**: Cadastrar um app cujo destino não permite acesso aos volumes e confirmar que a tela mostra "sem cobertura" com o motivo e o que fazer, em vez de mostrar um backup aparentemente saudável.
+
+**Acceptance Scenarios**:
+
+1. **Given** um app cujos volumes não podem ser lidos (por exemplo, destino em outro servidor), **When** o administrador vê a lista, **Then** o app aparece como "só variáveis" ou "sem cobertura" com o motivo.
+2. **Given** um app publicado por fora do Averitor, **When** o administrador vê a lista, **Then** esse app não aparece como protegido por esta funcionalidade.
+
+---
+
+### Edge Cases
+
+- Volume em uso durante a cópia (arquivos mudando, bancos SQLite abertos): o backup deve ser consistente o suficiente para restaurar; o que a cópia garante e quando o app é pausado precisa ser explícito (ver Assumptions).
+- Servidor do destino de publicação fora do ar ou inacessível no horário do backup: falha registrada, alerta, nova tentativa no próximo ciclo; nenhum backup parcial é apresentado como bom.
+- Volume muito grande (acima do limite razoável de espaço/tempo): o backup deve avisar o tamanho, respeitar o limite configurado e não travar o servidor nem derrubar o app.
+- Variáveis que contêm valores multilinha, vazios ou caracteres especiais: restauradas exatamente como estavam.
+- Variável existente no destino mas ausente no backup (ou o contrário) na restauração: o comportamento é explícito (variáveis do backup prevalecem; as que não estavam no backup são removidas ou mantidas conforme a confirmação da pessoa).
+- App apagado do Averitor: backups externos já feitos não são apagados (mesma regra dos backups de apps existentes).
+- Dois backups do mesmo app ao mesmo tempo (agendado e manual): apenas um executa por vez.
+- Destino de armazenamento (Drive/S3) indisponível: o backup local é mantido e o envio externo é reportado como falho, como nos backups atuais.
+- Restauração para um app com volumes diferentes dos do backup (volume adicionado ou removido depois): o sistema informa as diferenças antes de confirmar.
+- Backup contém segredos: apenas quem tem permissão de administrador pode baixar, listar o conteúdo ou restaurar.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: O sistema MUST permitir backup dos **volumes persistentes** e das **variáveis de ambiente** de todo app cuja publicação é gerenciada pelo Averitor.
+- **FR-002**: O sistema MUST fazer o backup automaticamente, segundo o agendamento e a retenção já usados nos backups de apps, sem ação manual da pessoa.
+- **FR-003**: O sistema MUST permitir disparar um backup manual de um app publicado a qualquer momento.
+- **FR-004**: O sistema MUST copiar e restaurar os volumes persistentes de apps cujo destino de publicação está no **mesmo servidor** do Averitor, sem exigir que a pessoa libere acesso manual a pastas. Para destino em **outro servidor**, o sistema MUST proteger as variáveis e MUST sinalizar que os volumes não são cobertos nesta versão (acesso a volumes remotos fica para uma versão futura).
+- **FR-005**: O sistema MUST gravar o backup nos mesmos destinos dos demais backups (Averitor Padrão, Google Drive, S3/B2/R2), respeitando a escolha de armazenamento (local, externo ou ambos) já configurada.
+- **FR-006**: O sistema MUST proteger o conteúdo do backup que inclui variáveis (especialmente as secretas) de modo que ele não fique legível em texto claro no destino, e MUST permitir restaurar com a chave já usada pelo Averitor para proteger seus próprios backups.
+- **FR-007**: O sistema MUST permitir **restaurar** um backup escolhido: devolver o conteúdo dos volumes persistentes e as variáveis do app no destino de publicação, e reiniciar o app.
+- **FR-008**: O sistema MUST exigir confirmação explícita antes de restaurar e MUST guardar uma cópia do estado atual antes de sobrescrever, permitindo desfazer.
+- **FR-009**: O sistema MUST permitir restaurar em um destino de publicação recriado (app apagado e publicado de novo) a partir de um backup existente.
+- **FR-010**: O sistema MUST registrar cada backup e cada restauração com data, app, tamanho, destino, situação (concluído, falhou, em andamento) e motivo da falha.
+- **FR-011**: O sistema MUST alertar o administrador quando um backup ou restauração falhar, sem interromper os backups dos demais apps, e MUST manter o último backup bom disponível.
+- **FR-012**: O sistema MUST exibir, na área de backups existente, a situação dos apps publicados (último backup, último erro, destino, cobertura) e permitir ligar ou desligar o backup por app.
+- **FR-013**: O sistema MUST indicar claramente os apps **sem cobertura** (volumes inacessíveis, destino em outro servidor, publicado fora do Averitor) e o motivo, em vez de exibir um backup aparentemente saudável.
+- **FR-014**: O sistema MUST executar no máximo um backup ou restauração por app por vez e limitar a carga simultânea, para não degradar o Averitor nem os apps em produção.
+- **FR-015**: O sistema MUST aplicar a retenção configurada, apagando apenas backups antigos de apps publicados e nunca o último backup bom.
+- **FR-016**: O sistema MUST restringir listar, baixar e restaurar esses backups a quem administra o app/tenant, e MUST isolar os backups por tenant na instalação multi-tenant (mesma segregação dos backups de apps existentes).
+- **FR-017**: O sistema MUST manter os backups de apps publicados existentes quando o app é apagado do Averitor (o destino externo não é limpo automaticamente).
+- **FR-018**: O sistema MUST verificar a integridade do backup ao concluir (conferência do conteúdo gravado) e registrar o resultado.
+- **FR-019**: Esta funcionalidade MUST ser aditiva: em instalações sem apps publicados ou sem destino de publicação, nada muda, e os backups de apps e do Averitor existentes continuam como estão.
+- **FR-020**: Todo texto novo visível ao usuário MUST seguir o sistema de idiomas do produto (pt-BR padrão).
+
+### Key Entities
+
+- **Backup de app publicado**: cópia de um app publicado num momento; contém o conteúdo dos volumes persistentes e as variáveis; atributos: app, data, tamanho, destino(s), situação, resultado da verificação, origem (agendado, manual, antes de restaurar).
+- **Volume persistente**: área de dados do app em produção, mantida no servidor do destino de publicação; pertence a um app; pode ser vazio, não existir ou ser inacessível.
+- **Variável do app publicado**: par nome/valor configurado no destino de publicação; pode ser secreta; faz parte do backup e é restaurada com ele.
+- **Destino de publicação**: onde o app publicado roda (hoje o Coolify), no mesmo servidor do Averitor ou em outro; define por onde os volumes são acessados.
+- **Configuração de backup do app publicado**: se o backup está ligado para o app e a cobertura atual (completa, só variáveis, sem cobertura, com o motivo).
+- **Restauração**: operação que devolve volumes e variáveis de um backup a um app publicado; registra a cópia de segurança do estado anterior.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Em um app publicado de teste com volumes e variáveis, 100% dos arquivos do volume e 100% das variáveis (inclusive secretas, multilinha e vazias) são restaurados idênticos aos do momento do backup.
+- **SC-002**: O administrador consegue restaurar um app publicado a partir de um backup em até 5 minutos de interação (excluindo o tempo de cópia de dados), usando só a interface do Averitor.
+- **SC-003**: Nenhum valor secreto das variáveis é legível em texto claro em qualquer destino (pasta, Drive, S3) em 100% dos backups verificados.
+- **SC-004**: Em 100% dos apps com publicação gerenciada pelo Averitor, a tela de backups mostra a situação correta (protegido, só variáveis ou sem cobertura com motivo) — nenhum app aparece protegido sem backup bom recente.
+- **SC-005**: Em até 15 minutos após uma falha de backup, o administrador é alertado com o motivo, e os backups dos demais apps seguem normalmente.
+- **SC-006**: A execução do backup não derruba o app em produção e não aumenta de forma perceptível seu tempo de resposta durante a cópia (app sem interrupção em 95% dos backups, salvo pausa configurada explicitamente).
+- **SC-007**: Para destino no mesmo servidor, a cobertura de volumes funciona sem nenhum passo manual de liberação de pastas; para destino em outro servidor, 100% dos casos aparecem como "só variáveis" com o motivo, nunca como protegidos por completo.
+
+## Assumptions
+
+- A funcionalidade vale apenas para apps com publicação gerenciada pelo Averitor; hoje o único destino de publicação é o Coolify, mas a funcionalidade deve ser pensada para outros destinos no futuro.
+- Os destinos de armazenamento, o agendamento, a retenção, os alertas e a segregação por tenant são os já existentes dos backups de apps; esta funcionalidade os reaproveita em vez de criar novos.
+- O backup é feito com o app em execução (cópia consistente de falhas, sem derrubar o app); apps com banco de dados que exige consistência estrita poderão, em evolução futura, escolher uma pausa curta durante a cópia. Se a consistência de bancos de arquivo (como SQLite) for crítica, será tratada na fase de planejamento.
+- A chave de proteção dos backups é a mesma já usada para os backups do próprio Averitor; guardá-la fora do servidor continua sendo responsabilidade da empresa.
+- Backups de **imagem** do app não fazem parte do escopo: a imagem é reconstruída a partir do Git na publicação; só o que não está no Git (dados e variáveis) é copiado.
+- Bancos de dados gerenciados como serviço próprio do destino de publicação (por exemplo, um PostgreSQL criado no Coolify) estão fora do escopo desta versão; o escopo são volumes persistentes de apps e suas variáveis.
+- Não há migração de backups antigos; a funcionalidade começa a proteger a partir da ativação.
+- Decisão (2026-11-04): volumes de destino em outro servidor ficam **fora do escopo** desta versão; o mecanismo de acesso (agente no servidor do Coolify ou SSH) será definido numa spec futura. Nesta versão a pasta dos volumes do Coolify no mesmo servidor é acessada pelo Averitor sem passos manuais da pessoa (a forma exata é decisão do planejamento).
