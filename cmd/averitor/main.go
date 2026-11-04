@@ -298,7 +298,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	appsAPI.DisplayState = wsSvc.DisplayState
 	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx, Remotes: &offsite.Resolver{Conns: connSvc}}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
-	instanceAPI, instanceSvc := buildInstanceBackup(ctx, rt, cfg, log, multi, settingsSvc, connSvc, alertSvc, auditRec)
+	instanceAPI, instanceSvc, standardBackup := buildInstanceBackup(ctx, rt, cfg, log, multi, settingsSvc, connSvc, alertSvc, auditRec)
+	backupSvc.Default = standardBackup // no multi-tenant, o Averitor Padrão é o destino escolhido na central
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {

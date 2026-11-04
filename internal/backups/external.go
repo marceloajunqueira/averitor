@@ -18,12 +18,21 @@ type Remotes interface {
 	Name(ctx context.Context, orgID, connID string) string
 }
 
-// destination é onde os backups da organização ficam: o servidor e, conforme as configurações, o destino externo.
+// DefaultDestination é o "Averitor Padrão" definido pela central: onde vai o backup de quem escolhe o Padrão. Sem ele (standalone), o
+// Padrão é a pasta de backups do servidor.
+type DefaultDestination interface {
+	// Store devolve o destino externo do Padrão para a organização e o nome para mostrar; store nil = a pasta do servidor.
+	Store(ctx context.Context, orgID string) (store offsite.Store, name string, err error)
+}
+
+// destination é onde os backups da organização ficam: o Padrão (pasta do servidor ou destino externo da central) e/ou a integração própria.
 type destination struct {
+	// storage é onde os arquivos vão de fato: local (só a pasta do servidor), external (só destinos externos) ou both.
 	storage string
-	connID  string
-	store   offsite.Store // nil quando só no servidor
-	err     error         // por que o destino externo não pôde ser montado
+	connID  string        // integração própria escolhida nas configurações
+	name    string        // nomes dos destinos externos, para a tela
+	store   offsite.Store // todos os destinos externos juntos; nil quando só no servidor ou quando algum não pôde ser montado (err)
+	err     error         // por que um destino externo não pôde ser montado
 }
 
 // external diz se há destino externo configurado (mesmo que ele não tenha podido ser montado).
@@ -32,7 +41,7 @@ func (d *destination) external() bool { return d.storage != settings.StorageLoca
 // keepsLocal diz se os backups novos continuam no servidor.
 func (d *destination) keepsLocal() bool { return d.storage != settings.StorageExternal }
 
-// destination lê as configurações e monta o destino; erro ao montar o externo vai em destination.err.
+// destination lê as configurações e monta o destino; erro ao montar um destino externo vai em destination.err.
 func (s *Service) destination(ctx context.Context, orgID string) (*destination, error) {
 	d := &destination{storage: settings.StorageLocal}
 	if s.Settings == nil {
@@ -42,11 +51,48 @@ func (s *Service) destination(ctx context.Context, orgID string) (*destination, 
 	if err != nil {
 		return nil, err
 	}
-	if s.Remotes == nil || st.BackupStorage == settings.StorageLocal || st.BackupStorage == "" || st.BackupConnectionID == "" {
-		return d, nil
+	own := s.Remotes != nil && st.BackupConnectionID != "" && (st.BackupStorage == settings.StorageExternal || st.BackupStorage == settings.StorageBoth)
+	// sem a integração própria (ou sem integrações), o Padrão vale sozinho
+	padrao := !own || st.BackupStorage == settings.StorageBoth
+	var stores []offsite.Named
+	var errs []error
+	add := func(name string, store offsite.Store, err error) {
+		if err != nil {
+			errs = append(errs, err)
+			return
+		}
+		stores = append(stores, offsite.Named{Name: name, Store: store})
 	}
-	d.storage, d.connID = st.BackupStorage, st.BackupConnectionID
-	d.store, d.err = s.Remotes.Store(ctx, orgID, st.BackupConnectionID)
+	standardExternal := false
+	if padrao && s.Default != nil {
+		store, name, err := s.Default.Store(ctx, orgID)
+		if err != nil || store != nil {
+			standardExternal = true
+			add(name, store, err)
+		}
+	}
+	if own {
+		d.connID = st.BackupConnectionID
+		store, err := s.Remotes.Store(ctx, orgID, d.connID)
+		add(s.Remotes.Name(ctx, orgID, d.connID), store, err)
+	}
+	keepsLocal := padrao && !standardExternal
+	switch {
+	case !own && !standardExternal:
+		return d, nil
+	case keepsLocal:
+		d.storage = settings.StorageBoth
+	default:
+		d.storage = settings.StorageExternal
+	}
+	names := make([]string, len(stores))
+	for i, n := range stores {
+		names[i] = n.Name
+	}
+	d.name = offsite.JoinNames(names...)
+	if d.err = errors.Join(errs...); d.err == nil {
+		d.store = offsite.Fan(stores)
+	}
 	return d, nil
 }
 
@@ -177,7 +223,7 @@ func (s *Service) Overview(ctx context.Context, orgID string) (*Overview, error)
 	out := &Overview{Storage: dest.storage, ConnectionID: dest.connID, Apps: make([]AppSummary, len(list))}
 	var byApp map[string][]offsite.Object
 	if dest.external() {
-		out.ExternalName = s.Remotes.Name(ctx, orgID, dest.connID)
+		out.ExternalName = dest.name
 		if dest.store == nil {
 			out.ExternalError = true
 		} else if all, err := dest.store.List(ctx, ""); err != nil {

@@ -69,6 +69,7 @@ func (a *InstanceBackupAPI) MountCentral(mux *http.ServeMux, guard func(http.Han
 	h := func(f http.HandlerFunc) http.Handler { return guard(f) }
 	mux.Handle("GET /api/v1/central/backup", h(a.centralGet))
 	mux.Handle("PUT /api/v1/central/backup/settings", h(a.centralPut))
+	mux.Handle("PUT /api/v1/central/backup/default", h(a.centralPutDefault))
 	mux.Handle("POST /api/v1/central/backup/run", h(a.centralRun))
 	mux.Handle("GET /api/v1/central/backup/connections", h(a.connList))
 	mux.Handle("POST /api/v1/central/backup/connections", h(a.connCreate))
@@ -93,11 +94,18 @@ func (a *InstanceBackupAPI) record(r *http.Request, action, target string, detai
 
 type centralBackupView struct {
 	Settings instancebackup.PlatformSettings `json:"settings"`
-	Listing  *instancebackup.Listing         `json:"listing"`
+	// Default é o Averitor Padrão: a integração que recebe o backup de quem escolhe o Padrão (vazio = pasta do servidor).
+	Default instancebackup.DefaultSettings `json:"default"`
+	Listing *instancebackup.Listing        `json:"listing"`
 }
 
 func (a *InstanceBackupAPI) centralGet(w http.ResponseWriter, r *http.Request) {
 	st, err := a.PlatformSettings.Get(r.Context())
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	def, err := a.PlatformSettings.GetDefault(r.Context())
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -107,7 +115,7 @@ func (a *InstanceBackupAPI) centralGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	apierr.WriteJSON(w, http.StatusOK, centralBackupView{Settings: st, Listing: l})
+	apierr.WriteJSON(w, http.StatusOK, centralBackupView{Settings: st, Default: def, Listing: l})
 }
 
 func (a *InstanceBackupAPI) centralPut(w http.ResponseWriter, r *http.Request) {
@@ -129,6 +137,27 @@ func (a *InstanceBackupAPI) centralPut(w http.ResponseWriter, r *http.Request) {
 	}
 	a.record(r, "instance_backup.settings", "backup", map[string]any{"storage": saved.BackupStorage, "retentionDays": saved.BackupRetentionDays, "hour": saved.BackupHour})
 	apierr.WriteJSON(w, http.StatusOK, saved)
+}
+
+// centralPutDefault escolhe onde vai o Averitor Padrão: a pasta do servidor (connectionId vazio) ou uma integração de backup da central.
+func (a *InstanceBackupAPI) centralPutDefault(w http.ResponseWriter, r *http.Request) {
+	var in instancebackup.DefaultSettings
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.ConnectionID != "" {
+		c, err := a.Conns.Get(r.Context(), instancebackup.PlatformOrg, in.ConnectionID)
+		if err != nil || c.Kind != connections.KindBackup {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsInvalid, map[string]any{"field": "connectionId"}))
+			return
+		}
+	}
+	if err := a.PlatformSettings.SaveDefault(r.Context(), in); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.record(r, "instance_backup.default", "backup", map[string]any{"connectionId": in.ConnectionID})
+	apierr.WriteJSON(w, http.StatusOK, in)
 }
 
 func (a *InstanceBackupAPI) centralRun(w http.ResponseWriter, r *http.Request) {
@@ -179,7 +208,11 @@ func (a *InstanceBackupAPI) connUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (a *InstanceBackupAPI) inUse(ctx context.Context, id string) bool {
 	st, err := a.PlatformSettings.Get(ctx)
-	return err == nil && st.BackupConnectionID == id && st.BackupStorage != settings.StorageLocal
+	if err == nil && st.BackupConnectionID == id && st.BackupStorage != settings.StorageLocal {
+		return true
+	}
+	def, err := a.PlatformSettings.GetDefault(ctx)
+	return err == nil && def.ConnectionID == id
 }
 
 func (a *InstanceBackupAPI) connDelete(w http.ResponseWriter, r *http.Request) {

@@ -59,6 +59,7 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
 
 **Servidor por tenant, cota e Operação da central (spec 006, multi-tenant)**
 18. **Backup do próprio Averitor**: cópia diária e sob demanda da configuração (platform.db e bancos dos tenants), cifrada (AES-256-GCM, chave derivada da `SECRET_KEY`), sem os arquivos dos apps. No standalone segue o destino e a retenção dos backups dos apps; no multi-tenant a central tem configuração e integrações de backup próprias (menu **Backup**). Restauração offline pelo comando `averitor restore`, que valida o manifesto e não apaga dados existentes. Falha gera alerta.
+19. **Averitor Padrão**: o antigo "backup local" passa a ser o destino padrão. No standalone é a pasta de backups do servidor; no multi-tenant a central escolhe se é a pasta do servidor ou uma integração de backup da central (Drive/S3), valendo para os tenants que não configuraram nada, para os que escolhem o Padrão e para o backup da própria central. O tenant pode combinar Padrão e integração própria (grava nos dois). No destino externo da central cada tenant tem subpasta/prefixo próprio.
 
 - O servidor de ambientes é escolhido **por tenant** (na criação) e o tenant inteiro pode ser movido (dados e backups, uma movimentação
   por vez em toda a central, com fila; ambientes ficam desligados depois; cópia antiga só some com confirmação).

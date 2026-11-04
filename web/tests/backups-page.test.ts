@@ -141,7 +141,7 @@ describe('página central de backups', () => {
     const el = document.createElement('backups-page');
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('estoque'));
-    expect(el.shadowRoot!.textContent).toContain('Destino dos backups: No servidor e no backup externo (Drive da empresa).');
+    expect(el.shadowRoot!.textContent).toContain('Destino dos backups: No Averitor Padrão e no backup externo (Drive da empresa).');
     expect(el.shadowRoot!.querySelector('md-outlined-select')).toBeNull();
     const change = [...el.shadowRoot!.querySelectorAll('md-text-button')].find((b) => b.textContent?.includes('Alterar em Configurações')) as HTMLElement;
     change.click();

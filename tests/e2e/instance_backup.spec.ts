@@ -44,8 +44,15 @@ test('Central: menu Backup salva a configuração própria e faz o backup agora'
   const drive = { id: 'd1', kind: 'backup', provider: 's3', name: 'B2 da central', config: { bucket: 'bkt', endpoint: 'https://s3.exemplo.com' }, credentialsSet: true };
   const puts: Record<string, unknown>[] = [];
   let runs = 0;
+  const defaults: Record<string, unknown>[] = [];
+  let standard = { connectionId: '' };
   let settings = { backupRetentionDays: 7, backupHour: 3, backupStorage: 'local', backupConnectionId: '' };
-  await page.route('**/api/v1/central/backup', (r) => r.fulfill({ json: { settings, listing: listing() } }));
+  await page.route('**/api/v1/central/backup', (r) => r.fulfill({ json: { settings, default: standard, listing: listing() } }));
+  await page.route('**/api/v1/central/backup/default', (r) => {
+    standard = r.request().postDataJSON() as typeof standard;
+    defaults.push(standard);
+    return r.fulfill({ json: standard });
+  });
   await page.route('**/api/v1/central/backup/connections', (r) => r.fulfill({ json: [drive] }));
   await page.route('**/api/v1/central/backup/settings', (r) => {
     settings = r.request().postDataJSON() as typeof settings;
@@ -60,11 +67,19 @@ test('Central: menu Backup salva a configuração própria e faz o backup agora'
   await page.getByRole('navigation', { name: 'Seções da central' }).getByRole('link', { name: 'Backup' }).click();
   await expect(page).toHaveURL(/#\/backup$/);
   await expect(page.getByRole('heading', { name: 'Backup do Averitor', level: 1 })).toBeVisible();
-  await expect(page.getByText('B2 da central')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'B2 da central' })).toBeVisible();
+
+  // Averitor Padrão: pasta do servidor por padrão; escolhe a integração do Drive/S3 da central
+  await expect(page.getByRole('heading', { name: 'Averitor Padrão', level: 2 })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Onde guardar o Averitor Padrão' }).click();
+  await page.getByRole('option', { name: 'B2 da central' }).click();
+  await page.getByRole('button', { name: 'Salvar' }).first().click();
+  await expect(page.getByText('Salvo').first()).toBeVisible();
+  expect(defaults[0]).toEqual({ connectionId: 'd1' });
 
   await page.getByRole('checkbox', { name: 'Backup externo' }).check();
-  await page.getByRole('button', { name: 'Salvar' }).first().click();
-  await expect(page.getByText('Salvo')).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar' }).nth(1).click();
+  await expect(page.getByText('Salvo')).toHaveCount(2);
   expect(puts[0]).toMatchObject({ backupStorage: 'both', backupConnectionId: 'd1', backupRetentionDays: 7 });
 
   page.once('dialog', (d) => void d.accept());

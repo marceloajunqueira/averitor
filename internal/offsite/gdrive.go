@@ -31,6 +31,7 @@ const (
 	folderMIME     = "application/vnd.google-apps.folder"
 	propApp        = "averitorApp"
 	propName       = "averitorName"
+	propScope      = "averitorScope"
 	nameSep        = "--"
 )
 
@@ -60,6 +61,11 @@ type Drive struct {
 	expires time.Time
 	rootID  string
 	folders map[string]string // appID -> pasta do app
+
+	// base e scope fazem deste Drive uma subpasta do base (Scope): usa o token do base e guarda tudo na pasta do escopo.
+	base       *Drive
+	scope      string
+	scopeLabel string
 }
 
 // NewDrive lê as credenciais (JSON) e devolve o destino; folderID é opcional.
@@ -129,6 +135,9 @@ func (d *Drive) assertion(now time.Time) (string, error) {
 
 // accessToken devolve um token válido, renovando-o perto do vencimento.
 func (d *Drive) accessToken(ctx context.Context) (string, error) {
+	if d.base != nil {
+		return d.base.accessToken(ctx)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := d.Now()
@@ -326,6 +335,16 @@ func (d *Drive) root(ctx context.Context) (string, error) {
 	if cached != "" {
 		return cached, nil
 	}
+	if d.base != nil {
+		id, err := d.scopeRoot(ctx)
+		if err != nil {
+			return "", err
+		}
+		d.mu.Lock()
+		d.rootID = id
+		d.mu.Unlock()
+		return id, nil
+	}
 	id := d.FolderID
 	if id != "" {
 		var f driveFile
@@ -354,6 +373,30 @@ func (d *Drive) root(ctx context.Context) (string, error) {
 	d.rootID = id
 	d.mu.Unlock()
 	return id, nil
+}
+
+// scopeRoot acha (ou cria) a pasta do escopo dentro da raiz do Drive base; achada pela chave, então renomear o rótulo não duplica.
+func (d *Drive) scopeRoot(ctx context.Context) (string, error) {
+	parent, err := d.base.root(ctx)
+	if err != nil {
+		return "", err
+	}
+	found, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false and appProperties has { key='%s' and value='%s' }", esc(parent), folderMIME, propScope, esc(d.scope)))
+	if err != nil {
+		return "", err
+	}
+	if len(found) > 0 {
+		return found[0].ID, nil
+	}
+	return d.createFolder(ctx, firstNonEmpty(d.scopeLabel, d.scope), parent, map[string]string{propScope: d.scope})
+}
+
+// Scope devolve um destino que guarda tudo numa subpasta própria (um tenant, por exemplo), com o mesmo acesso.
+func (d *Drive) Scope(key, label string) Store {
+	return &Drive{
+		creds: d.creds, FolderID: d.FolderID, HC: d.HC, TokenURL: d.TokenURL, APIBase: d.APIBase, UploadBase: d.UploadBase, Now: d.Now,
+		base: d, scope: key, scopeLabel: label,
+	}
 }
 
 func (d *Drive) createFolder(ctx context.Context, name, parent string, props map[string]string) (string, error) {

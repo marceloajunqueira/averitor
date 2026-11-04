@@ -53,7 +53,7 @@ test('Configurações → Backups: escolher onde guardar com caixas de seleção
   await page.route('**/api/v1/connections', (r) => r.fulfill({ json: [drive] }));
 
   await page.goto('/admin/settings?tab=backups');
-  const server = page.getByRole('checkbox', { name: /Servidor/ });
+  const server = page.getByRole('checkbox', { name: /Averitor Padrão/ });
   const external = page.getByRole('checkbox', { name: /Backup externo \(integração\)/ });
   await expect(server).toBeChecked();
   await expect(external).not.toBeChecked();
@@ -94,7 +94,7 @@ test('a página Backups mostra o tamanho no externo e o destino atual, sem sele�
     }),
   );
   await page.goto('/admin/backups');
-  await expect(page.getByText('Destino dos backups: No servidor e no backup externo (Drive da empresa).')).toBeVisible();
+  await expect(page.getByText('Destino dos backups: No Averitor Padrão e no backup externo (Drive da empresa).')).toBeVisible();
   await expect(page.locator('md-outlined-select')).toHaveCount(0);
   await expect(page.locator('.stat .label', { hasText: 'No backup externo' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'No externo' })).toBeVisible();
@@ -130,7 +130,7 @@ test('Configurações tem abas; Backups leva ao destino', async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /Servidor/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /Averitor Padrão/ })).toBeChecked();
   await page.getByRole('button', { name: 'Ver os backups' }).click();
   await expect(page).toHaveURL(/\/admin\/backups$/);
 });

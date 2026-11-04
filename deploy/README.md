@@ -411,6 +411,14 @@ existe no externo baixa o arquivo antes de desligar o ambiente. Retenção e exc
 Se o envio falhar, o backup do servidor é mantido e o admin recebe o alerta de backup falhou. Excluir um app apaga os backups do servidor, **não** os do
 externo (apague-os no Drive se quiser). Sem integração cadastrada, tudo continua só no servidor.
 
+### Averitor Padrão (destino padrão dos backups)
+
+Em **Configurações → Backups**, a caixa **Averitor Padrão** é o destino padrão (antes "Servidor"); a outra é a integração própria (Google Drive/S3), e dá para marcar as duas.
+
+- **Standalone:** o Padrão é a pasta de backups do servidor (`/data/backups`).
+- **Multi-tenant:** a central define o Padrão no menu **Backup → Averitor Padrão**: a pasta do servidor ou uma **integração de backup da central** (Drive/S3). Com integração, quem não configurou nada (ou escolheu o Padrão) tem os backups enviados direto a ela e **nada fica no disco do servidor**; no Drive/S3 cada tenant ganha uma subpasta/prefixo próprio (chave = id do tenant; no Drive a pasta leva o nome do tenant). Se o tenant marcar também a integração própria, o mesmo arquivo vai aos dois destinos. Trocar o Padrão vale para os backups novos; os existentes não são movidos (os que estão na pasta do servidor seguem até a retenção apagar).
+- O backup do próprio Averitor (abaixo) também usa o Padrão quando a central marca **Averitor Padrão**.
+
 ### Backup do próprio Averitor (instalação)
 
 Além dos apps, o Averitor guarda a **sua própria configuração**: `platform.db` (multi-tenant) e o banco de cada tenant (`tenants/{id}/tenant.db`; no standalone, só o do tenant único). Uma vez por dia (job `backup-averitor`, mesma hora da retenção dos apps) e sob demanda ele gera `/data/instance-backups/averitor-AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz.enc`: cópias consistentes dos bancos (`VACUUM INTO`, sem parar o serviço) num `tar.gz` com manifesto (tamanho e SHA-256 de cada arquivo), **cifrado** com AES-256-GCM (chave derivada da `SECRET_KEY`). Os arquivos dos apps (`workspaces/`) não entram, pois já têm o backup próprio.

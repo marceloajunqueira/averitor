@@ -217,6 +217,13 @@ func (s *S3) key(appID, name string) (string, error) {
 	return s.Prefix + appID + "/" + name, nil
 }
 
+// Scope devolve um destino que guarda tudo sob {prefixo}/{chave}/ (um tenant, por exemplo), com o mesmo acesso.
+func (s *S3) Scope(key, _ string) Store {
+	c := *s
+	c.Prefix = s.Prefix + key + "/"
+	return &c
+}
+
 // Test envia e apaga um arquivo minúsculo: confere endereço, bucket, chaves e permissão de gravar.
 func (s *S3) Test(ctx context.Context) error {
 	probe := s.Prefix + s3ProbeName

@@ -49,6 +49,12 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 - O arquivo é cifrado. **Guarde a `SECRET_KEY` num cofre fora do servidor**: sem ela não há como restaurar. Para restaurar, com o serviço parado: `averitor restore <arquivo> --data-dir /data` (veja `deploy/README.md`).
 - Se um backup falhar, aparece um alerta e o motivo na própria tela; o último backup bom é mantido.
 
+## Averitor Padrão
+
+- A caixa que antes se chamava **Servidor** agora é **Averitor Padrão**: o destino padrão dos backups. No standalone, é a pasta de backups do servidor.
+- No multi-tenant, quem administra a central escolhe no menu **Backup → Averitor Padrão** se o Padrão é a pasta do servidor ou uma integração de backup (Google Drive ou S3). Quem escolheu o Padrão não precisa fazer mais nada: os backups vão ao destino definido pela central, separados por tenant. Também é possível marcar a integração própria do tenant, para gravar nos dois.
+- Trocar o Padrão vale para os próximos backups; os que já existem ficam onde estão.
+
 ## Variáveis do teste e reinício do app
 
 - O botão **Variáveis** grava o `.env` do app. O app só lê as variáveis quando **inicia**: por isso, se ele estiver

@@ -228,6 +228,8 @@ export interface CentralBackupSettings {
 
 export interface CentralBackup {
   settings: CentralBackupSettings;
+  /** Averitor Padrão: integração que recebe os backups de quem escolhe o Padrão (vazio = pasta do servidor). */
+  default: { connectionId: string };
   listing: InstanceBackupListing;
 }
 

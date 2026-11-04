@@ -92,6 +92,8 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
 
 > **Backup do próprio Averitor:** usa o mesmo mecanismo das integrações de backup abaixo (pasta/prefixo `averitor-instance`). No standalone reaproveita a integração escolhida em Configurações → Backups; no multi-tenant a central cadastra as dela no menu **Backup** (guardadas em `platform.db`, cifradas com a chave da plataforma). Para o Google (login), o URI de redirecionamento da central é `<endereço da central>/api/v1/central/backup/google-callback`. Os arquivos enviados já vão cifrados.
 
+> **Averitor Padrão (multi-tenant):** a integração escolhida em Backup → Averitor Padrão da central recebe também os backups dos apps de todos os tenants que usam o Padrão. Cada tenant fica numa subpasta (Drive, com o nome do tenant) ou prefixo (S3, `<prefixo>/<id do tenant>/<app>/`). O tenant não vê nem altera essa integração. Falha ao montar o destino padrão faz o backup falhar com alerta, sem gravar na metade.
+
 ## S3 e compatíveis (backup externo)
 
 Guarda os backups em `{pasta}/{idDoApp}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` de um bucket. Usa chaves fixas (sem login, sem expirar) e funciona com qualquer

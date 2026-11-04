@@ -125,6 +125,23 @@ func TestCentralBackupHasItsOwnSettingsIntegrationsAndRun(t *testing.T) {
 	if code, m := e.call("DELETE", "/api/v1/central/backup/connections/"+id, ""); code != 409 || !strings.Contains(toJSON(m), "connection.backup_in_use") {
 		t.Fatalf("apagar em uso = %d %v", code, m)
 	}
+	// Averitor Padrão: só aceita integração de backup da central; em uso, a conexão não pode ser excluída
+	if code, m := e.call("PUT", "/api/v1/central/backup/default", `{"connectionId":"nao-existe"}`); code != 400 || !strings.Contains(toJSON(m), "settings.invalid") {
+		t.Fatalf("padrão inexistente = %d %v", code, m)
+	}
+	if code, m := e.call("PUT", "/api/v1/central/backup/default", `{"connectionId":"`+id+`"}`); code != 200 || m["connectionId"] != id {
+		t.Fatalf("definir padrão = %d %v", code, m)
+	}
+	if _, m := e.call("GET", "/api/v1/central/backup", ""); m["default"].(map[string]any)["connectionId"] != id {
+		t.Fatalf("o GET devolve o padrão: %v", m)
+	}
+	if code, m := e.call("DELETE", "/api/v1/central/backup/connections/"+id, ""); code != 409 || !strings.Contains(toJSON(m), "connection.backup_in_use") {
+		t.Fatalf("apagar o padrão = %d %v", code, m)
+	}
+	if code, _ := e.call("PUT", "/api/v1/central/backup/default", `{"connectionId":""}`); code != 200 {
+		t.Fatalf("voltar à pasta do servidor = %d", code)
+	}
+
 	if code, _ := e.call("PUT", "/api/v1/central/backup/settings", `{"backupRetentionDays":14,"backupHour":5,"backupStorage":"local","backupConnectionId":"`+id+`"}`); code != 200 {
 		t.Fatalf("voltar ao local = %d", code)
 	}

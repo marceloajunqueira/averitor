@@ -16,7 +16,64 @@ import (
 // PlatformOrg é o "org" das conexões de backup da central (tabela connections do platform.db).
 const PlatformOrg = "platform"
 
-const settingsKey = "instance_backup"
+const (
+	settingsKey = "instance_backup"
+	defaultKey  = "default_backup"
+)
+
+// DefaultSettings é o Averitor Padrão da central: a integração de backup que recebe o backup de quem escolhe o Padrão (os tenants
+// e a própria central). Vazio = a pasta de backups do servidor.
+type DefaultSettings struct {
+	ConnectionID string `json:"connectionId"`
+}
+
+// GetDefault devolve o destino do Averitor Padrão (vazio quando nunca foi escolhido).
+func (s *PlatformStore) GetDefault(ctx context.Context) (DefaultSettings, error) {
+	var out DefaultSettings
+	var raw string
+	err := s.DB.Read.QueryRowContext(ctx, `SELECT value FROM platform_settings WHERE key = ?`, defaultKey).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	}
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return DefaultSettings{}, fmt.Errorf("destino do Averitor Padrão inválido: %w", err)
+	}
+	return out, nil
+}
+
+// SaveDefault grava o destino do Averitor Padrão; quem chama confere que a conexão existe.
+func (s *PlatformStore) SaveDefault(ctx context.Context, in DefaultSettings) error {
+	raw, _ := json.Marshal(in)
+	_, err := s.DB.Write.ExecContext(ctx,
+		`INSERT INTO platform_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, defaultKey, string(raw))
+	return err
+}
+
+// TenantStandard é o Averitor Padrão visto por um tenant (backups.DefaultDestination): o destino externo da central com uma subpasta
+// só do tenant, ou nenhum destino (a pasta do servidor) quando a central não escolheu integração.
+type TenantStandard struct {
+	Settings *PlatformStore
+	Remotes  Remotes
+	Plat     *db.DB
+}
+
+// Store devolve o destino do tenant orgID (o id da organização é o id do tenant).
+func (t *TenantStandard) Store(ctx context.Context, orgID string) (offsite.Store, string, error) {
+	def, err := t.Settings.GetDefault(ctx)
+	if err != nil || def.ConnectionID == "" {
+		return nil, "", err
+	}
+	store, err := t.Remotes.Store(ctx, PlatformOrg, def.ConnectionID)
+	if err != nil {
+		return nil, StandardName, err
+	}
+	var name string
+	_ = t.Plat.Read.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, orgID).Scan(&name)
+	return offsite.Scoped(store, orgID, name), StandardName, nil
+}
 
 // PlatformSettings são as configurações do backup do Averitor no multi-tenant, as mesmas que o standalone tem nas configurações dos
 // apps: prazo, hora e onde guardar. Os nomes do JSON são os de settings.Settings.
@@ -93,14 +150,55 @@ type Remotes interface {
 	Name(ctx context.Context, orgID, connID string) string
 }
 
-func build(ctx context.Context, rem Remotes, orgID string, retention, hour int, storage, connID string) *Settings {
-	st := &Settings{RetentionDays: retention, Hour: hour, Storage: storage}
-	if rem == nil || storage == settings.StorageLocal || storage == "" || connID == "" {
-		st.Storage = settings.StorageLocal
-		return st
+// StandardName é como o Averitor Padrão aparece nas telas.
+const StandardName = "Averitor Padrão"
+
+// standard devolve o destino externo do Averitor Padrão (store nil = a pasta do servidor).
+type standard func(ctx context.Context) (offsite.Store, error)
+
+// build monta o destino: o Padrão (pasta do servidor ou destino externo da central) e/ou a integração própria. Storage fica sendo
+// onde os arquivos vão de fato.
+func build(ctx context.Context, rem Remotes, std standard, orgID string, retention, hour int, storage, connID string) *Settings {
+	st := &Settings{RetentionDays: retention, Hour: hour, Storage: settings.StorageLocal}
+	own := rem != nil && connID != "" && (storage == settings.StorageExternal || storage == settings.StorageBoth)
+	padrao := !own || storage == settings.StorageBoth
+	var stores []offsite.Named
+	var errs []error
+	add := func(name string, store offsite.Store, err error) {
+		if err != nil {
+			errs = append(errs, err)
+			return
+		}
+		stores = append(stores, offsite.Named{Name: name, Store: store})
 	}
-	st.ExternalName = rem.Name(ctx, orgID, connID)
-	st.Store, st.StoreErr = rem.Store(ctx, orgID, connID)
+	standardExternal := false
+	if padrao && std != nil {
+		store, err := std(ctx)
+		if err != nil || store != nil {
+			standardExternal = true
+			add(StandardName, store, err)
+		}
+	}
+	if own {
+		store, err := rem.Store(ctx, orgID, connID)
+		add(rem.Name(ctx, orgID, connID), store, err)
+	}
+	switch {
+	case !own && !standardExternal:
+		return st
+	case padrao && !standardExternal:
+		st.Storage = settings.StorageBoth
+	default:
+		st.Storage = settings.StorageExternal
+	}
+	names := make([]string, len(stores))
+	for i, n := range stores {
+		names[i] = n.Name
+	}
+	st.ExternalName = offsite.JoinNames(names...)
+	if st.StoreErr = errors.Join(errs...); st.StoreErr == nil {
+		st.Store = offsite.Fan(stores)
+	}
 	return st
 }
 
@@ -112,7 +210,7 @@ func StandaloneSettings(set *settings.Service, rem Remotes, tenantID string) fun
 		if err != nil {
 			return nil, err
 		}
-		return build(ctx, rem, tenantID, st.BackupRetentionDays, st.BackupHour, st.BackupStorage, st.BackupConnectionID), nil
+		return build(ctx, rem, nil, tenantID, st.BackupRetentionDays, st.BackupHour, st.BackupStorage, st.BackupConnectionID), nil
 	}
 }
 
@@ -123,6 +221,13 @@ func MultiSettings(store *PlatformStore, rem Remotes) func(ctx context.Context) 
 		if err != nil {
 			return nil, err
 		}
-		return build(ctx, rem, PlatformOrg, p.BackupRetentionDays, p.BackupHour, p.BackupStorage, p.BackupConnectionID), nil
+		std := func(ctx context.Context) (offsite.Store, error) {
+			def, err := store.GetDefault(ctx)
+			if err != nil || def.ConnectionID == "" {
+				return nil, err
+			}
+			return rem.Store(ctx, PlatformOrg, def.ConnectionID)
+		}
+		return build(ctx, rem, std, PlatformOrg, p.BackupRetentionDays, p.BackupHour, p.BackupStorage, p.BackupConnectionID), nil
 	}
 }

@@ -121,6 +121,8 @@ type Service struct {
 	Log      *slog.Logger
 	// Remotes (opcional) monta o destino externo da conexão escolhida nas configurações; sem ele, tudo fica no servidor.
 	Remotes Remotes
+	// Default (opcional) é o Averitor Padrão da central; sem ele o Padrão é a pasta de backups do servidor.
+	Default DefaultDestination
 	// Ctx é o contexto do processo: backup e restauração manuais seguem depois que a requisição termina.
 	Ctx context.Context
 	Now func() time.Time
@@ -312,7 +314,7 @@ func (s *Service) List(ctx context.Context, orgID, appID string) (*Listing, erro
 	out.LastError, out.LastErrorAt = s.lastFail(app.ID)
 	var objs []offsite.Object
 	if dest.external() {
-		out.ExternalName = s.Remotes.Name(ctx, orgID, dest.connID)
+		out.ExternalName = dest.name
 		if dest.store == nil {
 			out.ExternalError = true
 		} else if objs, err = dest.store.List(ctx, app.ID); err != nil {

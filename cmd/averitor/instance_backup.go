@@ -8,6 +8,7 @@ import (
 	"github.com/averitor/averitor/internal/alerts"
 	"github.com/averitor/averitor/internal/api"
 	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/backups"
 	"github.com/averitor/averitor/internal/config"
 	"github.com/averitor/averitor/internal/connections"
 	"github.com/averitor/averitor/internal/instancebackup"
@@ -21,7 +22,7 @@ import (
 // buildInstanceBackup monta o backup do próprio Averitor. No standalone ele usa as configurações e a integração de backup dos apps;
 // no multi-tenant, a configuração e as integrações próprias da central (conexões no platform.db, cifradas com a chave da plataforma).
 func buildInstanceBackup(ctx context.Context, rt *platform.Runtime, cfg *config.Config, log *slog.Logger, multi bool,
-	settingsSvc *settings.Service, connSvc *connections.Service, alertSvc *alerts.Service, auditRec *audit.Recorder) (*api.InstanceBackupAPI, *instancebackup.Service) {
+	settingsSvc *settings.Service, connSvc *connections.Service, alertSvc *alerts.Service, auditRec *audit.Recorder) (*api.InstanceBackupAPI, *instancebackup.Service, backups.DefaultDestination) {
 	svc := &instancebackup.Service{
 		DataDir: cfg.DataDir, Mode: "standalone", Plat: rt.Plat, TenantDB: rt.Pool.DBFor, Key: rt.Keyring.PlatformKey(), Ctx: ctx, Log: log,
 	}
@@ -32,7 +33,7 @@ func buildInstanceBackup(ctx context.Context, rt *platform.Runtime, cfg *config.
 			_ = alertSvc.Create(orgctx.With(ctx, rt.TenantID), alerts.Alert{OrgID: rt.TenantID, Kind: alerts.KindBackupFailed, Severity: alerts.SeverityMedium, MessageKey: "alert.instance_backup_failed"})
 		}
 		a.Audit = auditRec
-		return a, svc
+		return a, svc, nil
 	}
 	svc.Mode = "multi-tenant"
 	registry := providers.NewRegistry(nil)
@@ -58,5 +59,5 @@ func buildInstanceBackup(ctx context.Context, rt *platform.Runtime, cfg *config.
 		},
 		CallbackPath: "/api/v1/central/backup/google-callback", ReturnPath: "/",
 	}
-	return a, svc
+	return a, svc, &instancebackup.TenantStandard{Settings: store, Remotes: &offsite.Resolver{Conns: conns}, Plat: rt.Plat}
 }

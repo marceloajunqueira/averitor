@@ -26,6 +26,9 @@ export class CentralBackupPage extends LitElement {
 
   @state() private s: CentralBackupSettings | null = null;
   @state() private drives: Connection[] = [];
+  /** Integração do Averitor Padrão ('' = pasta do servidor). */
+  @state() private standard = '';
+  @state() private standardSaved = false;
   @state() private error = '';
   @state() private saved = false;
 
@@ -36,7 +39,9 @@ export class CentralBackupPage extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this.s = (await get<CentralBackup>(BASE)).settings;
+      const r = await get<CentralBackup>(BASE);
+      this.s = r.settings;
+      this.standard = r.default.connectionId;
     } catch (e) {
       this.error = errorMessage(e);
     }
@@ -55,6 +60,18 @@ export class CentralBackupPage extends LitElement {
       backupStorage: storage,
       backupConnectionId: s.backupConnectionId || this.drives[0]?.id || '',
     });
+  }
+
+  private async saveStandard(): Promise<void> {
+    try {
+      await put(`${BASE}/default`, { connectionId: this.standard });
+      this.error = '';
+      this.standardSaved = true;
+      await this.panel()?.reload();
+    } catch (e) {
+      this.error = errorMessage(e);
+      this.standardSaved = false;
+    }
   }
 
   private async save(): Promise<void> {
@@ -99,6 +116,32 @@ export class CentralBackupPage extends LitElement {
     >`;
   }
 
+  /** O Averitor Padrão: para onde vão os backups de todos que não escolhem outro destino (e da própria central, se escolher o Padrão). */
+  private renderStandard() {
+    return html`<section>
+      <div class="form">
+        <h2>${t('central.backup.default_title')}</h2>
+        <span class="muted">${t('central.backup.default_hint')}</span>
+        ${selectField(
+          t('central.backup.default_where'),
+          this.standard,
+          [
+            ['', t('central.backup.default_server')],
+            ...this.drives.map((c) => [c.id, c.name] as [string, string]),
+          ],
+          (v) => ((this.standard = v), (this.standardSaved = false)),
+        )}
+        <span class="muted">${t('central.backup.default_change_hint')}</span>
+        <div class="toolbar">
+          <md-filled-button @click=${() => void this.saveStandard()}
+            >${t('common.save')}</md-filled-button
+          >
+          ${this.standardSaved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
+        </div>
+      </div>
+    </section>`;
+  }
+
   private renderSettings(s: CentralBackupSettings) {
     const local = s.backupStorage !== 'external';
     const external = s.backupStorage !== 'local' && !!s.backupStorage;
@@ -112,7 +155,7 @@ export class CentralBackupPage extends LitElement {
         </div>
         <span class="muted">${t('settings.backup_retention_hint')}</span>
         <h2>${t('settings.backup_where')}</h2>
-        ${this.check(t('settings.backup_local'), t('settings.backup_local_hint'), local, (v) => this.setDestination(v, external), local && !external)}
+        ${this.check(t('settings.backup_local'), t('central.backup.local_hint'), local, (v) => this.setDestination(v, external), local && !external)}
         ${this.check(t('settings.backup_external'), t('settings.backup_external_hint'), external, (v) => this.setDestination(local, v), external && !local)}
         ${
           external
@@ -142,6 +185,7 @@ export class CentralBackupPage extends LitElement {
       <h1>${t('central.backup.title')}</h1>
       <p class="hint">${t('central.backup.hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      ${s ? this.renderStandard() : nothing}
       ${s ? this.renderSettings(s) : html`<p class="muted">${t('app.loading')}</p>`}
       <section>
         <h2>${t('central.backup.integrations')}</h2>

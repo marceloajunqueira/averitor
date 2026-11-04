@@ -401,3 +401,92 @@ func TestPlatformSettingsValidationAndPersistence(t *testing.T) {
 		t.Fatalf("não gravou: %+v", again)
 	}
 }
+
+type fakeRemotes struct {
+	stores map[string]offsite.Store
+	err    map[string]error
+}
+
+func (f fakeRemotes) Store(_ context.Context, org, id string) (offsite.Store, error) {
+	if org != PlatformOrg {
+		return nil, errors.New("org inesperada")
+	}
+	return f.stores[id], f.err[id]
+}
+func (f fakeRemotes) Name(_ context.Context, _, id string) string { return "conn-" + id }
+
+func TestCentralBackupGoesToTheAveritorPadraoOrToItsOwnIntegration(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	ps := &PlatformStore{DB: e.plat}
+	padrao, own := newMemStore(), newMemStore()
+	rem := fakeRemotes{stores: map[string]offsite.Store{"drive": padrao, "b2": own}, err: map[string]error{}}
+	settingsFn := MultiSettings(ps, rem)
+
+	if d, err := ps.GetDefault(ctx); err != nil || d.ConnectionID != "" {
+		t.Fatalf("o padrão começa na pasta do servidor: %+v %v", d, err)
+	}
+	if st, _ := settingsFn(ctx); st.Storage != settings.StorageLocal || st.Store != nil {
+		t.Fatalf("sem destino padrão: %+v", st)
+	}
+
+	if err := ps.SaveDefault(ctx, DefaultSettings{ConnectionID: "drive"}); err != nil {
+		t.Fatal(err)
+	}
+	// o Padrão agora é o Drive: o backup da central ("Padrão") vai para lá e sai do servidor
+	st, _ := settingsFn(ctx)
+	if st.Storage != settings.StorageExternal || st.Store == nil || st.ExternalName != StandardName {
+		t.Fatalf("padrão no Drive: %+v", st)
+	}
+	e.settings.Storage, e.settings.Store, e.settings.ExternalName = st.Storage, st.Store, st.ExternalName
+	if _, err := e.svc.Create(ctx, KindManual); err != nil {
+		t.Fatal(err)
+	}
+	if len(padrao.files) != 1 || len(own.files) != 0 {
+		t.Fatalf("destinos: padrão=%d própria=%d", len(padrao.files), len(own.files))
+	}
+	if l, _ := filepath.Glob(filepath.Join(e.dir, dirName, "*")); len(l) != 0 {
+		t.Fatalf("não deveria sobrar cópia no servidor: %v", l)
+	}
+
+	// escolhendo a integração própria, o Padrão fica de fora; com "nos dois", vão as duas
+	if _, err := ps.Save(ctx, PlatformSettings{BackupRetentionDays: 7, BackupHour: 3, BackupStorage: settings.StorageExternal, BackupConnectionID: "b2"}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := settingsFn(ctx); st.ExternalName != "conn-b2" || st.Storage != settings.StorageExternal {
+		t.Fatalf("só a própria: %+v", st)
+	}
+	if _, err := ps.Save(ctx, PlatformSettings{BackupRetentionDays: 7, BackupHour: 3, BackupStorage: settings.StorageBoth, BackupConnectionID: "b2"}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := settingsFn(ctx); st.ExternalName != StandardName+", conn-b2" || st.Storage != settings.StorageExternal {
+		t.Fatalf("padrão + própria: %+v", st)
+	}
+
+	// o Padrão não monta: nenhum envio pela metade
+	rem.err["drive"] = errors.New("credenciais")
+	if st, _ := settingsFn(ctx); st.Store != nil || st.StoreErr == nil {
+		t.Fatalf("erro do padrão: %+v", st)
+	}
+}
+
+func TestTenantStandardUsesAFolderPerTenantInTheCentralDestination(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	ps := &PlatformStore{DB: e.plat}
+	rem := fakeRemotes{stores: map[string]offsite.Store{"drive": newMemStore()}, err: map[string]error{}}
+	ts := &TenantStandard{Settings: ps, Remotes: rem, Plat: e.plat}
+
+	if s, name, err := ts.Store(ctx, "tenant-um"); s != nil || name != "" || err != nil {
+		t.Fatalf("sem destino da central o Padrão é a pasta do servidor: %v %q %v", s, name, err)
+	}
+	_ = ps.SaveDefault(ctx, DefaultSettings{ConnectionID: "drive"})
+	s, name, err := ts.Store(ctx, "tenant-um")
+	if err != nil || s == nil || name != StandardName {
+		t.Fatalf("padrão no destino da central: %v %q %v", s, name, err)
+	}
+	rem.err["drive"] = errors.New("credenciais")
+	if s, name, err := ts.Store(ctx, "tenant-um"); err == nil || s != nil || name != StandardName {
+		t.Fatalf("falha ao montar: %v %q %v", s, name, err)
+	}
+}

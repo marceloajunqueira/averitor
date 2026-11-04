@@ -338,3 +338,72 @@ func TestTransferReportsProgress(t *testing.T) {
 		t.Fatal("a falha deveria sumir")
 	}
 }
+
+type fakeDefault struct {
+	store *memStore
+	err   error
+}
+
+func (f fakeDefault) Store(context.Context, string) (offsite.Store, string, error) {
+	if f.err != nil {
+		return nil, "Averitor Padrão", f.err
+	}
+	if f.store == nil {
+		return nil, "", nil
+	}
+	return f.store, "Averitor Padrão", nil
+}
+
+func TestAveritorPadraoOnAnExternalDestination(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Open(t)
+	org := dbtest.SeedOrg(t, d)
+	set := settings.New(d)
+	padrao, own := newMemStore(), newMemStore()
+	s := &Service{Settings: set, Remotes: fakeRemotes{store: own}, Default: fakeDefault{store: padrao}}
+
+	// Padrão sozinho (nada configurado): vai ao destino da central e não fica no servidor
+	dest, err := s.destination(ctx, org)
+	if err != nil || dest.storage != settings.StorageExternal || dest.keepsLocal() || dest.store == nil || dest.name != "Averitor Padrão" {
+		t.Fatalf("padrão externo: %+v %v", dest, err)
+	}
+
+	// Padrão + integração própria: grava nos dois destinos externos e nada no servidor
+	in := settings.Defaults()
+	in.BackupStorage, in.BackupConnectionID = settings.StorageBoth, "conn1"
+	if _, err := set.Save(ctx, org, in); err != nil {
+		t.Fatal(err)
+	}
+	dest, _ = s.destination(ctx, org)
+	if dest.keepsLocal() || dest.store == nil || dest.name != "Averitor Padrão, Drive da empresa" || dest.connID != "conn1" {
+		t.Fatalf("padrão + própria: %+v", dest)
+	}
+	now := time.Date(2026, 7, 10, 3, 0, 0, 0, time.UTC)
+	svc := newSvc(t, now)
+	b, err := svc.createStored(ctx, dest, "app1", KindManual)
+	if err != nil || b.Local || !b.External || len(padrao.files) != 1 || len(own.files) != 1 || len(localFiles(t, svc, "app1")) != 0 {
+		t.Fatalf("envio aos dois: %+v %v %v %v", b, err, padrao.files, own.files)
+	}
+
+	// só a integração própria: o Padrão fica de fora
+	in.BackupStorage = settings.StorageExternal
+	_, _ = set.Save(ctx, org, in)
+	dest, _ = s.destination(ctx, org)
+	if dest.name != "Drive da empresa" || dest.keepsLocal() {
+		t.Fatalf("só própria: %+v", dest)
+	}
+
+	// Padrão na pasta do servidor (a central não definiu destino externo): como era "local"
+	s.Default = fakeDefault{}
+	in.BackupStorage = settings.StorageBoth
+	_, _ = set.Save(ctx, org, in)
+	if dest, _ = s.destination(ctx, org); dest.storage != settings.StorageBoth || !dest.keepsLocal() || dest.name != "Drive da empresa" {
+		t.Fatalf("padrão local + própria: %+v", dest)
+	}
+
+	// o destino padrão não monta: o erro vai no destino e nada é enviado pela metade
+	s.Default = fakeDefault{err: errors.New("credenciais do padrão")}
+	if dest, _ = s.destination(ctx, org); dest.err == nil || dest.store != nil || dest.keepsLocal() {
+		t.Fatalf("erro do padrão: %+v", dest)
+	}
+}
