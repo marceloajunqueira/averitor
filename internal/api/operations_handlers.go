@@ -12,6 +12,7 @@ import (
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/jobs"
 	"github.com/averitor/averitor/internal/metrics"
+	"github.com/averitor/averitor/internal/pubbackup"
 	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/tenantlimits"
@@ -40,7 +41,13 @@ type OperationsAPI struct {
 	// Quota (opcional, só no multi-tenant) devolve a cota e o consumo do tenant. Com ele definido, a resposta traz `quota` e omite
 	// `server`: quem usa o produto num tenant nunca vê dados do servidor (spec 006, FR-019).
 	Quota func(ctx context.Context, tenantID string) (*tenantlimits.View, bool)
+	// Published (opcional) acrescenta os apps publicados pelo Averitor à resposta (spec 007, FR-028 a FR-031).
+	Published *pubbackup.Service
 }
+
+// publishedFresh é a idade máxima da amostra de consumo de um app publicado para ela valer como atual: uma amostra por minuto mais
+// dois ticks de 30 s (SC-010). Mais velha que isso a tela mostra "sem monitoramento", nunca o valor antigo.
+const publishedFresh = 3 * time.Minute
 
 // Mount registra as rotas.
 func (a *OperationsAPI) Mount(mux *http.ServeMux, g Guards) {
@@ -76,6 +83,26 @@ type operationsResponse struct {
 	Server     *serverOps     `json:"server,omitempty"`
 	Quota      *quotaOps      `json:"quota,omitempty"`
 	Workspaces []workspaceOps `json:"workspaces"`
+	// PublishedApps são os apps publicados e gerenciados pelo Averitor; vazio quando não há nenhum.
+	PublishedApps []publishedOps `json:"publishedApps"`
+}
+
+// publishedOps é um app publicado na Operação. Memória e CPU são 0 com o app parado ou sem monitoramento; o armazenamento é o da última
+// medição (storageMeasuredAt) e a faixa 80/100 sai do limite de volumes aplicável.
+type publishedOps struct {
+	AppID             string `json:"appId"`
+	AppName           string `json:"appName"`
+	AreaName          string `json:"areaName"`
+	State             string `json:"state"`
+	Monitoring        string `json:"monitoring"`
+	MonitoringReason  string `json:"monitoringReason"`
+	MemBytes          int64  `json:"memBytes"`
+	CPUMillis         int64  `json:"cpuMillis"`
+	StorageBytes      *int64 `json:"storageBytes"`
+	StorageMeasuredAt string `json:"storageMeasuredAt,omitempty"`
+	StorageLimitBytes int64  `json:"storageLimitBytes"`
+	StorageBand       int    `json:"storageBand"`
+	SampleAt          string `json:"sampleAt,omitempty"`
 }
 
 // quotaOps é a cota do tenant na Operação: hasLimits=false quando nenhum limite está definido (a tela mostra o consumo e "sem limite").
@@ -118,7 +145,7 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 			names[ar.ID] = ar.Name
 		}
 	}
-	resp := operationsResponse{Max: st.MaxRunning, Workspaces: []workspaceOps{}}
+	resp := operationsResponse{Max: st.MaxRunning, Workspaces: []workspaceOps{}, PublishedApps: []publishedOps{}}
 	if a.Quota != nil {
 		if v, ok := a.Quota(ctx, org); ok && v != nil {
 			resp.Quota = &quotaOps{HasLimits: v.HasLimits, Usage: v}
@@ -172,7 +199,51 @@ func (a *OperationsAPI) operations(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Workspaces = append(resp.Workspaces, row)
 	}
+	if a.Published != nil {
+		rows, err := a.publishedOps(ctx, org, names)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		resp.PublishedApps = rows
+	}
 	apierr.WriteJSON(w, http.StatusOK, resp)
+}
+
+// publishedOps monta os apps publicados: o estado vem do coletor e só vale o consumo de uma amostra recente de app ligado.
+func (a *OperationsAPI) publishedOps(ctx context.Context, org string, areaNames map[string]string) ([]publishedOps, error) {
+	rows, err := a.Published.MonitorRows(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if a.Now != nil {
+		now = a.Now()
+	}
+	out := make([]publishedOps, 0, len(rows))
+	for _, m := range rows {
+		o := publishedOps{
+			AppID: m.AppID, AppName: m.AppName, AreaName: areaNames[m.AreaID], State: m.State, Monitoring: m.Monitoring, MonitoringReason: m.MonitoringReason,
+			StorageBytes: m.StorageBytes, StorageMeasuredAt: m.StorageMeasuredAt, StorageLimitBytes: m.LimitBytes, StorageBand: m.Band,
+		}
+		switch {
+		case m.Monitoring != "ok" && m.MonitoringReason == "":
+			o.MonitoringReason = "pending" // o coletor ainda não leu este app
+		case m.Monitoring == "ok" && m.State == "running":
+			mem, cpu, ts, err := metrics.LatestPublished(ctx, a.DB, m.AppID)
+			if err != nil {
+				return nil, err
+			}
+			at, perr := time.Parse(time.RFC3339Nano, ts)
+			if ts == "" || perr != nil || now.Sub(at) > publishedFresh {
+				o.Monitoring, o.MonitoringReason = "unavailable", "stale"
+				break
+			}
+			o.MemBytes, o.CPUMillis, o.SampleAt = mem, cpu, ts
+		}
+		out = append(out, o)
+	}
+	return out, nil
 }
 
 // serverOps lê o servidor compartilhado (standalone): o processo do Averitor e a máquina inteira.
@@ -221,11 +292,17 @@ func (a *OperationsAPI) history(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if s := q.Get("scope"); s != "" && s != "server" && s != "workspace" {
+	scope := q.Get("scope")
+	if scope != "" && scope != "server" && scope != "workspace" && scope != "published" {
 		apierr.Write(w, apierr.BadRequest("", nil))
 		return
 	}
-	list, err := metrics.History(r.Context(), a.DB, orgOf(r), q.Get("scope"), q.Get("workspaceId"), q.Get("from"), q.Get("to"))
+	target := q.Get("workspaceId")
+	if scope == "published" {
+		// a série de um app publicado é pedida pelo id do app; sem ele, devolve a de todos os apps do tenant
+		target = q.Get("appId")
+	}
+	list, err := metrics.History(r.Context(), a.DB, orgOf(r), scope, target, q.Get("from"), q.Get("to"))
 	if err != nil {
 		writeErr(w, err)
 		return

@@ -24,11 +24,13 @@ const MaxHistoryRows = 10080
 func History(ctx context.Context, d *db.DB, orgID, scope, workspaceID, from, to string) ([]Sample, error) {
 	q := `SELECT m.ts, m.scope, COALESCE(m.workspace_id, ''), m.mem_bytes, m.cpu_millis, m.disk_bytes
 		FROM metrics_samples m LEFT JOIN workspaces w ON w.id = m.workspace_id
-		WHERE (m.scope = 'server' OR w.org_id = ?)`
-	args := []any{orgID}
+		WHERE (m.scope = 'server' OR w.org_id = ? OR (m.scope = 'published' AND m.workspace_id IN (SELECT id FROM apps WHERE org_id = ?)))`
+	args := []any{orgID, orgID}
 	if scope != "" {
 		q += ` AND m.scope = ?`
 		args = append(args, scope)
+	} else {
+		q += ` AND m.scope != 'published'` // sem escopo valem os de antes; os apps publicados só vêm quando pedidos
 	}
 	if workspaceID != "" {
 		q += ` AND m.workspace_id = ?`
@@ -81,4 +83,13 @@ func Latest(ctx context.Context, d *db.DB, scope, workspaceID string) (mem, cpu,
 		}
 	}
 	return mem, cpu, disk, diskAt, nil
+}
+
+// LatestPublished devolve a última amostra de memória e CPU de um app publicado e a hora dela; ts vazio quando não há amostra.
+func LatestPublished(ctx context.Context, d *db.DB, appID string) (mem, cpu int64, ts string, err error) {
+	e := d.Read.QueryRowContext(ctx, `SELECT mem_bytes, cpu_millis, ts FROM metrics_samples WHERE scope = 'published' AND workspace_id = ? ORDER BY ts DESC LIMIT 1`, appID).Scan(&mem, &cpu, &ts)
+	if e != nil && e != sql.ErrNoRows {
+		return 0, 0, "", e
+	}
+	return mem, cpu, ts, nil
 }

@@ -22,12 +22,15 @@ import (
 	"github.com/averitor/averitor/internal/backups"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/metrics"
 	"github.com/averitor/averitor/internal/orgctx"
 	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/pubbackup"
 	"github.com/averitor/averitor/internal/publications"
+	"github.com/averitor/averitor/internal/recipes"
 	"github.com/averitor/averitor/internal/settings"
 	"github.com/averitor/averitor/internal/users"
+	"github.com/averitor/averitor/internal/workspaces"
 )
 
 // ---------- dublês mínimos do Docker e do destino de publicação ----------
@@ -72,6 +75,15 @@ func (d *pbDocker) LoadMount(context.Context, string, int, providers.Mount) erro
 type pbPublisher struct {
 	providers.Publisher
 	env []providers.EnvVar
+	// uso do app para o monitoramento (UsageSource)
+	usageState string
+	usageMem   uint64
+	usageCPU   uint64
+	usageErr   error
+}
+
+func (p *pbPublisher) Usage(context.Context, providers.RemoteApp) (string, uint64, uint64, error) {
+	return p.usageState, p.usageMem, p.usageCPU, p.usageErr
 }
 
 func (p *pbPublisher) Capabilities() providers.PublisherCapabilities {
@@ -116,6 +128,9 @@ type pbEnv struct {
 	pub     *pbPublisher
 	targets *pbTargets
 	audit   *audit.Recorder
+	ops     *OperationsAPI
+	col     *metrics.Collector
+	now     time.Time
 }
 
 var pbKey = bytes.Repeat([]byte{4}, 32)
@@ -157,10 +172,15 @@ func newPbEnv(t *testing.T, multi bool) *pbEnv {
 		Limiter: &pubbackup.Limiter{Repo: repo, Source: src}, Alerts: alerts.New(d), Audit: e.audit,
 		Key: func(string) []byte { return pbKey }, Ctx: ctx, FreeSpace: func(string) (uint64, error) { return 100 << 30, nil },
 	}
+	e.now = time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	e.ops = &OperationsAPI{DB: d, Apps: apps.NewRepo(d), Areas: areas.NewRepo(d), Recipes: recipes.NewRepo(d), Settings: set, Lock: &workspaces.Lock{DB: d},
+		Alerts: alerts.New(d), Published: e.svc, Now: func() time.Time { return e.now },
+		HostMemory: func() (uint64, uint64, error) { return 8 << 30, 4 << 30, nil }, HostCPU: func() (float64, int, error) { return 10, 4, nil },
+		HostDisk: func() (uint64, uint64, error) { return 100 << 30, 10 << 30, nil }}
 	papi := &PublishedBackupsAPI{Svc: e.svc, Settings: set, Areas: areas.NewRepo(d), Audit: e.audit, Multi: multi}
 	e.h = Router(Deps{
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: areas.NewRepo(d), Apps: apps.NewRepo(d), Settings: set,
-		Mounts: []func(*http.ServeMux, Guards){papi.Mount},
+		Mounts: []func(*http.ServeMux, Guards){papi.Mount, e.ops.Mount},
 	})
 	return e
 }

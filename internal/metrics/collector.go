@@ -21,6 +21,21 @@ import (
 // Stats é o consumo instantâneo de um ambiente (docker.Client.Stats).
 type Stats = docker.Stats
 
+// PublishedSource é o que o coletor precisa para monitorar os apps publicados pelo Averitor (implementado por pubbackup.Service, que
+// resolve o destino de publicação e os contêineres do app).
+type PublishedSource interface {
+	// PublishedApps devolve os ids dos apps publicados e gerenciados da organização.
+	PublishedApps(ctx context.Context, orgID string) ([]string, error)
+	// PublishedUsage soma o consumo dos contêineres do app: state é "running", "stopped" ou "unknown". Um app que não pode ser monitorado
+	// (outro servidor, destino sem suporte) volta com state "unknown" e sem erro; o motivo fica gravado pelo próprio serviço.
+	PublishedUsage(ctx context.Context, orgID, appID string) (state string, memBytes, cpuNanos uint64, err error)
+	// RefreshStorage mede de novo o armazenamento quando a última medição já é antiga e diz se mediu.
+	RefreshStorage(ctx context.Context, orgID, appID string) (bool, error)
+}
+
+// storageRefreshPerTick limita quantas medições de armazenamento (du nos dados do app) um tick faz, para espalhá-las no tempo.
+const storageRefreshPerTick = 2
+
 // Collector amostra o consumo a cada tick do agendador (30 s) e grava no máximo uma amostra por minuto.
 type Collector struct {
 	DB       *db.DB
@@ -28,6 +43,8 @@ type Collector struct {
 	Settings *settings.Service
 	Stats    func(ctx context.Context, appID string) (*Stats, error)
 	Now      func() time.Time
+	// Published (opcional) liga o monitoramento dos apps publicados: grava scope='published' com o id do app em workspace_id.
+	Published PublishedSource
 	// ReadServer devolve a memória (RSS) e a CPU acumulada (ns) do processo do Averitor; padrão: /proc.
 	ReadServer func() (rss uint64, cpuNanos uint64, err error)
 
@@ -120,11 +137,59 @@ func (c *Collector) Collect(ctx context.Context) error {
 				return err
 			}
 		}
+		if err := c.collectPublished(ctx, org, now, minute, ts, &firstErr); err != nil {
+			return err
+		}
 		if err := c.prune(ctx, tenant, org, now); err != nil {
 			return err
 		}
 	}
 	return firstErr
+}
+
+// collectPublished é o segundo laço: mede cada app publicado (soma dos contêineres) e grava no máximo uma amostra por minuto. Um app
+// parado ou sem monitoramento não gera amostra de memória e CPU, para a tela nunca mostrar um valor antigo como atual. A falha de um app
+// não impede os demais.
+func (c *Collector) collectPublished(ctx context.Context, org string, now time.Time, minute, ts string, firstErr *error) error {
+	if c.Published == nil {
+		return nil
+	}
+	ids, err := c.Published.PublishedApps(ctx, org)
+	if err != nil {
+		return err
+	}
+	refreshed := 0
+	for _, id := range ids {
+		key := "published/" + id
+		state, mem, cpu, err := c.Published.PublishedUsage(ctx, org, id)
+		if err != nil {
+			var down interface{ HostDown() bool }
+			if !(errors.As(err, &down) && down.HostDown()) && *firstErr == nil {
+				*firstErr = err
+			}
+			delete(c.lastCPU, key)
+		} else if state != "running" {
+			delete(c.lastCPU, key)
+		} else {
+			m := c.millicores(key, cpu, now)
+			if c.lastMin[key] != minute {
+				c.lastMin[key] = minute
+				if _, err := c.DB.Write.ExecContext(ctx, `INSERT INTO metrics_samples (ts, scope, workspace_id, mem_bytes, cpu_millis, disk_bytes) VALUES (?, 'published', ?, ?, ?, 0)`, ts, id, mem, m); err != nil {
+					return err
+				}
+			}
+		}
+		if refreshed < storageRefreshPerTick {
+			did, err := c.Published.RefreshStorage(ctx, org, id)
+			if did {
+				refreshed++
+			}
+			if err != nil && *firstErr == nil {
+				*firstErr = err
+			}
+		}
+	}
+	return nil
 }
 
 // prune apaga as amostras mais antigas que a retenção (no máximo uma vez por hora).

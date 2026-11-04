@@ -400,7 +400,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			return v, err == nil
 		}
 	}
-	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: hosts.Router.Stats}
+	collector := &metrics.Collector{DB: d, Apps: appRepo, Settings: settingsSvc, Stats: hosts.Router.Stats, Published: pubBackupSvc}
+	opsAPI.Published = pubBackupSvc
 	aiProbe := &scheduler.AIKeyProbe{Keys: aiKeySvc, Alerts: alertSvc, Validate: aikeys.HTTPValidator{Client: &http.Client{Timeout: 15 * time.Second}}.Validate}
 	aiKeysAPI := &api.AIKeysAPI{Svc: aiKeySvc, Audit: auditRec}
 	scanSvc := &scan.Service{

@@ -296,7 +296,7 @@ type ManagedApp struct{ ID, Name, AreaID string }
 // ListManaged devolve os apps da organização cuja publicação é gerenciada pelo Averitor (publisher_ref com o uuid da aplicação).
 func (r *Repo) ListManaged(ctx context.Context, orgID string) ([]ManagedApp, error) {
 	rows, err := r.DB.Read.QueryContext(ctx,
-		`SELECT id, name, area_id FROM apps WHERE org_id = ? AND COALESCE(json_extract(publisher_ref, '$.appUuid'), '') != '' ORDER BY name`, orgID)
+		`SELECT id, name, area_id FROM apps WHERE org_id = ? AND COALESCE(CASE WHEN json_valid(publisher_ref) THEN json_extract(publisher_ref, '$.appUuid') END, '') != '' ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -352,7 +352,7 @@ func (r *Repo) AllSettings(ctx context.Context) (map[string]AppSettings, error) 
 func (r *Repo) ListUnpublished(ctx context.Context, orgID string) ([]ManagedApp, error) {
 	rows, err := r.DB.Read.QueryContext(ctx,
 		`SELECT a.id, a.name, a.area_id FROM apps a JOIN recipe_versions v ON v.id = a.recipe_version_id
-		 WHERE a.org_id = ? AND COALESCE(json_extract(a.publisher_ref, '$.appUuid'), '') = '' AND COALESCE(v.publisher_connection_id, '') != ''
+		 WHERE a.org_id = ? AND COALESCE(CASE WHEN json_valid(a.publisher_ref) THEN json_extract(a.publisher_ref, '$.appUuid') END, '') = '' AND COALESCE(v.publisher_connection_id, '') != ''
 		 ORDER BY a.name`, orgID)
 	if err != nil {
 		return nil, err
