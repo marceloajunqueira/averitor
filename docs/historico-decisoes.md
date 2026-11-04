@@ -228,3 +228,15 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
 - **Decisão:** o `tar` do backup exclui `.cache`, `.config/chromium*` e `.local/share/code-server/User/History` (`backupExcludes`). Conversas
   (`.copilot`, `.local/share/opencode`), `.local/apt`, `.ssh` e código continuam. Não houve migração: backups já feitos ficam como estão.
 - **Teste:** `internal/runtime/docker/backup_test.go` (tar real sobre uma árvore de exemplo).
+
+## 2026-11-04 — Backup dos apps publicados (ideia futura, não implementada)
+
+- **Lacuna:** os backups cobrem os ambientes de edição e o próprio Averitor; os dados que o app publicado grava em execução (volume no Coolify,
+  SQLite, uploads) não têm backup.
+- **Decisão de arquitetura:** o Averitor não copia esses dados (não acessa o servidor de publicação e o `docker-socket-proxy` nega volumes); ele
+  orquestra e o destino de publicação executa, por uma capacidade opcional em `providers.Publisher`. Coolify: backups agendados de *storage mounts*
+  (`.tar.gz` no servidor + S3-compatível, retenção por quantidade/dias/GB, sem restauração pelo painel, risco de inconsistência sem parar o
+  contêiner) e backups de bancos gerenciados. Fontes: https://coolify.io/docs/core/persistent-storage/storage-mounts/backups e
+  https://coolify.io/docs/core/s3-storage/overview.
+- **Fases:** levantar o estado por app → capacidade de backup no `Publisher` + painel de situação → orientar a IA (Receita/AGENTS.md) a usar
+  volume declarado ou banco gerenciado.
