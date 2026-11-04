@@ -95,12 +95,15 @@ internal/
 │   └── publisher/coolify/volumes.go      # rótulos + inspeção -> []Mount (novo)
 ├── runtime/docker/
 │   ├── published.go                      # achar contêineres, auxiliar tar/du/restore de volume (novo)
-│   └── backup.go                         # LocalBackupDir passa a <raiz>/workspaces/<appID>
+│   └── backup.go                         # LocalBackupDir passa a <DataDir>/backups/workspaces/<appID> (sem pasta de tenant)
+├── agentwire/wire.go                     # campo opcional backupLayout (agente antigo continua compatível)
 ├── pubbackup/                            # novo pacote
 │   ├── service.go                        # Backup, Restore, Overview, RunDaily, limite
 │   ├── archive.go                        # manifesto + tar + cifra (usa internal/backupcrypt)
-│   ├── limit.go                          # medição e Gate (recusa ligar/reiniciar/republicar)
-│   ├── repo.go                           # published_backup_state e settings por app
+│   ├── limit.go                          # EffectiveLimit, Measure e Check (Fase 2)
+│   ├── gate.go                           # Gate real (recusa ligar/reiniciar/republicar pelo Averitor)
+│   ├── restore.go                        # Plan (dryRun) e Restore
+│   ├── repo.go                           # published_backup_state, settings por app e published_backup_runs (histórico de 90 dias)
 │   └── usage.go                          # amostras de consumo e faixas 80/100% (R12)
 ├── backupcrypt/                          # cifra em blocos extraída de instancebackup/crypt.go
 ├── offsite/
@@ -116,10 +119,10 @@ internal/
 ├── api/operations_handlers.go            # + publishedApps e history?scope=published
 ├── db/migrations/0029_published_backups.sql   # inclui recriar metrics_samples com scope 'published'
 └── platformdb/migrations/0008_volume_limits.sql
-web/src/                                   # painel "Apps publicados" em Backups; limites na central
+web/src/                                   # painel "Apps publicados" em Backups; limites na central; api/operations-published-types.ts
 tests/
 ├── integration/pubbackup_test.go         # fakes de Coolify/Docker/Drive/S3
-├── e2e/published-backup.spec.ts
+├── e2e/published-backup-panel.spec.ts    # + -ops.spec.ts e -coverage.spec.ts
 └── memory/                               # medição durante backup grande
 ```
 

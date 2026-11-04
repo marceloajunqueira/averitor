@@ -28,7 +28,7 @@ Esperado (cada cenário do spec):
 | Limite sobe (ou volume diminui) | ligar volta a funcionar | FR-024 |
 | Admin do tenant tenta subir o próprio limite (multi) | `403 volume_limit.central_only` | FR-023 |
 | Membro (não admin) chama as rotas | `403` | FR-016 |
-| Layout: Drive, S3 e local | `workspaces/`, `apps/`, `averitor-instance/` na raiz; multi: `<slug>/{apps,workspaces}` | FR-025/026, SC-009 |
+| Layout: Drive, S3 e local | `workspaces/`, `apps/`, `averitor-instance/` na raiz; multi, nos destinos externos: `<slug>/{apps,workspaces}`; pasta local: `backups/{apps,workspaces}/<app>` sem pasta de tenant | FR-025/026, SC-009 |
 | Migração com backups antigos de workspace | continuam listados e restauráveis durante e depois; segunda execução não altera nada | FR-027 |
 | Renomear slug do tenant | backups acessíveis; Drive renomeado; S3/local mantêm `backup_folder` | edge case |
 | App publicado rodando no mesmo servidor | Operações mostra estado, memória, CPU e armazenamento; valores mudam sob carga em ≤ 2 min | US5, FR-028, SC-010 |
