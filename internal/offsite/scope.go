@@ -22,6 +22,37 @@ func Scoped(s Store, key, label string) Store {
 	return s
 }
 
+// FolderScoper é o destino em que o nome da pasta pode ser diferente da chave: o S3 usa folder como parte do caminho; o Drive acha a pasta
+// pela chave (estável) e a nomeia pelo rótulo, então ignora folder.
+type FolderScoper interface {
+	ScopeFolder(key, label, folder string) Store
+}
+
+// ScopedFolder separa os backups de um dono (um tenant) como Scoped, mas com o nome de pasta de folder nos destinos de caminho literal.
+func ScopedFolder(s Store, key, label, folder string) Store {
+	if sc, ok := s.(FolderScoper); ok && key != "" {
+		return sc.ScopeFolder(key, label, folder)
+	}
+	return Scoped(s, key, label)
+}
+
+// FolderMover é o destino que sabe mover a pasta de um app para outro destino do mesmo serviço sem copiar dados (Drive). Devolve false, sem
+// alterar nada, quando não consegue.
+type FolderMover interface {
+	MoveApp(ctx context.Context, dst Store, appID string) (bool, error)
+}
+
+// ServerCopier é o destino que sabe copiar uma cópia para outro destino do mesmo serviço sem baixar nem enviar o arquivo (S3). Devolve
+// false, sem alterar nada, quando não consegue.
+type ServerCopier interface {
+	CopyTo(ctx context.Context, dst Store, appID, name string) (bool, error)
+}
+
+// ScopeRenamer é o destino de escopo cuja pasta pode ser renomeada (Drive, quando o slug do tenant muda).
+type ScopeRenamer interface {
+	RenameScope(ctx context.Context, label string) error
+}
+
 // Named é um destino com o nome que aparece nos erros.
 type Named struct {
 	Name  string
@@ -134,6 +165,24 @@ func (f fan) Delete(ctx context.Context, appID, name string) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// ScopeFolder separa cada destino do fan como ScopedFolder.
+func (f fan) ScopeFolder(key, label, folder string) Store {
+	out := make(fan, len(f))
+	for i, n := range f {
+		out[i] = Named{Name: n.Name, Store: ScopedFolder(n.Store, key, label, folder)}
+	}
+	return out
+}
+
+// Scope separa cada destino do fan numa subpasta (seção ou tenant); um destino que não sabe se separar fica como está.
+func (f fan) Scope(key, label string) Store {
+	out := make(fan, len(f))
+	for i, n := range f {
+		out[i] = Named{Name: n.Name, Store: Scoped(n.Store, key, label)}
+	}
+	return out
 }
 
 // JoinNames junta os nomes para mostrar na tela.

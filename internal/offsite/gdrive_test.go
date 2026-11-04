@@ -30,6 +30,7 @@ type fakeDrive struct {
 	auth   []string
 	quota  bool
 	grant  string
+	moves  int
 }
 
 type fakeFile struct {
@@ -155,6 +156,26 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		fl.Data = b
+		_, _ = w.Write([]byte(`{"id":"` + fl.ID + `"}`))
+	case r.Method == http.MethodPatch && strings.HasPrefix(p, "/drive/v3/files/"):
+		fl := f.files[strings.TrimPrefix(p, "/drive/v3/files/")]
+		if fl == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var m struct{ Name string }
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		if m.Name != "" {
+			fl.Name = m.Name
+		}
+		if add := r.URL.Query().Get("addParents"); add != "" {
+			if fl.Parent != r.URL.Query().Get("removeParents") {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			fl.Parent = add
+			f.moves++
+		}
 		_, _ = w.Write([]byte(`{"id":"` + fl.ID + `"}`))
 	case r.Method == http.MethodDelete && strings.HasPrefix(p, "/drive/v3/files/"):
 		delete(f.files, strings.TrimPrefix(p, "/drive/v3/files/"))

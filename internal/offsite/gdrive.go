@@ -636,6 +636,86 @@ func (d *Drive) deleteNamed(ctx context.Context, folder, name string) error {
 	return nil
 }
 
+// top devolve o Drive de nível mais alto (o dono das credenciais) de uma cadeia de escopos.
+func (d *Drive) top() *Drive {
+	for d.base != nil {
+		d = d.base
+	}
+	return d
+}
+
+// patch atualiza metadados de um arquivo ou pasta (nome e pais).
+func (d *Drive) patch(ctx context.Context, id string, q url.Values, body map[string]any) error {
+	q.Set("supportsAllDrives", "true")
+	q.Set("fields", "id")
+	meta, _ := json.Marshal(body)
+	resp, err := d.call(ctx, http.MethodPatch, d.APIBase+"/files/"+url.PathEscape(id)+"?"+q.Encode(), strings.NewReader(string(meta)), int64(len(meta)),
+		map[string]string{"Content-Type": "application/json"})
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return driveErr(resp)
+	}
+	return nil
+}
+
+// MoveApp move a pasta do app da raiz deste destino para a raiz de dst (outro destino do mesmo Drive e das mesmas credenciais), sem copiar
+// dados: só troca o pai da pasta. Devolve false, sem alterar nada, quando não há pasta do app aqui, quando dst não é do mesmo Drive ou quando
+// dst já tem uma pasta do app (quem chama junta os arquivos pelo fluxo, para não deixar duas pastas do mesmo app).
+func (d *Drive) MoveApp(ctx context.Context, dst Store, appID string) (bool, error) {
+	to, ok := dst.(*Drive)
+	if !ok || to.top() != d.top() {
+		return false, nil
+	}
+	src, err := d.appFolder(ctx, appID, false)
+	if err != nil || src == "" {
+		return false, err
+	}
+	if existing, err := to.appFolder(ctx, appID, false); err != nil || existing != "" {
+		return false, err
+	}
+	from, err := d.root(ctx)
+	if err != nil {
+		return false, err
+	}
+	target, err := to.root(ctx)
+	if err != nil {
+		return false, err
+	}
+	if from == target {
+		return false, nil
+	}
+	if err := d.patch(ctx, src, url.Values{"addParents": {target}, "removeParents": {from}}, map[string]any{}); err != nil {
+		return false, err
+	}
+	d.mu.Lock()
+	delete(d.folders, appID)
+	d.mu.Unlock()
+	return true, nil
+}
+
+// RenameScope troca o nome da pasta deste escopo (a do tenant, por exemplo), achada pela chave estável. Sem pasta ainda, não faz nada.
+func (d *Drive) RenameScope(ctx context.Context, label string) error {
+	if d.base == nil || strings.TrimSpace(label) == "" {
+		return nil
+	}
+	parent, err := d.base.root(ctx)
+	if err != nil {
+		return err
+	}
+	found, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false and appProperties has { key='%s' and value='%s' }", esc(parent), folderMIME, propScope, esc(d.scope)))
+	if err != nil || len(found) == 0 {
+		return err
+	}
+	if found[0].Name == label {
+		return nil
+	}
+	d.scopeLabel = label
+	return d.patch(ctx, found[0].ID, url.Values{}, map[string]any{"name": label})
+}
+
 func (d *Drive) deleteFile(ctx context.Context, id string) error {
 	resp, err := d.call(ctx, http.MethodDelete, d.APIBase+"/files/"+url.PathEscape(id)+"?supportsAllDrives=true", nil, 0, nil)
 	if err != nil {

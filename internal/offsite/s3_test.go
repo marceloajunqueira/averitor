@@ -53,6 +53,7 @@ type fakeS3 struct {
 	secret  string
 	region  string
 	puts    int
+	copies  int
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
@@ -78,7 +79,11 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash := r.Header.Get("x-amz-content-sha256")
-	want := signV4(r.Method, r.URL.EscapedPath(), r.URL.RawQuery, map[string]string{"host": r.Host, "x-amz-content-sha256": hash, "x-amz-date": amz}, hash, amz, f.region, "CHAVE123", f.secret)
+	signed := map[string]string{"host": r.Host, "x-amz-content-sha256": hash, "x-amz-date": amz}
+	if cs := r.Header.Get("x-amz-copy-source"); cs != "" {
+		signed["x-amz-copy-source"] = cs
+	}
+	want := signV4(r.Method, r.URL.EscapedPath(), r.URL.RawQuery, signed, hash, amz, f.region, "CHAVE123", f.secret)
 	if auth != want {
 		f.xmlErr(w, http.StatusForbidden, "SignatureDoesNotMatch")
 		return
@@ -90,6 +95,17 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == http.MethodPut && r.Header.Get("x-amz-copy-source") != "":
+		src, _ := url.PathUnescape(strings.TrimPrefix(r.Header.Get("x-amz-copy-source"), "/"))
+		_, srcKey, _ := strings.Cut(src, "/")
+		b, ok := f.objects[srcKey]
+		if !ok {
+			f.xmlErr(w, http.StatusNotFound, "NoSuchKey")
+			return
+		}
+		f.objects[key] = append([]byte(nil), b...)
+		f.copies++
+		_, _ = w.Write([]byte("<CopyObjectResult><ETag>x</ETag></CopyObjectResult>"))
 	case r.Method == http.MethodPut:
 		if r.ContentLength < 0 || hash != s3Unsigned {
 			f.xmlErr(w, http.StatusBadRequest, "InvalidRequest")

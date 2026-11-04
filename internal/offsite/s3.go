@@ -1,6 +1,7 @@
 package offsite
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -171,6 +173,11 @@ func s3Err(resp *http.Response) error {
 
 // do assina e envia; o chamador fecha o corpo (nunca nil quando err é nil). key vazio endereça o próprio bucket.
 func (s *S3) do(ctx context.Context, method, key string, q url.Values, body io.Reader, size int64) (*http.Response, error) {
+	return s.doWith(ctx, method, key, q, body, size, nil)
+}
+
+// doWith é o do com cabeçalhos extras (x-amz-*), que entram na assinatura.
+func (s *S3) doWith(ctx context.Context, method, key string, q url.Values, body io.Reader, size int64, extra map[string]string) (*http.Response, error) {
 	var host, path string
 	scheme := "https"
 	if s.Endpoint == nil {
@@ -192,6 +199,9 @@ func (s *S3) do(ctx context.Context, method, key string, q url.Values, body io.R
 		hash = s3Unsigned
 	}
 	headers := map[string]string{"host": host, "x-amz-content-sha256": hash, "x-amz-date": amz}
+	for k, v := range extra {
+		headers[k] = v
+	}
 	u := &url.URL{Scheme: scheme, Host: host, Path: path, RawPath: encoded, RawQuery: query}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), body)
 	if err != nil {
@@ -202,6 +212,9 @@ func (s *S3) do(ctx context.Context, method, key string, q url.Values, body io.R
 	}
 	req.Header.Set("x-amz-content-sha256", hash)
 	req.Header.Set("x-amz-date", amz)
+	for k, v := range extra {
+		req.Header.Set(k, v)
+	}
 	req.Header.Set("Authorization", signV4(method, encoded, query, headers, hash, amz, s.Region, s.AccessKey, s.Secret))
 	resp, err := s.HC.Do(req)
 	if err != nil {
@@ -217,11 +230,53 @@ func (s *S3) key(appID, name string) (string, error) {
 	return s.Prefix + appID + "/" + name, nil
 }
 
-// Scope devolve um destino que guarda tudo sob {prefixo}/{chave}/ (um tenant, por exemplo), com o mesmo acesso.
+// Scope devolve um destino que guarda tudo sob {prefixo}/{chave}/ (um tenant ou uma seção, por exemplo), com o mesmo acesso.
 func (s *S3) Scope(key, _ string) Store {
 	c := *s
 	c.Prefix = s.Prefix + key + "/"
 	return &c
+}
+
+var segmentRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// ScopeFolder é o Scope com o nome da pasta escolhido por quem chama (a pasta do tenant, que não muda quando o slug muda); um nome que
+// não serve de pasta (vazio, com barra ou "..") cai na chave.
+func (s *S3) ScopeFolder(key, _, folder string) Store {
+	if folder == "" || folder == "." || folder == ".." || !segmentRe.MatchString(folder) {
+		folder = key
+	}
+	return s.Scope(folder, "")
+}
+
+// CopyTo copia a cópia (appID, name) deste destino para dst dentro do próprio serviço (CopyObject), sem baixar nem enviar o arquivo. Devolve
+// false quando dst não é do mesmo serviço, bucket e conta (quem chama copia pelo fluxo) ou quando o S3 recusa a cópia (acima de 5 GB, por exemplo).
+func (s *S3) CopyTo(ctx context.Context, dst Store, appID, name string) (bool, error) {
+	to, ok := dst.(*S3)
+	if !ok || to.Bucket != s.Bucket || to.AccessKey != s.AccessKey || to.Region != s.Region ||
+		(s.Endpoint == nil) != (to.Endpoint == nil) || (s.Endpoint != nil && s.Endpoint.Host != to.Endpoint.Host) {
+		return false, nil
+	}
+	from, err := s.key(appID, name)
+	if err != nil {
+		return false, err
+	}
+	target, err := to.key(appID, name)
+	if err != nil {
+		return false, err
+	}
+	resp, err := to.doWith(ctx, http.MethodPut, target, nil, nil, 0, map[string]string{"x-amz-copy-source": uriEncode("/"+s.Bucket+"/"+from, true)})
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if resp.StatusCode/100 != 2 {
+		return false, nil // o S3 recusou a cópia no servidor: o chamador copia pelo fluxo
+	}
+	if bytes.Contains(body, []byte("<Error>")) { // o S3 pode responder 200 com o erro no corpo
+		return false, nil
+	}
+	return true, nil
 }
 
 // Test envia e apaga um arquivo minúsculo: confere endereço, bucket, chaves e permissão de gravar.
