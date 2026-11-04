@@ -95,6 +95,8 @@ type Config struct {
 	PortalUpstream string
 	// ServerProtectPercent é o valor inicial do limiar de proteção do servidor, em porcentagem de memória ou disco.
 	ServerProtectPercent int
+	// PublishedBackupConcurrency é quantos backups de apps publicados (de tenants diferentes) rodam ao mesmo tempo (spec 007).
+	PublishedBackupConcurrency int
 }
 
 // Modos de instalação.
@@ -313,6 +315,12 @@ func (c *Config) loadPlatform(get func(k, def string) string, errs *[]error) {
 		*errs = append(*errs, errors.New("SERVER_PROTECT_PERCENT deve ser um inteiro de 50 a 99"))
 	} else {
 		c.ServerProtectPercent = p
+	}
+
+	if n, err := strconv.Atoi(get("PUBLISHED_BACKUP_CONCURRENCY", "1")); err != nil || n < 1 || n > 4 {
+		*errs = append(*errs, errors.New("PUBLISHED_BACKUP_CONCURRENCY deve ser um inteiro de 1 a 4"))
+	} else {
+		c.PublishedBackupConcurrency = n
 	}
 
 	switch strings.ToLower(strings.TrimSpace(get("AI_PROXY", ""))) {

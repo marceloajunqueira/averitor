@@ -74,6 +74,7 @@ separa do Docker do host. Cabe em menos de 512 MB de memória.
 | `TENANT_DB_OPEN` | não | Padrão `16`: quantos bancos de tenant ficam abertos ao mesmo tempo (os demais abrem sob demanda e fecham ao ficar ociosos). Mínimo 2. |
 | `AI_PROXY` | não | `1` liga o **proxy de IA**; em branco ou `0`, desligado (padrão: nada muda). Veja "Proxy de IA e consumo". |
 | `AI_PROXY_ADDR` | não | Padrão `:8090`: endereço do proxy de IA dos ambientes (não pode ser a porta do portal e nunca deve ser publicado no ingresso). |
+| `PUBLISHED_BACKUP_CONCURRENCY` | não | Padrão `1`, de 1 a 4: quantos backups de apps publicados (de tenants diferentes) rodam ao mesmo tempo. |
 | `SERVER_PROTECT_PERCENT` | não | Padrão `90`, de 50 a 99: valor inicial do limiar de proteção do servidor (memória e disco). |
 
 O idioma do sistema (`pt-BR`, o padrão, ou `en-US`) não é variável de ambiente: o admin escolhe em **Configurações**, e vale para o

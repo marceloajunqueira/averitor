@@ -40,6 +40,18 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadPublishedBackupConcurrency(t *testing.T) {
+	c, err := Load(env(validEnv()))
+	if err != nil || c.PublishedBackupConcurrency != 1 {
+		t.Fatalf("padrão = %d, %v", c.PublishedBackupConcurrency, err)
+	}
+	m := validEnv()
+	m["PUBLISHED_BACKUP_CONCURRENCY"] = "3"
+	if c, err = Load(env(m)); err != nil || c.PublishedBackupConcurrency != 3 {
+		t.Fatalf("3 = %d, %v", c.PublishedBackupConcurrency, err)
+	}
+}
+
 func TestLoadHostPathOverride(t *testing.T) {
 	m := validEnv()
 	m["DATA_HOST_PATH"] = "/srv/averitor"
@@ -69,12 +81,15 @@ func TestLoadEnabledAgents(t *testing.T) {
 
 func TestLoadRejectsInvalid(t *testing.T) {
 	cases := map[string]func(map[string]string){
-		"chave curta":  func(m map[string]string) { m["SECRET_KEY"] = "abc" },
-		"url invalida": func(m map[string]string) { m["PUBLIC_URL"] = "averitor" },
-		"sem email":    func(m map[string]string) { delete(m, "BOOTSTRAP_ADMIN_EMAIL") },
-		"uid invalido": func(m map[string]string) { m["WORKSPACE_UID"] = "0" },
-		"sem oidc":     func(m map[string]string) { delete(m, "OIDC_ISSUER") },
-		"email sem @":  func(m map[string]string) { m["BOOTSTRAP_ADMIN_EMAIL"] = "admin" },
+		"chave curta":            func(m map[string]string) { m["SECRET_KEY"] = "abc" },
+		"url invalida":           func(m map[string]string) { m["PUBLIC_URL"] = "averitor" },
+		"sem email":              func(m map[string]string) { delete(m, "BOOTSTRAP_ADMIN_EMAIL") },
+		"uid invalido":           func(m map[string]string) { m["WORKSPACE_UID"] = "0" },
+		"sem oidc":               func(m map[string]string) { delete(m, "OIDC_ISSUER") },
+		"email sem @":            func(m map[string]string) { m["BOOTSTRAP_ADMIN_EMAIL"] = "admin" },
+		"backup publicado zero":  func(m map[string]string) { m["PUBLISHED_BACKUP_CONCURRENCY"] = "0" },
+		"backup publicado 5":     func(m map[string]string) { m["PUBLISHED_BACKUP_CONCURRENCY"] = "5" },
+		"backup publicado texto": func(m map[string]string) { m["PUBLISHED_BACKUP_CONCURRENCY"] = "x" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
