@@ -162,7 +162,7 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 ### Implementation for User Story 5
 
 - [ ] T043 [US5] Estender `internal/metrics/collector.go` com o laço dos apps publicados (usa `pubbackup.Repo.ListManaged` e `UsageSource.Usage`; reaproveita `millicores`; `ErrNotLocal` e destino sem a capacidade gravam `monitoring_reason`; falha de um app não impede os demais; custo de 1 chamada de stats por contêiner por tick) e `internal/pubbackup/usage.go` (estado do app, faixas 80/100% e alerta `published_backup.over_limit` ao cruzar 100%, FR-031)
-- [ ] T044 [US5] Em `internal/api/operations_handlers.go` acrescentar `publishedApps` à resposta (campos de `contracts/api.md`) e `scope=published&appId=` em `history`; memória e CPU zeradas com o app parado; `storageBytes` vem da medição do limite (T033) com `storageMeasuredAt`; aditivo, nada muda sem apps publicados
+- [ ] T044 [US5] Em `internal/api/operations_handlers.go` acrescentar `publishedApps` à resposta (campos de `contracts/api.md`) e `scope=published&appId=` em `history`; memória e CPU zeradas com o app parado; `storageBytes` vem da medição do limite (T017) com `storageMeasuredAt`; aditivo, nada muda sem apps publicados
 - [ ] T045 [P] [US5] Seção "Apps publicados" em `web/src/pages/OperationsPage.ts` (tipos em `web/src/api/operations-published-types.ts`, arquivo próprio para não colidir com a T037): estado, medidores de memória/CPU/armazenamento com `web/src/components/meter.ts`, destaque nas faixas 80%/100%, "sem monitoramento" com o motivo, histórico de 7 dias; textos nos dois catálogos; teste vitest do componente e cenário em `tests/e2e/published-backup-ops.spec.ts`
 
 **Checkpoint**: monitoramento funcionando, independente de US2 a US4.
