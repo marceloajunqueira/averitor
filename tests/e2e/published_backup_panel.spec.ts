@@ -1,0 +1,170 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { admin, mockApi, state } from './support';
+
+const GB = 1024 ** 3;
+
+const app = (over: Record<string, unknown> = {}) => ({
+  appId: 'app1', appName: 'Orçamentos', areaName: 'Comercial', enabled: true, coverage: 'full', coverageReason: '',
+  lastOkAt: '2026-11-04T03:00:00Z', lastError: '', lastErrorAt: '', volumesBytes: 1 * GB, measuredAt: '2026-11-04T03:00:00Z',
+  limitBytes: 5 * GB, limitSource: 'default', overLimit: false, band: 0, busy: '', step: '', done: 0, total: 0,
+  backups: [{ name: '20261104T030000Z-auto.avpub', kind: 'auto', at: '2026-11-04T03:00:00Z', bytes: 2 * 1024 * 1024, local: true, external: false }],
+  ...over,
+});
+
+const detail = (a: ReturnType<typeof app>, over: Record<string, unknown> = {}) => ({
+  ...a, destination: 'Servidor do Averitor', storage: 'local',
+  runs: [
+    { id: 'r1', appId: 'app1', kind: 'auto', status: 'ok', startedAt: '2026-11-04T03:00:00Z', finishedAt: '2026-11-04T03:01:00Z', bytes: 2 * 1024 * 1024, destination: 'local' },
+    { id: 'r2', appId: 'app1', kind: 'manual', status: 'failed', startedAt: '2026-11-03T10:00:00Z', bytes: 0, destination: 'local', error: 'sem espaço no destino' },
+  ],
+  ...over,
+});
+
+async function setup(page: Page, apps: ReturnType<typeof app>[], opts: { editable?: boolean } = {}) {
+  await mockApi(page, state(admin));
+  const calls: string[] = [];
+  const posts: unknown[] = [];
+  let list = apps;
+  await page.route('**/api/v1/published-backups', (r) => r.fulfill({ json: { storage: 'local', destination: 'Servidor do Averitor', contact: 'suporte@acme.com', apps: list } }));
+  await page.route('**/api/v1/apps/*/published-backups', (r) => {
+    const id = new URL(r.request().url()).pathname.split('/')[4]!;
+    if (r.request().method() === 'POST') {
+      calls.push(`backup:${id}`);
+      list = list.map((x) => (x.appId === id ? { ...x, busy: 'backup', step: 'volume' } : x));
+      return r.fulfill({ status: 202, json: {} });
+    }
+    return r.fulfill({ json: detail(list.find((x) => x.appId === id)!) });
+  });
+  await page.route('**/api/v1/apps/*/published-backups/settings', (r) => {
+    const body = r.request().postDataJSON() as { enabled: boolean };
+    const id = new URL(r.request().url()).pathname.split('/')[4]!;
+    calls.push(`enabled:${id}:${body.enabled}`);
+    list = list.map((x) => (x.appId === id ? { ...x, enabled: body.enabled, coverage: body.enabled ? 'full' : 'none', coverageReason: body.enabled ? '' : 'disabled' } : x));
+    return r.fulfill({ status: 204 });
+  });
+  await page.route('**/api/v1/apps/*/published-backups/*/restore', (r) => {
+    const body = r.request().postDataJSON() as { dryRun?: boolean; confirm?: boolean };
+    posts.push(body);
+    if (body.dryRun)
+      return r.fulfill({
+        json: {
+          backup: list[0]!.backups[0], mounts: [{ mount: '/data', bytes: 2 * 1024 * 1024, match: 'ok' }],
+          envAdd: ['NOVA_CHAVE'], envChange: ['API_URL'], envRemove: ['ANTIGA'], overLimit: false, canStop: true,
+        },
+      });
+    return r.fulfill({ status: 202, json: {} });
+  });
+  await page.route('**/api/v1/volume-limits', (r) =>
+    r.fulfill({ json: { defaultBytes: 5 * GB, tenantBytes: null, effectiveBytes: 5 * GB, contact: 'suporte@acme.com', editable: opts.editable ?? true } }),
+  );
+  return { calls, posts };
+}
+
+test('Apps publicados: situação, backup agora e liga/desliga', async ({ page }) => {
+  const { calls } = await setup(page, [app(), app({ appId: 'app2', appName: 'Portal', coverage: 'unmanaged', enabled: false, backups: [], volumesBytes: null })]);
+  await page.goto('/admin/backups');
+  await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
+  const row = page.getByRole('row', { name: /Orçamentos/ });
+  await expect(row.getByText('Protegido')).toBeVisible();
+  await expect(row.getByText('1 GB / 5 GB')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Portal/ }).getByText('Publicado fora do Averitor')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Portal/ }).getByRole('button', { name: 'Fazer backup agora' })).toHaveCount(0);
+
+  await row.getByRole('button', { name: 'Fazer backup agora' }).click();
+  await expect(page.getByText('Backup de “Orçamentos” iniciado.')).toBeVisible();
+  expect(calls).toContain('backup:app1');
+  await expect(row.getByText(/Fazendo backup/)).toBeVisible();
+});
+
+test('Apps publicados: desligar o backup mostra "Sem cobertura" com o motivo', async ({ page }) => {
+  const { calls } = await setup(page, [app()]);
+  await page.goto('/admin/backups');
+  await page.getByRole('switch', { name: 'Backup automático de Orçamentos' }).click();
+  await expect(page.getByText('Sem cobertura')).toBeVisible();
+  await expect(page.getByText('Backup desligado para este app.')).toBeVisible();
+  expect(calls).toContain('enabled:app1:false');
+});
+
+test('Apps publicados: a última falha e o limite excedido aparecem em texto', async ({ page }) => {
+  await setup(page, [app({ lastError: 'destino indisponível', lastErrorAt: '2026-11-04T04:00:00Z', volumesBytes: 6 * GB, overLimit: true, band: 100 })]);
+  await page.goto('/admin/backups');
+  await expect(page.getByText(/destino indisponível/)).toBeVisible();
+  await expect(page.getByText('6 GB / 5 GB')).toBeVisible();
+  await expect(page.getByText(/acima do limite/i)).toBeVisible();
+});
+
+test('Apps publicados: restaurar mostra o plano sem valores e só restaura após confirmar', async ({ page }) => {
+  const { posts } = await setup(page, [app()]);
+  await page.goto('/admin/backups');
+  const started = Date.now();
+  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await expect(page.getByRole('heading', { name: 'Histórico de execuções (90 dias)' })).toBeVisible();
+  await expect(page.getByText('sem espaço no destino')).toBeVisible();
+  await page.getByRole('button', { name: 'Restaurar' }).click();
+  await expect(page.getByText('Restaurar Orçamentos para o backup de', { exact: false })).toBeVisible();
+  for (const n of ['NOVA_CHAVE', 'API_URL', 'ANTIGA', '/data']) await expect(page.getByText(n, { exact: false }).first()).toBeVisible();
+  expect(posts).toHaveLength(1); // só o plano; nada foi restaurado
+  await page.getByRole('button', { name: 'Restaurar', exact: true }).last().click();
+  await expect(page.getByText('Restauração de “Orçamentos” iniciada.')).toBeVisible();
+  expect(posts).toEqual([{ dryRun: true }, { confirm: true }]);
+  expect(Date.now() - started).toBeLessThan(5 * 60_000); // SC-002
+});
+
+test('Apps publicados: o plano bloqueia a restauração quando faltam as pastas de dados', async ({ page }) => {
+  await setup(page, [app()]);
+  await page.route('**/api/v1/apps/*/published-backups/*/restore', (r) =>
+    r.fulfill({ json: { backup: app().backups[0], mounts: [{ mount: '/data', bytes: 10, match: 'missing' }], envAdd: [], envChange: [], envRemove: [], overLimit: false, canStop: true } }),
+  );
+  await page.goto('/admin/backups');
+  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await page.getByRole('button', { name: 'Restaurar' }).click();
+  await expect(page.getByText(/não tem mais todas as pastas de dados/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restaurar', exact: true }).last()).toBeDisabled();
+});
+
+test('Limite de tamanho: no standalone o admin edita; no tenant só vê e sabe a quem pedir', async ({ page }) => {
+  await setup(page, [app()], { editable: false });
+  await page.goto('/admin/settings?tab=backups');
+  await expect(page.getByRole('heading', { name: 'Limite de tamanho dos dados dos apps' })).toBeVisible();
+  await expect(page.getByText('Para aumentar o limite, fale com suporte@acme.com.')).toBeVisible();
+  await expect(page.getByLabel('Limite padrão por app (GB)')).toHaveCount(0);
+});
+
+test('Limite de tamanho: o admin do standalone salva o padrão e o contato', async ({ page }) => {
+  await setup(page, [app()]);
+  let saved: unknown;
+  await page.route('**/api/v1/volume-limits', (r) => {
+    if (r.request().method() === 'PUT') {
+      saved = r.request().postDataJSON();
+      return r.fulfill({ json: { defaultBytes: 8 * GB, tenantBytes: null, effectiveBytes: 8 * GB, contact: 'ti@acme.com', editable: true } });
+    }
+    return r.fulfill({ json: { defaultBytes: 5 * GB, tenantBytes: null, effectiveBytes: 5 * GB, contact: '', editable: true } });
+  });
+  await page.goto('/admin/settings?tab=backups');
+  await page.getByLabel('Limite padrão por app (GB)').fill('8');
+  await page.getByLabel('Quem procurar para aumentar o limite').fill('ti@acme.com');
+  await page.getByRole('button', { name: 'Salvar' }).last().click();
+  await expect.poll(() => saved).toEqual({ defaultBytes: 8 * GB, contact: 'ti@acme.com' });
+});
+
+test('Publicação: republicar acima do limite mostra tamanho, limite e a quem pedir', async ({ page }) => {
+  await mockApi(page, state(admin));
+  await page.route('**/api/v1/apps/app1/publication/deploy', (r) =>
+    r.fulfill({ status: 422, json: { error: { code: 'volume_limit_exceeded', params: { usedBytes: 6 * GB, limitBytes: 5 * GB, contact: 'suporte@acme.com' } } } }),
+  );
+  await page.goto('/apps/app1/publication');
+  await page.getByRole('button', { name: 'Republicar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'ocupam 6 GB e o limite é 5 GB' })).toContainText('suporte@acme.com');
+});
+
+test('Apps publicados: a tela e a janela de detalhes passam na checagem de acessibilidade (WCAG 2.1 AA)', async ({ page }) => {
+  await setup(page, [app({ lastError: 'falhou', lastErrorAt: '2026-11-04T04:00:00Z' })]);
+  await page.goto('/admin/backups');
+  await expect(page.getByRole('row', { name: /Orçamentos/ })).toBeVisible();
+  const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+  expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await expect(page.getByRole('heading', { name: 'Backups', exact: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
+});

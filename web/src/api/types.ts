@@ -602,3 +602,84 @@ export interface AgentInfo {
   /** files: só os arquivos alterados são registrados (os comandos da IA não são). */
   actionAudit?: 'full' | 'files';
 }
+
+/** Cobertura do backup de um app publicado (spec 007): o que dá para restaurar dele. */
+export type PublishedCoverage = 'full' | 'only_env' | 'none' | 'unmanaged';
+
+export interface PublishedBackup {
+  name: string;
+  kind: 'auto' | 'manual' | 'pre-restore';
+  at: string;
+  bytes: number;
+  local: boolean;
+  external: boolean;
+}
+
+export interface PublishedRun {
+  id: string;
+  appId: string;
+  kind: string;
+  status: 'ok' | 'failed' | 'running';
+  startedAt: string;
+  finishedAt?: string;
+  bytes: number;
+  destination: string;
+  error?: string;
+}
+
+export interface PublishedApp {
+  appId: string;
+  appName: string;
+  areaName: string;
+  enabled: boolean;
+  coverage: PublishedCoverage;
+  coverageReason: string;
+  lastOkAt: string;
+  lastError: string;
+  lastErrorAt: string;
+  volumesBytes: number | null;
+  measuredAt: string;
+  limitBytes: number;
+  limitSource: string;
+  overLimit: boolean;
+  band: number;
+  busy: '' | 'backup' | 'restore';
+  step: string;
+  done: number;
+  total: number;
+  backups: PublishedBackup[];
+}
+
+export interface PublishedBackupsOverview {
+  storage: BackupStorage;
+  destination: string;
+  contact: string;
+  apps: PublishedApp[];
+}
+
+/** Um app: os mesmos campos da visão geral mais o histórico de execuções (90 dias). */
+export interface PublishedAppDetail extends Omit<PublishedApp, 'appName' | 'areaName' | 'band'> {
+  destination: string;
+  storage: BackupStorage;
+  runs: PublishedRun[];
+}
+
+export interface RestorePlan {
+  backup: PublishedBackup;
+  mounts: { mount: string; bytes: number; match: 'ok' | 'missing' }[];
+  envAdd: string[];
+  envChange: string[];
+  envRemove: string[];
+  overLimit: boolean;
+  canStop: boolean;
+}
+
+/** Limite de tamanho dos dados dos apps publicados: o padrão, a exceção do tenant e o efetivo. */
+export interface VolumeLimits {
+  defaultBytes: number;
+  tenantBytes: number | null;
+  effectiveBytes: number;
+  contact: string;
+  /** Falso no multi-tenant: o tenant só vê o limite; quem altera é a central. */
+  editable: boolean;
+}

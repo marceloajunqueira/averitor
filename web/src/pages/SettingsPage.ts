@@ -4,6 +4,7 @@ import { ApiError, errorMessage, get, put } from '../api/client';
 import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
 import '../components/ImageUpdateSection';
+import '../components/VolumeLimitsPanel';
 import { withBase } from '../base';
 import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
 import { availableLocales, t } from '../i18n';
@@ -280,6 +281,7 @@ export class SettingsPage extends LitElement {
           >
         </div>
       </div>
+      <volume-limits-panel></volume-limits-panel>
     </section>`;
   }
 

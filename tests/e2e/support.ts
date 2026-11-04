@@ -313,6 +313,10 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return json(route, { enabled: true });
       case p === "/instance-backups": // não existe no multi-tenant; os testes do backup do Averitor registram a rota
         return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
+      case p === "/published-backups":
+        return json(route, { storage: "local", destination: "", contact: "", apps: [] });
+      case p === "/volume-limits":
+        return json(route, { defaultBytes: 5 * 1024 ** 3, tenantBytes: null, effectiveBytes: 5 * 1024 ** 3, contact: "", editable: true });
       case p === "/backups":
         return json(route, sampleBackupOverview);
       case p === "/apps/app1/backups":

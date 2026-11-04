@@ -6,9 +6,10 @@ import '../components/InstanceBackupPanel';
 import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import '../pages/IntegrationsPage';
+import './CentralVolumeLimitsPanel';
 
 const BASE = '/api/v1/central/backup';
-const TABS = ['standard', 'settings', 'integrations', 'list'] as const;
+const TABS = ['standard', 'settings', 'integrations', 'list', 'limits'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -218,6 +219,8 @@ export class CentralBackupPage extends LitElement {
           list-url=${BASE}
           run-url="${BASE}/run"
         ></instance-backup-panel>`;
+      case 'limits':
+        return html`<central-volume-limits-panel></central-volume-limits-panel>`;
     }
   }
 
@@ -248,7 +251,7 @@ export class CentralBackupPage extends LitElement {
         )}
       </div>
       <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>
-        ${!s && this.tab !== 'integrations' && this.tab !== 'list' && !this.error ? html`<p class="muted">${t('app.loading')}</p>` : this.renderTab(s)}
+        ${!s && this.tab !== 'integrations' && this.tab !== 'list' && this.tab !== 'limits' && !this.error ? html`<p class="muted">${t('app.loading')}</p>` : this.renderTab(s)}
       </div>
     `;
   }

@@ -4,6 +4,7 @@ import { errorMessage, get, post } from '../api/client';
 import type { Area, BackupAllResult, BackupAppSummary, BackupOverview } from '../api/types';
 import { bytesLabel } from '../components/bytes';
 import '../components/InstanceBackupPanel';
+import '../components/PublishedBackupsPanel';
 import { pageStyles, statCard, tableStyles } from '../components/ui';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
@@ -219,6 +220,7 @@ export class BackupsPage extends LitElement {
               </table>
             </div>`
       }
+      <published-backups-panel></published-backups-panel>
       <instance-backup-panel></instance-backup-panel>
     `;
   }

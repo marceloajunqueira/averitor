@@ -68,7 +68,7 @@ test('Central: menu Backup salva a configuração própria e faz o backup agora'
   await expect(page).toHaveURL(/#\/backup$/);
   await expect(page.getByRole('heading', { name: 'Backup do Averitor', level: 1 })).toBeVisible();
   const tab = (name: string) => page.getByRole('tab', { name, exact: true });
-  await expect(page.getByRole('tab')).toHaveText(['Averitor Padrão', 'Backup da central', 'Integrações', 'Backups']);
+  await expect(page.getByRole('tab')).toHaveText(['Averitor Padrão', 'Backup da central', 'Integrações', 'Backups', 'Limite dos apps']);
   await expect(tab('Averitor Padrão')).toHaveAttribute('aria-selected', 'true');
 
   // aba Integrações: as da central

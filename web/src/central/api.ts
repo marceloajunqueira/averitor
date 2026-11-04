@@ -233,6 +233,13 @@ export interface PlatformEnv {
   hostName?: string;
 }
 
+/** Limite de tamanho dos dados dos apps publicados, na visão da central (spec 007). */
+export interface CentralVolumeLimits {
+  defaultBytes: number;
+  contact: string;
+  tenants: { tenantId: string; name: string; slug: string; limitBytes: number | null; usedBytes: number }[];
+}
+
 export type OpsSort = 'tenant' | 'mem' | 'cpu' | 'disk';
 
 const base = '/api/v1/central';
@@ -302,6 +309,14 @@ export const centralApi = {
 
   audit: (tenant = '', action = '') =>
     get<{ items: CentralAuditRow[] }>(`${base}/audit?tenant=${enc(tenant)}&action=${enc(action)}`),
+
+  volumeLimits: () => get<CentralVolumeLimits>(`${base}/volume-limits`),
+  saveDefaultVolumeLimit: (bytes: number, contact: string) =>
+    put<{ defaultBytes: number; contact: string }>(`${base}/volume-limits/default`, { bytes, contact }),
+  saveTenantVolumeLimit: (id: string, bytes: number | null) =>
+    put<void>(`${base}/tenants/${enc(id)}/volume-limit`, { bytes }),
+  saveAppVolumeLimit: (id: string, appId: string, bytes: number | null) =>
+    put<void>(`${base}/tenants/${enc(id)}/apps/${enc(appId)}/volume-limit`, { bytes }),
 
   loginConfig: () => get<LoginConfig>(`${base}/login/config`),
   saveLoginConfig: (c: Omit<LoginConfig, 'hasSecret'>) => put<LoginConfig>(`${base}/login/config`, c),

@@ -1,5 +1,7 @@
 import { withBase } from '../base';
+import { bytesLabel } from '../components/bytes';
 import { t } from '../i18n';
+import type { PublishedAppDetail, PublishedBackupsOverview, RestorePlan, VolumeLimits } from './types';
 
 /** Erro da API: o servidor só manda `code` e `params`; o texto vem do catálogo i18n. */
 export class ApiError extends Error {
@@ -89,6 +91,12 @@ export function errorMessage(e: unknown): string {
     // um limite de memória ou CPU menor que um único ambiente nunca deixa ligar: o próximo passo é falar com o administrador
     if ((e.code === 'tenant.limit.memory' || e.code === 'tenant.limit.cpu') && Number(e.params.needs) > Number(e.params.max))
       return t('error.tenant.limit.too_small', { limit: t(`quota.limit.${e.code.split('.')[2]}`) });
+    if (e.code === 'volume_limit_exceeded')
+      return t('error.volume_limit_exceeded', {
+        used: bytesLabel(Number(e.params.usedBytes)),
+        limit: bytesLabel(Number(e.params.limitBytes)),
+        contact: String(e.params.contact ?? '') || t('volume_limit.contact_default'),
+      });
     return t(`error.${e.code}`, e.params);
   }
   return t('error.internal');
@@ -98,3 +106,21 @@ export const fetchMe = () => get<Me>('/api/v1/me');
 
 /** Grava o idioma preferido no perfil da pessoa. */
 export const saveLanguage = (language: string) => put<void>('/api/v1/me/language', { language });
+
+/** Backup dos apps publicados e limite de volumes (spec 007). */
+export const publishedBackups = {
+  overview: () => get<PublishedBackupsOverview>('/api/v1/published-backups'),
+  app: (id: string) => get<PublishedAppDetail>(`/api/v1/apps/${id}/published-backups`),
+  backupNow: (id: string) => post<void>(`/api/v1/apps/${id}/published-backups`),
+  setEnabled: (id: string, enabled: boolean) => put<void>(`/api/v1/apps/${id}/published-backups/settings`, { enabled }),
+  plan: (id: string, name: string) =>
+    post<RestorePlan>(`/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}/restore`, { dryRun: true }),
+  restore: (id: string, name: string) =>
+    post<void>(`/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}/restore`, { confirm: true }),
+  remove: (id: string, name: string) => del<void>(`/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}`),
+  downloadUrl: (id: string, name: string) => `/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}/download`,
+  limits: () => get<VolumeLimits>('/api/v1/volume-limits'),
+  saveLimits: (defaultBytes: number, contact: string) =>
+    put<VolumeLimits>('/api/v1/volume-limits', { defaultBytes, contact }),
+  saveAppLimit: (id: string, limitBytes: number | null) => put<void>(`/api/v1/apps/${id}/volume-limit`, { limitBytes }),
+};
