@@ -244,6 +244,11 @@ type inspection struct {
 // inspect resolve o destino do app e as montagens de dados e decide a cobertura. publications.ErrNoPublication (publicado fora do Averitor)
 // vira cobertura "unmanaged" sem erro; falha ao falar com o Docker ou com o destino é devolvida.
 func (s *Service) inspect(ctx context.Context, orgID, appID string) (*inspection, error) {
+	return s.inspectWith(ctx, orgID, appID, false)
+}
+
+// inspectWith é o inspect; ignoreDisabled lê as montagens mesmo com o backup do app desligado (a cópia de segurança de uma restauração).
+func (s *Service) inspectWith(ctx context.Context, orgID, appID string, ignoreDisabled bool) (*inspection, error) {
 	app, err := s.Apps.Get(ctx, orgID, appID)
 	if err != nil {
 		return nil, ErrNotFound
@@ -263,7 +268,7 @@ func (s *Service) inspect(ctx context.Context, orgID, appID string) (*inspection
 	in.target = t
 	envs := t.Publisher.Capabilities().Envs
 	switch {
-	case !in.settings.Enabled:
+	case !in.settings.Enabled && !ignoreDisabled:
 		in.coverage, in.reason = CoverageNone, ReasonDisabled
 		return in, nil
 	case !envs:
@@ -543,12 +548,14 @@ func (s *Service) StartBackup(ctx context.Context, orgID, actorID, appID string)
 }
 
 func (s *Service) backupLocked(ctx context.Context, orgID, actorID, appID, kind string) (info *Info, err error) {
-	in, err := s.inspect(ctx, orgID, appID)
+	in, err := s.inspectWith(ctx, orgID, appID, kind == KindPreRestore)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.saveCoverage(ctx, in); err != nil {
-		return nil, err
+	if kind != KindPreRestore {
+		if err := s.saveCoverage(ctx, in); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case in.coverage == CoverageUnmanaged:

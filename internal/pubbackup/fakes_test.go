@@ -236,7 +236,7 @@ func (p *fakePublisher) called() []string {
 // ---------- alvo falso ----------
 
 type fakeTargets struct {
-	pub       *fakePublisher
+	pub       providers.Publisher
 	unmanaged bool
 }
 
