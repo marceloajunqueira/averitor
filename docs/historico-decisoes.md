@@ -240,3 +240,20 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
   https://coolify.io/docs/core/s3-storage/overview.
 - **Fases:** levantar o estado por app → capacidade de backup no `Publisher` + painel de situação → orientar a IA (Receita/AGENTS.md) a usar
   volume declarado ou banco gerenciado.
+
+## 2026-11-04 — Detalhe dos backups (movido do MEMORY.md)
+
+- **Backups dos apps + externo** (2026-11-03; **só validado contra fakes** de Drive/S3/agente): Governança → Backups (`backups.Service.Overview`), conexão `kind=backup` (`gdrive`|`s3`; migrações 0027/0028), `internal/offsite`, settings `backupStorage` (local|external|both) + `backupConnectionId`, Configurações com abas (`?tab=`). Decisões: pre-restore só local; app excluído não apaga o externo; envio falho mantém o local e alerta. Drive: pasta usada direto + subpasta por app; conta de serviço não grava em Meu Drive (quota); login Google em `google_drive_handlers.go` (OAuth em modo Teste expira em 7 dias; app público exige verificação) — S3/B2/R2 é o caminho recomendado. Pendência: validar com Drive/S3 reais e agente real.
+
+- **Backup do próprio Averitor** (2026-11-04): `internal/instancebackup` (tar.gz cifrado AES-GCM chunked, `.tar.gz.enc`, `VACUUM INTO`, manifesto sha256; `Restore` offline). Job `backup-averitor`. Standalone segue as settings dos apps (`StandaloneSettings`); multi tem config própria em `platform_settings.instance_backup` + `connections` em `platform.db` (migração platformdb 0007), menu **Backup** na central (`/central/backup`, `central-backup-page`), API `/api/v1/instance-backups` (standalone) e `/api/v1/central/backup/*`. CLI `averitor restore <arq> [--data-dir] [--force]` (usa SECRET_KEY). Painel `instance-backup-panel` (some se 404). Validado só com fakes de Drive/S3. SECRET_KEY deve ser guardada fora do servidor.
+
+- **Averitor Padrão** (2026-11-04): "local" virou "Averitor Padrão". Standalone = pasta do servidor; multi: a central escolhe (menu Backup) pasta ou integração da central (`platform_settings.default_backup`, `instancebackup.TenantStandard` → `backups.Service.Default`), com `offsite.Scoped` (subpasta Drive/prefixo S3 por tenant id) e `offsite.Fan` (grava em vários destinos lendo o arquivo uma vez; Padrão + própria). `destination.storage` é o efetivo (onde os arquivos vão). Trocar o Padrão não move backups antigos. Rota `PUT /api/v1/central/backup/default`.
+
+- **Backup de apps publicados** (`specs/007-published-app-backup/`: spec, plano e tarefas T001–T053 prontos e analisados; **sem código ainda**): copia volumes persistentes + variáveis do Coolify (só no **mesmo servidor**; servidor remoto fica para depois) de apps com publicação gerenciada, e mostra consumo (armazenamento/memória/CPU) na Operação. Decisões: sem pausa no backup, arquivo `.avpub` cifrado com chave **por tenant**, restauração espelha variáveis, só administradores, ligado por padrão, limite de volumes 5 GB/app (global + exceções por tenant/app; só super admin/admin da instalação sobe; bloqueia ligar/reiniciar/republicar **pelo Averitor**, não o deploy direto do Coolify), layout `workspaces/`, `apps/` e raiz para o do Averitor (externo: pasta do slug do tenant; local sem pasta de tenant) com migração por destino, agente antigo compatível, histórico 90 dias. Próximo: `/speckit-implement` (MVP = Fases 1–2 + US1 + US2); validar com Coolify/Drive/S3/agente reais (T053).
+
+## 2026-11-04 — Armadilhas de teste e portal (movidas do MEMORY.md)
+
+- Não criar arquivo e rodar comando dependente na mesma leva paralela; não usar `pkill`; `gofmt -w` depois de patches em Python.
+- Ambientes do portal dividem a origem (`/w/{slug}/`): todo armazenamento do navegador dos agentes de conversa passa pelo prefixo `averitor:<appId>:`.
+- Testes web: o primeiro `md-outlined-text-field` da página do tenant deve ser o do diálogo (o diálogo é renderizado antes dos cards).
+- `getByText('No backup externo')` no Playwright também acha a opção do select: use `.stat .label`.

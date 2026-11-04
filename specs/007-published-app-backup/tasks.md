@@ -152,7 +152,7 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 
 **Goal**: mostrar na tela de Operações estado, memória, processamento e armazenamento dos apps publicados gerenciados, com histórico de 7 dias.
 
-**Independent Test**: app publicado rodando → Operações mostra os valores e eles mudam sob carga em até 1 min; parado → 0 de memória e CPU; outro servidor → "sem monitoramento" com motivo.
+**Independent Test**: app publicado rodando → Operações mostra os valores e eles mudam sob carga em até 2 min; parado → 0 de memória e CPU; outro servidor → "sem monitoramento" com motivo.
 
 ### Tests for User Story 5
 
