@@ -24,6 +24,9 @@ Esta funcionalidade só vale para apps cuja **publicação é gerenciada pelo Av
 - Q: Durante o backup dos volumes, o app continua rodando ou é pausado? → A: Continua rodando, sem pausa (cópia consistente de falhas).
 - Q: Ao restaurar, variáveis atuais ausentes no backup são removidas ou mantidas? → A: Removidas (espelha o backup).
 - Q: Quem pode listar, baixar e restaurar os backups? → A: Somente administradores (contêm segredos).
+- Q: O backup vem ligado ou desligado por padrão? → A: Ligado por padrão para todo app publicado; o administrador pode desligar por app.
+- Q: Qual o limite de tamanho dos volumes e o que ocorre ao atingi-lo? → A: Limite global configurável (padrão 5 GB por app); ao passar, o app não pode ser ligado, reiniciado nem republicado (o app em execução não é derrubado) para forçar o pedido de mais espaço.
+- Q: Quem aumenta o limite? → A: Super admin da central (ou administrador no standalone), com valor padrão global e exceções por tenant e por app.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -75,7 +78,8 @@ O administrador quer ver, na área de backups já existente, a situação dos ba
 1. **Given** apps publicados com e sem backup, **When** o administrador abre a tela de backups, **Then** vê para cada app publicado o último backup concluído, o último erro (se houver) e o destino usado.
 2. **Given** um app publicado, **When** o administrador clica em "fazer backup agora", **Then** um backup é executado e aparece na lista ao concluir.
 3. **Given** um app com backup desativado, **When** chega o horário agendado, **Then** nada é copiado para ele.
-4. **Given** uma falha em um backup (destino inacessível, servidor fora do ar), **When** isso acontece, **Then** o administrador é alertado com o motivo, a falha de um app não impede o backup dos demais, e o último backup bom continua disponível.
+4. **Given** um app cujos volumes passaram do limite de tamanho, **When** alguém tenta ligar, reiniciar ou republicar o app, **Then** a ação é recusada com o motivo e a indicação de a quem pedir aumento, e o app em execução permanece no ar.
+5. **Given** uma falha em um backup (destino inacessível, servidor fora do ar), **When** isso acontece, **Then** o administrador é alertado com o motivo, a falha de um app não impede o backup dos demais, e o último backup bom continua disponível.
 
 ---
 
@@ -98,7 +102,8 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 
 - Volume em uso durante a cópia (arquivos mudando, bancos SQLite abertos): o app nunca é pausado; a cópia é consistente de falhas (equivalente a uma queda de energia), e o app restaurado deve conseguir abrir seus dados como após uma queda. Escrita muito intensa no instante da cópia pode, raramente, exigir recuperação do banco pelo próprio app.
 - Servidor do destino de publicação fora do ar ou inacessível no horário do backup: falha registrada, alerta, nova tentativa no próximo ciclo; nenhum backup parcial é apresentado como bom.
-- Volume muito grande (acima do limite razoável de espaço/tempo): o backup deve avisar o tamanho, respeitar o limite configurado e não travar o servidor nem derrubar o app.
+- Volume acima do limite de tamanho do app (FR-022): o app em execução **não** é derrubado, mas não pode ser ligado, reiniciado nem republicado até o limite subir ou o volume diminuir; a pessoa vê o motivo e a quem pedir mais espaço. O backup do volume desse app é pulado com alerta (as variáveis continuam sendo copiadas) e o app aparece como "só variáveis" com o motivo "acima do limite".
+- Restaurar um backup cujo volume excede o limite atual do app (por exemplo, limite reduzido depois): a restauração é recusada com o motivo, antes de sobrescrever qualquer dado.
 - Variáveis que contêm valores multilinha, vazios ou caracteres especiais: restauradas exatamente como estavam.
 - Variável existente no destino mas ausente no backup na restauração: é removida (as variáveis ficam exatamente como no backup); a confirmação da restauração lista o que será removido, e a cópia de segurança prévia guarda os valores atuais para desfazer.
 - App apagado do Averitor: backups externos já feitos não são apagados (mesma regra dos backups de apps existentes).
@@ -122,7 +127,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **FR-009**: O sistema MUST permitir restaurar em um destino de publicação recriado (app apagado e publicado de novo) a partir de um backup existente.
 - **FR-010**: O sistema MUST registrar cada backup e cada restauração com data, app, tamanho, destino, situação (concluído, falhou, em andamento) e motivo da falha.
 - **FR-011**: O sistema MUST alertar o administrador quando um backup ou restauração falhar, sem interromper os backups dos demais apps, e MUST manter o último backup bom disponível.
-- **FR-012**: O sistema MUST exibir, na área de backups existente, a situação dos apps publicados (último backup, último erro, destino, cobertura) e permitir ligar ou desligar o backup por app.
+- **FR-012**: O sistema MUST exibir, na área de backups existente, a situação dos apps publicados (último backup, último erro, destino, cobertura) e permitir ligar ou desligar o backup por app. O backup MUST vir **ligado por padrão** para todo app com publicação gerenciada pelo Averitor (inclusive os já publicados quando a funcionalidade é ativada).
 - **FR-013**: O sistema MUST indicar claramente os apps **sem cobertura** (volumes inacessíveis, destino em outro servidor, publicado fora do Averitor) e o motivo, em vez de exibir um backup aparentemente saudável.
 - **FR-014**: O sistema MUST executar no máximo um backup ou restauração por app por vez e limitar a carga simultânea, para não degradar o Averitor nem os apps em produção. O backup MUST NOT pausar nem reiniciar o app.
 - **FR-015**: O sistema MUST aplicar a retenção configurada, apagando apenas backups antigos de apps publicados e nunca o último backup bom.
@@ -131,6 +136,10 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **FR-018**: O sistema MUST verificar a integridade do backup ao concluir (conferência do conteúdo gravado) e registrar o resultado.
 - **FR-019**: Esta funcionalidade MUST ser aditiva: em instalações sem apps publicados ou sem destino de publicação, nada muda, e os backups de apps e do Averitor existentes continuam como estão.
 - **FR-020**: Todo texto novo visível ao usuário MUST seguir o sistema de idiomas do produto (pt-BR padrão).
+- **FR-021**: O sistema MUST medir o tamanho dos volumes persistentes de cada app a cada ciclo de backup e antes de ligar, reiniciar ou republicar o app, e exibi-lo ao administrador junto do limite aplicável.
+- **FR-022**: O sistema MUST aplicar um **limite de tamanho de volumes por app**, com um valor padrão global da instalação (5 GB por app) e valores diferentes definíveis por tenant e por app. Quando o tamanho passa do limite, o sistema MUST recusar ligar, reiniciar e republicar o app (sem derrubar o app que já está em execução), explicar o motivo e indicar a quem pedir aumento, e MUST pular o backup do volume com alerta.
+- **FR-023**: Somente o super admin da central (na instalação multi-tenant) ou o administrador da instalação (no standalone) MUST poder definir o limite padrão e os limites por tenant e por app; administradores de tenant MUST NOT conseguir aumentar o próprio limite.
+- **FR-024**: O sistema MUST liberar o app para ligar novamente assim que o tamanho dos volumes volte a ficar dentro do limite (por redução do volume ou aumento do limite), sem passo adicional além de ligar o app.
 
 ### Key Entities
 
@@ -138,7 +147,8 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **Volume persistente**: área de dados do app em produção, mantida no servidor do destino de publicação; pertence a um app; pode ser vazio, não existir ou ser inacessível.
 - **Variável do app publicado**: par nome/valor configurado no destino de publicação; pode ser secreta; faz parte do backup e é restaurada com ele.
 - **Destino de publicação**: onde o app publicado roda (hoje o Coolify), no mesmo servidor do Averitor ou em outro; define por onde os volumes são acessados.
-- **Configuração de backup do app publicado**: se o backup está ligado para o app e a cobertura atual (completa, só variáveis, sem cobertura, com o motivo).
+- **Configuração de backup do app publicado**: se o backup está ligado para o app (padrão: ligado) e a cobertura atual (completa, só variáveis, sem cobertura, com o motivo).
+- **Limite de volumes do app**: tamanho máximo permitido para os volumes persistentes de um app; tem valor padrão global (5 GB) e exceções por tenant e por app; define se o app pode ser ligado.
 - **Restauração**: operação que devolve volumes e variáveis de um backup a um app publicado; registra a cópia de segurança do estado anterior.
 
 ## Success Criteria *(mandatory)*
@@ -152,6 +162,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **SC-005**: Em até 15 minutos após uma falha de backup, o administrador é alertado com o motivo, e os backups dos demais apps seguem normalmente.
 - **SC-006**: A execução do backup não derruba o app em produção e não aumenta de forma perceptível seu tempo de resposta durante a cópia (app sem interrupção em 100% dos backups, pois o backup nunca pausa nem reinicia o app).
 - **SC-007**: Para destino no mesmo servidor, a cobertura de volumes funciona sem nenhum passo manual de liberação de pastas; para destino em outro servidor, 100% dos casos aparecem como "só variáveis" com o motivo, nunca como protegidos por completo.
+- **SC-008**: Em 100% dos casos em que os volumes de um app passam do limite, ligar, reiniciar ou republicar é recusado com mensagem clara em até 5 segundos, o app em execução continua no ar, e ligar volta a funcionar em até 1 minuto após o limite subir ou o volume diminuir.
 
 ## Assumptions
 
@@ -163,3 +174,4 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - Bancos de dados gerenciados como serviço próprio do destino de publicação (por exemplo, um PostgreSQL criado no Coolify) estão fora do escopo desta versão; o escopo são volumes persistentes de apps e suas variáveis.
 - Não há migração de backups antigos; a funcionalidade começa a proteger a partir da ativação.
 - Decisão (2026-11-04): volumes de destino em outro servidor ficam **fora do escopo** desta versão; o mecanismo de acesso (agente no servidor do Coolify ou SSH) será definido numa spec futura. Nesta versão a pasta dos volumes do Coolify no mesmo servidor é acessada pelo Averitor sem passos manuais da pessoa (a forma exata é decisão do planejamento).
+- O limite de volumes (FR-022) só pode ser aplicado onde os volumes são medidos, isto é, destinos no mesmo servidor do Averitor; em destino de outro servidor não há medição nem bloqueio nesta versão. Ele é um limite próprio dos apps publicados, separado da cota de disco por tenant da spec 006.
