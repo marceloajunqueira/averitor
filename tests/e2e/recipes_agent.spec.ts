@@ -1,9 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { admin, mockApi, state } from './support';
 
-async function openEditor(page: Page): Promise<{ body: () => Record<string, unknown> }> {
+async function openEditor(
+  page: Page,
+  agents: { id: string }[] = [],
+): Promise<{ body: () => Record<string, unknown> }> {
   let last: Record<string, unknown> = {};
   await mockApi(page, state(admin));
+  if (agents.length) await page.route('**/api/v1/recipes/agents', (r) => r.fulfill({ json: agents }));
   await page.route('**/api/v1/recipes/r1/versions', (r) => {
     last = r.request().postDataJSON() as Record<string, unknown>;
     return r.fulfill({ status: 201, json: {} });
@@ -28,6 +32,22 @@ test('Receitas: escolher o GitHub Copilot esconde a política do Zoo Code e grav
     .poll(() => (rec.body().editorConfig as { agent?: string } | undefined)?.agent)
     .toBe('github-copilot');
   expect((rec.body().editorConfig as { zoo?: unknown }).zoo).toBeUndefined();
+});
+
+test('Receitas: o OpenCode também mostra a aprovação das ações e grava "Automático total"', async ({
+  page,
+}) => {
+  const rec = await openEditor(page, [{ id: 'zoo-code' }, { id: 'opencode' }]);
+  await page.getByRole('combobox', { name: 'Agente' }).click();
+  await page.getByRole('option', { name: 'OpenCode' }).click();
+  const approval = page.getByRole('combobox', { name: 'Aprovação das ações da IA' });
+  await expect(approval).toBeVisible();
+  await approval.click();
+  await page.getByRole('option', { name: 'Automático total' }).click();
+  await expect(page.getByText('a IA executa qualquer comando sem perguntar')).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect.poll(() => rec.body().approvalPolicy).toBe('full');
+  expect((rec.body().editorConfig as { agent?: string }).agent).toBe('opencode');
 });
 
 test('Receitas: o JSON do Zoo Code pode ser personalizado pelos parâmetros e pelo JSON completo', async ({

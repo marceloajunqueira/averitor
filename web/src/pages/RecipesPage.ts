@@ -383,9 +383,9 @@ export class RecipesPage extends LitElement {
             <span class="chip">${t('recipes.version', { n: r.version })}</span>
             <span class="chip">${t(`recipes.agent.${agent}`)}</span>
             ${
-              agent === 'zoo-code'
+              agent === 'zoo-code' || agent === 'opencode'
                 ? html`<span class="chip ${r.approvalPolicy === 'full' ? 'warn' : ''}"
-                    >${r.editorConfig?.zoo ? t('recipes.zoo.custom_chip') : t(`recipes.approval.${r.approvalPolicy}`)}</span
+                    >${agent === 'zoo-code' && r.editorConfig?.zoo ? t('recipes.zoo.custom_chip') : t(`recipes.approval.${r.approvalPolicy}`)}</span
                   >`
                 : nothing
             }
@@ -398,7 +398,7 @@ export class RecipesPage extends LitElement {
     `;
   }
 
-  private renderZoo(d: Draft) {
+  private renderApproval(d: Draft) {
     return html`
       ${selectField(
         t('recipes.approval'),
@@ -410,6 +410,12 @@ export class RecipesPage extends LitElement {
         (v) => this.set({ approvalPolicy: v as 'safe' | 'full' }),
       )}
       ${d.approvalPolicy === 'full' ? html`<div class="warning" role="alert">${t('recipes.approval.full_warning')}</div>` : nothing}
+    `;
+  }
+
+  private renderZoo(d: Draft) {
+    return html`
+      ${this.renderApproval(d)}
       <label class="check"
         ><md-checkbox
           ?checked=${d.zooCustom}
@@ -549,7 +555,9 @@ export class RecipesPage extends LitElement {
               ? html`<p class="hint">${t('recipes.agent.copilot_hint')}</p>`
               : d.agent === 'zoo-code'
                 ? this.renderZoo(d)
-                : nothing
+                : d.agent === 'opencode'
+                  ? this.renderApproval(d)
+                  : nothing
           }
         </fieldset>
         <div class="row">
