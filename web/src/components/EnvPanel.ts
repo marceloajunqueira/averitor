@@ -23,6 +23,29 @@ export class EnvPanel extends LitElement {
       table {
         width: 100%;
         border-collapse: collapse;
+        table-layout: fixed;
+      }
+      th.col-name {
+        width: 40%;
+      }
+      th.col-acts {
+        width: 96px;
+      }
+      td.name {
+        overflow-wrap: anywhere;
+      }
+      td.val {
+        overflow: hidden;
+      }
+      /* valor longo (chave, token) não alarga a tabela: fica numa linha só, cortado com reticências */
+      .val .mono {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .form > * {
+        min-width: 0;
       }
       th,
       td {
@@ -156,9 +179,9 @@ export class EnvPanel extends LitElement {
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">${t('env.name')}</th>
+                    <th scope="col" class="col-name">${t('env.name')}</th>
                     <th scope="col">${t('env.value')}</th>
-                    <th scope="col"></th>
+                    <th scope="col" class="col-acts"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -175,7 +198,7 @@ export class EnvPanel extends LitElement {
     const canDelete = v.source === 'manual' || v.state === 'unused';
     return html`
       <tr>
-        <td>
+        <td class="name">
           <span class="mono">${v.name}</span>
           <div class="sub muted">
             ${v.required ? html`<span class="chip warn">${t('env.required')}</span> ` : nothing}
@@ -184,14 +207,14 @@ export class EnvPanel extends LitElement {
             ${v.state === 'unused' ? html`<span class="muted">${t('env.state.unused')}</span>` : html`<span class="muted">${t(`env.source.${v.source}`)}</span>`}
           </div>
         </td>
-        <td>
+        <td class="val">
           ${
             v.isSecret
               ? v.set
                 ? html`<span aria-label=${t('env.set')}>••••••••</span>`
                 : html`<span class="muted">${t('env.not_set')}</span>`
               : v.value
-                ? html`<span class="mono">${v.value}</span>`
+                ? html`<span class="mono" title=${v.value}>${v.value}</span>`
                 : html`<span class="muted">${t('env.not_set')}</span>`
           }
         </td>

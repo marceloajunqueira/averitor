@@ -54,6 +54,47 @@ test("o admin vê o resumo, as variáveis sem segredos, o histórico e a aba de 
   await expect(page.getByRole("radio", { name: /Público/ })).toBeEnabled();
 });
 
+test("variável com valor enorme não alarga a tabela: o valor é cortado e não há rolagem horizontal", async ({
+  page,
+}) => {
+  await mockApi(page, state(admin));
+  const long = "sk-" + "A1b2C3d4".repeat(300);
+  await page.route("**/api/v1/apps/app1/publication/env", (route) =>
+    route.fulfill({
+      json: {
+        pendingChanges: 0,
+        vars: [
+          {
+            name: "CHAVE_GIGANTE_" + "X".repeat(200),
+            isSecret: false,
+            required: false,
+            source: "manual",
+            state: "set",
+            pending: false,
+            set: true,
+            value: long,
+          },
+        ],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/apps/app1/publication");
+  await page.getByRole("tab", { name: "Variáveis" }).click();
+  const value = page.locator("env-panel .val .mono").first();
+  await expect(value).toBeVisible();
+  const overflow = await value.evaluate((el) => {
+    const wrap = (el.getRootNode() as ShadowRoot).querySelector(".wrap")!;
+    return {
+      wrap: wrap.scrollWidth - wrap.clientWidth,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(overflow.wrap).toBeLessThanOrEqual(0);
+  expect(overflow.page).toBeLessThanOrEqual(0);
+  await expect(value).toHaveAttribute("title", long);
+});
+
 test("tornar o app público exige a escolha, o aviso e a confirmação", async ({
   page,
 }) => {
