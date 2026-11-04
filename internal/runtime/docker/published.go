@@ -266,11 +266,8 @@ func parseKB(s string) (int64, error) {
 	return kb << 10, nil
 }
 
-// ErrNotDirectory indica uma montagem que não é pasta (arquivo único montado no app): não entra no backup dos dados.
-var ErrNotDirectory = errors.New("a montagem não é uma pasta")
-
 // DumpMount compacta os dados de uma montagem (somente leitura) em {pasta temporária}/{idx}.tar, com o dono do Averitor.
-// Devolve ErrNotDirectory se a origem é um arquivo.
+// Devolve providers.ErrNotDirectory se a origem é um arquivo.
 func (c *Client) DumpMount(ctx context.Context, runID string, idx int, m providers.Mount) error {
 	src, err := c.mountSpec(m)
 	if err != nil {
@@ -286,7 +283,7 @@ func (c *Client) DumpMount(ctx context.Context, runID string, idx int, m provide
 		return err
 	}
 	if _, serr := os.Stat(filepath.Join(local, fmt.Sprintf("%d.skip", idx))); serr == nil {
-		return ErrNotDirectory
+		return providers.ErrNotDirectory
 	}
 	return nil
 }

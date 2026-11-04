@@ -311,3 +311,13 @@ func (r *Repo) ListManaged(ctx context.Context, orgID string) ([]ManagedApp, err
 	}
 	return out, rows.Err()
 }
+
+// OrgOf devolve a organização do app (o banco já é o do tenant do contexto); ErrNoApp se o app não existe.
+func (r *Repo) OrgOf(ctx context.Context, appID string) (string, error) {
+	var org string
+	err := r.DB.Read.QueryRowContext(ctx, `SELECT org_id FROM apps WHERE id = ?`, appID).Scan(&org)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return org, err
+}

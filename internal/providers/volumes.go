@@ -11,6 +11,9 @@ import (
 // specs/007-published-app-backup/contracts/volume-source.md). O serviço de backup não conhece o Coolify: checa p.(VolumeSource) e
 // p.(UsageSource) e, sem elas, o app fica só com as variáveis.
 
+// ErrNotDirectory indica uma montagem que não é pasta (arquivo único montado no app): não entra no backup dos dados.
+var ErrNotDirectory = errors.New("a montagem não é uma pasta")
+
 // ErrNotLocal indica que o app não está no servidor onde este Averitor roda (destino remoto ou ainda não publicado).
 var ErrNotLocal = errors.New("o app não está neste servidor")
 
