@@ -2,6 +2,7 @@ package docker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -16,13 +17,72 @@ const backupTimeout = 45 * time.Minute
 
 var backupNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.tar\.gz$`)
 
-// LocalBackupDir é a pasta dos backups do app vista pelo Averitor: /data/backups/{appId}.
-func (c *Client) LocalBackupDir(appID string) string {
-	return filepath.Join(c.cfg.DataDir, "backups", appID)
+// Layout local dos backups (spec 007): /data/backups/workspaces/{appId} guarda os backups dos ambientes de edição e
+// /data/backups/apps/{appId}, os dos apps publicados. O backup do próprio Averitor fica fora (instance-backups).
+const (
+	backupsDir          = "backups"
+	workspaceBackupsDir = "workspaces"
+	publishedBackupsDir = "apps"
+)
+
+// workspaceBackupsRoot é a pasta dos backups dos ambientes de edição vista pelo Averitor: /data/backups/workspaces.
+func (c *Client) workspaceBackupsRoot() string {
+	return filepath.Join(c.cfg.DataDir, backupsDir, workspaceBackupsDir)
 }
 
+// LocalBackupDir é a pasta dos backups do ambiente de edição vista pelo Averitor: /data/backups/workspaces/{appId}.
+func (c *Client) LocalBackupDir(appID string) string {
+	return filepath.Join(c.workspaceBackupsRoot(), appID)
+}
+
+// LocalPublishedBackupDir é a pasta dos backups do app publicado: /data/backups/apps/{appId}.
+func (c *Client) LocalPublishedBackupDir(appID string) string {
+	return filepath.Join(c.cfg.DataDir, backupsDir, publishedBackupsDir, appID)
+}
+
+// backupBind monta, no contêiner auxiliar, a pasta dos backups dos ambientes (/b/{appId}).
 func (c *Client) backupBind() string {
-	return filepath.Join(c.cfg.HostPath, "backups") + ":/b"
+	return filepath.Join(c.cfg.HostPath, backupsDir, workspaceBackupsDir) + ":/b"
+}
+
+// MigrateLocalLayout leva as pastas dos backups dos ambientes do layout antigo (/data/backups/{appId}) para /data/backups/workspaces/{appId}.
+// É idempotente: o que já está no lugar novo não é tocado; se as duas pastas existem, o antigo é mantido e o erro avisa. Devolve quantas
+// pastas mudou de lugar.
+func (c *Client) MigrateLocalLayout() (int, error) {
+	root := filepath.Join(c.cfg.DataDir, backupsDir)
+	entries, err := os.ReadDir(root)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	moved := 0
+	var first error
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || !idPattern.MatchString(name) || name == workspaceBackupsDir || name == publishedBackupsDir {
+			continue
+		}
+		if err := os.MkdirAll(c.workspaceBackupsRoot(), 0o700); err != nil {
+			return moved, err
+		}
+		to := filepath.Join(c.workspaceBackupsRoot(), name)
+		if _, err := os.Lstat(to); err == nil {
+			if first == nil {
+				first = fmt.Errorf("os backups de %s existem nos dois lugares; o antigo foi mantido", name)
+			}
+			continue
+		}
+		if err := os.Rename(filepath.Join(root, name), to); err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		moved++
+	}
+	return moved, first
 }
 
 // backupExcludes são caminhos (a partir da raiz da pasta do app) que o backup não leva: caches e perfis do navegador que o

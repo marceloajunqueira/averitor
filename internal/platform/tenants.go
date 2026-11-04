@@ -114,6 +114,9 @@ type Tenants struct {
 	Servers HostChooser
 	// Guard (opcional) recusa a operação (ErrTenantMoving) enquanto o tenant está em manutenção por uma movimentação de servidor.
 	Guard func(ctx context.Context, tenantID string) error
+	// AfterRename (opcional) roda depois de renomear o slug de um tenant, por exemplo para renomear a pasta dele no destino de backup (melhor
+	// esforço: o erro não desfaz a renomeação).
+	AfterRename func(ctx context.Context, tenantID string)
 	// Domain é o TENANT_DOMAIN: cada tenant fica em <slug>.<Domain>.
 	Domain string
 	Now    func() time.Time

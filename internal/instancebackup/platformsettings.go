@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/offsite"
@@ -52,27 +53,95 @@ func (s *PlatformStore) SaveDefault(ctx context.Context, in DefaultSettings) err
 	return err
 }
 
-// TenantStandard é o Averitor Padrão visto por um tenant (backups.DefaultDestination): o destino externo da central com uma subpasta
-// só do tenant, ou nenhum destino (a pasta do servidor) quando a central não escolheu integração.
+// TenantStandard é o Averitor Padrão visto por um tenant (backups.DefaultDestination): o destino externo da central com uma pasta só do
+// tenant, ou nenhum destino (a pasta do servidor) quando a central não escolheu integração. A pasta do tenant leva o slug (layout da spec
+// 007): no Drive é achada pelo id do tenant e nomeada pelo slug (renomeada quando o slug muda); no S3 o caminho é literal e fica com o slug
+// do primeiro uso (tenants.backup_folder), que não muda junto com o slug para nunca perder o acesso aos backups já feitos.
 type TenantStandard struct {
 	Settings *PlatformStore
 	Remotes  Remotes
 	Plat     *db.DB
+
+	applied sync.Map // orgID -> slug com que a pasta do Drive foi nomeada nesta execução
 }
 
-// Store devolve o destino do tenant orgID (o id da organização é o id do tenant).
-func (t *TenantStandard) Store(ctx context.Context, orgID string) (offsite.Store, string, error) {
+// base monta o destino da central; configured diz se a central escolheu uma integração (mesmo que ela não monte, e então err explica).
+func (t *TenantStandard) base(ctx context.Context) (store offsite.Store, configured bool, err error) {
 	def, err := t.Settings.GetDefault(ctx)
 	if err != nil || def.ConnectionID == "" {
+		return nil, false, err
+	}
+	store, err = t.Remotes.Store(ctx, PlatformOrg, def.ConnectionID)
+	return store, true, err
+}
+
+// folder devolve o slug do tenant e o nome fixo da pasta dele nos destinos de caminho literal (gravado no primeiro uso).
+func (t *TenantStandard) folder(ctx context.Context, orgID string) (slug, folder, name string, err error) {
+	err = t.Plat.Read.QueryRowContext(ctx, `SELECT slug, name, COALESCE(backup_folder, '') FROM tenants WHERE id = ?`, orgID).Scan(&slug, &name, &folder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", "", nil
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	if folder == "" && slug != "" {
+		if _, err = t.Plat.Write.ExecContext(ctx, `UPDATE tenants SET backup_folder = ? WHERE id = ? AND backup_folder IS NULL`, slug, orgID); err != nil {
+			return "", "", "", err
+		}
+		folder = slug
+	}
+	return slug, folder, name, nil
+}
+
+// Store devolve o destino do tenant orgID (o id da organização é o id do tenant) no layout novo: raiz do tenant com o slug.
+func (t *TenantStandard) Store(ctx context.Context, orgID string) (offsite.Store, string, error) {
+	store, configured, err := t.base(ctx)
+	if !configured {
 		return nil, "", err
 	}
-	store, err := t.Remotes.Store(ctx, PlatformOrg, def.ConnectionID)
 	if err != nil {
 		return nil, StandardName, err
 	}
+	slug, folder, name, err := t.folder(ctx, orgID)
+	if err != nil {
+		return nil, StandardName, err
+	}
+	label := firstNonEmpty(slug, name)
+	scoped := offsite.ScopedFolder(store, orgID, label, firstNonEmpty(folder, slug))
+	if rn, ok := scoped.(offsite.ScopeRenamer); ok && slug != "" {
+		if prev, _ := t.applied.Load(orgID); prev != slug {
+			if rn.RenameScope(ctx, slug) == nil { // melhor esforço: se falhar, tenta de novo na próxima vez
+				t.applied.Store(orgID, slug)
+			}
+		}
+	}
+	return scoped, StandardName, nil
+}
+
+// LegacyStore devolve o destino como era antes do layout novo (pasta do tenant pelo id), para os backups antigos continuarem visíveis até
+// a migração (backups.LegacyDefault).
+func (t *TenantStandard) LegacyStore(ctx context.Context, orgID string) (offsite.Store, error) {
+	store, _, err := t.base(ctx)
+	if err != nil || store == nil {
+		return nil, err
+	}
 	var name string
 	_ = t.Plat.Read.QueryRowContext(ctx, `SELECT name FROM tenants WHERE id = ?`, orgID).Scan(&name)
-	return offsite.Scoped(store, orgID, name), StandardName, nil
+	return offsite.Scoped(store, orgID, name), nil
+}
+
+// Sync reaplica o nome da pasta do tenant no destino (depois de o slug mudar); sem destino externo, não faz nada.
+func (t *TenantStandard) Sync(ctx context.Context, orgID string) {
+	_, _, _ = t.Store(ctx, orgID)
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // PlatformSettings são as configurações do backup do Averitor no multi-tenant, as mesmas que o standalone tem nas configurações dos

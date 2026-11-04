@@ -56,10 +56,10 @@ func (c *Client) kindBinds(k Kind, ro bool) ([]string, error) {
 		suffix = ":ro"
 	}
 	if k == KindBackups {
-		if err := os.MkdirAll(filepath.Join(c.cfg.DataDir, "backups"), 0o700); err != nil {
+		if err := os.MkdirAll(c.workspaceBackupsRoot(), 0o700); err != nil {
 			return nil, err
 		}
-		return []string{filepath.Join(c.cfg.HostPath, "backups") + ":/b" + suffix}, nil
+		return []string{filepath.Join(c.cfg.HostPath, backupsDir, workspaceBackupsDir) + ":/b" + suffix}, nil
 	}
 	return []string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w" + suffix}, nil
 }

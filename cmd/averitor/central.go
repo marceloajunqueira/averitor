@@ -47,6 +47,8 @@ type centralOptions struct {
 	Guard   func(ctx context.Context, tenantID string) error
 	// InstanceBackup é o backup do próprio Averitor (configuração, integrações e lista da central); nil não monta as rotas.
 	InstanceBackup *api.InstanceBackupAPI
+	// AfterRename roda depois de renomear o slug de um tenant (pasta do tenant no destino de backup).
+	AfterRename func(ctx context.Context, tenantID string)
 }
 
 // buildCentral monta o roteador do host da central (super admins, login próprio, tenants, auditoria) sobre o platform.db.
@@ -64,7 +66,7 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 		},
 	}
 	tenants := &platform.Tenants{
-		Plat: rt.Plat, Pool: rt.Pool, Domain: cfg.TenantDomain, Audit: audit, Hosts: rt.Hosts, Log: log, Hooks: opt.Hooks, Servers: opt.Servers, Guard: opt.Guard,
+		Plat: rt.Plat, Pool: rt.Pool, Domain: cfg.TenantDomain, Audit: audit, Hosts: rt.Hosts, Log: log, Hooks: opt.Hooks, Servers: opt.Servers, Guard: opt.Guard, AfterRename: opt.AfterRename,
 		Slugs:   &platform.Slugs{DB: rt.Plat, CentralHost: centralHost},
 		Invites: &platform.Invites{DB: rt.Plat},
 		Users:   users.New(rt.DB),

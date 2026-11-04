@@ -93,11 +93,11 @@ func (c *Client) PublishedTmp(runID string) (local, host string, err error) {
 	if !runIDRe.MatchString(runID) {
 		return "", "", fmt.Errorf("id de execução inválido: %q", runID)
 	}
-	local = filepath.Join(c.cfg.DataDir, "backups", pubTmpDir, runID)
+	local = filepath.Join(c.cfg.DataDir, backupsDir, pubTmpDir, runID)
 	if err := os.MkdirAll(local, 0o700); err != nil {
 		return "", "", err
 	}
-	return local, filepath.Join(c.cfg.HostPath, "backups", pubTmpDir, runID), nil
+	return local, filepath.Join(c.cfg.HostPath, backupsDir, pubTmpDir, runID), nil
 }
 
 // RemovePublishedTmp apaga a pasta temporária da execução.
@@ -105,12 +105,12 @@ func (c *Client) RemovePublishedTmp(runID string) error {
 	if !runIDRe.MatchString(runID) {
 		return fmt.Errorf("id de execução inválido: %q", runID)
 	}
-	return os.RemoveAll(filepath.Join(c.cfg.DataDir, "backups", pubTmpDir, runID))
+	return os.RemoveAll(filepath.Join(c.cfg.DataDir, backupsDir, pubTmpDir, runID))
 }
 
 // PurgeStalePublishedTmp apaga as pastas temporárias mais velhas que maxAge (execuções interrompidas por queda do Averitor).
 func (c *Client) PurgeStalePublishedTmp(maxAge time.Duration, now time.Time) error {
-	root := filepath.Join(c.cfg.DataDir, "backups", pubTmpDir)
+	root := filepath.Join(c.cfg.DataDir, backupsDir, pubTmpDir)
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

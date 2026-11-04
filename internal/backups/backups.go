@@ -544,6 +544,15 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	if err != nil {
 		return err
 	}
+	// antes do primeiro backup do dia, leva os backups antigos ao layout novo (workspaces/); só destinos ainda em v1 têm trabalho
+	if dest.external() && dest.pendingLayout() {
+		if _, err := s.MigrateLayout(ctx, orgID); err != nil && !errors.Is(err, ErrBusy) {
+			s.log().Warn("migração do layout dos backups falhou", "err", err)
+		}
+		if dest, err = s.destination(ctx, orgID); err != nil {
+			return err
+		}
+	}
 	// uma consulta só traz as cópias externas de todos os apps; sem ela não dá para saber o que já existe e nada é feito
 	var ext map[string][]offsite.Object
 	if dest.external() {

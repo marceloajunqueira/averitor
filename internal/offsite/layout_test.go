@@ -2,6 +2,7 @@ package offsite
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -327,5 +328,70 @@ func TestS3CopyToCopiesOnTheServerAndRefusesOtherAccounts(t *testing.T) {
 	otherBucket.Bucket = "outro"
 	if ok, _ := legacy.CopyTo(ctx, &otherBucket, "ws1", bkName); ok {
 		t.Fatal("outro bucket não deveria copiar no servidor")
+	}
+}
+
+func TestDualReadsBothLayoutsWritesOnlyTheNewOneAndDeletesFromBoth(t *testing.T) {
+	ctx := context.Background()
+	legacy, current := newScopable(), newScopable()
+	// o layout antigo tem apps na raiz, mais as pastas do layout novo e a do Averitor (não são apps)
+	_ = legacy.Put(ctx, "ws-velho", bkName, 1, strings.NewReader("v"))
+	_ = legacy.Put(ctx, "ws-igual", bkName, 1, strings.NewReader("l"))
+	_ = legacy.Put(ctx, "apps", "x.avpub", 1, strings.NewReader("x"))
+	_ = legacy.Put(ctx, "averitor-instance", "i.enc", 1, strings.NewReader("i"))
+	_ = current.Put(ctx, "ws-igual", bkName, 1, strings.NewReader("n"))
+	d := NewDual(legacy, current)
+
+	list, err := d.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, o := range list {
+		got[o.AppID] = true
+	}
+	if len(list) != 2 || !got["ws-velho"] || !got["ws-igual"] {
+		t.Fatalf("lista = %+v", list)
+	}
+	// o mesmo backup nos dois layouts: abre o do novo
+	rc, err := d.Open(ctx, "ws-igual", bkName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := io.ReadAll(rc); string(b) != "n" {
+		t.Fatalf("abriu %q, esperado o do layout novo", b)
+	}
+	rc.Close()
+	if rc, err = d.Open(ctx, "ws-velho", bkName); err != nil {
+		t.Fatal(err)
+	} else {
+		rc.Close()
+	}
+	if _, err := d.Open(ctx, "ninguem", bkName); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("inexistente = %v", err)
+	}
+	// gravar vai só para o novo
+	if err := d.Put(ctx, "ws-novo", bkName, 1, strings.NewReader("z")); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := legacy.List(ctx, "ws-novo"); len(l) != 0 {
+		t.Fatalf("o layout antigo não recebe cópias novas: %+v", l)
+	}
+	if l, _ := current.List(ctx, "ws-novo"); len(l) != 1 {
+		t.Fatalf("o layout novo deveria ter a cópia: %+v", l)
+	}
+	// apagar tira dos dois
+	if err := d.Delete(ctx, "ws-igual", bkName); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := legacy.List(ctx, "ws-igual"); len(l) != 0 {
+		t.Fatal("deveria ter apagado do antigo")
+	}
+	if l, _ := current.List(ctx, "ws-igual"); len(l) != 0 {
+		t.Fatal("deveria ter apagado do novo")
+	}
+	// sem layout antigo, devolve o novo
+	if NewDual(nil, current) != Store(current) {
+		t.Fatal("sem legado devolve o destino novo")
 	}
 }

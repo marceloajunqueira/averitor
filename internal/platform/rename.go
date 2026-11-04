@@ -66,6 +66,9 @@ func (t *Tenants) Rename(ctx context.Context, actor, id, newSlug string) (*Renam
 		return nil, err
 	}
 	t.reload(ctx)
+	if t.AfterRename != nil {
+		t.AfterRename(ctx, id)
+	}
 	if err := t.EndSessions(ctx, id); err != nil {
 		t.log().Warn("não foi possível encerrar as sessões do tenant renomeado", "tenant", id, "err", err)
 	}

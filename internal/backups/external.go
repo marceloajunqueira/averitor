@@ -25,6 +25,20 @@ type DefaultDestination interface {
 	Store(ctx context.Context, orgID string) (store offsite.Store, name string, err error)
 }
 
+// LegacyDefault (opcional) devolve o mesmo destino do Padrão como era antes do layout workspaces/ e apps/ (pasta do tenant pelo id), para
+// os backups antigos continuarem visíveis até a migração (spec 007, FR-027).
+type LegacyDefault interface {
+	LegacyStore(ctx context.Context, orgID string) (offsite.Store, error)
+}
+
+// part é um destino externo montado: legacy é o layout antigo (nil quando não há) e current, a seção do layout novo.
+type part struct {
+	key     string // settings.LayoutStandard ou o id da conexão própria
+	name    string
+	legacy  offsite.Store
+	current offsite.Store
+}
+
 // destination é onde os backups da organização ficam: o Padrão (pasta do servidor ou destino externo da central) e/ou a integração própria.
 type destination struct {
 	// storage é onde os arquivos vão de fato: local (só a pasta do servidor), external (só destinos externos) ou both.
@@ -33,16 +47,66 @@ type destination struct {
 	name    string        // nomes dos destinos externos, para a tela
 	store   offsite.Store // todos os destinos externos juntos; nil quando só no servidor ou quando algum não pôde ser montado (err)
 	err     error         // por que um destino externo não pôde ser montado
+	parts   []part        // os destinos externos montados, um a um, para a migração do layout
 }
 
 // external diz se há destino externo configurado (mesmo que ele não tenha podido ser montado).
 func (d *destination) external() bool { return d.storage != settings.StorageLocal }
 
+// pendingLayout diz se algum destino externo ainda lê o layout antigo (há migração a fazer).
+func (d *destination) pendingLayout() bool {
+	for _, p := range d.parts {
+		if p.legacy != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // keepsLocal diz se os backups novos continuam no servidor.
 func (d *destination) keepsLocal() bool { return d.storage != settings.StorageExternal }
 
-// destination lê as configurações e monta o destino; erro ao montar um destino externo vai em destination.err.
+// Destination é o destino de uma organização visto por quem guarda outro tipo de backup (apps publicados, spec 007).
+type Destination struct{ d *destination }
+
+// Storage diz onde os arquivos vão: local, external ou both.
+func (x Destination) Storage() string { return x.d.storage }
+
+// External diz se há destino externo configurado (mesmo que não tenha podido ser montado).
+func (x Destination) External() bool { return x.d.external() }
+
+// KeepsLocal diz se os arquivos novos continuam na pasta do servidor.
+func (x Destination) KeepsLocal() bool { return x.d.keepsLocal() }
+
+// Name são os nomes dos destinos externos, para a tela.
+func (x Destination) Name() string { return x.d.name }
+
+// ConnectionID é a integração própria escolhida nas configurações ("" se não há).
+func (x Destination) ConnectionID() string { return x.d.connID }
+
+// Store são todos os destinos externos juntos, já na seção pedida; nil quando só há a pasta do servidor ou quando algum não pôde ser montado.
+func (x Destination) Store() offsite.Store { return x.d.store }
+
+// Err é o motivo de um destino externo não ter podido ser montado.
+func (x Destination) Err() error { return x.d.err }
+
+// Destination monta o destino da organização para outro tipo de backup, restrito à seção (por exemplo offsite.SectionApps).
+func (s *Service) Destination(ctx context.Context, orgID, section string) (Destination, error) {
+	d, err := s.destinationFor(ctx, orgID, section)
+	if err != nil {
+		return Destination{}, err
+	}
+	return Destination{d}, nil
+}
+
+// destination monta o destino dos backups dos ambientes de edição (seção workspaces).
 func (s *Service) destination(ctx context.Context, orgID string) (*destination, error) {
+	return s.destinationFor(ctx, orgID, offsite.SectionWorkspaces)
+}
+
+// destinationFor lê as configurações e monta o destino na seção pedida; erro ao montar um destino externo vai em destination.err. Na seção
+// workspaces, um destino cujo layout ainda é o antigo lê os dois layouts (offsite.NewDual) e grava só no novo.
+func (s *Service) destinationFor(ctx context.Context, orgID, section string) (*destination, error) {
 	d := &destination{storage: settings.StorageLocal}
 	if s.Settings == nil {
 		return d, nil
@@ -51,30 +115,53 @@ func (s *Service) destination(ctx context.Context, orgID string) (*destination, 
 	if err != nil {
 		return nil, err
 	}
+	var layout map[string]string
+	if section == offsite.SectionWorkspaces {
+		if layout, err = s.Settings.BackupLayout(ctx, orgID); err != nil {
+			return nil, err
+		}
+	}
 	own := s.Remotes != nil && st.BackupConnectionID != "" && (st.BackupStorage == settings.StorageExternal || st.BackupStorage == settings.StorageBoth)
 	// sem a integração própria (ou sem integrações), o Padrão vale sozinho
 	padrao := !own || st.BackupStorage == settings.StorageBoth
 	var stores []offsite.Named
 	var errs []error
-	add := func(name string, store offsite.Store, err error) {
+	add := func(key, name string, raw, legacy offsite.Store, err error) {
 		if err != nil {
 			errs = append(errs, err)
 			return
 		}
-		stores = append(stores, offsite.Named{Name: name, Store: store})
+		current := offsite.Section(raw, section)
+		p := part{key: key, name: name, current: current}
+		st := current
+		if section == offsite.SectionWorkspaces && layout[key] != settings.LayoutV2 {
+			if legacy == nil {
+				legacy = raw
+			}
+			p.legacy = legacy
+			st = offsite.NewDual(legacy, current)
+		}
+		d.parts = append(d.parts, p)
+		stores = append(stores, offsite.Named{Name: name, Store: st})
 	}
 	standardExternal := false
 	if padrao && s.Default != nil {
 		store, name, err := s.Default.Store(ctx, orgID)
 		if err != nil || store != nil {
 			standardExternal = true
-			add(name, store, err)
+			var legacy offsite.Store
+			if ld, ok := s.Default.(LegacyDefault); ok && err == nil {
+				if legacy, err = ld.LegacyStore(ctx, orgID); err != nil {
+					legacy = nil
+				}
+			}
+			add(settings.LayoutStandard, name, store, legacy, err)
 		}
 	}
 	if own {
 		d.connID = st.BackupConnectionID
 		store, err := s.Remotes.Store(ctx, orgID, d.connID)
-		add(s.Remotes.Name(ctx, orgID, d.connID), store, err)
+		add(d.connID, s.Remotes.Name(ctx, orgID, d.connID), store, nil, err)
 	}
 	keepsLocal := padrao && !standardExternal
 	switch {

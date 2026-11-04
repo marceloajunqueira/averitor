@@ -60,6 +60,11 @@ func runAgent(ctx context.Context, log *slog.Logger, getenv func(string) string)
 	if err := cl.Ping(ctx); err != nil {
 		return fmt.Errorf("o Docker é obrigatório e não responde (ajuste DOCKER_HOST): %w", err)
 	}
+	if n, err := cl.MigrateLocalLayout(); err != nil {
+		log.Warn("migração do layout local dos backups", "err", err)
+	} else if n > 0 {
+		log.Info("backups dos ambientes movidos para backups/workspaces", "pastas", n)
+	}
 	if hostPath == "" {
 		hp, err := cl.DetectHostPath(ctx)
 		if err != nil {

@@ -36,6 +36,7 @@ import (
 	"github.com/averitor/averitor/internal/gateway"
 	"github.com/averitor/averitor/internal/gittokens"
 	"github.com/averitor/averitor/internal/imageupdate"
+	"github.com/averitor/averitor/internal/instancebackup"
 	"github.com/averitor/averitor/internal/jobs"
 	"github.com/averitor/averitor/internal/logging"
 	"github.com/averitor/averitor/internal/metrics"
@@ -209,6 +210,11 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	// o Docker é requisito: sem ele nenhum ambiente nasce, então é melhor não subir do que subir quebrado
 	if err := dockerClient.Ping(ctx); err != nil {
 		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
+	}
+	if n, err := dockerClient.MigrateLocalLayout(); err != nil {
+		log.Warn("migração do layout local dos backups", "err", err)
+	} else if n > 0 {
+		log.Info("backups dos ambientes movidos para backups/workspaces", "pastas", n)
 	}
 	// backup e monitoramento dos apps publicados (spec 007): os adaptadores de publicação enxergam o Docker local por aqui
 	registry.SetContainers(dockerClient)
@@ -672,6 +678,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 		opts.Hosts = hostsAPI
 		opts.InstanceBackup = instanceAPI
+		if ts, ok := standardBackup.(*instancebackup.TenantStandard); ok {
+			opts.AfterRename = ts.Sync
+		}
 		opts.Ops = &api.PlatformOpsAPI{
 			DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Audit: &platform.Audit{DB: rt.Plat},
 			ProtectPercent: cfg.ServerProtectPercent, DataDir: cfg.DataDir,
