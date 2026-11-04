@@ -252,6 +252,9 @@ type helperRun struct {
 	caps    []string
 	binds   []string
 	timeout time.Duration
+	// name e labels (opcionais) identificam o auxiliar para a limpeza de órfãos (backup de apps publicados, spec 007).
+	name   string
+	labels map[string]string
 }
 
 func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
@@ -269,8 +272,13 @@ func (c *Client) runHelperWith(ctx context.Context, h helperRun) error {
 	if err := c.ensureImage(ctx, c.cfg.HelperImage); err != nil {
 		return err
 	}
+	labels := map[string]string{"averitor.helper": "1"}
+	for k, v := range h.labels {
+		labels[k] = v
+	}
 	resp, err := c.cli.ContainerCreate(ctx, client.ContainerCreateOptions{
-		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: map[string]string{"averitor.helper": "1"}},
+		Name:   h.name,
+		Config: &container.Config{Image: c.cfg.HelperImage, Entrypoint: cmd[:1], Cmd: cmd[1:], User: "0", NetworkDisabled: true, Labels: labels},
 		HostConfig: &container.HostConfig{
 			Binds:          append([]string{filepath.Join(c.cfg.HostPath, "workspaces") + ":/w"}, h.binds...),
 			CapDrop:        []string{"ALL"},
@@ -619,7 +627,12 @@ func (c *Client) Stats(ctx context.Context, appID string) (*Stats, error) {
 	if err := checkID(appID); err != nil {
 		return nil, err
 	}
-	resp, err := c.cli.ContainerStats(ctx, ContainerName(appID), client.ContainerStatsOptions{Stream: false})
+	return c.statsOf(ctx, ContainerName(appID))
+}
+
+// statsOf lê o consumo de um contêiner pelo nome ou id.
+func (c *Client) statsOf(ctx context.Context, nameOrID string) (*Stats, error) {
+	resp, err := c.cli.ContainerStats(ctx, nameOrID, client.ContainerStatsOptions{Stream: false})
 	if err != nil {
 		return nil, err
 	}

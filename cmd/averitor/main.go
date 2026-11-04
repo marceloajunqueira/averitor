@@ -210,6 +210,14 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	if err := dockerClient.Ping(ctx); err != nil {
 		return fmt.Errorf("o Docker é obrigatório e não responde em %s (ajuste DOCKER_HOST ou inicie o Docker): %w", cfg.DockerHost, err)
 	}
+	// backup e monitoramento dos apps publicados (spec 007): os adaptadores de publicação enxergam o Docker local por aqui
+	registry.SetContainers(dockerClient)
+	if err := dockerClient.RemoveOrphanHelpers(ctx); err != nil {
+		log.Warn("limpeza de auxiliares de backup de apps publicados", "err", err)
+	}
+	if err := dockerClient.PurgeStalePublishedTmp(24*time.Hour, time.Now()); err != nil {
+		log.Warn("limpeza de pastas temporárias de backup de apps publicados", "err", err)
+	}
 	if cfg.DataHostPathAuto {
 		hostPath, err := dockerClient.DetectHostPath(ctx)
 		if err != nil {

@@ -27,6 +27,8 @@ type Adapter struct {
 	// o domínio, e de quanto em quanto tempo tenta (padrão 5 min e 3 s).
 	domainWait time.Duration
 	domainPoll time.Duration
+	// containers é o acesso ao Docker local (spec 007: volumes e consumo do app publicado); nil = capacidades indisponíveis.
+	containers providers.ContainerSource
 }
 
 // New é o construtor registrado no Registry.
@@ -36,7 +38,8 @@ func New(cfg providers.Config) (providers.Publisher, error) {
 	}
 	a := &Adapter{
 		token: cfg.Token, serverUUID: cfg.Setting("serverUuid"), scheme: cfg.Setting("domainScheme"), environ: cfg.Setting("environmentName"),
-		http: providers.NewHTTP(name, cfg.BaseURL, http.Header{"Authorization": []string{"Bearer " + cfg.Token}}),
+		http:       providers.NewHTTP(name, cfg.BaseURL, http.Header{"Authorization": []string{"Bearer " + cfg.Token}}),
+		containers: cfg.Containers,
 	}
 	if a.scheme == "" {
 		a.scheme = "https"

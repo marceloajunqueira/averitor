@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/averitor/averitor/internal/backupcrypt"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/offsite"
 	"github.com/averitor/averitor/internal/settings"
@@ -240,7 +241,7 @@ func (s *Service) writeArchive(path string, files []snapFile) (err error) {
 			_ = os.Remove(tmp)
 		}
 	}()
-	enc, err := NewEncryptWriter(f, s.Key)
+	enc, err := backupcrypt.NewEncryptWriter(f, s.Key, backupcrypt.Instance)
 	if err != nil {
 		f.Close()
 		return err

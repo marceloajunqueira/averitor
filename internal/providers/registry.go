@@ -17,6 +17,8 @@ type Config struct {
 	BaseURL string
 	Raw     json.RawMessage // configuração completa da conexão
 	Token   string          // credencial (nunca registrada em log)
+	// Containers (opcional) dá acesso ao Docker local para as capacidades VolumeSource e UsageSource.
+	Containers ContainerSource
 	// ID, Reload e Persist deixam o adaptador renovar e regravar uma credencial que muda (token de usuário do GitHub App).
 	ID      string
 	Reload  func(ctx context.Context) (string, error)
@@ -50,7 +52,12 @@ type Registry struct {
 	identity func(ctx context.Context, c connections.Connection, secret string) error
 	// backup testa uma conexão de backup externo (acesso ao Google Drive).
 	backup func(ctx context.Context, c connections.Connection, secret string) error
+	// containers é entregue aos adaptadores de publicação (spec 007).
+	containers ContainerSource
 }
+
+// SetContainers liga os adaptadores de publicação ao Docker local (backup e monitoramento dos apps publicados).
+func (r *Registry) SetContainers(c ContainerSource) { r.containers = c }
 
 // SetBackupTester registra o teste das conexões de backup externo.
 func (r *Registry) SetBackupTester(f func(ctx context.Context, c connections.Connection, secret string) error) {
@@ -143,7 +150,9 @@ func (r *Registry) Publisher(ctx context.Context, orgID, connID string) (Publish
 	if !ok {
 		return nil, fmt.Errorf("provedor de publicação %q não está disponível", c.Provider)
 	}
-	return f(toConfig(*c, tok))
+	cfg := toConfig(*c, tok)
+	cfg.Containers = r.containers
+	return f(cfg)
 }
 
 // Test implementa connections.Tester: monta o adaptador da conexão e chama Test.

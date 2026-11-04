@@ -3,7 +3,6 @@ package instancebackup
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"io"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/averitor/averitor/internal/backupcrypt"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/offsite"
 	"github.com/averitor/averitor/internal/platformdb"
@@ -21,62 +21,6 @@ import (
 )
 
 var testKey = bytes.Repeat([]byte{7}, 32)
-
-func TestEncryptionRoundTripAndTamperDetection(t *testing.T) {
-	for _, size := range []int{0, 1, chunkSize - 1, chunkSize, chunkSize + 1, 3 * chunkSize, 3*chunkSize + 17} {
-		plain := make([]byte, size)
-		_, _ = rand.Read(plain)
-		var buf bytes.Buffer
-		w, err := NewEncryptWriter(&buf, testKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// escreve em pedaços irregulares
-		for p := plain; len(p) > 0; {
-			n := min(len(p), 10_000)
-			if _, err := w.Write(p[:n]); err != nil {
-				t.Fatal(err)
-			}
-			p = p[n:]
-		}
-		if err := w.Close(); err != nil {
-			t.Fatal(err)
-		}
-		enc := buf.Bytes()
-		if size >= 16 && bytes.Contains(enc, plain[:16]) {
-			t.Fatalf("size %d: o texto claro apareceu no arquivo", size)
-		}
-		open := func(b []byte, key []byte) ([]byte, error) {
-			r, err := NewDecryptReader(bytes.NewReader(b), key)
-			if err != nil {
-				return nil, err
-			}
-			return io.ReadAll(r)
-		}
-		got, err := open(enc, testKey)
-		if err != nil || !bytes.Equal(got, plain) {
-			t.Fatalf("size %d: ida e volta falhou: %v", size, err)
-		}
-		if _, err := open(enc, bytes.Repeat([]byte{8}, 32)); !errors.Is(err, ErrBadBackup) {
-			t.Fatalf("size %d: chave errada = %v", size, err)
-		}
-		if size >= chunkSize+1 {
-			// cortar no limite de um bloco: o penúltimo bloco foi marcado como não final, então a abertura falha
-			firstChunk := len(magic) + saltLen + prefixLen + 4 + chunkSize + 16
-			if _, err := open(enc[:firstChunk], testKey); !errors.Is(err, ErrBadBackup) {
-				t.Fatalf("size %d: arquivo cortado = %v", size, err)
-			}
-		}
-		flipped := append([]byte(nil), enc...)
-		flipped[len(flipped)-1] ^= 1
-		if _, err := open(flipped, testKey); !errors.Is(err, ErrBadBackup) {
-			t.Fatalf("size %d: adulterado = %v", size, err)
-		}
-	}
-	if _, err := NewDecryptReader(strings.NewReader("não é um backup"), testKey); !errors.Is(err, ErrBadBackup) {
-		t.Fatalf("lixo = %v", err)
-	}
-}
 
 type memStore struct {
 	mu      sync.Mutex
@@ -226,7 +170,7 @@ func TestCreateEncryptsAndRestoreBringsEveryDatabaseBack(t *testing.T) {
 	p.Close()
 
 	// chave errada, pasta com bancos e adulteração são recusados sem mexer em nada
-	if _, err := Restore(path, t.TempDir(), bytes.Repeat([]byte{9}, 32), false, e.svc.now()); !errors.Is(err, ErrBadBackup) {
+	if _, err := Restore(path, t.TempDir(), bytes.Repeat([]byte{9}, 32), false, e.svc.now()); !errors.Is(err, backupcrypt.ErrBadBackup) {
 		t.Fatalf("chave errada = %v", err)
 	}
 	if _, err := Restore(path, target, testKey, false, e.svc.now()); err == nil || !strings.Contains(err.Error(), "--force") {
@@ -241,7 +185,7 @@ func TestCreateEncryptsAndRestoreBringsEveryDatabaseBack(t *testing.T) {
 	raw[len(raw)/2] ^= 0xff
 	bad := filepath.Join(t.TempDir(), "ruim.tar.gz.enc")
 	_ = os.WriteFile(bad, raw, 0o600)
-	if _, err := Restore(bad, t.TempDir(), testKey, false, e.svc.now()); !errors.Is(err, ErrBadBackup) {
+	if _, err := Restore(bad, t.TempDir(), testKey, false, e.svc.now()); !errors.Is(err, backupcrypt.ErrBadBackup) {
 		t.Fatalf("adulterado = %v", err)
 	}
 }

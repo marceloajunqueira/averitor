@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/averitor/averitor/internal/backupcrypt"
 )
 
 var tenantPathRe = regexp.MustCompile(`^tenants/([A-Za-z0-9_-]{4,64})/tenant\.db$`)
@@ -27,13 +29,13 @@ func Restore(src, dataDir string, key []byte, force bool, now time.Time) (*Manif
 		return nil, err
 	}
 	defer f.Close()
-	dec, err := NewDecryptReader(f, key)
+	dec, err := backupcrypt.NewDecryptReader(f, key, backupcrypt.Instance)
 	if err != nil {
 		return nil, err
 	}
 	gz, err := gzip.NewReader(dec)
 	if err != nil {
-		return nil, ErrBadBackup
+		return nil, backupcrypt.ErrBadBackup
 	}
 	if err := os.MkdirAll(dataDir, 0o750); err != nil {
 		return nil, err
@@ -53,13 +55,13 @@ func Restore(src, dataDir string, key []byte, force bool, now time.Time) (*Manif
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: %v", ErrBadBackup, err)
+			return nil, fmt.Errorf("%w: %v", backupcrypt.ErrBadBackup, err)
 		}
 		switch {
 		case h.Name == "manifest.json":
 			raw, err := io.ReadAll(io.LimitReader(tr, 1<<20))
 			if err != nil {
-				return nil, ErrBadBackup
+				return nil, backupcrypt.ErrBadBackup
 			}
 			man = &Manifest{}
 			if err := json.Unmarshal(raw, man); err != nil || man.Format != FormatVersion {

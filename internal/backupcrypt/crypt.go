@@ -1,4 +1,6 @@
-package instancebackup
+// Package backupcrypt cifra os arquivos de backup (AES-256-GCM em blocos, com a chave derivada por HKDF): o do próprio Averitor e os dos
+// apps publicados usam o mesmo formato, cada um com a sua identificação e a sua derivação de chave.
+package backupcrypt
 
 import (
 	"bufio"
@@ -14,24 +16,34 @@ import (
 )
 
 // Formato do arquivo cifrado: "AVBK1\0" | sal (16) | prefixo do nonce (4) | blocos. Cada bloco é [tamanho do texto cifrado (4, big-endian)]
-// [AES-256-GCM do trecho de até chunkSize bytes]. O nonce do bloco é o prefixo mais o contador (8 bytes) e o dado autenticado marca o
+// [AES-256-GCM do trecho de até ChunkSize bytes]. O nonce do bloco é o prefixo mais o contador (8 bytes) e o dado autenticado marca o
 // último bloco, então cortar, reordenar ou trocar blocos faz a abertura falhar. A chave do arquivo vem do HKDF da chave da plataforma
 // (derivada da SECRET_KEY) com o sal do arquivo.
 const (
-	chunkSize = 64 << 10
-	saltLen   = 16
-	prefixLen = 4
-	hkdfInfo  = "averitor/instance-backup/v1"
+	ChunkSize = 64 << 10
+	SaltLen   = 16
+	PrefixLen = 4
 )
 
-var magic = []byte("AVBK1\x00")
+// Format identifica o tipo de arquivo: Magic abre o arquivo e Info separa a chave de cada tipo (um backup de app publicado não abre como
+// backup do Averitor, e vice-versa, mesmo com a mesma chave).
+type Format struct {
+	Magic []byte
+	Info  string
+}
 
-// ErrBadBackup indica arquivo que não é um backup do Averitor, está cortado ou adulterado, ou foi cifrado com outra SECRET_KEY.
+// Instance é o formato do backup do próprio Averitor.
+var Instance = Format{Magic: []byte("AVBK1\x00"), Info: "averitor/instance-backup/v1"}
+
+// Published é o formato do backup de um app publicado (.avpub).
+var Published = Format{Magic: []byte("AVPB1\x00"), Info: "averitor/published-backup/v1"}
+
+// ErrBadBackup indica arquivo que não é um backup do Averitor do tipo esperado, está cortado ou adulterado, ou foi cifrado com outra chave.
 var ErrBadBackup = errors.New("o arquivo não é um backup do Averitor deste SECRET_KEY, ou está corrompido")
 
-func fileAEAD(key, salt []byte) (cipher.AEAD, error) {
+func fileAEAD(key, salt []byte, info string) (cipher.AEAD, error) {
 	dk := make([]byte, 32)
-	if _, err := io.ReadFull(hkdf.New(sha256.New, key, salt, []byte(hkdfInfo)), dk); err != nil {
+	if _, err := io.ReadFull(hkdf.New(sha256.New, key, salt, []byte(info)), dk); err != nil {
 		return nil, err
 	}
 	block, err := aes.NewCipher(dk)
@@ -44,7 +56,7 @@ func fileAEAD(key, salt []byte) (cipher.AEAD, error) {
 func nonceFor(prefix []byte, n uint64) []byte {
 	nonce := make([]byte, 12)
 	copy(nonce, prefix)
-	binary.BigEndian.PutUint64(nonce[prefixLen:], n)
+	binary.BigEndian.PutUint64(nonce[PrefixLen:], n)
 	return nonce
 }
 
@@ -58,24 +70,24 @@ type encWriter struct {
 }
 
 // NewEncryptWriter devolve um WriteCloser que cifra o que recebe em w; Close grava o último bloco e é obrigatório.
-func NewEncryptWriter(w io.Writer, key []byte) (io.WriteCloser, error) {
-	salt := make([]byte, saltLen)
-	prefix := make([]byte, prefixLen)
+func NewEncryptWriter(w io.Writer, key []byte, f Format) (io.WriteCloser, error) {
+	salt := make([]byte, SaltLen)
+	prefix := make([]byte, PrefixLen)
 	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
 		return nil, err
 	}
 	if _, err := io.ReadFull(rand.Reader, prefix); err != nil {
 		return nil, err
 	}
-	aead, err := fileAEAD(key, salt)
+	aead, err := fileAEAD(key, salt, f.Info)
 	if err != nil {
 		return nil, err
 	}
-	head := append(append(append([]byte{}, magic...), salt...), prefix...)
+	head := append(append(append([]byte{}, f.Magic...), salt...), prefix...)
 	if _, err := w.Write(head); err != nil {
 		return nil, err
 	}
-	return &encWriter{w: w, aead: aead, prefix: prefix, buf: make([]byte, 0, chunkSize)}, nil
+	return &encWriter{w: w, aead: aead, prefix: prefix, buf: make([]byte, 0, ChunkSize)}, nil
 }
 
 func (e *encWriter) flush(final bool) error {
@@ -99,12 +111,12 @@ func (e *encWriter) Write(p []byte) (int, error) {
 	total := len(p)
 	for len(p) > 0 {
 		// o bloco cheio só sai quando chegam mais dados: o último precisa ser marcado como final no Close
-		if len(e.buf) == chunkSize {
+		if len(e.buf) == ChunkSize {
 			if err := e.flush(false); err != nil {
 				return 0, err
 			}
 		}
-		n := min(chunkSize-len(e.buf), len(p))
+		n := min(ChunkSize-len(e.buf), len(p))
 		e.buf = append(e.buf, p[:n]...)
 		p = p[n:]
 	}
@@ -129,17 +141,18 @@ type decReader struct {
 }
 
 // NewDecryptReader abre um arquivo cifrado por NewEncryptWriter; erros de chave, corte ou adulteração viram ErrBadBackup.
-func NewDecryptReader(r io.Reader, key []byte) (io.Reader, error) {
+func NewDecryptReader(r io.Reader, key []byte, f Format) (io.Reader, error) {
 	br := bufio.NewReader(r)
-	head := make([]byte, len(magic)+saltLen+prefixLen)
+	magic := f.Magic
+	head := make([]byte, len(magic)+SaltLen+PrefixLen)
 	if _, err := io.ReadFull(br, head); err != nil || string(head[:len(magic)]) != string(magic) {
 		return nil, ErrBadBackup
 	}
-	aead, err := fileAEAD(key, head[len(magic):len(magic)+saltLen])
+	aead, err := fileAEAD(key, head[len(magic):len(magic)+SaltLen], f.Info)
 	if err != nil {
 		return nil, err
 	}
-	return &decReader{r: br, aead: aead, prefix: head[len(magic)+saltLen:]}, nil
+	return &decReader{r: br, aead: aead, prefix: head[len(magic)+SaltLen:]}, nil
 }
 
 func (d *decReader) Read(p []byte) (int, error) {
@@ -152,7 +165,7 @@ func (d *decReader) Read(p []byte) (int, error) {
 			return 0, ErrBadBackup
 		}
 		size := binary.BigEndian.Uint32(l[:])
-		if size < uint32(d.aead.Overhead()) || size > chunkSize+uint32(d.aead.Overhead()) {
+		if size < uint32(d.aead.Overhead()) || size > ChunkSize+uint32(d.aead.Overhead()) {
 			return 0, ErrBadBackup
 		}
 		sealed := make([]byte, size)
