@@ -27,8 +27,8 @@ pelo catálogo i18n), datas RFC 3339, tamanhos em bytes. **Tudo é restrito a ad
 | Rota | O que faz | Erros |
 |---|---|---|
 | `GET /api/v1/published-backups` | Lista `PublishedApp[]` de todos os apps do tenant com publicação gerenciada, mais `unmanaged` para os demais (FR-012/013) | — |
-| `GET /api/v1/apps/{id}/published-backups` | Um app: situação + lista de backups | `404 app.not_found` |
-| `POST /api/v1/apps/{id}/published-backups` | Backup agora (202; segue em segundo plano) | `409 backup.busy`, `409 published_backup.disabled`, `422 published_backup.unsupported` |
+| `GET /api/v1/apps/{id}/published-backups` | Um app: situação + lista de backups + `runs` (histórico de 90 dias: `kind`, `status`, `startedAt`, `finishedAt`, `bytes`, `error`) | `404 app.not_found` |
+| `POST /api/v1/apps/{id}/published-backups` | Backup agora (202; segue em segundo plano) | `409 backup.busy`, `409 published_backup.disabled`, `422 published_backup.unsupported`, `422 published_backup.no_space` |
 | `PUT /api/v1/apps/{id}/published-backups/settings` | `{ "enabled": bool }` | `404` |
 | `POST /api/v1/apps/{id}/published-backups/{name}/restore` | Restaura (202). Corpo `{ "confirm": true, "dryRun": false }`; com `dryRun:true` devolve o plano **sem alterar nada** | `409 backup.busy`, `422 restore.volume_limit_exceeded`, `422 restore.mounts_missing` (lista os caminhos), `400 confirm_required` |
 | `DELETE /api/v1/apps/{id}/published-backups/{name}` | Apaga o backup (local e externo) | `409 backup.busy`, `404` |
@@ -42,11 +42,11 @@ pelo catálogo i18n), datas RFC 3339, tamanhos em bytes. **Tudo é restrito a ad
 
 | Rota | Quem | O que faz |
 |---|---|---|
-| `GET /api/v1/volume-limits` | admin do tenant | Só leitura: `{ "defaultBytes", "tenantBytes|null", "effectiveBytes", "contact": "texto de a quem pedir" }` |
-| `PUT /api/v1/volume-limits` | standalone: `g.Admin`; multi-tenant: **403 `volume_limit.central_only`** | `{ "defaultBytes": n }` |
+| `GET /api/v1/volume-limits` | admin do tenant | Só leitura: `{ "defaultBytes", "tenantBytes|null", "effectiveBytes", "contact": "texto de a quem pedir" }` (`contact` = `volumeLimitContact`, até 200 caracteres) |
+| `PUT /api/v1/volume-limits` | standalone: `g.Admin`; multi-tenant: **403 `volume_limit.central_only`** | `{ "defaultBytes": n, "contact": "…" }` |
 | `PUT /api/v1/apps/{id}/volume-limit` | idem | `{ "limitBytes": n | null }` (exceção por app; null remove) |
 | `GET /api/v1/central/volume-limits` | super admin | `{ "defaultBytes", "tenants": [{ "tenantId", "name", "limitBytes|null", "usedBytes" }] }` |
-| `PUT /api/v1/central/volume-limits/default` | super admin | `{ "bytes": n }` |
+| `PUT /api/v1/central/volume-limits/default` | super admin | `{ "bytes": n, "contact": "…" }` |
 | `PUT /api/v1/central/tenants/{id}/volume-limit` | super admin | `{ "bytes": n | null }` |
 | `PUT /api/v1/central/tenants/{id}/apps/{appId}/volume-limit` | super admin | exceção por app, gravada no banco do tenant |
 

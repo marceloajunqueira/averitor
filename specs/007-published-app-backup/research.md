@@ -43,8 +43,8 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
 ## R4. Formato do arquivo e cifra
 
 - **Decisão**: `apps/<appId>/<yyyymmddThhmmssZ>-<kind>.avpub` (extensão própria, para não ser confundida com `.tar.gz` do workspace),
-  conteúdo cifrado em blocos AES-GCM (`internal/instancebackup/crypt.go`, extraído para `internal/backupcrypt`, mesma chave derivada da
-  `SECRET_KEY`; no multi-tenant, a chave do tenant). Interior: tar com `manifest.json` (versão, app, data, volumes: caminho de
+  conteúdo cifrado em blocos AES-GCM (`internal/instancebackup/crypt.go`, extraído para `internal/backupcrypt`, chave **por tenant** derivada da
+  chave mestra por HKDF (`secrets.Keyring`, Princípio VII; no standalone, a chave da instalação; **não** a chave da plataforma que cifra o backup do Averitor)). A restauração obtém a chave pelo `orgID` e um tenant não abre o backup de outro. Interior: tar com `manifest.json` (versão, app, data, volumes: caminho de
   montagem, tipo `volume|bind`, tamanho, sha256 do `.tar`, extensão), `env.json` e `volumes/<n>.tar`.
 - **Por quê**: variáveis secretas nunca em claro (FR-006); streaming evita carregar GB na memória; o manifesto permite a conferência de
   integridade (FR-018) e a restauração por **caminho de montagem** (não pelo nome do volume, que muda quando o app é recriado: R9).
@@ -58,7 +58,9 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
   `Scoped(store, "workspaces", "workspaces")`, aninhados sob o escopo do tenant. O Drive já encadeia escopos (`base` → `root()`), o S3
   só concatena prefixos e o local concatena caminhos; os três "aninham" sem mudar a interface `Store`.
   - Standalone: `<pasta>/apps/<app>/…`, `<pasta>/workspaces/<app>/…`, `<pasta>/averitor-instance/…` (inalterado).
-  - Multi-tenant: `<pasta da central>/<slug>/apps|workspaces/<app>/…`.
+  - Multi-tenant (destinos externos): `<pasta da central>/<slug>/apps|workspaces/<app>/…`.
+  - **Pasta local do servidor**: os IDs de app são únicos na instalação e o `docker.Client` não conhece o tenant, então o layout local é
+    `<DataDir>/backups/apps/<app>/` e `<DataDir>/backups/workspaces/<app>/`, sem pasta de tenant (FR-026).
 - **Slug e renomeação**: no Drive a pasta do tenant é achada pela propriedade com o **id** (estável) e nomeada com o slug — uma renomeação
   renomeia a pasta (uma chamada). No S3 e no local o caminho é literal: a pasta do tenant é gravada em `tenants.backup_folder` (slug no
   primeiro uso) e **não muda** quando o slug muda, para nunca perder o acesso (spec: edge case do slug). A tela mostra o nome real da pasta.
@@ -74,10 +76,12 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
   - S3/B2/R2: `CopyObject` no servidor + `DeleteObject` por objeto (novo em `s3.go`; o objeto nunca fica ausente: copia, confere o tamanho, apaga).
   - Local: `os.Rename` (mesmo volume).
   - Durante a migração, `List/Open` leem os dois layouts (novo primeiro), então nada some da tela (FR-027); só depois de listar vazio no antigo a
-    migração marca o destino como concluído (`platform_settings`/`settings`: `backup_layout=v2`).
+    migração marca **aquele destino** como concluído: `backup_layout` é um mapa por destino (`padrao` ou o id da conexão) com `v1|v2`, em
+    `platform_settings`/`settings`; a leitura dos dois layouts vale por destino ainda em `v1`.
 - **Agentes de servidores (spec 005)**: o cliente Docker é o mesmo; a mudança de `LocalBackupDir` (e os scripts `/b/<app>` →
-  `/b/workspaces/<app>`) vale também para o agente. O agente atualizado migra a própria pasta local na subida; agente antigo + central nova
-  é recusado pela verificação de versão do protocolo (`agentwire`) já existente. **[validar]** com agente real.
+  `/b/workspaces/<app>`) vale também para o agente. O agente atualizado migra a própria pasta local na subida. **Compatibilidade (FR-019)**: o `agentwire` ganha um campo
+  opcional `backupLayout` na resposta de capacidades; a central usa `backups/<app>` com agente que não o informa (antigo) e
+  `backups/workspaces/<app>` com o novo — sem subir a versão do protocolo, então nenhum agente é recusado. **[validar]** com agente real.
 - **Alternativa rejeitada**: só novos backups no layout novo (dois layouts para sempre).
 
 ## R7. Limite de volumes e bloqueio de ligar
@@ -95,7 +99,8 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
   adaptador); não é pré-requisito desta versão e fica como pergunta ao produto antes de `/speckit-tasks`.
 - **Valores**: padrão global `volume_limit_default_bytes` (5 GB; standalone em `settings`, multi em `platform_settings`), exceção por
   tenant `tenants.volume_limit_bytes` (`platform.db`), por app `published_backup_settings.limit_bytes` (banco do tenant). Precedência:
-  app > tenant > padrão. Só o super admin da central (ou o admin no standalone) escreve (FR-023).
+  app > tenant > padrão. Só o super admin da central (ou o admin no standalone) escreve (FR-023). O texto de **contato** da recusa ("peça aumento a …")
+  é a configuração `volumeLimitContact` (até 200 caracteres) no mesmo lugar do padrão, editada pelo mesmo perfil.
 - **Relação com a 006**: independente de `tenantlimits` (disco do ambiente de edição); aparece junto na Operação da central mas não se soma.
 
 ## R8. Agenda, retenção, alertas e concorrência
@@ -103,7 +108,9 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
 - **Decisão**: o job `RunDaily` de `backups` chama `pubbackup.RunDaily` logo depois dos workspaces, com a mesma hora e a mesma retenção
   (`BackupRetentionDays`), apps em série por tenant e `PUBLISHED_BACKUP_CONCURRENCY` (padrão 1) entre tenants. Um mapa `busy` por app (como
   `backups.Service.begin/end`) impede dois backups/restaurações do mesmo app. Falha → `alerts` (mesmo tipo de alerta dos backups) e
-  `audit`. A retenção apaga só backups `auto` mais velhos que o prazo e **nunca o último bom**; o app excluído mantém o externo (como hoje).
+  `audit`. A retenção apaga só backups `auto` mais velhos que o prazo e **nunca o último bom**; os `pre-restore` locais ficam limitados aos 3 mais recentes por app; o app excluído mantém o externo (como hoje).
+  Antes de iniciar, o backup exige espaço livre ≥ 2,2× o tamanho medido dos volumes em `<DataDir>/backups` (tar temporário + arquivo cifrado);
+  sem espaço, recusa com `published_backup.no_space` e alerta. O histórico de execuções (`published_backup_runs`, 90 dias) é podado junto.
 - **Backup manual**: `POST` na API; roda em segundo plano com o contexto do processo (padrão do `Service.Ctx`).
 
 ## R9. Restauração (e destino recriado)
@@ -131,7 +138,8 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
 - **Decisão**: capacidade opcional `providers.UsageSource` (irmã de `VolumeSource`; o adaptador Coolify a implementa com os mesmos contêineres):
   `Usage(ctx, app) (State, memBytes, cpuNanos, err)`, somando os contêineres do app (compose pode ter vários). O `Collector` ganha um segundo
   laço "apps publicados" que usa o mesmo cálculo de milésimos de núcleo (`millicores`) e grava `scope='published'` com `workspace_id = appID`.
-  Armazenamento **não** é recoletado por tick: usa a medição `du` do R7 (a cada ciclo de backup e antes de ligar), com `measured_at` visível.
+  Armazenamento **não** é recoletado por tick: usa a medição `du` do R7 (a cada ciclo de backup e antes de ligar), com `measured_at` visível. **Latência**: amostra de no máximo 1/min e CPU em milésimos pede dois
+  ticks; por isso o SC-010 é de **2 minutos** (alternativa descartada: `stats` na hora da requisição, que custaria uma chamada por app a cada abertura da tela).
 - **Banco**: `metrics_samples.scope` tem `CHECK (scope IN ('server','workspace'))`; a migração `0029` reconstrói a tabela (padrão SQLite:
   cria nova, copia, troca) acrescentando `'published'` — sem perda de amostras. Retenção e poda atuais valem sem mudança.
 - **Resposta da Operação**: `GET /api/v1/operations` ganha `publishedApps: []` (aditivo; ausente/vazio sem apps publicados, nada muda para

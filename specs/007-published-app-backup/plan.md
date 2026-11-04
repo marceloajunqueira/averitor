@@ -47,7 +47,7 @@ usam o mesmo código.
 
 **Project Type**: web-service (Go) com frontend embutido.
 
-**Performance Goals**: backup não pausa o app (SC-006); recusa por limite em até 5 s (SC-008); consumo atualizado na Operação em até 1 min (SC-010); no máximo um backup/restauração por app e `PUBLISHED_BACKUP_CONCURRENCY` (padrão 1) auxiliares simultâneos.
+**Performance Goals**: backup não pausa o app (SC-006); recusa por limite em até 5 s (SC-008); consumo atualizado na Operação em até 2 min (SC-010); no máximo um backup/restauração por app e `PUBLISHED_BACKUP_CONCURRENCY` (padrão 1) auxiliares simultâneos.
 
 **Constraints**: plano de controle < 512 MB (Princípio I): fluxo em streaming, sem processo residente novo; auxiliares são efêmeros (nice 19), com prazo de 45 min como os atuais.
 
