@@ -1614,7 +1614,6 @@
   "central.backup.title": "Averitor backup",
   "central.backup.hint": "The central's own settings, independent from the tenants': where to store, for how long and at what time.",
   "central.backup.settings": "Retention and schedule",
-  "central.backup.integrations": "Central backup integrations",
   "central.backup.no_integration": "Connect an external backup integration below to use it as destination.",
   "central.backup.default_title": "Averitor Default",
   "central.backup.default_hint": "Destination of the backups of every tenant that picks \"Averitor Default\" (which is every tenant that configured nothing) and of the central's own backup. With an integration, backups go straight to it, kept apart per tenant, and use no server disk.",
@@ -1622,5 +1621,9 @@
   "central.backup.default_server": "Server backup folder",
   "central.backup.default_change_hint": "Applies to new backups: existing ones are not moved. Add the integration (Google Drive or S3) below for it to appear here.",
   "central.backup.local_hint": "Follows the Averitor Default set above.",
-  "central.audit.instance_backup.default": "Averitor Default changed"
+  "central.audit.instance_backup.default": "Averitor Default changed",
+  "central.backup.tab.standard": "Averitor Default",
+  "central.backup.tab.settings": "Central backup",
+  "central.backup.tab.integrations": "Integrations",
+  "central.backup.tab.list": "Backups"
 }

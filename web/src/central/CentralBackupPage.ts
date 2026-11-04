@@ -3,11 +3,13 @@ import { customElement, state } from 'lit/decorators.js';
 import { errorMessage, get, put } from '../api/client';
 import type { BackupStorage, CentralBackup, CentralBackupSettings, Connection } from '../api/types';
 import '../components/InstanceBackupPanel';
-import { pageStyles, selectField, textField } from '../components/ui';
+import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
 import { t } from '../i18n';
 import '../pages/IntegrationsPage';
 
 const BASE = '/api/v1/central/backup';
+const TABS = ['standard', 'settings', 'integrations', 'list'] as const;
+type Tab = (typeof TABS)[number];
 
 /**
  * Backup do próprio Averitor no multi-tenant: configuração e integrações de backup da central (independentes das de cada tenant),
@@ -17,6 +19,7 @@ const BASE = '/api/v1/central/backup';
 export class CentralBackupPage extends LitElement {
   static override styles = [
     pageStyles,
+    tabStyles,
     css`
       section {
         margin-bottom: 40px;
@@ -31,6 +34,10 @@ export class CentralBackupPage extends LitElement {
   @state() private standardSaved = false;
   @state() private error = '';
   @state() private saved = false;
+  // o Google volta a esta página (?google_drive=...) e o resultado aparece na aba das integrações
+  @state() private tab: Tab = new URLSearchParams(location.search).has('google_drive')
+    ? 'integrations'
+    : 'standard';
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -42,6 +49,7 @@ export class CentralBackupPage extends LitElement {
       const r = await get<CentralBackup>(BASE);
       this.s = r.settings;
       this.standard = r.default.connectionId;
+      this.drives = await get<Connection[]>(`${BASE}/connections`);
     } catch (e) {
       this.error = errorMessage(e);
     }
@@ -179,30 +187,69 @@ export class CentralBackupPage extends LitElement {
     </section>`;
   }
 
+  /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
+  private readonly tabKey = (e: KeyboardEvent): void => {
+    const i = TABS.indexOf(this.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    this.tab = TABS[(next + TABS.length) % TABS.length]!;
+    void this.updateComplete.then(() =>
+      this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus(),
+    );
+  };
+
+  private renderTab(s: CentralBackupSettings | null) {
+    switch (this.tab) {
+      case 'standard':
+        return s ? this.renderStandard() : nothing;
+      case 'settings':
+        return s ? this.renderSettings(s) : nothing;
+      case 'integrations':
+        return html`<integrations-page
+          only-kind="backup"
+          api-base="${BASE}/connections"
+          callback-path="${BASE}/google-callback"
+          @connections-changed=${(e: CustomEvent<Connection[]>) => (this.drives = e.detail)}
+        ></integrations-page>`;
+      case 'list':
+        return html`<instance-backup-panel
+          central
+          list-url=${BASE}
+          run-url="${BASE}/run"
+        ></instance-backup-panel>`;
+    }
+  }
+
   override render() {
     const s = this.s;
     return html`
       <h1>${t('central.backup.title')}</h1>
       <p class="hint">${t('central.backup.hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      ${s ? this.renderStandard() : nothing}
-      ${s ? this.renderSettings(s) : html`<p class="muted">${t('app.loading')}</p>`}
-      <section>
-        <h2>${t('central.backup.integrations')}</h2>
-        <integrations-page
-          only-kind="backup"
-          api-base="${BASE}/connections"
-          callback-path="${BASE}/google-callback"
-          @connections-changed=${(e: CustomEvent<Connection[]>) => (this.drives = e.detail)}
-        ></integrations-page>
-      </section>
-      <section>
-        <instance-backup-panel
-          central
-          list-url=${BASE}
-          run-url="${BASE}/run"
-        ></instance-backup-panel>
-      </section>
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label=${t('central.backup.title')}
+        @keydown=${this.tabKey}
+      >
+        ${TABS.map(
+          (k) =>
+            html`<button
+              role="tab"
+              id=${`tab-${k}`}
+              aria-selected=${this.tab === k ? 'true' : 'false'}
+              aria-controls="panel"
+              tabindex=${this.tab === k ? '0' : '-1'}
+              @click=${() => (this.tab = k)}
+            >
+              ${t(`central.backup.tab.${k}`)}
+            </button>`,
+        )}
+      </div>
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>
+        ${!s && this.tab !== 'integrations' && this.tab !== 'list' && !this.error ? html`<p class="muted">${t('app.loading')}</p>` : this.renderTab(s)}
+      </div>
     `;
   }
 }

@@ -67,21 +67,31 @@ test('Central: menu Backup salva a configuração própria e faz o backup agora'
   await page.getByRole('navigation', { name: 'Seções da central' }).getByRole('link', { name: 'Backup' }).click();
   await expect(page).toHaveURL(/#\/backup$/);
   await expect(page.getByRole('heading', { name: 'Backup do Averitor', level: 1 })).toBeVisible();
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  await expect(page.getByRole('tab')).toHaveText(['Averitor Padrão', 'Backup da central', 'Integrações', 'Backups']);
+  await expect(tab('Averitor Padrão')).toHaveAttribute('aria-selected', 'true');
+
+  // aba Integrações: as da central
+  await tab('Integrações').click();
   await expect(page.getByRole('heading', { name: 'B2 da central' })).toBeVisible();
 
-  // Averitor Padrão: pasta do servidor por padrão; escolhe a integração do Drive/S3 da central
-  await expect(page.getByRole('heading', { name: 'Averitor Padrão', level: 2 })).toBeVisible();
+  // aba Averitor Padrão: pasta do servidor por padrão; escolhe a integração do Drive/S3 da central
+  await tab('Averitor Padrão').click();
   await page.getByRole('combobox', { name: 'Onde guardar o Averitor Padrão' }).click();
   await page.getByRole('option', { name: 'B2 da central' }).click();
-  await page.getByRole('button', { name: 'Salvar' }).first().click();
-  await expect(page.getByText('Salvo').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Salvo')).toBeVisible();
   expect(defaults[0]).toEqual({ connectionId: 'd1' });
 
+  // aba Backup da central: retenção, horário e destino do backup do próprio Averitor
+  await tab('Backup da central').click();
   await page.getByRole('checkbox', { name: 'Backup externo' }).check();
-  await page.getByRole('button', { name: 'Salvar' }).nth(1).click();
-  await expect(page.getByText('Salvo')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Salvo')).toBeVisible();
   expect(puts[0]).toMatchObject({ backupStorage: 'both', backupConnectionId: 'd1', backupRetentionDays: 7 });
 
+  // aba Backups: a lista e o backup agora
+  await tab('Backups').click();
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Fazer backup do Averitor agora' }).click();
   await expect(page.getByText('Backup do Averitor iniciado.')).toBeVisible();

@@ -1614,7 +1614,6 @@
   "central.backup.title": "Backup do Averitor",
   "central.backup.hint": "Configuração própria da central, independente da dos tenants: onde guardar, por quanto tempo e a que horas.",
   "central.backup.settings": "Retenção e horário",
-  "central.backup.integrations": "Integrações de backup da central",
   "central.backup.no_integration": "Conecte uma integração de backup externo abaixo para usá-la como destino.",
   "central.backup.default_title": "Averitor Padrão",
   "central.backup.default_hint": "Destino dos backups de todos os tenants que escolhem \"Averitor Padrão\" (o que vale para quem não configurou nada) e do backup da própria central. Com uma integração, os backups vão direto para ela, ficam separados por tenant e não ocupam o disco do servidor.",
@@ -1622,5 +1621,9 @@
   "central.backup.default_server": "Pasta de backups do servidor",
   "central.backup.default_change_hint": "Vale para os backups novos: os que já existem não são movidos. Cadastre a integração (Google Drive ou S3) mais abaixo para ela aparecer aqui.",
   "central.backup.local_hint": "Segue o Averitor Padrão definido acima.",
-  "central.audit.instance_backup.default": "Averitor Padrão alterado"
+  "central.audit.instance_backup.default": "Averitor Padrão alterado",
+  "central.backup.tab.standard": "Averitor Padrão",
+  "central.backup.tab.settings": "Backup da central",
+  "central.backup.tab.integrations": "Integrações",
+  "central.backup.tab.list": "Backups"
 }
