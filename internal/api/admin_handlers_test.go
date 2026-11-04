@@ -276,7 +276,7 @@ func TestRecipeLifecycleViaAPI(t *testing.T) {
 
 	// a Receita padrão foi semeada ao existirem os dois tipos de conexão
 	list := decodeJSON[[]recipeJSON](t, e.call("GET", "/api/v1/recipes", e.admin, nil))
-	if len(list) != 1 || list[0].Name != defaultrecipe.Name || list[0].ApprovalPolicy != "safe" {
+	if len(list) != 1 || list[0].Name != defaultrecipe.Name || list[0].ApprovalPolicy != "full" {
 		t.Fatalf("Receita padrão não semeada: %+v", list)
 	}
 

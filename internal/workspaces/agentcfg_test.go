@@ -122,6 +122,27 @@ func TestOpenCodePermissionsFollowThePolicy(t *testing.T) {
 	}
 }
 
+func TestOpenCodeFullPolicyNeverAsks(t *testing.T) {
+	for policy, wantLoop := range map[string]string{recipes.ApprovalFull: "allow", recipes.ApprovalSafe: ""} {
+		var cfg struct {
+			Permission map[string]json.RawMessage `json:"permission"`
+		}
+		if err := json.Unmarshal(renderFiles(t, openCodeInput(policy))["opencode.json"].Data, &cfg); err != nil {
+			t.Fatal(err)
+		}
+		var loop string
+		if raw, ok := cfg.Permission["doom_loop"]; ok {
+			_ = json.Unmarshal(raw, &loop)
+		}
+		if loop != wantLoop {
+			t.Errorf("%s: doom_loop = %q, quero %q", policy, loop, wantLoop)
+		}
+		if strings.Contains(string(cfg.Permission["bash"]), `"ask"`) != (policy == recipes.ApprovalSafe) {
+			t.Errorf("%s: regras de bash com \"ask\" inesperadas", policy)
+		}
+	}
+}
+
 func TestOpenCodeDenyComesLastAndOutputIsDeterministic(t *testing.T) {
 	in := openCodeInput(recipes.ApprovalSafe)
 	a, b := renderFiles(t, in)["opencode.json"].Data, renderFiles(t, in)["opencode.json"].Data

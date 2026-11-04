@@ -222,7 +222,7 @@ func TestDefaultRecipeSeededOnceAfterConnectionsExist(t *testing.T) {
 	if v.Image != "" {
 		t.Fatalf("a Receita padrão não congela a imagem: %q", v.Image)
 	}
-	if v.ApprovalPolicy != recipes.ApprovalSafe || v.Stack != "streamlit" || v.PromptProfile == "" || v.PromptWorkflow == "" {
+	if v.ApprovalPolicy != recipes.ApprovalFull || v.Stack != "streamlit" || v.PromptProfile == "" || v.PromptWorkflow == "" {
 		t.Fatalf("versão semeada: %+v", v)
 	}
 	files, _ := defaultrecipe.Files()

@@ -1,5 +1,5 @@
 // Package defaultrecipe define a Receita padrão criada na instalação: stack Streamlit, perfil leigo, fluxo de publicação
-// direto e política de aprovação safe.
+// direto e política de aprovação full (a IA age sem pedir; o público é leigo e não distingue os comandos).
 package defaultrecipe
 
 import (
@@ -38,7 +38,7 @@ func Spec(repoConnID, publisherConnID string) (recipes.VersionSpec, error) {
 	return recipes.VersionSpec{
 		RepoConnectionID: repoConnID, PublisherConnectionID: publisherConnID,
 		Stack: StackID, PromptProfile: prompts.DefaultProfile, PromptWorkflow: prompts.DefaultWorkflow,
-		InitialFiles: string(raw), ApprovalPolicy: recipes.ApprovalSafe,
+		InitialFiles: string(raw), ApprovalPolicy: recipes.ApprovalFull,
 		StartCommand: st.StartCommand, PreviewPort: st.PreviewPort,
 	}, nil
 }

@@ -57,7 +57,7 @@ const emptyDraft = (repo = '', pub = ''): Draft => ({
   promptOptions: {},
   visualIdentity: false,
   legacy: false,
-  approvalPolicy: 'safe',
+  approvalPolicy: 'full',
   agent: 'zoo-code',
   zooCustom: false,
   zoo: null,

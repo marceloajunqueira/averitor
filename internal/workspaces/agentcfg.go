@@ -188,6 +188,17 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 		options = ordered{{"baseURL", in.ProxyURL}, {"apiKey", "{file:" + AIKeyPath + "}"}}
 	}
 	// A regra de leitura nega /run/averitor/*, onde ficam a chave da IA e a chave de implantação (a ordem importa: a última vence).
+	perm := ordered{
+		{"edit", "allow"},
+		{"bash", commandRules(in.Policy, lists)},
+		{"read", ordered{{"*", "allow"}, {"/run/averitor/*", "deny"}}},
+		{"webfetch", "allow"}, // só lê páginas; enviar dados continua passando pelo bash, que segue a política
+		{"external_directory", "deny"},
+	}
+	if in.Policy == recipes.ApprovalFull {
+		// por padrão o OpenCode ainda pergunta quando repete a mesma chamada 3 vezes; no modo automático total nada pergunta
+		perm = append(perm, kv{"doom_loop", "allow"})
+	}
 	cfg := ordered{
 		{"autoupdate", false},
 		{"share", "disabled"},
@@ -199,13 +210,7 @@ func renderOpenCode(in RenderInput) ([]AgentFile, error) {
 			{"options", options},
 			{"models", ordered{{model, modelCfg}}},
 		}}}},
-		{"permission", ordered{
-			{"edit", "allow"},
-			{"bash", commandRules(in.Policy, lists)},
-			{"read", ordered{{"*", "allow"}, {"/run/averitor/*", "deny"}}},
-			{"webfetch", "allow"}, // só lê páginas; enviar dados continua passando pelo bash, que segue a política
-			{"external_directory", "deny"},
-		}},
+		{"permission", perm},
 	}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
