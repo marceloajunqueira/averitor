@@ -12,6 +12,7 @@ import (
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/platform"
 	"github.com/averitor/averitor/internal/platformdb"
+	"github.com/averitor/averitor/internal/pubbackup"
 	"github.com/averitor/averitor/internal/tenantlimits"
 	"github.com/averitor/averitor/internal/users"
 	"github.com/averitor/averitor/internal/wshosts"
@@ -26,6 +27,7 @@ type movesEnv struct {
 	a, b   *wshosts.Host
 	fa, fb *wshoststest.Fake
 	plat   *db.DB
+	pool   *db.Pool
 	// overcommits são os avisos de sobrealocação que o PUT dos limites disparou.
 	overcommits []tenantlimits.Overcommit
 }
@@ -51,7 +53,7 @@ func newMovesEnv(t *testing.T) *movesEnv {
 	t.Cleanup(func() { _ = pool.Close(); _ = plat.Close() })
 	store := &wshosts.Store{DB: plat, DefaultLimitPct: 90}
 	_ = store.EnsureLocal(ctx)
-	e := &movesEnv{store: store, plat: plat, fa: wshoststest.New(), fb: wshoststest.New()}
+	e := &movesEnv{store: store, plat: plat, pool: pool, fa: wshoststest.New(), fb: wshoststest.New()}
 	rts := map[string]wshosts.HostRuntime{}
 	router := &wshosts.Router{Store: store, Local: wshoststest.New(), Dial: func(h *wshosts.Host) (wshosts.HostRuntime, error) { return rts[h.Name], nil }}
 	mk := func(name string, f *wshoststest.Fake) *wshosts.Host {
@@ -89,10 +91,11 @@ func newMovesEnv(t *testing.T) *movesEnv {
 	ct := &CentralTenants{Tenants: tenants, Audit: audit, Moves: e.svc, Limits: lim}
 	cl := &CentralLimits{Limits: lim, Tenants: tenants, Overcommit: func(_ *http.Request, o tenantlimits.Overcommit) { e.overcommits = append(e.overcommits, o) }}
 	cm := &CentralMoves{Moves: e.svc, Tenants: tenants}
+	cv := &CentralVolumeLimits{Limits: pubbackup.PlatformLimits{DB: plat}, Tenants: tenants, TenantDB: pool.DBFor}
 	hosts := &HostsAPI{PerTenant: true}
 	ops := &CentralOpsAPI{Hosts: &wshosts.Service{Store: store, Router: router}, Limits: lim, Tenants: tenants}
 	idp := &fakeIDP{id: auth.Identity{Email: "ana@acme.com", EmailVerified: true}}
-	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, cl.Mount, ops.Mount, hosts.Mount})
+	h, _ := newCentralOn(t, plat, idp, true, []func(*http.ServeMux, func(http.Handler) http.Handler){ct.Mount, cm.Mount, cl.Mount, ops.Mount, hosts.Mount, cv.Mount})
 	e.h, e.sess = h, centralLogin(t, h, "ana@acme.com")
 	return e
 }
@@ -240,3 +243,6 @@ func TestPerEnvironmentHostRoutesAnswerPerTenantOnlyInMultiTenant(t *testing.T) 
 		}
 	}
 }
+
+// tenantDB devolve o banco de um tenant (para semear dados no teste).
+func (e *movesEnv) tenantDB(id string) *db.DB { return e.pool.DBFor(id) }

@@ -26,6 +26,9 @@ type Env struct {
 	Apps       *apps.Repo
 	Workspaces Stopper
 	Resolver   *publications.Resolver
+	// Gate (opcional) impede religar o app publicado que passou do limite de volumes ao retomar o tenant (spec 007); ele fica parado e a
+	// retomada segue com os outros.
+	Gate publications.VolumeGate
 	// DataDir é a pasta de dados; os diretórios dos apps ficam em <DataDir>/workspaces/<appId>.
 	DataDir string
 	// Remove (opcional) apaga a pasta, os backups e a colocação de um ambiente no host onde ele vive (spec 005). Um host fora do
@@ -74,7 +77,14 @@ func (e *Env) stopApps(ctx context.Context, tenantID string) error {
 }
 
 func (e *Env) startApps(ctx context.Context, tenantID string) error {
-	return e.eachPublished(ctx, tenantID, func(c context.Context, t *publications.Target) error { return t.Publisher.Start(c, t.Remote) })
+	return e.eachPublished(ctx, tenantID, func(c context.Context, t *publications.Target) error {
+		if e.Gate != nil {
+			if err := e.Gate.Check(c, t.App.ID); err != nil {
+				return nil // acima do limite: o app continua parado, sem travar a retomada dos demais
+			}
+		}
+		return t.Publisher.Start(c, t.Remote)
+	})
 }
 
 // eachPublished aplica fn a cada app publicado cujo destino sabe parar e iniciar; apps sem publicação ou sem a capacidade são

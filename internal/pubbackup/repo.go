@@ -291,12 +291,12 @@ func (r *Repo) PruneRuns(ctx context.Context, now time.Time) error {
 }
 
 // ManagedApp é um app com publicação gerenciada pelo Averitor (tem aplicação criada no destino).
-type ManagedApp struct{ ID, Name string }
+type ManagedApp struct{ ID, Name, AreaID string }
 
 // ListManaged devolve os apps da organização cuja publicação é gerenciada pelo Averitor (publisher_ref com o uuid da aplicação).
 func (r *Repo) ListManaged(ctx context.Context, orgID string) ([]ManagedApp, error) {
 	rows, err := r.DB.Read.QueryContext(ctx,
-		`SELECT id, name FROM apps WHERE org_id = ? AND COALESCE(json_extract(publisher_ref, '$.appUuid'), '') != '' ORDER BY name`, orgID)
+		`SELECT id, name, area_id FROM apps WHERE org_id = ? AND COALESCE(json_extract(publisher_ref, '$.appUuid'), '') != '' ORDER BY name`, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +304,7 @@ func (r *Repo) ListManaged(ctx context.Context, orgID string) ([]ManagedApp, err
 	var out []ManagedApp
 	for rows.Next() {
 		var a ManagedApp
-		if err := rows.Scan(&a.ID, &a.Name); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.AreaID); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -320,4 +320,51 @@ func (r *Repo) OrgOf(ctx context.Context, appID string) (string, error) {
 		return "", ErrNotFound
 	}
 	return org, err
+}
+
+// AllSettings devolve a configuração de todos os apps que têm linha, por id do app.
+func (r *Repo) AllSettings(ctx context.Context) (map[string]AppSettings, error) {
+	rows, err := r.DB.Read.QueryContext(ctx, `SELECT app_id, enabled, limit_bytes FROM published_backup_settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]AppSettings{}
+	for rows.Next() {
+		var s AppSettings
+		var enabled int
+		var limit sql.NullInt64
+		if err := rows.Scan(&s.AppID, &enabled, &limit); err != nil {
+			return nil, err
+		}
+		s.Enabled = enabled == 1
+		if limit.Valid {
+			v := limit.Int64
+			s.LimitBytes = &v
+		}
+		out[s.AppID] = s
+	}
+	return out, rows.Err()
+}
+
+// ListUnpublished devolve os apps da organização cuja Receita tem destino de publicação mas que não têm publicação gerenciada pelo Averitor
+// (publicados por fora, ou ainda sem publicação): aparecem na tela como sem cobertura (FR-013).
+func (r *Repo) ListUnpublished(ctx context.Context, orgID string) ([]ManagedApp, error) {
+	rows, err := r.DB.Read.QueryContext(ctx,
+		`SELECT a.id, a.name, a.area_id FROM apps a JOIN recipe_versions v ON v.id = a.recipe_version_id
+		 WHERE a.org_id = ? AND COALESCE(json_extract(a.publisher_ref, '$.appUuid'), '') = '' AND COALESCE(v.publisher_connection_id, '') != ''
+		 ORDER BY a.name`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ManagedApp
+	for rows.Next() {
+		var a ManagedApp
+		if err := rows.Scan(&a.ID, &a.Name, &a.AreaID); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }

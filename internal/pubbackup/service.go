@@ -100,6 +100,8 @@ type Service struct {
 	// Concurrency é quantas execuções (de apps diferentes) rodam ao mesmo tempo; padrão 1.
 	Concurrency int
 
+	resetDone sync.Map // tenant -> true: a limpeza das operações interrompidas roda uma vez por processo
+
 	mu    sync.Mutex
 	busy  map[string]string
 	steps map[string]*step
@@ -394,6 +396,9 @@ func (s *Service) Check(ctx context.Context, appID string) error {
 		return nil
 	}
 	if used > lim.Bytes {
+		if app, err := s.Apps.Get(ctx, orgID, appID); err == nil {
+			s.alert(ctx, orgID, app, alerts.KindPublishedBackupOverLimit, "alert.published_backup_over_limit", map[string]any{"usedBytes": used, "limitBytes": lim.Bytes})
+		}
 		return &VolumeLimitError{UsedBytes: used, LimitBytes: lim.Bytes, Contact: lim.Contact}
 	}
 	return nil

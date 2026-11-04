@@ -16,6 +16,9 @@ func (s *Service) Deploy(ctx context.Context, orgID, actorID, appID string) (*Pu
 	if t.App.PinnedCommit != "" {
 		return nil, ErrPinned
 	}
+	if err := s.gate(ctx, appID); err != nil {
+		return nil, err
+	}
 	if err := s.preflight(ctx, appID); err != nil {
 		return nil, err
 	}
@@ -39,6 +42,9 @@ func (s *Service) Restart(ctx context.Context, orgID, actorID, appID string) (*P
 	}
 	if !t.Publisher.Capabilities().Restart {
 		return nil, ErrCapability
+	}
+	if err := s.gate(ctx, appID); err != nil {
+		return nil, err
 	}
 	pub, err := s.Begin(ctx, Publication{OrgID: orgID, AppID: appID, Source: SourceRestart, CreatedBy: actorID}, false)
 	if err != nil {
@@ -67,6 +73,9 @@ func (s *Service) Rollback(ctx context.Context, orgID, actorID, appID, publicati
 	}
 	if target.State != StateSuccess || target.CommitSHA == "" {
 		return nil, ErrNotRollbackable
+	}
+	if err := s.gate(ctx, appID); err != nil {
+		return nil, err
 	}
 	if err := s.preflight(ctx, appID); err != nil {
 		return nil, err
@@ -100,6 +109,9 @@ func (s *Service) Unpin(ctx context.Context, orgID, actorID, appID string) (*Pub
 	}
 	if !t.Publisher.Capabilities().PinnedCommit {
 		return nil, ErrCapability
+	}
+	if err := s.gate(ctx, appID); err != nil {
+		return nil, err
 	}
 	if err := s.preflight(ctx, appID); err != nil {
 		return nil, err

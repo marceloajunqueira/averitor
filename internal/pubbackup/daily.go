@@ -10,6 +10,7 @@ import (
 
 	"github.com/averitor/averitor/internal/backups"
 	"github.com/averitor/averitor/internal/offsite"
+	"github.com/averitor/averitor/internal/orgctx"
 )
 
 // maxPreRestore é quantas cópias de segurança feitas antes de restaurar (só no servidor) ficam por app.
@@ -22,6 +23,15 @@ const staleTmp = 24 * time.Hour
 // têm um de hoje, mantém a cobertura de cada app em dia e aplica a retenção (a mesma dos backups dos ambientes). A falha de um app não
 // impede os demais.
 func (s *Service) RunDaily(ctx context.Context) error {
+	if tenant, _ := orgctx.ID(ctx); true {
+		if _, done := s.resetDone.LoadOrStore(tenant, true); !done {
+			if n, err := s.Repo.ResetBusy(ctx); err != nil {
+				s.log().Warn("não foi possível limpar as operações de backup interrompidas", "err", err)
+			} else if n > 0 {
+				s.log().Warn("operações de backup de apps publicados interrompidas por uma queda foram marcadas como falha", "apps", n)
+			}
+		}
+	}
 	rows, err := s.Repo.DB.Read.QueryContext(ctx, `SELECT id FROM orgs`)
 	if err != nil {
 		return err

@@ -28,6 +28,8 @@ type Service struct {
 	SecretValues func(ctx context.Context, appID string) ([]string, error)
 	// Preflight (opcional) recusa publicar enquanto faltam variáveis obrigatórias; devolve o erro a mostrar.
 	Preflight func(ctx context.Context, appID string) error
+	// VolumeGate (opcional) recusa publicar e reiniciar quando os dados do app passaram do limite de volumes (spec 007).
+	VolumeGate VolumeGate
 	// OnFinished (opcional) roda depois que o resultado foi gravado; o ambiente de edição o usa para sincronizar o
 	// arquivo com o último erro de publicação.
 	OnFinished func(ctx context.Context, p Publication, res Result)
@@ -40,6 +42,19 @@ type Service struct {
 	Ctx context.Context
 	Log *slog.Logger
 	Now func() time.Time
+}
+
+// VolumeGate é consultado antes de ligar, reiniciar ou republicar um app pelo Averitor (pubbackup.Service o implementa); o erro devolvido
+// vira 422 para a pessoa. Parar o app nunca passa por ele.
+type VolumeGate interface {
+	Check(ctx context.Context, appID string) error
+}
+
+func (s *Service) gate(ctx context.Context, appID string) error {
+	if s.VolumeGate == nil {
+		return nil
+	}
+	return s.VolumeGate.Check(ctx, appID)
 }
 
 func (s *Service) now() time.Time {

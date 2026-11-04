@@ -30,6 +30,8 @@ type Service struct {
 	Pubs    *publications.Service
 	Audit   *audit.Recorder
 	Alerts  *alerts.Service
+	// Gate (opcional) recusa aplicar as variáveis (que reinicia o app) quando os dados passaram do limite de volumes (spec 007).
+	Gate publications.VolumeGate
 }
 
 // VarView é uma variável como a API a mostra: segredo nunca traz o valor.
@@ -262,6 +264,11 @@ func (s *Service) Apply(ctx context.Context, orgID, actorID, appID string) (*pub
 		return nil, err
 	} else if len(missing) > 0 {
 		return nil, &MissingError{Names: missing}
+	}
+	if caps.Restart && s.Gate != nil {
+		if err := s.Gate.Check(ctx, appID); err != nil {
+			return nil, err
+		}
 	}
 	rows, err := s.Repo.List(ctx, appID)
 	if err != nil {

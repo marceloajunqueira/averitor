@@ -415,6 +415,9 @@ func TestCheckAndMeasureUseTheVolumesAndReuseRecentMeasurements(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	}
+	if !contains(e.alertKinds(), alerts.KindPublishedBackupOverLimit) {
+		t.Fatalf("a recusa deveria alertar o administrador: %v", e.alertKinds())
+	}
 	// a medição fica registrada e é reaproveitada por 60 s
 	e.docker.size["/app/data"] = 1 << 20
 	if err := e.svc.Check(ctx, e.app.App); err == nil {

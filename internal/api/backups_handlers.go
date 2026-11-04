@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/averitor/averitor/internal/api/apierr"
+	"github.com/averitor/averitor/internal/audit"
 	"github.com/averitor/averitor/internal/backups"
 )
 
@@ -16,6 +17,7 @@ type BackupsAPI struct {
 func (a *BackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/backups", g.Admin(http.HandlerFunc(a.overview)))
 	mux.Handle("POST /api/v1/backups", g.Admin(http.HandlerFunc(a.createAll)))
+	mux.Handle("POST /api/v1/backups/migrate-layout", g.Admin(http.HandlerFunc(a.migrateLayout)))
 	mux.Handle("GET /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.create)))
 	mux.Handle("POST /api/v1/apps/{id}/backups/{name}/restore", g.AppManager(http.HandlerFunc(a.restore)))
@@ -73,4 +75,18 @@ func (a *BackupsAPI) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// migrateLayout leva os backups antigos dos ambientes ao layout novo (workspaces/) nos destinos externos e devolve a situação de cada um.
+// Idempotente e retomável; enquanto não termina, os backups antigos continuam listados e restauráveis (spec 007, FR-027).
+func (a *BackupsAPI) migrateLayout(w http.ResponseWriter, r *http.Request) {
+	res, err := a.Svc.MigrateLayout(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if a.Svc.Audit != nil {
+		_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "backup.migrate_layout", TargetType: "settings", TargetID: "backups", Details: map[string]any{"destinations": len(res)}})
+	}
+	apierr.WriteJSON(w, http.StatusOK, map[string]any{"destinations": res})
 }

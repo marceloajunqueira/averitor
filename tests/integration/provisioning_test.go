@@ -181,6 +181,9 @@ type fakePub struct {
 	restarts    atomic.Int32
 	pinned      string
 	noCaps      bool
+	// parar e religar o app (suspensão e retomada do tenant)
+	stopCap       bool
+	stops, starts atomic.Int32
 }
 
 func newFakePub() *fakePub {
@@ -249,7 +252,7 @@ func (f *fakePub) Capabilities() providers.PublisherCapabilities {
 	if f.noCaps {
 		return providers.PublisherCapabilities{}
 	}
-	return providers.PublisherCapabilities{Envs: true, Restart: true, AppLogs: true, PinnedCommit: true, DeploymentLog: true}
+	return providers.PublisherCapabilities{Envs: true, Restart: true, AppLogs: true, PinnedCommit: true, DeploymentLog: true, Stop: f.stopCap}
 }
 func (f *fakePub) ListEnv(context.Context, providers.RemoteApp) ([]providers.EnvVar, error) {
 	f.mu.Lock()
@@ -281,8 +284,14 @@ func (f *fakePub) Restart(context.Context, providers.RemoteApp) error {
 	f.restarts.Add(1)
 	return f.enter("Restart")
 }
-func (f *fakePub) Stop(context.Context, providers.RemoteApp) error  { return nil }
-func (f *fakePub) Start(context.Context, providers.RemoteApp) error { return nil }
+func (f *fakePub) Stop(context.Context, providers.RemoteApp) error {
+	f.stops.Add(1)
+	return nil
+}
+func (f *fakePub) Start(context.Context, providers.RemoteApp) error {
+	f.starts.Add(1)
+	return nil
+}
 func (f *fakePub) ListDeployments(context.Context, providers.RemoteApp, int) ([]providers.Deployment, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -50,6 +50,7 @@ import (
 	"github.com/averitor/averitor/internal/providers/repo/github"
 	"github.com/averitor/averitor/internal/provisioning"
 	"github.com/averitor/averitor/internal/proxy"
+	"github.com/averitor/averitor/internal/pubbackup"
 	"github.com/averitor/averitor/internal/publications"
 	"github.com/averitor/averitor/internal/pushes"
 	"github.com/averitor/averitor/internal/recipes"
@@ -312,6 +313,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	appsAPI.DisplayState = wsSvc.DisplayState
 	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx, Remotes: &offsite.Resolver{Conns: connSvc}}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
+	var publishedBackupsAPI *api.PublishedBackupsAPI // criado depois do serviço dos apps publicados
 	instanceAPI, instanceSvc, standardBackup := buildInstanceBackup(ctx, rt, cfg, log, multi, settingsSvc, connSvc, alertSvc, auditRec)
 	backupSvc.Default = standardBackup // no multi-tenant, o Averitor Padrão é o destino escolhido na central
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
@@ -342,6 +344,20 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	}
 	envSvc := &appenv.Service{Repo: envRepo, Targets: targets, Pubs: pubSvc, Audit: auditRec, Alerts: alertSvc}
 	pubSvc.Preflight = envSvc.Preflight
+	// backup, restauração, limite de volumes e monitoramento dos apps publicados (spec 007); o limite é o padrão da instalação no
+	// standalone e o da central (com exceções por tenant) no multi-tenant
+	var volumeLimits pubbackup.LimitSource = pubbackup.StandaloneLimits{Settings: settingsSvc}
+	if multi {
+		volumeLimits = pubbackup.PlatformLimits{DB: rt.Plat}
+	}
+	pubRepo := &pubbackup.Repo{DB: d}
+	pubBackupSvc := &pubbackup.Service{
+		Repo: pubRepo, Apps: appRepo, Targets: targets, Docker: dockerClient, Dest: backupSvc, Settings: settingsSvc,
+		Limiter: &pubbackup.Limiter{Repo: pubRepo, Source: volumeLimits}, Alerts: alertSvc, Audit: auditRec,
+		Key: rt.Keyring.TenantKey, Log: log, Ctx: ctx, Concurrency: cfg.PublishedBackupConcurrency,
+	}
+	pubSvc.VolumeGate = pubBackupSvc
+	envSvc.Gate = pubBackupSvc
 	wsSvc.Publications = pubSvc.Repo
 	pubSvc.OnFinished = func(ctx context.Context, p publications.Publication, res publications.Result) {
 		wsSvc.SyncPublicationError(ctx, p.AppID, res.State == publications.StateFailed, res.FailedStage, res.LogTail)
@@ -392,7 +408,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		TmpDir: filepath.Join(cfg.DataDir, "tmp", "scan"), Runner: scan.SubprocessRunner{}.Run,
 	}
 	securityAPI := &api.SecurityAPI{Scan: scanSvc}
-	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, MasterKeysFor: rt.HookKeys, Pushes: pushSvc, Pubs: pubSvc, Env: envSvc, Ctx: ctx, Log: log,
+	hooksAPI := &api.HooksAPI{Apps: appRepo, MasterKey: cfg.SecretKey, MasterKeysFor: rt.HookKeys, Pushes: pushSvc, Pubs: pubSvc, Env: envSvc, Gate: pubBackupSvc, Ctx: ctx, Log: log,
 		OnPush: func(_ context.Context, orgID, appID string) { scanSvc.Enqueue(orgID, appID, scan.TriggerPush) }}
 	forTenants(ctx, multi, rt, func(tctx context.Context) {
 		if err := wsSvc.Reconcile(tctx); err != nil {
@@ -596,16 +612,18 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
 	per("retencao-auditoria", 24*time.Hour, 0, retention.Run)
 	per("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
+	per("backup-apps-publicados", time.Hour, 6*time.Hour, pubBackupSvc.RunDaily)
 	sched.RegisterTimeout("backup-averitor", time.Hour, 45*time.Minute, instanceSvc.RunDaily)
 	per("sincronizar-areas", 5*time.Minute, 0, func(ctx context.Context) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{tenantOf(ctx)}, nil })
 	})
 
+	publishedBackupsAPI = &api.PublishedBackupsAPI{Svc: pubBackupSvc, Settings: settingsSvc, Areas: areaRepo, Audit: auditRec, Multi: multi}
 	deps := api.Deps{
 		Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 		Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,
 		SessionTTL: sessionTTL, Mode: string(rt.Mode),
-		Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, googleDriveAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
+		Mounts:   []func(*http.ServeMux, api.Guards){recipesAPI.Mount, connAPI.Mount, areasUsersAPI.Mount, appsAPI.Mount, wsAPI.Mount, organizeAPI.Mount, opsAPI.Mount, brandingAPI.Mount, securityAPI.Mount, auditAPI.Mount, aiKeysAPI.Mount, githubAppAPI.Mount, googleDriveAPI.Mount, publicationAPI.Mount, backupsAPI.Mount, publishedBackupsAPI.Mount, imageAPI.Mount, aiUsageAPI.Mount},
 		Public:   []func(*http.ServeMux){hooksAPI.MountPublic, accessAPI.MountPublic},
 		Proxy:    editorProxy,
 		Terminal: terminal,
@@ -646,7 +664,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		if accessAPI.Enabled() {
 			accessAPI.Fetch = gatewayFetch(rt, accessSvc, cfg.PortalUpstream)
 		}
-		life := &tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}.RemoveDataDir,
+		life := &tenantlife.Env{Queue: queue, Apps: appRepo, Workspaces: wsSvc, Resolver: targets, Gate: pubBackupSvc, DataDir: cfg.DataDir, Remove: workspaceRemover{wsSvc, hosts.Router, backupSvc, hosts.Placer, hosts}.RemoveDataDir,
 			Seed: func(ctx context.Context, id string) error { seedDefault(ctx, id); return nil }}
 		tenantMoves := &wshosts.TenantMoveService{Store: hosts.Store, Router: hosts.Router, Log: log, Moves: moves, Env: tenantMoveEnv{life: life, apps: appRepo},
 			Audit: func(ctx context.Context, action, tenantID string, details map[string]any) {
@@ -678,6 +696,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		}
 		opts.Hosts = hostsAPI
 		opts.InstanceBackup = instanceAPI
+		opts.VolumeLimits = &api.CentralVolumeLimits{Limits: pubbackup.PlatformLimits{DB: rt.Plat}, TenantDB: rt.Pool.DBFor}
 		if ts, ok := standardBackup.(*instancebackup.TenantStandard); ok {
 			opts.AfterRename = ts.Sync
 		}

@@ -47,6 +47,8 @@ type centralOptions struct {
 	Guard   func(ctx context.Context, tenantID string) error
 	// InstanceBackup é o backup do próprio Averitor (configuração, integrações e lista da central); nil não monta as rotas.
 	InstanceBackup *api.InstanceBackupAPI
+	// VolumeLimits são as rotas do limite de volumes dos apps publicados (spec 007); nil não monta.
+	VolumeLimits *api.CentralVolumeLimits
 	// AfterRename roda depois de renomear o slug de um tenant (pasta do tenant no destino de backup).
 	AfterRename func(ctx context.Context, tenantID string)
 }
@@ -97,6 +99,10 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 	}
 	if opt.Moves != nil {
 		mounts = append(mounts, (&api.CentralMoves{Moves: opt.Moves, Tenants: tenants}).Mount)
+	}
+	if opt.VolumeLimits != nil {
+		opt.VolumeLimits.Tenants = tenants
+		mounts = append(mounts, opt.VolumeLimits.Mount)
 	}
 	if opt.InstanceBackup != nil {
 		opt.InstanceBackup.CentralAudit = audit

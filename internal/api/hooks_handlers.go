@@ -32,6 +32,9 @@ type HooksAPI struct {
 	Pushes *pushes.Service
 	Pubs   *publications.Service
 	Env    *appenv.Service
+	// Gate (opcional) bloqueia a publicação do push quando os dados do app passaram do limite de volumes (spec 007). O gancho de deploy
+	// que o Gitea chama direto no destino de publicação não passa pelo Averitor e não é bloqueado.
+	Gate publications.VolumeGate
 	// OnPush, se definido, roda a cada push válido e novo (enfileira a varredura de segredos).
 	OnPush func(ctx context.Context, orgID, appID string)
 	// Ctx é o contexto do servidor: o acompanhamento da publicação continua depois da resposta do webhook.
@@ -170,6 +173,12 @@ func (h *HooksAPI) publishPush(ctx context.Context, app *apps.App, t *publicatio
 		return
 	}
 	_ = h.Pushes.Repo.SetPublication(ctx, res.Record.ID, pub.ID)
+	if h.Gate != nil {
+		if err := h.Gate.Check(h.ctxFor(app.OrgID), app.ID); err != nil {
+			h.Pubs.Fail(ctx, pub, providers.StageQueued, "Publicação bloqueada: os dados do app passaram do limite de tamanho. Peça aumento do limite à administração.")
+			return
+		}
+	}
 	deploy := provider == "github" // o GitHub não chama o gancho de deploy do destino (exige cabeçalho Authorization)
 	if deploy && h.Env != nil {
 		if names, err := h.Env.MissingRequired(ctx, app.ID); err == nil && len(names) > 0 {

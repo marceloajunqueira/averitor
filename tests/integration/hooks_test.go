@@ -45,6 +45,7 @@ type hookEnv struct {
 	bot      string
 	seq      atomic.Int32
 	userRepo *users.Store
+	hooks    *api.HooksAPI
 }
 
 func newHookEnv(t *testing.T) *hookEnv {
@@ -71,6 +72,7 @@ func newHookEnv(t *testing.T) *hookEnv {
 	}
 	hooks := &api.HooksAPI{Apps: e.appsR, MasterKey: e.key, Pushes: h.pushes, Pubs: h.pubs, Env: h.envs, Ctx: e.ctx,
 		OnPush: func(context.Context, string, string) { h.scans.Add(1) }}
+	h.hooks = hooks
 	h.mux = http.NewServeMux()
 	hooks.MountPublic(h.mux)
 	return h
