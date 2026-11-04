@@ -77,7 +77,7 @@ describe('painel de backup do Averitor', () => {
     expect(text).toContain('B2');
     expect(text).toContain('2 MB');
     expect(text).toContain('Automático');
-    expect(text).toContain('Servidor + Backup externo');
+    expect(text).toContain('Averitor Padrão + Backup externo');
   });
 
   it('some quando a rota não existe (multi-tenant)', async () => {

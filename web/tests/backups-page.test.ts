@@ -131,7 +131,7 @@ describe('página central de backups', () => {
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('estoque'));
     const headers = [...el.shadowRoot!.querySelectorAll('th')].map((h) => h.textContent?.trim());
     expect(headers).toContain('No externo');
-    expect(headers).not.toContain('No servidor');
+    expect(headers).not.toContain('Averitor Padrão');
     expect(el.shadowRoot!.querySelectorAll('.stat .label').length).toBe(3);
   });
 
@@ -197,12 +197,12 @@ describe('backups de um app', () => {
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Backups de orcamento'));
     const text = el.shadowRoot!.textContent!;
-    expect(text).toContain('No servidor');
+    expect(text).toContain('Averitor Padrão');
     expect(text).toContain('No backup externo');
     expect(text).toContain('5 MB'); // total ocupado
     expect(text).toContain('Drive da empresa');
     expect(el.shadowRoot!.querySelectorAll('tbody tr').length).toBe(2);
-    expect(el.shadowRoot!.querySelectorAll('tbody tr')[1]!.textContent).not.toContain('Servidor');
+    expect(el.shadowRoot!.querySelectorAll('tbody tr')[1]!.textContent).not.toContain('Averitor Padrão');
   });
 
   it('mostra o andamento do envio ao destino externo e o motivo da última falha', async () => {
