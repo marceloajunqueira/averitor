@@ -23,6 +23,10 @@ const (
 	KindAgentStartFailed  = "agent_start_failed"
 	// Backup da pasta de dados do app que não terminou (automático, manual ou ao restaurar).
 	KindBackupFailed = "backup_failed"
+	// Backup e limite de volumes dos apps publicados (spec 007).
+	KindPublishedBackupFailed     = "published_backup_failed"
+	KindPublishedBackupOverLimit  = "published_backup_over_limit"
+	KindPublishedBackupNoCoverage = "published_backup_no_coverage"
 
 	SeverityLow    = "low"
 	SeverityMedium = "medium"

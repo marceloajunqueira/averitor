@@ -40,6 +40,8 @@ func TestPublishedBackupsMigrationKeepsSamplesAndAllowsPublishedScope(t *testing
 	}
 	exec(`INSERT INTO metrics_samples (ts, scope, workspace_id, mem_bytes, cpu_millis, disk_bytes) VALUES ('2026-11-01T00:00:00Z', 'server', NULL, 10, 20, 0)`)
 	exec(`INSERT INTO metrics_samples (ts, scope, workspace_id, mem_bytes, cpu_millis, disk_bytes) VALUES ('2026-11-01T00:01:00Z', 'workspace', 'w1', 30, 40, 50)`)
+	exec(`INSERT INTO orgs (id, name, created_at) VALUES ('o1', 'Acme', 'x')`)
+	exec(`INSERT INTO alerts (id, org_id, kind, severity, message_key, created_at) VALUES ('al1', 'o1', 'backup_failed', 'medium', 'alert.backup_failed', 'x')`)
 	_ = d.Close()
 
 	d, err = OpenFS(ctx, path, migrationsFS, "migrations", Options{ReadConns: 1})
@@ -64,6 +66,18 @@ func TestPublishedBackupsMigrationKeepsSamplesAndAllowsPublishedScope(t *testing
 	var idx int
 	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='metrics_ts'`).Scan(&idx); err != nil || idx != 1 {
 		t.Fatalf("índice metrics_ts: %d %v", idx, err)
+	}
+	// o alerta existente foi preservado e os tipos novos são aceitos
+	if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM alerts WHERE id = 'al1' AND kind = 'backup_failed'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("alerta antigo: %d %v", n, err)
+	}
+	for _, kind := range []string{"published_backup_failed", "published_backup_over_limit", "published_backup_no_coverage"} {
+		if _, err := d.Write.ExecContext(ctx, `INSERT INTO alerts (id, org_id, kind, severity, message_key, created_at) VALUES (?, 'o1', ?, 'low', 'k', 'x')`, "id-"+kind, kind); err != nil {
+			t.Fatalf("kind %s deveria ser aceito: %v", kind, err)
+		}
+	}
+	if _, err := d.Write.ExecContext(ctx, `INSERT INTO alerts (id, org_id, kind, severity, message_key, created_at) VALUES ('x', 'o1', 'inventado', 'low', 'k', 'x')`); err == nil {
+		t.Fatal("kind desconhecido deveria ser recusado")
 	}
 	for _, tbl := range []string{"published_backup_settings", "published_backup_state", "published_backup_runs"} {
 		if err := d.Read.QueryRowContext(ctx, `SELECT COUNT(1) FROM `+tbl).Scan(&n); err != nil || n != 0 {

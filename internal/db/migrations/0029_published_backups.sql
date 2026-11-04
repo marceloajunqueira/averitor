@@ -53,3 +53,29 @@ INSERT INTO metrics_samples_new (ts, scope, workspace_id, mem_bytes, cpu_millis,
 DROP TABLE metrics_samples;
 ALTER TABLE metrics_samples_new RENAME TO metrics_samples;
 CREATE INDEX metrics_ts ON metrics_samples(ts);
+
+-- Alertas do backup e da cota de volumes dos apps publicados. O CHECK de kind em alerts não muda com ALTER, então a tabela é recriada, como na 0024.
+CREATE TABLE alerts_new (
+  id          TEXT PRIMARY KEY,
+  org_id      TEXT NOT NULL REFERENCES orgs(id),
+  kind        TEXT NOT NULL CHECK (kind IN (
+                'ai_key_invalid', 'publication_failed', 'secret_exposed',
+                'capacity_full', 'provider_error', 'disk_limit',
+                'env_missing', 'drift', 'app_login_unavailable',
+                'agent_incompatible', 'agent_start_failed', 'backup_failed',
+                'tenant_limit_80', 'tenant_limit_100', 'workspace_hard_limit',
+                'ai_cap', 'ai_platform_quota', 'legacy_ai_key', 'tenant_suspended',
+                'published_backup_failed', 'published_backup_over_limit', 'published_backup_no_coverage')),
+  app_id      TEXT REFERENCES apps(id) ON DELETE CASCADE,
+  severity    TEXT NOT NULL DEFAULT 'medium' CHECK (severity IN ('low', 'medium', 'high')),
+  message_key TEXT NOT NULL,
+  params      TEXT NOT NULL DEFAULT '{}',
+  created_at  TEXT NOT NULL,
+  read_at     TEXT,
+  read_by     TEXT REFERENCES users(id)
+);
+INSERT INTO alerts_new (id, org_id, kind, app_id, severity, message_key, params, created_at, read_at, read_by)
+  SELECT id, org_id, kind, app_id, severity, message_key, params, created_at, read_at, read_by FROM alerts;
+DROP TABLE alerts;
+ALTER TABLE alerts_new RENAME TO alerts;
+CREATE INDEX alerts_unread ON alerts(org_id) WHERE read_at IS NULL;
