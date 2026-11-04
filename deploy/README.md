@@ -411,6 +411,24 @@ existe no externo baixa o arquivo antes de desligar o ambiente. Retenção e exc
 Se o envio falhar, o backup do servidor é mantido e o admin recebe o alerta de backup falhou. Excluir um app apaga os backups do servidor, **não** os do
 externo (apague-os no Drive se quiser). Sem integração cadastrada, tudo continua só no servidor.
 
+### Backup do próprio Averitor (instalação)
+
+Além dos apps, o Averitor guarda a **sua própria configuração**: `platform.db` (multi-tenant) e o banco de cada tenant (`tenants/{id}/tenant.db`; no standalone, só o do tenant único). Uma vez por dia (job `backup-averitor`, mesma hora da retenção dos apps) e sob demanda ele gera `/data/instance-backups/averitor-AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz.enc`: cópias consistentes dos bancos (`VACUUM INTO`, sem parar o serviço) num `tar.gz` com manifesto (tamanho e SHA-256 de cada arquivo), **cifrado** com AES-256-GCM (chave derivada da `SECRET_KEY`). Os arquivos dos apps (`workspaces/`) não entram, pois já têm o backup próprio.
+
+- **Standalone:** segue as mesmas configurações dos apps (**Configurações → Backups**: onde guardar, integração e retenção); lista e botão **Fazer backup do Averitor agora** em **Governança → Backups**.
+- **Multi-tenant:** configuração própria da central (menu **Backup** da central), com retenção, horário, destino e **integrações de backup próprias** (Google Drive/S3, guardadas em `platform.db` e cifradas com a chave da plataforma; independem das integrações de cada tenant).
+- Falha no backup gera alerta (`alert.instance_backup_failed`) e o último erro aparece na tela. Nada é apagado por falha.
+
+**Guarde a `SECRET_KEY` fora do servidor** (cofre de senhas): sem ela o backup não abre. O restauro é feito **offline**, com o serviço parado:
+
+```sh
+export SECRET_KEY=...            # a mesma da instalação que gerou o backup
+averitor restore averitor-20261104T030000Z-auto.tar.gz.enc --data-dir /data          # instalação nova/vazia
+averitor restore <arquivo> --data-dir /data --force   # já existem bancos: os atuais viram *.pre-restore-<data>
+```
+
+O comando valida os SHA-256 do manifesto antes de gravar e nunca apaga o que existe (com `--force`, renomeia). Ao subir de novo, o Averitor aplica as migrações pendentes. Os apps (`workspaces/`) voltam pelo backup de cada app.
+
 ## Acesso aos apps publicados
 
 Cada app tem uma política de acesso com **três opções** (aba **Acesso** da publicação do app):

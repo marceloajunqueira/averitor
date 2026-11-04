@@ -193,6 +193,44 @@ export interface BackupOverview {
   apps: BackupAppSummary[];
 }
 
+/** Backup do próprio Averitor (configuração, integrações e bancos, cifrado): um arquivo por execução. */
+export interface InstanceBackupInfo {
+  name: string;
+  kind: 'auto' | 'manual';
+  createdAt: string;
+  sizeBytes: number;
+  local: boolean;
+  external: boolean;
+}
+
+/** GET /api/v1/instance-backups (standalone) e o "listing" de GET /api/v1/central/backup. */
+export interface InstanceBackupListing {
+  backups: InstanceBackupInfo[] | null;
+  busy: boolean;
+  storage: BackupStorage;
+  externalName: string;
+  externalError: boolean;
+  localBytes: number;
+  externalBytes: number;
+  retentionDays: number;
+  hour: number;
+  lastError: string;
+  lastErrorAt: string;
+}
+
+/** Configuração própria do backup da central (mesmos campos das configurações dos apps). */
+export interface CentralBackupSettings {
+  backupRetentionDays: number;
+  backupHour: number;
+  backupStorage: BackupStorage;
+  backupConnectionId: string;
+}
+
+export interface CentralBackup {
+  settings: CentralBackupSettings;
+  listing: InstanceBackupListing;
+}
+
 export interface AreaInfo extends Area {
   members: number;
   /** Apps da área: com algum, a área não pode ser excluída. */

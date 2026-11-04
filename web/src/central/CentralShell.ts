@@ -10,6 +10,7 @@ export const CENTRAL_NAV: { id: string; icon: IconName }[] = [
   { id: 'tenants', icon: 'group' },
   { id: 'operations', icon: 'speed' },
   { id: 'hosts', icon: 'server' },
+  { id: 'backup', icon: 'backup' },
   { id: 'super-admins', icon: 'person' },
   { id: 'audit', icon: 'history' },
   { id: 'login', icon: 'key' },

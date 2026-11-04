@@ -90,6 +90,8 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
 - Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
 
+> **Backup do próprio Averitor:** usa o mesmo mecanismo das integrações de backup abaixo (pasta/prefixo `averitor-instance`). No standalone reaproveita a integração escolhida em Configurações → Backups; no multi-tenant a central cadastra as dela no menu **Backup** (guardadas em `platform.db`, cifradas com a chave da plataforma). Para o Google (login), o URI de redirecionamento da central é `<endereço da central>/api/v1/central/backup/google-callback`. Os arquivos enviados já vão cifrados.
+
 ## S3 e compatíveis (backup externo)
 
 Guarda os backups em `{pasta}/{idDoApp}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` de um bucket. Usa chaves fixas (sem login, sem expirar) e funciona com qualquer

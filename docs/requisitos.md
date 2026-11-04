@@ -58,6 +58,8 @@ Resumo dos requisitos do Averitor. A fonte detalhada são as specs em `specs/001
     lugares; falha no envio nunca perde o backup do servidor e gera alerta. Sem integração, nada muda. **Configurações** é dividida em abas.
 
 **Servidor por tenant, cota e Operação da central (spec 006, multi-tenant)**
+18. **Backup do próprio Averitor**: cópia diária e sob demanda da configuração (platform.db e bancos dos tenants), cifrada (AES-256-GCM, chave derivada da `SECRET_KEY`), sem os arquivos dos apps. No standalone segue o destino e a retenção dos backups dos apps; no multi-tenant a central tem configuração e integrações de backup próprias (menu **Backup**). Restauração offline pelo comando `averitor restore`, que valida o manifesto e não apaga dados existentes. Falha gera alerta.
+
 - O servidor de ambientes é escolhido **por tenant** (na criação) e o tenant inteiro pode ser movido (dados e backups, uma movimentação
   por vez em toda a central, com fila; ambientes ficam desligados depois; cópia antiga só some com confirmação).
 - Cota por tenant (memória, CPU, disco, ambientes ligados, apps criados): recusa de ligar e de criar com mensagem clara, à prova de

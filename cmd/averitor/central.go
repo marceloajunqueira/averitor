@@ -45,6 +45,8 @@ type centralOptions struct {
 	Alerts  *platform.Alerts
 	Servers platform.HostChooser
 	Guard   func(ctx context.Context, tenantID string) error
+	// InstanceBackup é o backup do próprio Averitor (configuração, integrações e lista da central); nil não monta as rotas.
+	InstanceBackup *api.InstanceBackupAPI
 }
 
 // buildCentral monta o roteador do host da central (super admins, login próprio, tenants, auditoria) sobre o platform.db.
@@ -93,6 +95,10 @@ func buildCentral(ctx context.Context, rt *platform.Runtime, cfg *config.Config,
 	}
 	if opt.Moves != nil {
 		mounts = append(mounts, (&api.CentralMoves{Moves: opt.Moves, Tenants: tenants}).Mount)
+	}
+	if opt.InstanceBackup != nil {
+		opt.InstanceBackup.CentralAudit = audit
+		mounts = append(mounts, opt.InstanceBackup.MountCentral)
 	}
 	deps := api.CentralDeps{
 		Log: log, PublicURL: cfg.PublicURL, Login: login, Admins: admins, Audit: audit,

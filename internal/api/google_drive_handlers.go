@@ -43,13 +43,44 @@ type GoogleDriveAPI struct {
 	Now          func() time.Time
 	// AuthURL, TokenURL e AboutURL trocam os endereços do Google (testes).
 	AuthURL, TokenURL, AboutURL string
+	// OrgFn, ActorFn, CallbackPath e ReturnPath adaptam o fluxo à central (conexões da plataforma, super admin, outra rota de retorno
+	// e outra tela); os padrões são os do portal do tenant.
+	OrgFn        func(r *http.Request) string
+	ActorFn      func(r *http.Request) string
+	CallbackPath string
+	ReturnPath   string
 }
 
-// Mount registra as rotas.
+// Mount registra as rotas do portal do tenant.
 func (a *GoogleDriveAPI) Mount(mux *http.ServeMux, g Guards) {
-	mux.Handle("GET /api/v1/connections/{id}/google/authorize", g.Admin(http.HandlerFunc(a.authorize)))
-	mux.Handle("GET /api/v1/google-drive/callback", g.Admin(http.HandlerFunc(a.callback)))
+	a.MountWith(mux, g.Admin, "/api/v1/connections/{id}/google/authorize", a.callbackPath())
 }
+
+// MountWith registra as rotas atrás do guarda dado (o da central usa o seu).
+func (a *GoogleDriveAPI) MountWith(mux *http.ServeMux, guard func(http.Handler) http.Handler, authorizePath, callbackPath string) {
+	mux.Handle("GET "+authorizePath, guard(http.HandlerFunc(a.authorize)))
+	mux.Handle("GET "+callbackPath, guard(http.HandlerFunc(a.callback)))
+}
+
+func (a *GoogleDriveAPI) org(r *http.Request) string {
+	if a.OrgFn != nil {
+		return a.OrgFn(r)
+	}
+	return orgOf(r)
+}
+
+func (a *GoogleDriveAPI) actor(r *http.Request) string {
+	if a.ActorFn != nil {
+		return a.ActorFn(r)
+	}
+	return actorOf(r)
+}
+
+func (a *GoogleDriveAPI) callbackPath() string {
+	return a.or(a.CallbackPath, "/api/v1/google-drive/callback")
+}
+
+func (a *GoogleDriveAPI) returnPath() string { return a.or(a.ReturnPath, "/admin/integrations") }
 
 func (a *GoogleDriveAPI) now() time.Time {
 	if a.Now != nil {
@@ -80,7 +111,7 @@ func (a *GoogleDriveAPI) publicURL(ctx context.Context) string {
 }
 
 func (a *GoogleDriveAPI) redirectURI(ctx context.Context) string {
-	return a.publicURL(ctx) + "/api/v1/google-drive/callback"
+	return a.publicURL(ctx) + a.callbackPath()
 }
 
 type googleState struct {
@@ -125,7 +156,7 @@ func (a *GoogleDriveAPI) fail(w http.ResponseWriter, r *http.Request, why string
 	if a.Log != nil {
 		a.Log.Warn("login com o Google (backup) falhou", "why", why, "err", err)
 	}
-	http.Redirect(w, r, a.BasePath+"/admin/integrations?google_drive=error", http.StatusFound)
+	http.Redirect(w, r, a.BasePath+a.returnPath()+"?google_drive=error", http.StatusFound)
 }
 
 // clientOf lê o cliente OAuth da conexão: o ID na configuração e a chave secreta nas credenciais (texto puro antes do primeiro login;
@@ -155,7 +186,7 @@ func (a *GoogleDriveAPI) clientOf(ctx context.Context, orgID string, c *connecti
 }
 
 func (a *GoogleDriveAPI) driveConn(r *http.Request, id string) (*connections.Connection, error) {
-	c, err := a.Conns.Get(r.Context(), orgOf(r), id)
+	c, err := a.Conns.Get(r.Context(), a.org(r), id)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +203,7 @@ func (a *GoogleDriveAPI) authorize(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	clientID, secret, err := a.clientOf(r.Context(), orgOf(r), c)
+	clientID, secret, err := a.clientOf(r.Context(), a.org(r), c)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -181,7 +212,7 @@ func (a *GoogleDriveAPI) authorize(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, &connections.FieldError{Field: "clientId"})
 		return
 	}
-	state := a.sign(r.Context(), googleState{Conn: c.ID, Org: orgOf(r), Actor: actorOf(r), Exp: a.now().Add(googleStateTTL).Unix()})
+	state := a.sign(r.Context(), googleState{Conn: c.ID, Org: a.org(r), Actor: a.actor(r), Exp: a.now().Add(googleStateTTL).Unix()})
 	q := url.Values{
 		"client_id": {clientID}, "redirect_uri": {a.redirectURI(r.Context())}, "response_type": {"code"}, "scope": {googleScope},
 		// offline + consent: o Google só devolve refresh token na primeira autorização ou quando a tela de consentimento é mostrada de novo
@@ -253,8 +284,8 @@ func (a *GoogleDriveAPI) callback(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, "autorização negada", errors.New(e))
 		return
 	}
-	orgID := orgOf(r)
-	st, ok := a.verify(r.Context(), q.Get("state"), actorOf(r), orgID)
+	orgID := a.org(r)
+	st, ok := a.verify(r.Context(), q.Get("state"), a.actor(r), orgID)
 	code := q.Get("code")
 	if !ok || code == "" {
 		a.fail(w, r, "estado inválido ou vencido", nil)
@@ -294,7 +325,7 @@ func (a *GoogleDriveAPI) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Audit != nil {
-		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgID, ActorID: actorOf(r), Action: "connection.update", TargetType: "connection", TargetID: c.ID, Details: map[string]any{"name": c.Name, "googleLogin": true}})
+		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgID, ActorID: a.actor(r), Action: "connection.update", TargetType: "connection", TargetID: c.ID, Details: map[string]any{"name": c.Name, "googleLogin": true}})
 	}
-	http.Redirect(w, r, a.BasePath+"/admin/integrations?google_drive=connected", http.StatusFound)
+	http.Redirect(w, r, a.BasePath+a.returnPath()+"?google_drive=connected", http.StatusFound)
 }

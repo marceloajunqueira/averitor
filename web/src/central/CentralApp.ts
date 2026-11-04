@@ -8,6 +8,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { currentLocale, detectLocale, setLocale, t } from '../i18n';
 import { centralApi, parseCentralRoute, type CentralMe } from './api';
 import './CentralAuditPage';
+import './CentralBackupPage';
 import './CentralHostsPage';
 import './CentralLoginPage';
 import './CentralOperationsPage';
@@ -16,7 +17,7 @@ import './CentralSuperAdminsPage';
 import './CentralTenantPage';
 import './CentralTenantsPage';
 
-const NAV = ['tenants', 'operations', 'hosts', 'super-admins', 'audit', 'login'] as const; // espelha CENTRAL_NAV
+const NAV = ['tenants', 'operations', 'hosts', 'backup', 'super-admins', 'audit', 'login'] as const; // espelha CENTRAL_NAV
 
 /** Central de administração (spec 004): só existe no endereço da central e só para super admins. */
 @customElement('averitor-central')
@@ -70,6 +71,11 @@ export class CentralApp extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    // o Google volta à raiz da central com ?google_drive=...: leva à página do backup, que mostra o resultado
+    if (new URLSearchParams(location.search).has('google_drive') && !location.hash.startsWith('#/backup')) {
+      location.hash = '#/backup';
+      this.route = parseCentralRoute(location.hash);
+    }
     window.addEventListener('hashchange', this.onHash);
     window.addEventListener('averitor:unauthorized', this.onUnauthorized);
     setLocale(detectLocale());
@@ -156,6 +162,8 @@ export class CentralApp extends LitElement {
         return html`<central-hosts-page></central-hosts-page>`;
       case 'super-admins':
         return html`<central-super-admins-page .self=${this.me!.email}></central-super-admins-page>`;
+      case 'backup':
+        return html`<central-backup-page></central-backup-page>`;
       case 'audit':
         return html`<central-audit-page></central-audit-page>`;
       case 'login':

@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, api, del, errorMessage, get, post } from '../api/client';
 import type { Connection, ConnectionKind } from '../api/types';
 import { withBase } from '../base';
@@ -129,6 +129,13 @@ export class IntegrationsPage extends LitElement {
     `,
   ];
 
+  /** Rotas das conexões: o portal usa /api/v1/connections; a central, as do backup dela. */
+  @property({ attribute: 'api-base' }) apiBase = '/api/v1/connections';
+  /** Retorno do Google (URI de redirecionamento a cadastrar no Google Cloud). */
+  @property({ attribute: 'callback-path' }) callbackPath = '/api/v1/google-drive/callback';
+  /** Limita o catálogo a um tipo (na central, só backup) e dispensa título e abas. */
+  @property({ attribute: 'only-kind' }) onlyKind: ConnectionKind | '' = '';
+
   @state() private list: Connection[] = [];
   @state() private tab = 0;
   @state() private draft: Draft | null = null;
@@ -151,14 +158,15 @@ export class IntegrationsPage extends LitElement {
     if (q.get('github_app') === 'error') this.error = t('integrations.github_app_error');
     if (q.get('google_drive') === 'connected') this.notice = t('integrations.google_connected');
     if (q.get('google_drive') === 'error') this.error = t('integrations.google_error');
-    if (q.has('google_drive')) this.tab = CATEGORIES.indexOf('backup');
+    if (q.has('google_drive')) this.tab = this.categories().indexOf('backup');
     if (q.has('github_installed') || q.has('github_app') || q.has('google_drive'))
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null, '', location.pathname + location.hash);
   }
 
   private async load(): Promise<void> {
     try {
-      this.list = await get<Connection[]>('/api/v1/connections');
+      this.list = await get<Connection[]>(this.apiBase);
+      this.dispatchEvent(new CustomEvent('connections-changed', { detail: this.list }));
     } catch (e) {
       this.error = errorMessage(e);
     } finally {
@@ -166,8 +174,12 @@ export class IntegrationsPage extends LitElement {
     }
   }
 
+  private categories(): readonly ConnectionKind[] {
+    return this.onlyKind ? [this.onlyKind] : CATEGORIES;
+  }
+
   private category(): ConnectionKind {
-    return CATEGORIES[this.tab]!;
+    return this.categories()[this.tab] ?? this.categories()[0]!;
   }
 
   private startNew(i: Integration): void {
@@ -224,13 +236,13 @@ export class IntegrationsPage extends LitElement {
     try {
       let saved: Connection;
       if (d.id) {
-        saved = await api<Connection>('PATCH', `/api/v1/connections/${d.id}`, {
+        saved = await api<Connection>('PATCH', `${this.apiBase}/${d.id}`, {
           name: d.name,
           config,
           credentials,
         });
       } else {
-        saved = await post<Connection>('/api/v1/connections', {
+        saved = await post<Connection>(this.apiBase, {
           kind: d.integration.category,
           provider: d.integration.provider,
           name: d.name,
@@ -253,13 +265,13 @@ export class IntegrationsPage extends LitElement {
   }
 
   private googleLogin(id: string): void {
-    location.assign(withBase(`/api/v1/connections/${id}/google/authorize`));
+    location.assign(withBase(`${this.apiBase}/${id}/google/authorize`));
   }
 
   private async test(c: Connection): Promise<void> {
     this.testing = c.id;
     try {
-      await post(`/api/v1/connections/${c.id}/test`);
+      await post(`${this.apiBase}/${c.id}/test`);
       this.error = '';
     } catch (e) {
       this.error = this.fieldError(e);
@@ -272,7 +284,7 @@ export class IntegrationsPage extends LitElement {
   private async destroy(c: Connection): Promise<void> {
     if (!confirm(t('integrations.delete_confirm', { name: c.name }))) return;
     try {
-      await del(`/api/v1/connections/${c.id}`);
+      await del(`${this.apiBase}/${c.id}`);
       await this.load();
     } catch (e) {
       this.error = errorMessage(e);
@@ -282,8 +294,12 @@ export class IntegrationsPage extends LitElement {
   override render() {
     if (this.loading) return html`<p class="muted">${t('app.loading')}</p>`;
     return html`
-      <h1>${t('integrations.title')}</h1>
-      <p class="hint">${t('integrations.hint')}</p>
+      ${
+        this.onlyKind
+          ? nothing
+          : html`<h1>${t('integrations.title')}</h1>
+              <p class="hint">${t('integrations.hint')}</p>`
+      }
       ${this.notice ? html`<p class="ok" role="status">${this.notice}</p>` : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.draft ? this.renderForm(this.draft) : this.renderCatalog()}
@@ -292,11 +308,12 @@ export class IntegrationsPage extends LitElement {
 
   /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
   private readonly tabKey = (e: KeyboardEvent): void => {
-    const last = CATEGORIES.length - 1;
+    const cats = this.categories();
+    const last = cats.length - 1;
     const next = { ArrowRight: this.tab + 1, ArrowLeft: this.tab - 1, Home: 0, End: last }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    this.tab = (next + CATEGORIES.length) % CATEGORIES.length;
+    this.tab = (next + cats.length) % cats.length;
     void this.updateComplete.then(() =>
       this.renderRoot.querySelector<HTMLElement>(`#tab-${this.category()}`)?.focus(),
     );
@@ -306,26 +323,30 @@ export class IntegrationsPage extends LitElement {
     const kind = this.category();
     const connected = this.list.filter((c) => c.kind === kind);
     return html`
-      <div
-        class="tabs"
-        role="tablist"
-        aria-label=${t('integrations.title')}
-        @keydown=${this.tabKey}
-      >
-        ${CATEGORIES.map(
-          (k, i) =>
-            html`<button
-              role="tab"
-              id=${`tab-${k}`}
-              aria-selected=${this.tab === i ? 'true' : 'false'}
-              aria-controls="panel"
-              tabindex=${this.tab === i ? '0' : '-1'}
-              @click=${() => (this.tab = i)}
+      ${
+        this.onlyKind
+          ? nothing
+          : html`<div
+              class="tabs"
+              role="tablist"
+              aria-label=${t('integrations.title')}
+              @keydown=${this.tabKey}
             >
-              ${t(`integrations.category.${k}`)}
-            </button>`,
-        )}
-      </div>
+              ${CATEGORIES.map(
+                (k, i) =>
+                  html`<button
+                    role="tab"
+                    id=${`tab-${k}`}
+                    aria-selected=${this.tab === i ? 'true' : 'false'}
+                    aria-controls="panel"
+                    tabindex=${this.tab === i ? '0' : '-1'}
+                    @click=${() => (this.tab = i)}
+                  >
+                    ${t(`integrations.category.${k}`)}
+                  </button>`,
+              )}
+            </div>`
+      }
       <div role="tabpanel" id="panel" aria-labelledby=${`tab-${kind}`}>
         <p class="hint">${t(`integrations.category_hint.${kind}`)}</p>
         ${
@@ -485,7 +506,7 @@ export class IntegrationsPage extends LitElement {
       return html`<div class="info">
         <p>${t('integrations.google_intro')}</p>
         ${t('integrations.redirect_uri')}:
-        <code>${location.origin}${withBase('/api/v1/google-drive/callback')}</code>
+        <code>${location.origin}${withBase(this.callbackPath)}</code>
       </div>`;
     }
     if (i.category === 'identity') {

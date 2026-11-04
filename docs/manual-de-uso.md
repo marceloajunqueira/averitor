@@ -42,6 +42,13 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 - Se a integração não responder, a tela avisa e mostra só o que está no servidor. O prazo de guarda e a hora do backup diário ficam em **Configurações → Backups**.
 - **Configurações** tem abas: Geral, Ambientes, Backups, Acesso e publicação, Personalização e Sistema.
 
+## Backup do próprio Averitor (admin)
+
+- **Standalone:** em **Governança → Backups**, o cartão **Backup do Averitor** mostra os backups da configuração (um por dia, mais os manuais), onde estão (servidor e/ou backup externo) e o botão **Fazer backup do Averitor agora**. Destino e retenção são os mesmos de **Configurações → Backups**.
+- **Multi-tenant:** o menu **Backup** da central tem a retenção, o horário, as caixas **Servidor**/**Backup externo**, as integrações de backup da central (Google Drive ou S3, independentes das dos tenants) e a lista com **Fazer backup do Averitor agora**.
+- O arquivo é cifrado. **Guarde a `SECRET_KEY` num cofre fora do servidor**: sem ela não há como restaurar. Para restaurar, com o serviço parado: `averitor restore <arquivo> --data-dir /data` (veja `deploy/README.md`).
+- Se um backup falhar, aparece um alerta e o motivo na própria tela; o último backup bom é mantido.
+
 ## Variáveis do teste e reinício do app
 
 - O botão **Variáveis** grava o `.env` do app. O app só lê as variáveis quando **inicia**: por isso, se ele estiver

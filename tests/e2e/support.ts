@@ -311,6 +311,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         });
       case p === "/gateway/status":
         return json(route, { enabled: true });
+      case p === "/instance-backups": // não existe no multi-tenant; os testes do backup do Averitor registram a rota
+        return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
       case p === "/backups":
         return json(route, sampleBackupOverview);
       case p === "/apps/app1/backups":

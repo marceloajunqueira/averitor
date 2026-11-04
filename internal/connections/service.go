@@ -193,13 +193,16 @@ func (s *Service) Delete(ctx context.Context, orgID, id string) error {
 			return err
 		}
 	}
-	var n int
-	if err := s.db.Read.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM recipe_versions WHERE repo_connection_id=? OR publisher_connection_id=?`, id, id).Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		return ErrInUse
+	// só origem e destino de publicação são usados por Receitas (e as conexões de backup da central nem têm essa tabela)
+	if cur.Kind == KindRepo || cur.Kind == KindPublisher {
+		var n int
+		if err := s.db.Read.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM recipe_versions WHERE repo_connection_id=? OR publisher_connection_id=?`, id, id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return ErrInUse
+		}
 	}
 	_, err = s.db.Write.ExecContext(ctx, `DELETE FROM connections WHERE id=? AND org_id=?`, id, orgID)
 	return err

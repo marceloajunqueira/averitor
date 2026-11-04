@@ -73,7 +73,11 @@ describe('central', () => {
     });
     const el = document.createElement('averitor-central');
     document.body.append(el);
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelector('md-filled-button[href="/central/auth/login"]')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(
+        el.shadowRoot?.querySelector('md-filled-button[href="/central/auth/login"]'),
+      ).not.toBeNull(),
+    );
   });
 
   it('super admin vê a navegação e a lista de tenants com o estado de cada um', async () => {
@@ -83,8 +87,22 @@ describe('central', () => {
         body: {
           total: 2,
           items: [
-            { id: 't1', slug: 'acme', name: 'Acme', state: 'active', host: 'acme.exemplo.com', company: {} },
-            { id: 't2', slug: 'beta', name: 'Beta', state: 'suspended', host: 'beta.exemplo.com', company: {} },
+            {
+              id: 't1',
+              slug: 'acme',
+              name: 'Acme',
+              state: 'active',
+              host: 'acme.exemplo.com',
+              company: {},
+            },
+            {
+              id: 't2',
+              slug: 'beta',
+              name: 'Beta',
+              state: 'suspended',
+              host: 'beta.exemplo.com',
+              company: {},
+            },
           ],
         },
       },
@@ -93,10 +111,22 @@ describe('central', () => {
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.querySelector('central-shell')).not.toBeNull());
     const shell = el.shadowRoot!.querySelector('central-shell')!;
-    await vi.waitFor(() => expect(shell.shadowRoot?.querySelectorAll('nav a').length).toBe(6));
-    const links = [...shell.shadowRoot!.querySelectorAll('nav a')].map((a) => a.textContent?.trim());
-    expect(links).toEqual(['Tenants', 'Operação', 'Servidores', 'Super admins', 'Auditoria', 'Login da central']);
-    expect(shell.shadowRoot!.querySelector('nav a[aria-current="page"]')?.textContent?.trim()).toBe('Tenants');
+    await vi.waitFor(() => expect(shell.shadowRoot?.querySelectorAll('nav a').length).toBe(7));
+    const links = [...shell.shadowRoot!.querySelectorAll('nav a')].map((a) =>
+      a.textContent?.trim(),
+    );
+    expect(links).toEqual([
+      'Tenants',
+      'Operação',
+      'Servidores',
+      'Backup',
+      'Super admins',
+      'Auditoria',
+      'Login da central',
+    ]);
+    expect(shell.shadowRoot!.querySelector('nav a[aria-current="page"]')?.textContent?.trim()).toBe(
+      'Tenants',
+    );
     const page = el.shadowRoot!.querySelector('central-tenants-page')!;
     await vi.waitFor(() => expect(page.shadowRoot?.textContent).toContain('beta.exemplo.com'));
     const text = page.shadowRoot!.textContent!;
@@ -107,7 +137,15 @@ describe('central', () => {
   it('o detalhe só oferece as ações que o estado permite', async () => {
     const detail = (state: string) => ({
       body: {
-        tenant: { id: 't1', slug: 'acme', name: 'Acme', state, host: 'acme.exemplo.com', company: {}, appsStopped: false },
+        tenant: {
+          id: 't1',
+          slug: 'acme',
+          name: 'Acme',
+          state,
+          host: 'acme.exemplo.com',
+          company: {},
+          appsStopped: false,
+        },
         admins: ['dono@acme.com'],
         invites: [],
         hosts: [{ host: 'acme.exemplo.com', kind: 'primary', expiresAt: '' }],
@@ -128,14 +166,35 @@ describe('central', () => {
     const opened = vi.fn();
     vi.stubGlobal('open', opened);
     // o diálogo do Material usa a rolagem e o <dialog> nativo, que o jsdom não tem
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
-    Element.prototype.animate = function () { return { finished: Promise.resolve(), cancel() {} } as unknown as Animation; };
-    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    Element.prototype.animate = function () {
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    };
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const calls = stubApi({
       '/api/v1/central/tenants/t1': {
         body: {
-          tenant: { id: 't1', slug: 'acme', name: 'Acme', state: 'active', host: 'acme.exemplo.com', company: {}, appsStopped: false },
+          tenant: {
+            id: 't1',
+            slug: 'acme',
+            name: 'Acme',
+            state: 'active',
+            host: 'acme.exemplo.com',
+            company: {},
+            appsStopped: false,
+          },
           admins: ['dono@acme.com'],
           invites: [],
           hosts: [{ host: 'acme.exemplo.com', kind: 'primary', expiresAt: '' }],
@@ -143,36 +202,73 @@ describe('central', () => {
       },
       '/api/v1/central/tenants/t1/support-session': {
         status: 201,
-        body: { sessionId: 's1', url: 'https://acme.exemplo.com/auth/support?ticket=abc', expiresAt: '2026-10-21T14:00:00Z' },
+        body: {
+          sessionId: 's1',
+          url: 'https://acme.exemplo.com/auth/support?ticket=abc',
+          expiresAt: '2026-10-21T14:00:00Z',
+        },
       },
     });
     const el = document.createElement('central-tenant-page');
     el.tenantId = 't1';
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Entrar como suporte'));
-    const button = [...el.shadowRoot!.querySelectorAll('md-outlined-button')].find((b) => b.textContent?.includes('Entrar como suporte'))!;
+    const button = [...el.shadowRoot!.querySelectorAll('md-outlined-button')].find((b) =>
+      b.textContent?.includes('Entrar como suporte'),
+    )!;
     (button as HTMLElement).click();
     await vi.waitFor(() => expect(el.shadowRoot?.querySelector('md-filled-button')).not.toBeNull());
-    const submit = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) => b.textContent?.includes('Abrir sessão de suporte')) as HTMLElement & { disabled: boolean };
+    const submit = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) =>
+      b.textContent?.includes('Abrir sessão de suporte'),
+    ) as HTMLElement & { disabled: boolean };
     expect(submit.disabled).toBe(true);
-    const field = el.shadowRoot!.querySelector('md-outlined-text-field') as HTMLElement & { value: string };
+    const field = el.shadowRoot!.querySelector('md-outlined-text-field') as HTMLElement & {
+      value: string;
+    };
     field.value = 'ajudar com o login';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(submit.disabled).toBe(false));
     submit.click();
-    await vi.waitFor(() => expect(calls).toContain('POST /api/v1/central/tenants/t1/support-session'));
+    await vi.waitFor(() =>
+      expect(calls).toContain('POST /api/v1/central/tenants/t1/support-session'),
+    );
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('auth/support?ticket=abc'));
-    expect(opened).toHaveBeenCalledWith('https://acme.exemplo.com/auth/support?ticket=abc', '_blank', 'noopener');
+    expect(opened).toHaveBeenCalledWith(
+      'https://acme.exemplo.com/auth/support?ticket=abc',
+      '_blank',
+      'noopener',
+    );
   });
 
   it('edita o nome e os dados da empresa do tenant', async () => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-    HTMLDialogElement.prototype.close = function () { this.open = false; };
-    Element.prototype.animate = function () { return { finished: Promise.resolve(), cancel() {} } as unknown as Animation; };
-    vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
+    HTMLDialogElement.prototype.showModal = function () {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function () {
+      this.open = false;
+    };
+    Element.prototype.animate = function () {
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    };
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const bodies: unknown[] = [];
     const detail = {
-      tenant: { id: 't1', slug: 'avt1', name: 'Craftero', state: 'active', host: 'avt1.exemplo.com', company: { legalName: 'Antiga SA' }, appsStopped: false },
+      tenant: {
+        id: 't1',
+        slug: 'avt1',
+        name: 'Craftero',
+        state: 'active',
+        host: 'avt1.exemplo.com',
+        company: { legalName: 'Antiga SA' },
+        appsStopped: false,
+      },
       admins: ['dono@acme.com'],
       invites: [],
       hosts: [{ host: 'avt1.exemplo.com', kind: 'primary', expiresAt: '' }],
@@ -191,17 +287,30 @@ describe('central', () => {
     el.tenantId = 't1';
     document.body.append(el);
     await vi.waitFor(() => expect(el.shadowRoot?.textContent).toContain('Editar nome e dados'));
-    const open = [...el.shadowRoot!.querySelectorAll('md-outlined-button')].find((b) => b.textContent?.includes('Editar nome e dados')) as HTMLElement;
+    const open = [...el.shadowRoot!.querySelectorAll('md-outlined-button')].find((b) =>
+      b.textContent?.includes('Editar nome e dados'),
+    ) as HTMLElement;
     open.click();
-    await vi.waitFor(() => expect(el.shadowRoot?.querySelectorAll('md-outlined-text-field').length).toBeGreaterThan(1));
-    const name = el.shadowRoot!.querySelector('md-outlined-text-field') as HTMLElement & { value: string };
+    await vi.waitFor(() =>
+      expect(el.shadowRoot?.querySelectorAll('md-outlined-text-field').length).toBeGreaterThan(1),
+    );
+    const name = el.shadowRoot!.querySelector('md-outlined-text-field') as HTMLElement & {
+      value: string;
+    };
     expect(name.value).toBe('Craftero');
     name.value = 'Marcelo Tenant 1';
     name.dispatchEvent(new Event('input', { bubbles: true }));
-    const save = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) => b.textContent?.includes('Salvar')) as HTMLElement;
-    await vi.waitFor(() => expect((save as HTMLElement & { disabled: boolean }).disabled).toBe(false));
+    const save = [...el.shadowRoot!.querySelectorAll('md-filled-button')].find((b) =>
+      b.textContent?.includes('Salvar'),
+    ) as HTMLElement;
+    await vi.waitFor(() =>
+      expect((save as HTMLElement & { disabled: boolean }).disabled).toBe(false),
+    );
     save.click();
     await vi.waitFor(() => expect(bodies.length).toBe(1));
-    expect(bodies[0]).toMatchObject({ name: 'Marcelo Tenant 1', company: { legalName: 'Antiga SA' } });
+    expect(bodies[0]).toMatchObject({
+      name: 'Marcelo Tenant 1',
+      company: { legalName: 'Antiga SA' },
+    });
   });
 });

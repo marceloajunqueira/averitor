@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { FakeCentral, localHost } from "./central_support";
 
-const SECTIONS = ["Tenants", "Operação", "Servidores", "Super admins", "Auditoria", "Login da central"];
+const SECTIONS = ["Tenants", "Operação", "Servidores", "Backup", "Super admins", "Auditoria", "Login da central"];
 
 async function setup(page: Page) {
   const c = new FakeCentral();

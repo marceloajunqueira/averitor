@@ -22,7 +22,9 @@ import (
 	"github.com/averitor/averitor/internal/connections"
 	"github.com/averitor/averitor/internal/db"
 	"github.com/averitor/averitor/internal/db/dbtest"
+	"github.com/averitor/averitor/internal/instancebackup"
 	"github.com/averitor/averitor/internal/orgctx"
+	"github.com/averitor/averitor/internal/platformdb"
 	"github.com/averitor/averitor/internal/providers"
 	"github.com/averitor/averitor/internal/provisioning"
 	"github.com/averitor/averitor/internal/recipes"
@@ -40,12 +42,14 @@ func (f fakeValidator) Validate(context.Context, aikeys.AI, string) error { retu
 type adminEnv struct {
 	ops    *OperationsAPI // a operação do tenant, para os testes trocarem a cota e o servidor
 	gdrive *GoogleDriveAPI
-	h      http.Handler
-	admin  *http.Cookie
-	user   *http.Cookie
-	userID string
-	org    string
-	users  *users.Store
+	// instance é o serviço do backup do Averitor montado no portal (standalone), com um platform.db próprio.
+	instance *instancebackup.Service
+	h        http.Handler
+	admin    *http.Cookie
+	user     *http.Cookie
+	userID   string
+	org      string
+	users    *users.Store
 	// mkUser cria uma pessoa e devolve o cookie da sessão dela.
 	mkUser func(email, role string) *http.Cookie
 	areas  *areas.Repo
@@ -117,6 +121,17 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	aikapi := &AIKeysAPI{Svc: aiKeys, Audit: au}
 	ghapi := &GitHubAppAPI{Conns: conns, Audit: au, PublicURL: "https://averitor.test", MasterKey: bytes.Repeat([]byte{8}, 32),
 		AfterConnectionCreated: func(ctx context.Context, orgID string) { _, _ = seeder.EnsureDefault(ctx, orgID) }}
+	ibDir := t.TempDir()
+	ibPlat, err := platformdb.Open(ctx, ibDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ibPlat.Close() })
+	e.instance = &instancebackup.Service{DataDir: ibDir, Plat: ibPlat, Key: bytes.Repeat([]byte{5}, 32), Ctx: ctx,
+		Settings: func(context.Context) (*instancebackup.Settings, error) {
+			return &instancebackup.Settings{RetentionDays: 7, Hour: 3, Storage: settings.StorageLocal}, nil
+		}}
+	ibAPI := &InstanceBackupAPI{Svc: e.instance, Audit: au}
 	e.gdrive = &GoogleDriveAPI{Conns: conns, Audit: au, PublicURL: "https://averitor.test", MasterKey: bytes.Repeat([]byte{9}, 32)}
 	brapi := &BrandingAPI{Svc: &branding.Service{DB: d}, Audit: au}
 	usageapi := &AIUsageAPI{DB: d, Enabled: true}
@@ -128,7 +143,7 @@ func newAdminEnv(t *testing.T, val aikeys.Validator) *adminEnv {
 	e.ops = opapi
 	e.h = Router(Deps{
 		Org: orgctx.Single{OrgID: org}, Logins: auth.StaticLogins{IDP: &fakeIDP{}}, Sessions: sessions, Users: us, Areas: e.areas, Apps: e.apps, Settings: set,
-		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount, usageapi.Mount, e.gdrive.Mount},
+		Mounts: []func(*http.ServeMux, Guards){ra.Mount, ca.Mount, auapi.Mount, apapi.Mount, opapi.Mount, brapi.Mount, auditapi.Mount, aikapi.Mount, ghapi.Mount, usageapi.Mount, e.gdrive.Mount, ibAPI.MountTenant},
 	})
 	return e
 }

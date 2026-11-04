@@ -93,6 +93,8 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 			return runConvert(ctx, args[1:], os.Stdout, os.Getenv)
 		case "tenant":
 			return runTenant(ctx, args[1:], os.Stdout, os.Getenv)
+		case "restore":
+			return runRestore(ctx, args[1:], os.Stdout, os.Getenv)
 		case "agent":
 			return runAgent(ctx, log, os.Getenv)
 		case "gateway":
@@ -296,6 +298,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	appsAPI.DisplayState = wsSvc.DisplayState
 	backupSvc := &backups.Service{Runtime: hosts.Router, Stopper: wsSvc, Apps: appRepo, Settings: settingsSvc, Alerts: alertSvc, Audit: auditRec, DB: d, Log: log, Ctx: ctx, Remotes: &offsite.Resolver{Conns: connSvc}}
 	backupsAPI := &api.BackupsAPI{Svc: backupSvc}
+	instanceAPI, instanceSvc := buildInstanceBackup(ctx, rt, cfg, log, multi, settingsSvc, connSvc, alertSvc, auditRec)
 	windows.OnLastClosed = wsSvc.OnLastWindowClosed
 	mover := &apps.Mover{Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Repos: registry, Audit: auditRec,
 		OnAreaChanged: func(ctx context.Context, orgID, areaID string) {
@@ -578,6 +581,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	per("varredura-diaria", time.Hour, 0, scanSvc.Daily)
 	per("retencao-auditoria", 24*time.Hour, 0, retention.Run)
 	per("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
+	sched.RegisterTimeout("backup-averitor", time.Hour, 45*time.Minute, instanceSvc.RunDaily)
 	per("sincronizar-areas", 5*time.Minute, 0, func(ctx context.Context) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{tenantOf(ctx)}, nil })
 	})
@@ -610,8 +614,8 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		},
 	}
 	var handler http.Handler
-	if !multi { // no multi-tenant os hosts ficam só na central
-		deps.Mounts = append(deps.Mounts, hostsAPI.MountStandalone)
+	if !multi { // no multi-tenant os hosts e o backup do Averitor ficam só na central
+		deps.Mounts = append(deps.Mounts, hostsAPI.MountStandalone, instanceAPI.MountTenant)
 	}
 	if multi {
 		// O primeiro acesso do tenant é por convite da central, e o token de instalação só vale na central.
@@ -658,6 +662,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 			opts.Gateway = accessAPI
 		}
 		opts.Hosts = hostsAPI
+		opts.InstanceBackup = instanceAPI
 		opts.Ops = &api.PlatformOpsAPI{
 			DB: d, Apps: appRepo, Areas: areaRepo, Recipes: recipeRepo, Settings: settingsSvc, Audit: &platform.Audit{DB: rt.Plat},
 			ProtectPercent: cfg.ServerProtectPercent, DataDir: cfg.DataDir,
