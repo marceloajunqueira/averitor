@@ -26,6 +26,7 @@ Esta funcionalidade só vale para apps cuja **publicação é gerenciada pelo Av
 - Q: Quem pode listar, baixar e restaurar os backups? → A: Somente administradores (contêm segredos).
 - Q: O backup vem ligado ou desligado por padrão? → A: Ligado por padrão para todo app publicado; o administrador pode desligar por app.
 - Q: Qual o limite de tamanho dos volumes e o que ocorre ao atingi-lo? → A: Limite global configurável (padrão 5 GB por app); ao passar, o app não pode ser ligado, reiniciado nem republicado (o app em execução não é derrubado) para forçar o pedido de mais espaço.
+- Q: Como organizar as pastas no destino (Averitor Padrão e integração externa)? → A: Mesma configuração de destino, com subpastas separadas: `workspaces/` para os backups dos workspaces e `apps/` para os dos apps publicados; o backup do próprio Averitor fica na raiz; no multi-tenant a raiz é a pasta do tenant (pelo slug), com `apps/` e `workspaces/` dentro.
 - Q: Quem aumenta o limite? → A: Super admin da central (ou administrador no standalone), com valor padrão global e exceções por tenant e por app.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -110,6 +111,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - Dois backups do mesmo app ao mesmo tempo (agendado e manual): apenas um executa por vez.
 - Destino de armazenamento (Drive/S3) indisponível: o backup local é mantido e o envio externo é reportado como falho, como nos backups atuais.
 - Restauração para um app com volumes diferentes dos do backup (volume adicionado ou removido depois): o sistema informa as diferenças antes de confirmar.
+- Tenant com slug alterado ou apps com o mesmo nome em tenants diferentes: os backups de um tenant nunca aparecem na pasta de outro; mudar o slug não deve perder o acesso aos backups já feitos.
 - Backup contém segredos: apenas quem tem permissão de administrador pode baixar, listar o conteúdo ou restaurar.
 
 ## Requirements *(mandatory)*
@@ -135,6 +137,9 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **FR-017**: O sistema MUST manter os backups de apps publicados existentes quando o app é apagado do Averitor (o destino externo não é limpo automaticamente).
 - **FR-018**: O sistema MUST verificar a integridade do backup ao concluir (conferência do conteúdo gravado) e registrar o resultado.
 - **FR-019**: Esta funcionalidade MUST ser aditiva: em instalações sem apps publicados ou sem destino de publicação, nada muda, e os backups de apps e do Averitor existentes continuam como estão.
+- **FR-025**: O sistema MUST usar, para os backups de apps publicados, a **mesma configuração de destino** já existente (Averitor Padrão e a integração externa escolhida), sem nova conexão, e MUST organizar os arquivos em subpastas separadas dentro da pasta configurada: `workspaces/` para os backups dos workspaces (ambientes de edição) e `apps/` para os dos apps publicados, cada uma com uma subpasta por app. O backup do próprio Averitor MUST permanecer na raiz da pasta configurada.
+- **FR-026**: Na instalação multi-tenant, a raiz de cada tenant MUST ser uma pasta com o **slug** do tenant, contendo `apps/` e `workspaces/` dentro dela (tanto no Averitor Padrão quanto na integração externa); a organização MUST ser a mesma no armazenamento local, no Google Drive e no S3/B2/R2.
+- **FR-027**: A reorganização das pastas MUST NOT fazer perder nem tornar inacessível nenhum backup de workspace já existente: os backups anteriores à mudança continuam listados e restauráveis, e passam a seguir o novo layout (por migração ou por leitura do layout antigo, a definir no planejamento).
 - **FR-020**: Todo texto novo visível ao usuário MUST seguir o sistema de idiomas do produto (pt-BR padrão).
 - **FR-021**: O sistema MUST medir o tamanho dos volumes persistentes de cada app a cada ciclo de backup e antes de ligar, reiniciar ou republicar o app, e exibi-lo ao administrador junto do limite aplicável.
 - **FR-022**: O sistema MUST aplicar um **limite de tamanho de volumes por app**, com um valor padrão global da instalação (5 GB por app) e valores diferentes definíveis por tenant e por app. Quando o tamanho passa do limite, o sistema MUST recusar ligar, reiniciar e republicar o app (sem derrubar o app que já está em execução), explicar o motivo e indicar a quem pedir aumento, e MUST pular o backup do volume com alerta.
@@ -163,6 +168,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **SC-006**: A execução do backup não derruba o app em produção e não aumenta de forma perceptível seu tempo de resposta durante a cópia (app sem interrupção em 100% dos backups, pois o backup nunca pausa nem reinicia o app).
 - **SC-007**: Para destino no mesmo servidor, a cobertura de volumes funciona sem nenhum passo manual de liberação de pastas; para destino em outro servidor, 100% dos casos aparecem como "só variáveis" com o motivo, nunca como protegidos por completo.
 - **SC-008**: Em 100% dos casos em que os volumes de um app passam do limite, ligar, reiniciar ou republicar é recusado com mensagem clara em até 5 segundos, o app em execução continua no ar, e ligar volta a funcionar em até 1 minuto após o limite subir ou o volume diminuir.
+- **SC-009**: Em 100% dos backups gravados (Averitor Padrão, Drive e S3), os arquivos de workspaces ficam em `workspaces/`, os de apps publicados em `apps/` e o do Averitor na raiz; no multi-tenant, 0 arquivos de um tenant aparecem fora da pasta do seu slug, e 100% dos backups de workspaces existentes continuam listados e restauráveis após a mudança.
 
 ## Assumptions
 
@@ -175,3 +181,4 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - Não há migração de backups antigos; a funcionalidade começa a proteger a partir da ativação.
 - Decisão (2026-11-04): volumes de destino em outro servidor ficam **fora do escopo** desta versão; o mecanismo de acesso (agente no servidor do Coolify ou SSH) será definido numa spec futura. Nesta versão a pasta dos volumes do Coolify no mesmo servidor é acessada pelo Averitor sem passos manuais da pessoa (a forma exata é decisão do planejamento).
 - O limite de volumes (FR-022) só pode ser aplicado onde os volumes são medidos, isto é, destinos no mesmo servidor do Averitor; em destino de outro servidor não há medição nem bloqueio nesta versão. Ele é um limite próprio dos apps publicados, separado da cota de disco por tenant da spec 006.
+- Os backups de workspaces existentes hoje ficam numa pasta por app na raiz da pasta configurada (e, no multi-tenant, numa subpasta do tenant por identificador); o novo layout `workspaces/`/`apps/` e a pasta do tenant por slug passam a valer também para eles (FR-025 a FR-027). Como migrar o que já existe e o que ocorre ao mudar o slug de um tenant é decisão do planejamento.
