@@ -32,6 +32,7 @@ pelo catálogo i18n), datas RFC 3339, tamanhos em bytes. **Tudo é restrito a ad
 | `PUT /api/v1/apps/{id}/published-backups/settings` | `{ "enabled": bool }` | `404` |
 | `POST /api/v1/apps/{id}/published-backups/{name}/restore` | Restaura (202). Corpo `{ "confirm": true, "dryRun": false }`; com `dryRun:true` devolve o plano **sem alterar nada** | `409 backup.busy`, `422 restore.volume_limit_exceeded`, `422 restore.mounts_missing` (lista os caminhos), `400 confirm_required` |
 | `DELETE /api/v1/apps/{id}/published-backups/{name}` | Apaga o backup (local e externo) | `409 backup.busy`, `404` |
+| `POST /api/v1/backups/migrate-layout` | Inicia a migração do layout antigo dos backups de workspace (idempotente, retomável); devolve a situação por destino | `409 backup.busy` |
 | `GET /api/v1/apps/{id}/published-backups/{name}/download` | Baixa o `.avpub` cifrado (só local) | `404` |
 
 `dryRun` devolve `{ "mounts": [{ "mount", "bytes", "match": "ok|missing" }], "envAdd": ["A"], "envChange": ["B"], "envRemove": ["C"], "overLimit": false }`
