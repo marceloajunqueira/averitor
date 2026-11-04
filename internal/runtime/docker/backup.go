@@ -25,26 +25,7 @@ func (c *Client) backupBind() string {
 	return filepath.Join(c.cfg.HostPath, "backups") + ":/b"
 }
 
-// backupExcludes são caminhos (a partir da raiz da pasta do app) que o backup não leva: caches e perfis do navegador que o
-// ambiente recria sozinho. Ficam de fora de propósito as conversas dos agentes (.copilot, .local/share/opencode, extensões e
-// estado do code-server) e os programas do averitor-apt (.local/apt), que não se recriam sem trabalho ou perda.
-var backupExcludes = []string{
-	"./.cache",
-	"./.config/chromium",
-	"./.config/chromium-headless",
-	"./.local/share/code-server/User/History",
-}
-
-// backupTarArgs devolve os argumentos de exclusão do tar, prontos para o script (os caminhos são fixos e sem espaços).
-func backupTarArgs() string {
-	args := "--anchored"
-	for _, e := range backupExcludes {
-		args += " --exclude=" + e
-	}
-	return args
-}
-
-// BackupDataDir compacta /data/workspaces/{appId} (menos backupExcludes) em /data/backups/{appId}/{name} (tar.gz). O arquivo fica com o dono do
+// BackupDataDir compacta /data/workspaces/{appId} em /data/backups/{appId}/{name} (tar.gz). O arquivo fica com o dono do
 // Averitor, que o lista e apaga sem privilégios. Escreve num temporário e só renomeia no fim, então não sobra arquivo pela metade.
 func (c *Client) BackupDataDir(ctx context.Context, appID, name string) error {
 	if err := checkID(appID); err != nil {
@@ -61,7 +42,7 @@ func (c *Client) BackupDataDir(ctx context.Context, appID, name string) error {
 tmp="/b/$1/.$2.tmp"
 rm -f "$tmp"
 rc=0
-nice -n 19 tar -czf "$tmp" ` + backupTarArgs() + ` -C "/w/$1" . || rc=$?
+nice -n 19 tar -czf "$tmp" -C "/w/$1" . || rc=$?
 if [ "$rc" -gt 1 ]; then rm -f "$tmp"; exit "$rc"; fi
 chown "$3:$4" "$tmp"
 mv "$tmp" "/b/$1/$2"`
