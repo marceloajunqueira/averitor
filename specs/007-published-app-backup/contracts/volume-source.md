@@ -34,6 +34,19 @@ var ErrNotLocal = errors.New("o app não está neste servidor")
 3. Sem contêiner encontrado: `ErrNotLocal`.
 4. O cliente Docker é o do `internal/runtime/docker` (pelo `docker-socket-proxy`); o adaptador recebe um `ContainerInspector` mínimo para os testes usarem fake.
 
+## Capacidade opcional `UsageSource` (monitoramento, FR-028/029)
+
+```go
+// UsageSource diz o consumo atual do app publicado neste servidor.
+type UsageSource interface {
+	// Usage soma os contêineres do app: state é running, stopped ou unknown; ErrNotLocal quando o app não está neste servidor.
+	Usage(ctx context.Context, app RemoteApp) (state string, memBytes, cpuNanos uint64, err error)
+}
+```
+
+O adaptador Coolify usa a mesma seleção de contêineres de `Mounts` e `GET /containers/{id}/stats?stream=false` (mesma chamada de
+`docker.Client.Stats`). `memBytes` desconta cache (como nos workspaces) e `cpuNanos` é acumulado; quem calcula milésimos de núcleo é o `Collector`.
+
 ## Auxiliar de leitura/escrita (`runtime/docker/published.go`)
 
 | Operação | Auxiliar | Detalhes |

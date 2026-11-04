@@ -62,7 +62,25 @@ a retomada de tenant passam por `pubbackup.Gate`; acima do limite respondem:
 ```
 Dentro de 5 s (SC-008). `Stop` e `GET` nunca são bloqueados. O app em execução permanece no ar.
 
+## Operações (alteração aditiva, FR-028 a FR-031)
+
+`GET /api/v1/operations` (admin) ganha `publishedApps` (vazio quando não há apps publicados gerenciados):
+
+```jsonc
+"publishedApps": [{
+  "appId": "…", "appName": "…", "areaName": "…",
+  "state": "running|stopped|unknown",
+  "monitoring": "ok|unavailable", "monitoringReason": "|not_found_here|publisher_unsupported",
+  "memBytes": 268435456, "cpuMillis": 120,                 // 0 quando parado ou sem monitoramento
+  "storageBytes": 1073741824, "storageMeasuredAt": "…",
+  "storageLimitBytes": 5368709120, "storageBand": 0         // 0, 80 ou 100
+}]
+```
+
+`GET /api/v1/operations/history?scope=published&appId=…` devolve a série de 7 dias (`ts`, `memBytes`, `cpuMillis`, `diskBytes`), no formato
+que a rota já usa para ambientes. No multi-tenant a resposta continua sem `server` (spec 006, FR-019). Sem novas rotas de escrita.
+
 ## Alertas e auditoria
 
-Alertas (`internal/alerts`, mesmo canal dos backups): `published_backup.failed`, `published_backup.over_limit`, `published_backup.no_coverage`.
+Alertas (`internal/alerts`, mesmo canal dos backups): `published_backup.failed`, `published_backup.over_limit` (também ao cruzar 100% do armazenamento na Operação), `published_backup.no_coverage`.
 Auditoria: `published_backup.run|restore|delete|toggle`, `volume_limit.set`, com autor e app (sem valores de variáveis).

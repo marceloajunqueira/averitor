@@ -122,6 +122,27 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
   limites em rotas de `g.SuperAdmin` (central) / `g.Admin` no standalone. Ações `published_backup.{run,restore,delete,toggle}` e
   `volume_limit.set` em `audit`. Textos em `web/src/i18n` (pt-BR e en-US) e `internal/i18n`, validados por `scripts/i18n-lint.mjs`.
 
+## R12. Monitoramento de consumo dos apps publicados (FR-028 a FR-031)
+
+- **É possível**: a infraestrutura já existe para os ambientes de edição (`metrics.Collector` a cada 30 s, no máximo 1 amostra/min em
+  `metrics_samples`, `metrics.Latest`, `GET /api/v1/operations` e `/operations/history`, retenção de 7 dias). Para o app publicado basta
+  reaproveitar a mesma descoberta de contêineres do R1 e a estatística de contêiner do Docker (`GET /containers/{id}/stats?stream=false`,
+  coberta por `CONTAINERS=1` no proxy — é a mesma chamada do `docker.Client.Stats` dos workspaces).
+- **Decisão**: capacidade opcional `providers.UsageSource` (irmã de `VolumeSource`; o adaptador Coolify a implementa com os mesmos contêineres):
+  `Usage(ctx, app) (State, memBytes, cpuNanos, err)`, somando os contêineres do app (compose pode ter vários). O `Collector` ganha um segundo
+  laço "apps publicados" que usa o mesmo cálculo de milésimos de núcleo (`millicores`) e grava `scope='published'` com `workspace_id = appID`.
+  Armazenamento **não** é recoletado por tick: usa a medição `du` do R7 (a cada ciclo de backup e antes de ligar), com `measured_at` visível.
+- **Banco**: `metrics_samples.scope` tem `CHECK (scope IN ('server','workspace'))`; a migração `0029` reconstrói a tabela (padrão SQLite:
+  cria nova, copia, troca) acrescentando `'published'` — sem perda de amostras. Retenção e poda atuais valem sem mudança.
+- **Resposta da Operação**: `GET /api/v1/operations` ganha `publishedApps: []` (aditivo; ausente/vazio sem apps publicados, nada muda para
+  quem não tem Coolify). No multi-tenant, é do tenant e sai junto da cota (o tenant continua sem ver o servidor).
+- **Sem leitura possível** (`ErrNotLocal`, destino sem a capacidade): `monitoring=unavailable` + motivo; nunca valor antigo exibido como atual
+  (o app parado mostra 0 de memória/CPU, como nos workspaces).
+- **Faixas e alerta**: 80%/100% do armazenamento contra o limite efetivo (mesmas faixas `band` da cota 006); alerta `published_backup.over_limit` ao cruzar 100%.
+- **Custo**: 1 chamada de stats por contêiner e por tick (já medido nos workspaces); sem processo residente. Medir a memória do plano de controle com 50 apps publicados.
+- **Fora do escopo**: saúde do servidor Coolify, uptime, limites configurados no Coolify, servidores remotos (mesma decisão do R2).
+- **Alternativas**: Sentinel do Coolify (métricas do servidor, não por app, e não exposto de forma estável pela API); cAdvisor/Prometheus (serviço novo, viola o Princípio I).
+
 ## R11. Documentação a atualizar na implementação
 
 `docs/requisitos.md`, `docs/manual-de-uso.md`, `docs/integracoes.md`, `deploy/README.md` (variável `PUBLISHED_BACKUP_CONCURRENCY`, layout de

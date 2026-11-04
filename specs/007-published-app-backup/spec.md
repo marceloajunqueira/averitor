@@ -27,6 +27,7 @@ Esta funcionalidade só vale para apps cuja **publicação é gerenciada pelo Av
 - Q: O backup vem ligado ou desligado por padrão? → A: Ligado por padrão para todo app publicado; o administrador pode desligar por app.
 - Q: Qual o limite de tamanho dos volumes e o que ocorre ao atingi-lo? → A: Limite global configurável (padrão 5 GB por app); ao passar, o app não pode ser ligado, reiniciado nem republicado (o app em execução não é derrubado) para forçar o pedido de mais espaço.
 - Q: Como organizar as pastas no destino (Averitor Padrão e integração externa)? → A: Mesma configuração de destino, com subpastas separadas: `workspaces/` para os backups dos workspaces e `apps/` para os dos apps publicados; o backup do próprio Averitor fica na raiz; no multi-tenant a raiz é a pasta do tenant (pelo slug), com `apps/` e `workspaces/` dentro.
+- Q: Incluir o monitoramento de armazenamento, memória e processamento dos apps publicados na tela de Operações? → A: Sim, junto desta funcionalidade, para apps com publicação gerenciada pelo Averitor (mesma cobertura de servidor dos volumes).
 - Q: Quem aumenta o limite? → A: Super admin da central (ou administrador no standalone), com valor padrão global e exceções por tenant e por app.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -99,6 +100,24 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 
 ---
 
+### User Story 5 - Monitorar o consumo dos apps publicados na tela de Operações (Priority: P2)
+
+O administrador quer ver, na tela de Operações que já mostra os ambientes de edição, quanto cada app publicado gerenciado pelo Averitor consome de **armazenamento**, **memória** e **processamento**, e se está ligado, para perceber um app pesado ou perto do limite de volumes antes de virar problema.
+
+**Why this priority**: Complementa o limite de volumes (US3) com visibilidade do consumo; entrega valor sozinha, mas depende da mesma descoberta dos apps no servidor.
+
+**Independent Test**: Com um app publicado rodando no mesmo servidor, abrir Operações e ver o app listado com estado, memória, processamento e armazenamento atualizados; gerar carga e ver os valores mudarem; parar o app e ver estado "parado" com memória e processamento zerados.
+
+**Acceptance Scenarios**:
+
+1. **Given** apps publicados gerenciados pelo Averitor no mesmo servidor, **When** o administrador abre Operações, **Then** vê, para cada app, estado, memória em uso, processamento em uso e armazenamento (tamanho dos dados persistentes) com o limite de volumes ao lado, e a hora da última medição.
+2. **Given** um app parado, **When** o administrador abre Operações, **Then** o app aparece como parado, com memória e processamento zerados e o último armazenamento medido.
+3. **Given** um app cujo destino está em outro servidor (ou não é encontrado neste servidor), **When** o administrador abre Operações, **Then** o app aparece como "sem monitoramento" com o motivo, sem valores inventados.
+4. **Given** um app com armazenamento acima de 80% (e de 100%) do limite, **When** o administrador abre Operações, **Then** o app é destacado com a faixa correspondente (como nas cotas da central).
+5. **Given** o histórico de consumo, **When** o administrador consulta o histórico de um app, **Then** vê a evolução de memória, processamento e armazenamento nos últimos 7 dias (mesma retenção das métricas de operação).
+
+---
+
 ### Edge Cases
 
 - Volume em uso durante a cópia (arquivos mudando, bancos SQLite abertos): o app nunca é pausado; a cópia é consistente de falhas (equivalente a uma queda de energia), e o app restaurado deve conseguir abrir seus dados como após uma queda. Escrita muito intensa no instante da cópia pode, raramente, exigir recuperação do banco pelo próprio app.
@@ -145,6 +164,10 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **FR-025**: O sistema MUST usar, para os backups de apps publicados, a **mesma configuração de destino** já existente (Averitor Padrão e a integração externa escolhida), sem nova conexão, e MUST organizar os arquivos em subpastas separadas dentro da pasta configurada: `workspaces/` para os backups dos workspaces (ambientes de edição) e `apps/` para os dos apps publicados, cada uma com uma subpasta por app. O backup do próprio Averitor MUST permanecer na raiz da pasta configurada.
 - **FR-026**: Na instalação multi-tenant, a raiz de cada tenant MUST ser uma pasta com o **slug** do tenant, contendo `apps/` e `workspaces/` dentro dela (tanto no Averitor Padrão quanto na integração externa); a organização MUST ser a mesma no armazenamento local, no Google Drive e no S3/B2/R2.
 - **FR-027**: A reorganização das pastas MUST NOT fazer perder nem tornar inacessível nenhum backup de workspace já existente: os backups anteriores à mudança continuam listados e restauráveis, e passam a seguir o novo layout (por migração ou por leitura do layout antigo, a definir no planejamento).
+- **FR-028**: O sistema MUST exibir, na tela de Operações, os apps publicados com publicação gerenciada pelo Averitor, com estado (ligado, parado, desconhecido), memória em uso, processamento em uso, armazenamento dos dados persistentes, o limite de volumes aplicável e a hora da última medição, apenas para administradores.
+- **FR-029**: O sistema MUST coletar o consumo desses apps no mesmo ritmo das métricas atuais de ambientes e MUST guardar o histórico com a retenção de métricas de operação (7 dias), sem processo residente novo e sem aumentar de forma relevante a memória do Averitor.
+- **FR-030**: O sistema MUST marcar como "sem monitoramento", com o motivo, o app cujo consumo não pode ser lido (destino em outro servidor, app não encontrado neste servidor, destino sem suporte), e MUST NOT exibir valores estimados ou antigos como se fossem atuais.
+- **FR-031**: O sistema MUST destacar na Operação o app com armazenamento a partir de 80% e de 100% do limite de volumes, e MUST alertar o administrador ao cruzar 100% (mesmo canal dos demais alertas).
 
 ### Key Entities
 
@@ -154,6 +177,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **Destino de publicação**: onde o app publicado roda (hoje o Coolify), no mesmo servidor do Averitor ou em outro; define por onde os volumes são acessados.
 - **Configuração de backup do app publicado**: se o backup está ligado para o app (padrão: ligado) e a cobertura atual (completa, só variáveis, sem cobertura, com o motivo).
 - **Limite de volumes do app**: tamanho máximo permitido para os volumes persistentes de um app; tem valor padrão global (5 GB) e exceções por tenant e por app; define se o app pode ser ligado.
+- **Amostra de consumo do app publicado**: medição periódica de memória, processamento e armazenamento de um app publicado, com data; alimenta a tela de Operações e o histórico de 7 dias.
 - **Restauração**: operação que devolve volumes e variáveis de um backup a um app publicado; registra a cópia de segurança do estado anterior.
 
 ## Success Criteria *(mandatory)*
@@ -169,6 +193,7 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - **SC-007**: Para destino no mesmo servidor, a cobertura de volumes funciona sem nenhum passo manual de liberação de pastas; para destino em outro servidor, 100% dos casos aparecem como "só variáveis" com o motivo, nunca como protegidos por completo.
 - **SC-008**: Em 100% dos casos em que os volumes de um app passam do limite, ligar, reiniciar ou republicar é recusado com mensagem clara em até 5 segundos, o app em execução continua no ar, e ligar volta a funcionar em até 1 minuto após o limite subir ou o volume diminuir.
 - **SC-009**: Em 100% dos backups gravados (Averitor Padrão, Drive e S3), os arquivos de workspaces ficam em `workspaces/`, os de apps publicados em `apps/` e o do Averitor na raiz; no multi-tenant, 0 arquivos de um tenant aparecem fora da pasta do seu slug, e 100% dos backups de workspaces existentes continuam listados e restauráveis após a mudança.
+- **SC-010**: Um app publicado no mesmo servidor aparece na tela de Operações com memória, processamento e armazenamento atualizados em no máximo 1 minuto após uma mudança de consumo, e 100% dos apps não monitoráveis aparecem como "sem monitoramento" com motivo.
 
 ## Assumptions
 
@@ -182,4 +207,4 @@ Quem administra precisa saber, antes de depender do backup, quando ele **não** 
 - Decisão (2026-11-04): volumes de destino em outro servidor ficam **fora do escopo** desta versão; o mecanismo de acesso (agente no servidor do Coolify ou SSH) será definido numa spec futura. Nesta versão a pasta dos volumes do Coolify no mesmo servidor é acessada pelo Averitor sem passos manuais da pessoa (a forma exata é decisão do planejamento).
 - O limite de volumes (FR-022) só pode ser aplicado onde os volumes são medidos, isto é, destinos no mesmo servidor do Averitor; em destino de outro servidor não há medição nem bloqueio nesta versão. Ele é um limite próprio dos apps publicados, separado da cota de disco por tenant da spec 006.
 - Os backups de workspaces existentes hoje ficam numa pasta por app na raiz da pasta configurada (e, no multi-tenant, numa subpasta do tenant por identificador); o novo layout `workspaces/`/`apps/` e a pasta do tenant por slug passam a valer também para eles (FR-025 a FR-027). Como migrar o que já existe e o que ocorre ao mudar o slug de um tenant é decisão do planejamento.
-
+- O monitoramento (FR-028 a FR-031) cobre o consumo **do app publicado** e só funciona onde o Averitor alcança o servidor de publicação (mesmo servidor, nesta versão); não inclui a saúde do servidor do Coolify, disponibilidade (uptime) nem limites de memória e processamento configurados no Coolify, que continuam sendo geridos por ele. Processamento é mostrado em milésimos de núcleo, como nos ambientes de edição.

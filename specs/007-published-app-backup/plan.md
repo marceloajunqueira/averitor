@@ -27,6 +27,7 @@ tipo de backup, **aditivo**, que reaproveita o destino, a agenda, a retenção, 
 - **Limite de volumes (R7)**: medição (`du`) em auxiliar a cada ciclo e antes de ligar/reiniciar/republicar; recusa pelas ações do
   Averitor (`publications`, `appenv`, gancho do Averitor, suspensão/retomada de tenant); **não** derruba o app em execução. Padrão
   global 5 GB, exceção por tenant (`platform.db`) e por app (banco do tenant).
+- **Monitoramento na Operação (R12)**: capacidade opcional `UsageSource` + segundo laço do `metrics.Collector` (`scope='published'`), `publishedApps` em `GET /api/v1/operations` e série em `/operations/history`; armazenamento vem da medição `du` do limite. Mesma cobertura de servidor (só o mesmo servidor), sem processo novo.
 - **Permissões e UI (R8)**: tudo `g.Admin`; painel "Apps publicados" na tela Governança → Backups, e aba/linha de limites na central.
 
 Instalações sem apps publicados, ou sem Coolify, não mudam: tabelas novas ficam vazias e o job não encontra apps. Standalone e multi-tenant
@@ -46,7 +47,7 @@ usam o mesmo código.
 
 **Project Type**: web-service (Go) com frontend embutido.
 
-**Performance Goals**: backup não pausa o app (SC-006); recusa por limite em até 5 s (SC-008); no máximo um backup/restauração por app e `PUBLISHED_BACKUP_CONCURRENCY` (padrão 1) auxiliares simultâneos.
+**Performance Goals**: backup não pausa o app (SC-006); recusa por limite em até 5 s (SC-008); consumo atualizado na Operação em até 1 min (SC-010); no máximo um backup/restauração por app e `PUBLISHED_BACKUP_CONCURRENCY` (padrão 1) auxiliares simultâneos.
 
 **Constraints**: plano de controle < 512 MB (Princípio I): fluxo em streaming, sem processo residente novo; auxiliares são efêmeros (nice 19), com prazo de 45 min como os atuais.
 
@@ -58,7 +59,7 @@ usam o mesmo código.
 
 | Princípio | Avaliação |
 |---|---|
-| I. Leveza | Sem dependência nem processo residente novos. Cópia em streaming (cifra em blocos, tar em arquivo temporário), auxiliar efêmero. Medir memória durante um backup de 5 GB antes da entrega (`tests/memory`). **Passa.** |
+| I. Leveza | Monitoramento reaproveita o coletor existente (1 chamada de stats por contêiner por tick; medir com 50 apps publicados). Sem dependência nem processo residente novos. Cópia em streaming (cifra em blocos, tar em arquivo temporário), auxiliar efêmero. Medir memória durante um backup de 5 GB antes da entrega (`tests/memory`). **Passa.** |
 | II. Simplicidade | Tela só de admin; textos no catálogo i18n (pt-BR e en-US); lista (não campo livre) para app e backup; sem termos técnicos ("volume" aparece como "dados do app"). **Passa.** |
 | III. Provisionamento idempotente | Backup, envio e restauração registram estado (pendente/em andamento/concluída/falhou) e retomam: temporário `.tmp` renomeado no fim; envio refeito com o mesmo nome; migração de pastas idempotente. **Passa.** |
 | IV. Desacoplamento | Variáveis passam pelo contrato `Publisher` (nenhuma regra Coolify no serviço); a descoberta de volumes é uma capacidade **opcional** do destino (`providers.VolumeSource`), implementada pelo adaptador Coolify. O Averitor **não entra no caminho de dados** do app: o auxiliar só lê. Apps seguem no ar com o Averitor parado. **Passa.** |
@@ -99,7 +100,8 @@ internal/
 │   ├── service.go                        # Backup, Restore, Overview, RunDaily, limite
 │   ├── archive.go                        # manifesto + tar + cifra (usa internal/backupcrypt)
 │   ├── limit.go                          # medição e Gate (recusa ligar/reiniciar/republicar)
-│   └── repo.go                           # published_backup_state e settings por app
+│   ├── repo.go                           # published_backup_state e settings por app
+│   └── usage.go                          # amostras de consumo e faixas 80/100% (R12)
 ├── backupcrypt/                          # cifra em blocos extraída de instancebackup/crypt.go
 ├── offsite/
 │   ├── layout.go                         # Sections: Apps, Workspaces; nomes reservados
@@ -110,7 +112,9 @@ internal/
 ├── publications/, appenv/, tenantlife/   # chamam pubbackup.Gate antes de Deploy/Restart/Start
 ├── api/published_backup_handlers.go      # rotas (novo)
 ├── settings/                             # VolumeLimitBytes padrão (standalone)
-├── db/migrations/0029_published_backups.sql
+├── metrics/collector.go                  # + laço de apps publicados (UsageSource)
+├── api/operations_handlers.go            # + publishedApps e history?scope=published
+├── db/migrations/0029_published_backups.sql   # inclui recriar metrics_samples com scope 'published'
 └── platformdb/migrations/0008_volume_limits.sql
 web/src/                                   # painel "Apps publicados" em Backups; limites na central
 tests/

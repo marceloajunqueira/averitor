@@ -46,6 +46,13 @@ reexecutar um backup do mesmo instante substitui o destino (nomes iguais), nunca
 
 No standalone as mesmas chaves ficam em `settings` (`volumeLimitDefaultBytes`, `backupLayout`) e `tenants` não existe.
 
+## Consumo dos apps publicados (FR-028 a FR-031)
+
+- `metrics_samples` (existente) passa a aceitar `scope = 'published'` (`workspace_id` guarda o `appId`); migração `0029` reconstrói a tabela
+  para ampliar o `CHECK`, preservando todas as linhas. Campos usados: `mem_bytes`, `cpu_millis` (milésimos de núcleo), `disk_bytes` (última medição `du`).
+- `published_backup_state` ganha `monitoring` (`ok` \| `unavailable`) e `monitoring_reason` (mesmos motivos de `coverage_reason`) e `state` (`running|stopped|unknown`).
+- Faixa de armazenamento: `band` = 0, 80 ou 100 (percentual de `volumes_bytes` sobre o limite efetivo).
+
 ## Estruturas em memória / arquivo
 
 - **Manifesto** (`manifest.json`, dentro do `.avpub`): `{ "version":1, "appId", "createdAt", "kind", "publisher":"coolify", "volumes":[{ "mount":"/app/data", "type":"volume|bind", "name", "bytes", "sha256", "file":"volumes/0.tar" }], "envCount" }`.

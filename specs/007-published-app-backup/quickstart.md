@@ -31,6 +31,10 @@ Esperado (cada cenário do spec):
 | Layout: Drive, S3 e local | `workspaces/`, `apps/`, `averitor-instance/` na raiz; multi: `<slug>/{apps,workspaces}` | FR-025/026, SC-009 |
 | Migração com backups antigos de workspace | continuam listados e restauráveis durante e depois; segunda execução não altera nada | FR-027 |
 | Renomear slug do tenant | backups acessíveis; Drive renomeado; S3/local mantêm `backup_folder` | edge case |
+| App publicado rodando no mesmo servidor | Operações mostra estado, memória, CPU e armazenamento; valores mudam sob carga em ≤ 1 min | US5, FR-028, SC-010 |
+| App parado / em outro servidor | parado: 0 de memória e CPU; outro servidor: "sem monitoramento" com motivo, sem valores | US5.2/3, FR-030 |
+| Armazenamento a 80% e 100% do limite | faixa destacada e alerta ao cruzar 100% | US5.4, FR-031 |
+| Histórico `?scope=published` | série de 7 dias; poda após a retenção; amostras antigas de workspaces preservadas pela migração da tabela | FR-029 |
 | Backup de 5 GB | memória do Averitor estável (< 512 MB total) — `tests/memory` | Princípio I |
 
 ## 2. Manual com servidor real **[validar — não coberto por fakes]**
