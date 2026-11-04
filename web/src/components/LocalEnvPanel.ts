@@ -38,8 +38,8 @@ export class LocalEnvPanel extends LitElement {
       display: contents;
     }
     .panel {
-      position: fixed;
-      top: calc(var(--shell-top, 64px) + 40px);
+      position: absolute;
+      top: 100%;
       right: 12px;
       z-index: 5;
       width: min(560px, 92vw);

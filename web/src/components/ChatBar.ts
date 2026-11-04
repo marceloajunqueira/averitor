@@ -25,8 +25,21 @@ export class ChatBar extends LitElement {
   static override styles = css`
     :host {
       display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
-      gap: 4px;
+      gap: 0 4px;
+      min-width: 0;
+    }
+    @media (max-width: 599px) {
+      md-text-button {
+        --md-text-button-container-height: 32px;
+        --md-text-button-leading-space: 8px;
+        --md-text-button-trailing-space: 8px;
+        --md-text-button-with-leading-icon-leading-space: 6px;
+        --md-text-button-with-leading-icon-trailing-space: 8px;
+        --md-text-button-icon-size: 16px;
+      }
     }
     .chip {
       display: inline-flex;
@@ -46,8 +59,8 @@ export class ChatBar extends LitElement {
       border-color: var(--md-sys-color-error);
     }
     .panel {
-      position: fixed;
-      top: calc(var(--shell-top, 64px) + 40px);
+      position: absolute;
+      top: 100%;
       right: 12px;
       z-index: 5;
       width: min(440px, 92vw);

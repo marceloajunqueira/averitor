@@ -187,6 +187,14 @@ export class AppsPage extends LitElement {
         gap: 2px;
         flex: none;
       }
+      @media (max-width: 599px) {
+        .actions {
+          flex: 0 1 auto;
+          flex-wrap: wrap;
+          gap: 0;
+          max-width: 100%;
+        }
+      }
       .extra {
         display: grid;
         gap: 12px;

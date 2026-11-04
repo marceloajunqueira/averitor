@@ -181,6 +181,18 @@ export const pageStyles = css`
     font-size: 0.72rem;
     line-height: 1.1;
   }
+  @media (max-width: 599px) {
+    .ibtn.cap {
+      min-width: 0;
+      padding: 4px 5px;
+      gap: 1px;
+      font-size: 0.66rem;
+    }
+    .ibtn.cap svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
   .ibtn.primary {
     width: 40px;
     height: 40px;

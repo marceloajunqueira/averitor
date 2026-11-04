@@ -96,6 +96,14 @@ export class MyAppsPage extends LitElement {
         gap: 2px;
         flex: none;
       }
+      @media (max-width: 599px) {
+        .actions {
+          flex: 0 1 auto;
+          flex-wrap: wrap;
+          gap: 0;
+          max-width: 100%;
+        }
+      }
       .app md-linear-progress {
         margin: 2px 0 4px;
       }

@@ -25,6 +25,8 @@ export const fullPageStyles = css`
     align-items: center;
     gap: 6px;
     flex: none;
+    flex-wrap: wrap;
+    position: relative;
     min-height: 32px;
     padding: 0 12px 0 4px;
     background: var(--md-sys-color-surface-container-low);
@@ -54,7 +56,10 @@ export const fullPageStyles = css`
   header .actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    gap: 0 4px;
     margin-left: auto;
   }
   .body {
