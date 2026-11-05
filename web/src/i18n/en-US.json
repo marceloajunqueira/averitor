@@ -1419,6 +1419,7 @@
   "central.server.reason.disk": "The destination server does not have enough free space within its safety limit.",
   "central.server.reason.active_move": "The tenant already has a move in progress.",
   "central.server.reason.tenant_state": "The tenant is not in a state that allows moving.",
+  "central.server.reason.arch_mismatch": "The destination has a different CPU architecture; tenant data cannot be copied across architectures.",
   "central.server.reason.agent_outdated": "The agent on one of the servers needs updating to copy backups.",
   "central.server.reason.other": "Cannot move right now.",
   "central.tenants.server": "Workspace server",

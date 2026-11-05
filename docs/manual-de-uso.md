@@ -109,7 +109,7 @@ memória e disco (usados, reservados e limite) e quantos ambientes tem.
 
 1. **Adicionar servidor**: informe o nome e o endereço HTTPS do agente. Guarde o token mostrado (só aparece uma vez) e
    siga o passo a passo de [deploy/README.md](../deploy/README.md) ("Hosts de ambientes") no servidor novo.
-2. **Testar conexão** confere Docker, arquitetura, memória, disco, imagem e permissões; só depois o botão **Ativar** funciona.
+2. **Testar conexão** confere Docker, arquitetura, memória, disco, imagem e permissões; só depois o botão **Ativar** funciona. Se a arquitetura do servidor (por exemplo amd64) for diferente da da central (por exemplo arm64), o teste só **avisa**: o servidor recebe ambientes novos normalmente, mas **mover** ambientes ou tenants com dados entre servidores de arquiteturas diferentes é recusado (os arquivos trazem binários nativos).
 3. Os ambientes novos vão sozinhos ao servidor com mais folga; quem edita não vê nem escolhe o servidor.
 4. **Esvaziar** impede novos ambientes no servidor (nada é movido sozinho). Em **Ambientes**, escolha **Mover para…** num
    ambiente desligado: a cópia é conferida e a cópia antiga só some quando você clicar em **Apagar a cópia antiga**.

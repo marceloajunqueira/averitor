@@ -627,7 +627,9 @@ a chave real nunca chega ao host.
    **Se o domínio não responde (timeout / "no available server"):** confira no Coolify se o serviço `agent` está *healthy*. O Traefik não roteia
    para contêiner *unhealthy*; o `compose.agent.yaml` já substitui o HEALTHCHECK da imagem (que consulta `/healthz`, rota que o agente não tem) por um que só espera uma resposta HTTP.
    Pelo navegador o agente responde 401/403 (exige token): isso é o esperado e prova que o roteamento funciona.
-4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**.
+4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**. As imagens são multiarquitetura
+   (amd64 e arm64), então um host de arquitetura diferente da central é aceito, com um **aviso**: ele recebe ambientes novos normalmente, mas
+   mover ambientes ou tenants **com dados** entre arquiteturas diferentes é recusado (binários nativos em `node_modules`, ambientes Python etc.).
 
 **Recomendações de segurança:**
 

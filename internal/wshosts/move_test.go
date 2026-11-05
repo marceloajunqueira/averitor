@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,6 +178,29 @@ func TestMovingIsRefusedWhenItWouldBeUnsafe(t *testing.T) {
 	if _, err := e.svc.Start(ctx, "ana", "semcoloca1", e.b.ID); !errors.Is(err, wshosts.ErrMoveRefused) {
 		t.Errorf("ambiente sem pasta = %v", err)
 	}
+}
+
+func TestMovingDataBetweenDifferentArchitecturesIsRefusedButTheSameOneIsAllowed(t *testing.T) {
+	ctx := context.Background()
+	info := func(arch string) wshosts.StatusInfo {
+		return wshosts.StatusInfo{APIVersion: wshosts.APIVersion, Arch: arch, MemTotal: 16 * g, MemAvailable: 14 * g, DiskTotal: 200 * g, DiskFree: 190 * g, ImageRef: "img", ImageDigest: "sha256:aa"}
+	}
+	e := newMoveEnv(t)
+	_ = e.store.RecordStatus(ctx, e.a.ID, info("arm64"))
+	_ = e.store.RecordStatus(ctx, e.b.ID, info("amd64"))
+	_, err := e.svc.Start(ctx, "ana", app, e.b.ID)
+	var mr *wshosts.MoveRefusedError
+	if !errors.As(err, &mr) || !strings.Contains(mr.Reason, "arquitetura") {
+		t.Fatalf("deveria recusar por arquitetura, veio %v", err)
+	}
+	if _, state := e.hostOf(); state == "moving" {
+		t.Fatal("nada deve mudar")
+	}
+	_ = e.store.RecordStatus(ctx, e.b.ID, info("arm64"))
+	if _, err := e.svc.Start(ctx, "ana", app, e.b.ID); err != nil {
+		t.Fatalf("mesma arquitetura deveria mover: %v", err)
+	}
+	e.wait(wshosts.MoveAwaitingCleanup)
 }
 
 func TestOnlyOneMoveAtATimeAndAMovingEnvironmentCannotStart(t *testing.T) {

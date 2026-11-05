@@ -125,7 +125,6 @@ func TestConnectionTestMustPassBeforeTheHostIsActivated(t *testing.T) {
 		failed string // o item do teste que deve reprovar
 	}{
 		"docker-fora":  {func(s *agentwire.Status) { s.DockerOK = false }, "docker"},
-		"arquitetura":  {func(s *agentwire.Status) { s.Arch = "arm64" }, "arch"},
 		"sem-imagem":   {func(s *agentwire.Status) { s.ImageDigest = "" }, "image"},
 		"versao-nova":  {func(s *agentwire.Status) { s.APIVersion = APIVersion + 3 }, "version"},
 		"sem-memoria":  {func(s *agentwire.Status) { s.MemTotal = 0 }, "memory"},
@@ -166,6 +165,31 @@ func TestConnectionTestMustPassBeforeTheHostIsActivated(t *testing.T) {
 	h3, _, _ := svc.Create(ctx, "sem-ia", "https://semia.example.com", 0, 0)
 	if res, _ := svc.Test(ctx, h3.ID); !res.OK {
 		t.Fatalf("sem IA deveria só avisar: %+v", res)
+	}
+}
+
+// uma arquitetura diferente da central não impede o host de receber ambientes novos: o teste só avisa
+func TestADifferentArchitectureOnlyWarnsInTheConnectionTest(t *testing.T) {
+	svc, remote := svcEnv(t)
+	ctx := context.Background()
+	remote.st = goodStatus()
+	remote.st.Arch = "arm64"
+	h, _, _ := svc.Create(ctx, "arm", "https://arm.example.com", 0, 0)
+	res, err := svc.Test(ctx, h.ID)
+	if err != nil || !res.OK {
+		t.Fatalf("arquitetura diferente deveria só avisar: %+v %v", res, err)
+	}
+	var found bool
+	for _, c := range res.Checks {
+		if c.Name == "arch" {
+			found = c.OK && c.Warning && strings.Contains(c.Detail, "arm64") && strings.Contains(c.Detail, "amd64")
+		}
+	}
+	if !found {
+		t.Fatalf("faltou o aviso de arquitetura: %+v", res.Checks)
+	}
+	if _, err := svc.SetState(ctx, h.ID, StateAvailable); err != nil {
+		t.Fatalf("o host deveria ativar: %v", err)
 	}
 }
 

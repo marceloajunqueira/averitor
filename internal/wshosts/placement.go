@@ -329,6 +329,12 @@ func (s *Store) TenantMoving(ctx context.Context, tenantID string) (bool, error)
 }
 
 // eligible diz se o host pode receber um ambiente novo: disponível, alcançável e com versão compatível do agente.
+// archMismatch diz se dois servidores têm arquiteturas de CPU conhecidas e diferentes. Os arquivos de um ambiente trazem binários
+// nativos (node_modules, ambientes Python, builds), então copiar dados entre arquiteturas os deixaria quebrados; o código no Git não é afetado.
+func archMismatch(a, b *Host) bool {
+	return a.Arch != "" && b.Arch != "" && a.Arch != b.Arch
+}
+
 func eligible(h *Host) bool {
 	if h.State != StateAvailable || h.UnreachableSince != "" {
 		return false

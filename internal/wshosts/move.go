@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -157,6 +158,9 @@ func (m *MoveService) Start(ctx context.Context, actor, appID, toHost string) (*
 	}
 	if !eligible(to) {
 		return nil, refuse("o servidor de destino não está disponível para receber ambientes")
+	}
+	if archMismatch(from, to) {
+		return nil, refuse(fmt.Sprintf("o destino tem outra arquitetura (%s, a origem é %s) e os dados do ambiente não podem ser copiados entre arquiteturas", to.Arch, from.Arch))
 	}
 	if pl.Running {
 		return nil, refuse("o ambiente está ligado")

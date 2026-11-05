@@ -209,7 +209,12 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	if ls, err := s.Router.Local.Status(ctx); err == nil && ls != nil {
 		localArch = ls.Arch
 	}
-	add("arch", localArch == "" || st.Arch == "" || st.Arch == localArch, st.Arch)
+	if localArch != "" && st.Arch != "" && st.Arch != localArch {
+		// o host funciona (as imagens são multiarquitetura); só não dá para copiar dados entre arquiteturas (ver archMismatch)
+		warn("arch", fmt.Sprintf("%s (a central é %s): vale para ambientes novos; mover dados entre servidores de arquiteturas diferentes fica bloqueado", st.Arch, localArch))
+	} else {
+		add("arch", true, st.Arch)
+	}
 	add("memory", st.MemTotal > 0, humanBytes(st.MemTotal))
 	add("disk", st.DiskFree > 0, humanBytes(st.DiskFree)+" livres")
 	add("image", st.ImageDigest != "", st.ImageRef)

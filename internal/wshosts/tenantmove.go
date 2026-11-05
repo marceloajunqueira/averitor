@@ -309,6 +309,9 @@ func (s *TenantMoveService) Preview(ctx context.Context, tenantID, toHost string
 		if src.State == StateLost || src.UnreachableSince != "" || p.State == "lost" {
 			return refuse("source_state")
 		}
+		if archMismatch(src, to) {
+			return refuse("arch_mismatch")
+		}
 		if !toSeen[src.ID] {
 			toSeen[src.ID] = true
 			if ok, err := check(src); err != nil {

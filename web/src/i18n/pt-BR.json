@@ -1419,6 +1419,7 @@
   "central.server.reason.disk": "O servidor de destino não tem espaço livre suficiente dentro do limite de segurança.",
   "central.server.reason.active_move": "O tenant já tem uma movimentação em andamento.",
   "central.server.reason.tenant_state": "O tenant não está num estado que permita mover.",
+  "central.server.reason.arch_mismatch": "O destino tem outra arquitetura de CPU; os dados do tenant não podem ser copiados entre arquiteturas.",
   "central.server.reason.agent_outdated": "O agente de um dos servidores precisa ser atualizado para copiar os backups.",
   "central.server.reason.other": "Não é possível mover agora.",
   "central.tenants.server": "Servidor de ambientes",

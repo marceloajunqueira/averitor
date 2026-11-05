@@ -145,6 +145,29 @@ func TestTenantMovePreviewSummarizesAndExplainsRefusals(t *testing.T) {
 	check(e.b.ID, "active_move")
 }
 
+func TestTenantMovePreviewRefusesDifferentArchitecturesOnlyWhenThereIsDataToCopy(t *testing.T) {
+	e := newTMEnv(t)
+	ctx := context.Background()
+	info := func(arch string) wshosts.StatusInfo {
+		return wshosts.StatusInfo{APIVersion: wshosts.APIVersion, Arch: arch, MemTotal: 16 * g, MemAvailable: 14 * g, DiskTotal: 200 * g, DiskFree: 190 * g, ImageRef: "img", ImageDigest: "sha256:aa"}
+	}
+	_ = e.store.RecordStatus(ctx, e.a.ID, info("arm64"))
+	_ = e.store.RecordStatus(ctx, e.b.ID, info("amd64"))
+	pv, err := e.svc.Preview(ctx, "t1", e.b.ID)
+	if err != nil || pv.OK || pv.Reason != "arch_mismatch" {
+		t.Fatalf("esperava arch_mismatch: %+v %v", pv, err)
+	}
+	e.exec(`DELETE FROM host_placements WHERE tenant_id = 't1'`)
+	if pv, err := e.svc.Preview(ctx, "t1", e.b.ID); err != nil || !pv.OK {
+		t.Fatalf("sem dados para copiar a arquitetura não importa: %+v %v", pv, err)
+	}
+	e.exec(`INSERT INTO host_placements (tenant_id, app_id, host_id, mem_bytes, disk_bytes, running, placed_at, updated_at) VALUES ('t1', ?, ?, ?, ?, 0, 'x', 'x')`, app1, e.a.ID, g, 5*g)
+	_ = e.store.RecordStatus(ctx, e.b.ID, info("arm64"))
+	if pv, err := e.svc.Preview(ctx, "t1", e.b.ID); err != nil || !pv.OK {
+		t.Fatalf("mesma arquitetura deveria passar: %+v %v", pv, err)
+	}
+}
+
 func TestTenantMoveCopiesEverythingSwitchesAtomicallyAndLeavesEnvsStopped(t *testing.T) {
 	e := newTMEnv(t)
 	ctx := context.Background()
