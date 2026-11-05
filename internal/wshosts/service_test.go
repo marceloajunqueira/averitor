@@ -14,8 +14,10 @@ import (
 // agentRT é um host remoto de teste: HostRuntime + AgentProber com o status que o teste definir.
 type agentRT struct {
 	HostRuntime
-	st  agentwire.Status
-	err error
+	st      agentwire.Status
+	err     error
+	pullErr error
+	pulls   int
 }
 
 func (a *agentRT) StatusFull(context.Context) (*agentwire.Status, error) {
@@ -24,6 +26,16 @@ func (a *agentRT) StatusFull(context.Context) (*agentwire.Status, error) {
 	}
 	st := a.st
 	return &st, nil
+}
+
+// CheckImage simula o download da imagem: sem pullErr, a imagem passa a existir no host.
+func (a *agentRT) CheckImage(context.Context, string) error {
+	a.pulls++
+	if a.pullErr != nil {
+		return a.pullErr
+	}
+	a.st.ImageDigest = "sha256:pulled"
+	return nil
 }
 
 type localRT struct {
@@ -125,7 +137,7 @@ func TestConnectionTestMustPassBeforeTheHostIsActivated(t *testing.T) {
 		failed string // o item do teste que deve reprovar
 	}{
 		"docker-fora":  {func(s *agentwire.Status) { s.DockerOK = false }, "docker"},
-		"sem-imagem":   {func(s *agentwire.Status) { s.ImageDigest = "" }, "image"},
+		"sem-imagem":   {func(s *agentwire.Status) { s.ImageDigest = ""; remote.pullErr = errors.New("sem acesso") }, "image"},
 		"versao-nova":  {func(s *agentwire.Status) { s.APIVersion = APIVersion + 3 }, "version"},
 		"sem-memoria":  {func(s *agentwire.Status) { s.MemTotal = 0 }, "memory"},
 		"permissoes":   {func(s *agentwire.Status) { s.Features = []string{"web"} }, "permissions"},
@@ -136,7 +148,7 @@ func TestConnectionTestMustPassBeforeTheHostIsActivated(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		remote.st = goodStatus()
+		remote.st, remote.pullErr = goodStatus(), nil
 		remote.st.DockerID = "ID-" + name
 		tc.mutate(&remote.st)
 		res, err := svc.SetState(ctx, h2.ID, StateAvailable)
@@ -190,6 +202,34 @@ func TestADifferentArchitectureOnlyWarnsInTheConnectionTest(t *testing.T) {
 	}
 	if _, err := svc.SetState(ctx, h.ID, StateAvailable); err != nil {
 		t.Fatalf("o host deveria ativar: %v", err)
+	}
+}
+
+// o agente só baixa a imagem ao ligar um ambiente; o teste de conexão a baixa, senão um host novo nunca poderia ser ativado
+func TestConnectionTestPullsAMissingImageAndExplainsAFailedPull(t *testing.T) {
+	svc, remote := svcEnv(t)
+	ctx := context.Background()
+	h, _, _ := svc.Create(ctx, "novo", "https://novo.example.com", 0, 0)
+	remote.st.ImageDigest = ""
+	res, err := svc.Test(ctx, h.ID)
+	if err != nil || !res.OK || remote.pulls != 1 {
+		t.Fatalf("deveria baixar a imagem e passar: %+v %v (downloads: %d)", res, err, remote.pulls)
+	}
+	if got, _ := svc.Store.Get(ctx, h.ID); got.ImageDigest != "sha256:pulled" {
+		t.Fatalf("o status guardado deve ser o de depois do download: %q", got.ImageDigest)
+	}
+
+	remote.st.ImageDigest = ""
+	remote.pullErr = errors.New("imagem ghcr.io/x/ws:latest indisponível: denied")
+	res, _ = svc.Test(ctx, h.ID)
+	var detail string
+	for _, c := range res.Checks {
+		if c.Name == "image" && !c.OK {
+			detail = c.Detail
+		}
+	}
+	if res.OK || !strings.Contains(detail, "não foi possível baixar") || !strings.Contains(detail, "denied") {
+		t.Fatalf("a falha do download deve ser explicada: %+v", res.Checks)
 	}
 }
 

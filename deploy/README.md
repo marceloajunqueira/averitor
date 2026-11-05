@@ -630,6 +630,8 @@ a chave real nunca chega ao host.
 4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**. As imagens são multiarquitetura
    (amd64 e arm64), então um host de arquitetura diferente da central é aceito, com um **aviso**: ele recebe ambientes novos normalmente, mas
    mover ambientes ou tenants **com dados** entre arquiteturas diferentes é recusado (binários nativos em `node_modules`, ambientes Python etc.).
+   Se a imagem do ambiente ainda não está no host, o **Testar conexão** a baixa (pode levar alguns minutos; se o navegador desistir antes, o
+   download continua e basta testar de novo). Se falhar, o item "Imagem do ambiente" mostra o motivo; confira também `docker pull <WORKSPACE_IMAGE>` no host.
 
 **Recomendações de segurança:**
 

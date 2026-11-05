@@ -192,6 +192,21 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	st, err := p.StatusFull(tctx)
+	pullErr := error(nil)
+	if err == nil && st.DockerOK && st.ImageDigest == "" && st.ImageRef != "" {
+		// o agente só baixa a imagem ao ligar o primeiro ambiente, e o host só recebe ambientes depois de aprovado: baixa-a agora.
+		// Desligada do pedido do navegador (o túnel pode cortá-lo antes) para o download terminar; uma nova tentativa já a encontra.
+		pctx, pcancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+		pullErr = rt.CheckImage(pctx, st.ImageRef)
+		pcancel()
+		if pullErr == nil {
+			sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
+			if again, serr := p.StatusFull(sctx); serr == nil {
+				st = again
+			}
+			scancel()
+		}
+	}
 	if errors.Is(err, agentwire.ErrOriginForbidden) {
 		add("connection", false, "origem não autorizada: o agente só aceita as origens de AGENT_ALLOW_CIDR; inclua o endereço de onde a central acessa o servidor")
 		return res, nil
@@ -217,7 +232,14 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	}
 	add("memory", st.MemTotal > 0, humanBytes(st.MemTotal))
 	add("disk", st.DiskFree > 0, humanBytes(st.DiskFree)+" livres")
-	add("image", st.ImageDigest != "", st.ImageRef)
+	switch {
+	case st.ImageDigest != "":
+		add("image", true, st.ImageRef)
+	case pullErr != nil:
+		add("image", false, fmt.Sprintf("não foi possível baixar %s no servidor: %s", st.ImageRef, safeReason(pullErr)))
+	default:
+		add("image", false, fmt.Sprintf("%s não está no servidor", st.ImageRef))
+	}
 	add("permissions", hasAll(st.Features, "web", "tty", "backups"), strings.Join(st.Features, ", "))
 
 	// o mesmo servidor cadastrado duas vezes, ou o servidor local cadastrado como remoto (mesmo Docker, endereços diferentes)
