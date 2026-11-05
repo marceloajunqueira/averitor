@@ -69,6 +69,12 @@ export class HostsPanel extends LitElement {
         gap: 8px;
         align-items: baseline;
       }
+      ul.checks .warning {
+        background: none;
+        padding: 0;
+        border-radius: 0;
+        color: var(--md-sys-color-tertiary);
+      }
       .alerts li {
         display: flex;
         gap: 12px;
