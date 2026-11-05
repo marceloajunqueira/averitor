@@ -1005,7 +1005,7 @@
   "settings.default_memory": "Default memory",
   "settings.default_cpus": "Default CPUs",
   "settings.default_disk": "Default disk",
-  "settings.backups": "App data backups",
+  "settings.backups": "Edit environment backups",
   "settings.backup_retention": "Keep backups",
   "settings.backup_retention_hint": "0 turns the daily backup off. Older backups are deleted (the most recent one is always kept).",
   "settings.backup_hour": "Daily backup hour",
@@ -1762,5 +1762,9 @@
   "operations.tab.workspaces": "Environments",
   "operations.tab.published": "Published apps",
   "operations.published.unmonitored": "{n} not monitored (left out of the memory and processing totals).",
-  "backups.tab.averitor": "Averitor"
+  "backups.tab.averitor": "Averitor",
+  "settings.published_backups": "Published apps backups",
+  "settings.published_backups_hint": "Its own retention, hour and destination for the data and variables of the apps Averitor publishes. They do not affect the environments' backup.",
+  "settings.published_backups_mirror": "No settings of its own yet: the environments' settings apply. Save to make it independent.",
+  "settings.published_backups_save": "Apply to published apps"
 }

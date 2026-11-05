@@ -315,6 +315,8 @@ export async function mockApi(page: Page, s: State): Promise<void> {
         return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
       case p === "/published-backups":
         return json(route, { storage: "local", destination: "", contact: "", apps: [] });
+      case p === "/published-backups/config":
+        return json(route, { retentionDays: 7, hour: 3, storage: "local", connectionId: "", custom: false });
       case p === "/volume-limits":
         return json(route, { defaultBytes: 5 * 1024 ** 3, tenantBytes: null, effectiveBytes: 5 * 1024 ** 3, contact: "", editable: true });
       case p === "/backups":

@@ -67,7 +67,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	if len(list) == 0 {
 		return nil
 	}
-	st, err := s.Settings.Get(ctx, orgID)
+	st, err := s.Settings.PublishedBackup(ctx, orgID)
 	if err != nil {
 		return err
 	}
@@ -91,10 +91,10 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 	}
 	now := s.now()
-	due := st.BackupRetentionDays > 0 && now.Hour() >= st.BackupHour
+	due := st.RetentionDays > 0 && now.Hour() >= st.Hour
 	var first error
 	for _, m := range list {
-		if err := s.dailyApp(ctx, orgID, m, st.BackupRetentionDays, dest, ext[m.ID], now, due); err != nil {
+		if err := s.dailyApp(ctx, orgID, m, st.RetentionDays, dest, ext[m.ID], now, due); err != nil {
 			s.log().Error("backup diário de app publicado falhou", "app", m.Name, "err", err)
 			if first == nil {
 				first = err

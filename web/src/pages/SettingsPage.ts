@@ -4,6 +4,7 @@ import { ApiError, errorMessage, get, put } from '../api/client';
 import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
 import '../components/ImageUpdateSection';
+import '../components/PublishedBackupSettings';
 import '../components/VolumeLimitsPanel';
 import { withBase } from '../base';
 import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
@@ -281,6 +282,7 @@ export class SettingsPage extends LitElement {
           >
         </div>
       </div>
+      <published-backup-settings></published-backup-settings>
       <volume-limits-panel></volume-limits-panel>
     </section>`;
   }

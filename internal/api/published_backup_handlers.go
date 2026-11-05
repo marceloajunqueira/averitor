@@ -9,6 +9,7 @@ import (
 	"github.com/averitor/averitor/internal/api/apierr"
 	"github.com/averitor/averitor/internal/areas"
 	"github.com/averitor/averitor/internal/audit"
+	"github.com/averitor/averitor/internal/connections"
 	"github.com/averitor/averitor/internal/pubbackup"
 	"github.com/averitor/averitor/internal/settings"
 )
@@ -18,8 +19,10 @@ import (
 type PublishedBackupsAPI struct {
 	Svc      *pubbackup.Service
 	Settings *settings.Service
-	Areas    *areas.Repo
-	Audit    *audit.Recorder
+	// Conns confere se a integração escolhida é de backup (opcional).
+	Conns *connections.Service
+	Areas *areas.Repo
+	Audit *audit.Recorder
 	// Multi é verdadeiro no modo multi-tenant: o admin do tenant só lê os limites.
 	Multi bool
 }
@@ -37,6 +40,8 @@ func (a *PublishedBackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("POST /api/v1/apps/{id}/published-backups/{name}/restore", g.Admin(http.HandlerFunc(a.restore)))
 	mux.Handle("DELETE /api/v1/apps/{id}/published-backups/{name}", g.Admin(http.HandlerFunc(a.remove)))
 	mux.Handle("GET /api/v1/apps/{id}/published-backups/{name}/download", g.Admin(http.HandlerFunc(a.download)))
+	mux.Handle("GET /api/v1/published-backups/config", g.Admin(http.HandlerFunc(a.getConfig)))
+	mux.Handle("PUT /api/v1/published-backups/config", g.Admin(http.HandlerFunc(a.putConfig)))
 	mux.Handle("GET /api/v1/volume-limits", g.Admin(http.HandlerFunc(a.getLimits)))
 	mux.Handle("PUT /api/v1/volume-limits", g.Admin(http.HandlerFunc(a.putLimits)))
 	mux.Handle("PUT /api/v1/apps/{id}/volume-limit", g.Admin(http.HandlerFunc(a.putAppLimit)))
@@ -124,6 +129,9 @@ func (a *PublishedBackupsAPI) get(w http.ResponseWriter, r *http.Request) {
 		out.Coverage, out.CoverageReason = pubbackup.CoverageNone, pubbackup.ReasonDisabled
 	}
 	out.Coverage, out.CoverageReason = a.Svc.DisplayCoverage(out.Coverage, out.CoverageReason, out.LastOKAt)
+	if managed, err := a.Svc.Repo.IsManaged(r.Context(), id); err == nil && !managed {
+		out.Coverage, out.CoverageReason, out.Enabled = pubbackup.CoverageUnmanaged, "", false
+	}
 	if out.Backups == nil {
 		out.Backups = []pubbackup.Info{}
 	}
@@ -220,6 +228,43 @@ func (a *PublishedBackupsAPI) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+r.PathValue("name")+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, rc)
+}
+
+// ---------- configuração (retenção, hora e destino) ----------
+
+func (a *PublishedBackupsAPI) getConfig(w http.ResponseWriter, r *http.Request) {
+	pb, err := a.Settings.PublishedBackup(r.Context(), orgOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, pb)
+}
+
+func (a *PublishedBackupsAPI) putConfig(w http.ResponseWriter, r *http.Request) {
+	var in settings.PublishedBackup
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.ConnectionID != "" && a.Conns != nil {
+		c, err := a.Conns.Get(r.Context(), orgOf(r), in.ConnectionID)
+		if err != nil || c.Kind != connections.KindBackup {
+			apierr.Write(w, apierr.BadRequest(apierr.CodeSettingsInvalid, map[string]any{"field": "connectionId"}))
+			return
+		}
+	}
+	prev, _ := a.Settings.PublishedBackup(r.Context(), orgOf(r))
+	saved, err := a.Settings.SavePublishedBackup(r.Context(), orgOf(r), in)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.audit(r, "published_backup.config", "settings", "published_backup", map[string]any{
+		"retentionDays": map[string]any{"from": prev.RetentionDays, "to": saved.RetentionDays},
+		"hour":          map[string]any{"from": prev.Hour, "to": saved.Hour},
+		"storage":       map[string]any{"from": prev.Storage, "to": saved.Storage},
+	})
+	apierr.WriteJSON(w, http.StatusOK, saved)
 }
 
 // ---------- limites ----------

@@ -102,15 +102,15 @@ test('Apps publicados: restaurar mostra o plano sem valores e só restaura após
   await page.goto('/admin/backups');
   await page.getByRole('tab', { name: 'Apps publicados' }).click();
   const started = Date.now();
-  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await page.getByRole('button', { name: 'Orçamentos' }).click();
   await expect(page.getByRole('heading', { name: 'Histórico de execuções (90 dias)' })).toBeVisible();
   await expect(page.getByText('sem espaço no destino')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar' }).click();
-  await expect(page.getByText('Restaurar Orçamentos para o backup de', { exact: false })).toBeVisible();
+  await expect(page.getByText(/Restaurar .+ para o backup de/)).toBeVisible();
   for (const n of ['NOVA_CHAVE', 'API_URL', 'ANTIGA', '/data']) await expect(page.getByText(n, { exact: false }).first()).toBeVisible();
   expect(posts).toHaveLength(1); // só o plano; nada foi restaurado
   await page.getByRole('button', { name: 'Restaurar', exact: true }).last().click();
-  await expect(page.getByText('Restauração de “Orçamentos” iniciada.')).toBeVisible();
+  await expect(page.getByText(/Restauração de “.+” iniciada\./)).toBeVisible();
   expect(posts).toEqual([{ dryRun: true }, { confirm: true }]);
   expect(Date.now() - started).toBeLessThan(5 * 60_000); // SC-002
 });
@@ -122,7 +122,7 @@ test('Apps publicados: o plano bloqueia a restauração quando faltam as pastas 
   );
   await page.goto('/admin/backups');
   await page.getByRole('tab', { name: 'Apps publicados' }).click();
-  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await page.getByRole('button', { name: 'Orçamentos' }).click();
   await page.getByRole('button', { name: 'Restaurar' }).click();
   await expect(page.getByText(/não tem mais todas as pastas de dados/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restaurar', exact: true }).last()).toBeDisabled();
@@ -163,14 +163,14 @@ test('Publicação: republicar acima do limite mostra tamanho, limite e a quem p
   await expect(page.getByRole('alert').filter({ hasText: 'ocupam 6 GB e o limite é 5 GB' })).toContainText('suporte@acme.com');
 });
 
-test('Apps publicados: a tela e a janela de detalhes passam na checagem de acessibilidade (WCAG 2.1 AA)', async ({ page }) => {
+test('Apps publicados: a lista e a página de backups do app passam na checagem de acessibilidade (WCAG 2.1 AA)', async ({ page }) => {
   await setup(page, [app({ lastError: 'falhou', lastErrorAt: '2026-11-04T04:00:00Z' })]);
   await page.goto('/admin/backups');
   await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await expect(page.getByRole('row', { name: /Orçamentos/ })).toBeVisible();
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
   expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
-  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await page.getByRole('button', { name: 'Orçamentos' }).click();
   await expect(page.getByRole('heading', { name: 'Backups', exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
 });
@@ -230,7 +230,7 @@ test('Apps publicados: backups nulos vindos da API não quebram a tela', async (
   await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await expect(page.getByRole('row', { name: /Orçamentos/ })).toBeVisible();
   await page.route('**/api/v1/apps/*/published-backups', (r) => r.fulfill({ json: { ...detail(app()), backups: null } }));
-  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await page.getByRole('button', { name: 'Orçamentos' }).click();
   await expect(page.getByText('Ainda não há backups deste app.')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -251,4 +251,59 @@ test('Backups (standalone): a aba Averitor separa o backup do Averitor dos ambie
   await expect(page.locator('published-backups-panel')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Ambientes' }).click();
   await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toHaveCount(0);
+});
+
+test('Apps publicados: o nome do app abre a página de backups do app, na aba Apps publicados', async ({ page }) => {
+  await setup(page, [app(), app({ appId: 'app2', appName: 'Por-fora', coverage: 'unmanaged', enabled: false, backups: [] })]);
+  await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
+  await expect(page.getByRole('button', { name: 'Por-fora' })).toHaveCount(0); // fora do Averitor: sem página de backups
+  await page.getByRole('button', { name: 'Orçamentos' }).click();
+  await expect(page).toHaveURL(/\/admin\/apps\/app1\/backups\?tab=published$/);
+  await expect(page.getByRole('tab')).toHaveText(['Ambientes', 'Apps publicados']);
+  await expect(page.getByRole('tab', { name: 'Apps publicados' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Histórico de execuções (90 dias)' })).toBeVisible();
+  await expect(page.locator('published-app-backups')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Ambientes' }).click();
+  await expect(page.getByRole('heading', { name: 'Histórico de execuções (90 dias)' })).toHaveCount(0);
+  await expect(page.locator('published-app-backups')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Ambientes' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Apps publicados' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Página de backups do app: sem a aba Apps publicados quando o app não é publicado pelo Averitor ou para quem não é admin', async ({ page }) => {
+  await setup(page, [app()]);
+  await page.route('**/api/v1/apps/app1/published-backups', (r) => r.fulfill({ json: { ...detail(app()), coverage: 'unmanaged', enabled: false } }));
+  await page.goto('/admin/apps/app1/backups');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.route('**/api/v1/apps/app1/published-backups', (r) => r.fulfill({ status: 403, json: { error: { code: 'forbidden' } } }));
+  await page.goto('/admin/apps/app1/backups?tab=published');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.locator('published-app-backups')).toHaveCount(0);
+});
+
+test('Configurações → Backups: configuração própria dos apps publicados, separada da dos ambientes', async ({ page }) => {
+  await setup(page, [app()]);
+  let saved: Record<string, unknown> | undefined;
+  await page.route('**/api/v1/published-backups/config', (r) => {
+    if (r.request().method() === 'PUT') {
+      saved = r.request().postDataJSON() as Record<string, unknown>;
+      return r.fulfill({ json: { ...saved, custom: true } });
+    }
+    return r.fulfill({ json: { retentionDays: 7, hour: 3, storage: 'local', connectionId: '', custom: false } });
+  });
+  await page.goto('/admin/settings?tab=backups');
+  await expect(page.getByRole('heading', { name: 'Backup dos ambientes de edição' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Backup dos apps publicados' })).toBeVisible();
+  await expect(page.getByText(/Ainda sem configuração própria/)).toBeVisible();
+  const block = page.locator('published-backup-settings');
+  await block.getByLabel('Guardar backups').fill('30');
+  await block.getByLabel('Hora do backup diário').fill('22');
+  await block.getByRole('button', { name: 'Aplicar aos apps publicados' }).click();
+  await expect(block.getByText('Salvo')).toBeVisible();
+  expect(saved).toEqual({ retentionDays: 30, hour: 22, storage: 'local', connectionId: '' });
+  await expect(page.getByText(/Ainda sem configuração própria/)).toHaveCount(0);
 });

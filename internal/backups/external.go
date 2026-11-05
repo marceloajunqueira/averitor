@@ -121,9 +121,18 @@ func (s *Service) destinationFor(ctx context.Context, orgID, section string) (*d
 			return nil, err
 		}
 	}
-	own := s.Remotes != nil && st.BackupConnectionID != "" && (st.BackupStorage == settings.StorageExternal || st.BackupStorage == settings.StorageBoth)
+	// onde guardar: cada tipo de backup tem a sua configuração (os apps publicados espelham a dos ambientes até terem a própria)
+	storage, connID := st.BackupStorage, st.BackupConnectionID
+	if section == offsite.SectionApps {
+		pb, err := s.Settings.PublishedBackup(ctx, orgID)
+		if err != nil {
+			return nil, err
+		}
+		storage, connID = pb.Storage, pb.ConnectionID
+	}
+	own := s.Remotes != nil && connID != "" && (storage == settings.StorageExternal || storage == settings.StorageBoth)
 	// sem a integração própria (ou sem integrações), o Padrão vale sozinho
-	padrao := !own || st.BackupStorage == settings.StorageBoth
+	padrao := !own || storage == settings.StorageBoth
 	var stores []offsite.Named
 	var errs []error
 	add := func(key, name string, raw, legacy offsite.Store, err error) {
@@ -159,7 +168,7 @@ func (s *Service) destinationFor(ctx context.Context, orgID, section string) (*d
 		}
 	}
 	if own {
-		d.connID = st.BackupConnectionID
+		d.connID = connID
 		store, err := s.Remotes.Store(ctx, orgID, d.connID)
 		add(d.connID, s.Remotes.Name(ctx, orgID, d.connID), store, nil, err)
 	}

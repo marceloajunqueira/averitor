@@ -1,7 +1,7 @@
 import { withBase } from '../base';
 import { bytesLabel } from '../components/bytes';
 import { t } from '../i18n';
-import type { PublishedAppDetail, PublishedBackupsOverview, RestorePlan, VolumeLimits } from './types';
+import type { PublishedAppDetail, PublishedBackupConfig, PublishedBackupsOverview, RestorePlan, VolumeLimits } from './types';
 
 /** Erro da API: o servidor só manda `code` e `params`; o texto vem do catálogo i18n. */
 export class ApiError extends Error {
@@ -120,6 +120,8 @@ export const publishedBackups = {
     post<void>(`/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}/restore`, { confirm: true }),
   remove: (id: string, name: string) => del<void>(`/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}`),
   downloadUrl: (id: string, name: string) => `/api/v1/apps/${id}/published-backups/${encodeURIComponent(name)}/download`,
+  config: () => get<PublishedBackupConfig>('/api/v1/published-backups/config'),
+  saveConfig: (c: Omit<PublishedBackupConfig, 'custom'>) => put<PublishedBackupConfig>('/api/v1/published-backups/config', c),
   limits: () => get<VolumeLimits>('/api/v1/volume-limits'),
   saveLimits: (defaultBytes: number, contact: string) =>
     put<VolumeLimits>('/api/v1/volume-limits', { defaultBytes, contact }),

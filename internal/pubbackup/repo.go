@@ -312,6 +312,14 @@ func (r *Repo) ListManaged(ctx context.Context, orgID string) ([]ManagedApp, err
 	return out, rows.Err()
 }
 
+// IsManaged diz se o app tem publicação gerenciada pelo Averitor.
+func (r *Repo) IsManaged(ctx context.Context, appID string) (bool, error) {
+	var n int
+	err := r.DB.Read.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM apps WHERE id = ? AND COALESCE(CASE WHEN json_valid(publisher_ref) THEN json_extract(publisher_ref, '$.appUuid') END, '') != ''`, appID).Scan(&n)
+	return n > 0, err
+}
+
 // OrgOf devolve a organização do app (o banco já é o do tenant do contexto); ErrNoApp se o app não existe.
 func (r *Repo) OrgOf(ctx context.Context, appID string) (string, error) {
 	var org string

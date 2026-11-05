@@ -248,7 +248,7 @@ func TestPublishedBackupRoutesAreAdminOnly(t *testing.T) {
 		{"GET", "/api/v1/published-backups"}, {"POST", "/api/v1/published-backups"}, {"GET", e.appPath("/published-backups")}, {"POST", e.appPath("/published-backups")},
 		{"PUT", e.appPath("/published-backups/settings")}, {"POST", e.appPath("/published-backups/20261104T030000Z-auto.avpub/restore")},
 		{"DELETE", e.appPath("/published-backups/20261104T030000Z-auto.avpub")}, {"GET", e.appPath("/published-backups/20261104T030000Z-auto.avpub/download")},
-		{"GET", "/api/v1/volume-limits"}, {"PUT", "/api/v1/volume-limits"}, {"PUT", e.appPath("/volume-limit")},
+		{"GET", "/api/v1/published-backups/config"}, {"PUT", "/api/v1/published-backups/config"}, {"GET", "/api/v1/volume-limits"}, {"PUT", "/api/v1/volume-limits"}, {"PUT", e.appPath("/volume-limit")},
 	}
 	for _, r := range routes {
 		if rr := e.call(r[0], r[1], nil, map[string]any{}); rr.Code != http.StatusUnauthorized {
@@ -552,5 +552,55 @@ func TestPublishedBackupAllStartsEveryEnabledApp(t *testing.T) {
 	l, err := e.svc.List(context.Background(), e.org, e.app.App)
 	if err != nil || len(l.Backups) != 1 {
 		t.Fatalf("o app ligado deveria ter 1 backup: %+v %v", l.Backups, err)
+	}
+}
+
+func TestPublishedBackupConfigMirrorsThenSavesValidatesAndAudits(t *testing.T) {
+	e := newPbEnv(t, false)
+	rr := e.call("GET", "/api/v1/published-backups/config", e.admin, nil)
+	var got settings.PublishedBackup
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if rr.Code != 200 || got.Custom || got.RetentionDays != 7 || got.Hour != 3 || got.Storage != "local" {
+		t.Fatalf("espelho = %d %s", rr.Code, rr.Body.String())
+	}
+	for name, body := range map[string]map[string]any{
+		"hora inválida":    {"retentionDays": 7, "hour": 30, "storage": "local"},
+		"externo sem id":   {"retentionDays": 7, "hour": 3, "storage": "external"},
+		"destino inválido": {"retentionDays": 7, "hour": 3, "storage": "nuvem"},
+	} {
+		if rr := e.call("PUT", "/api/v1/published-backups/config", e.admin, body); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "settings.invalid") {
+			t.Errorf("%s = %d %s", name, rr.Code, rr.Body.String())
+		}
+	}
+	rr = e.call("PUT", "/api/v1/published-backups/config", e.admin, map[string]any{"retentionDays": 30, "hour": 22, "storage": "local"})
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if rr.Code != 200 || !got.Custom || got.RetentionDays != 30 || got.Hour != 22 {
+		t.Fatalf("salvar = %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := e.call("GET", "/api/v1/published-backups/config", e.admin, nil); !strings.Contains(rr.Body.String(), `"hour":22`) {
+		t.Fatalf("persistiu? %s", rr.Body.String())
+	}
+	var n int
+	_ = e.d.Read.QueryRow(`SELECT COUNT(1) FROM audit_log WHERE action = 'published_backup.config'`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("auditoria = %d", n)
+	}
+}
+
+// O app sem publicação gerenciada abre como "unmanaged" (a página de backups do app não mostra a aba) e não pode ligar o backup.
+func TestPublishedBackupAppEndpointReportsUnmanagedApps(t *testing.T) {
+	e := newPbEnv(t, false)
+	if _, err := e.d.Write.Exec(`UPDATE apps SET publisher_ref = '{}' WHERE id = ?`, e.app.App); err != nil {
+		t.Fatal(err)
+	}
+	rr := e.call("GET", e.appPath("/published-backups"), e.admin, nil)
+	var got struct {
+		Coverage string
+		Enabled  bool
+		Backups  []any
+	}
+	_ = json.Unmarshal(rr.Body.Bytes(), &got)
+	if rr.Code != 200 || got.Coverage != "unmanaged" || got.Enabled || got.Backups == nil {
+		t.Fatalf("app não gerenciado = %d %s", rr.Code, rr.Body.String())
 	}
 }

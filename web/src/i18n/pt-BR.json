@@ -1005,7 +1005,7 @@
   "settings.default_memory": "Memória padrão",
   "settings.default_cpus": "CPUs padrão",
   "settings.default_disk": "Disco padrão",
-  "settings.backups": "Backup dos dados dos apps",
+  "settings.backups": "Backup dos ambientes de edição",
   "settings.backup_retention": "Guardar backups",
   "settings.backup_retention_hint": "0 desliga o backup diário. Backups mais antigos que isso são apagados (o mais recente sempre fica).",
   "settings.backup_hour": "Hora do backup diário",
@@ -1762,5 +1762,9 @@
   "operations.tab.workspaces": "Ambientes",
   "operations.tab.published": "Apps publicados",
   "operations.published.unmonitored": "{n} sem monitoramento (fora da soma de memória e processamento).",
-  "backups.tab.averitor": "Averitor"
+  "backups.tab.averitor": "Averitor",
+  "settings.published_backups": "Backup dos apps publicados",
+  "settings.published_backups_hint": "Retenção, hora e destino próprios para os dados e as variáveis dos apps publicados pelo Averitor. Não afetam o backup dos ambientes.",
+  "settings.published_backups_mirror": "Ainda sem configuração própria: vale a mesma dos ambientes. Salve para torná-la independente.",
+  "settings.published_backups_save": "Aplicar aos apps publicados"
 }

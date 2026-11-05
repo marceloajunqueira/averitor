@@ -53,8 +53,8 @@ test('Configurações → Backups: escolher onde guardar com caixas de seleção
   await page.route('**/api/v1/connections', (r) => r.fulfill({ json: [drive] }));
 
   await page.goto('/admin/settings?tab=backups');
-  const server = page.getByRole('checkbox', { name: /Averitor Padrão/ });
-  const external = page.getByRole('checkbox', { name: /Backup externo \(integração\)/ });
+  const server = page.getByRole('checkbox', { name: /Averitor Padrão/ }).first();
+  const external = page.getByRole('checkbox', { name: /Backup externo \(integração\)/ }).first();
   await expect(server).toBeChecked();
   await expect(external).not.toBeChecked();
   // a única caixa marcada não pode ser desmarcada: sempre há um destino
@@ -73,7 +73,7 @@ test('Configurações → Backups: escolher onde guardar com caixas de seleção
 test('sem integração de backup, marcar o backup externo manda cadastrar uma e não deixa salvar', async ({ page }) => {
   await mockApi(page, state(admin));
   await page.goto('/admin/settings?tab=backups');
-  await page.getByRole('checkbox', { name: /Backup externo \(integração\)/ }).check();
+  await page.getByRole('checkbox', { name: /Backup externo \(integração\)/ }).first().check();
   await expect(page.getByText('Nenhuma integração de backup externo cadastrada')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Salvar' })).toBeDisabled();
   await page.getByRole('button', { name: 'Abrir Integrações' }).click();
@@ -122,15 +122,15 @@ test('Configurações tem abas; Backups leva ao destino', async ({ page }) => {
 
   await page.getByRole('tab', { name: 'Ambientes' }).click();
   await expect(page.getByRole('heading', { name: 'Tempos e limites' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Backup dos ambientes de edição' })).toHaveCount(0);
   await expect(page).toHaveURL(/tab=environments/);
 
   // as setas trocam de aba
   await page.getByRole('tab', { name: 'Ambientes' }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('heading', { name: 'Backup dos dados dos apps' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /Averitor Padrão/ })).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Backup dos ambientes de edição' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Averitor Padrão/ }).first()).toBeChecked();
   await page.getByRole('button', { name: 'Ver os backups' }).click();
   await expect(page).toHaveURL(/\/admin\/backups$/);
 });

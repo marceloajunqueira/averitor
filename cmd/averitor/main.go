@@ -619,7 +619,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{tenantOf(ctx)}, nil })
 	})
 
-	publishedBackupsAPI = &api.PublishedBackupsAPI{Svc: pubBackupSvc, Settings: settingsSvc, Areas: areaRepo, Audit: auditRec, Multi: multi}
+	publishedBackupsAPI = &api.PublishedBackupsAPI{Svc: pubBackupSvc, Settings: settingsSvc, Conns: connSvc, Areas: areaRepo, Audit: auditRec, Multi: multi}
 	deps := api.Deps{
 		Log: log, PublicURL: cfg.PublicURL, BasePath: cfg.BasePath, BootstrapMail: cfg.BootstrapAdminEmail,
 		Org: org, Logins: logins, GitTokens: gitTokens, SetupToken: cfg.BootstrapToken, Sessions: sessions, Users: us, Areas: areaRepo, Apps: appRepo, Settings: settingsSvc, Web: webFS,

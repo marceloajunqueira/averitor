@@ -1,8 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, del, errorMessage, get, post } from '../api/client';
-import type { BackupInfo, BackupListing } from '../api/types';
-import { iconButton, pageStyles, statCard } from '../components/ui';
+import type { BackupInfo, BackupListing, PublishedAppDetail } from '../api/types';
+import '../components/PublishedAppBackups';
+import { iconButton, pageStyles, statCard, tabStyles } from '../components/ui';
 import { bytesLabel } from '../components/bytes';
 import { t } from '../i18n';
 import { cameFrom, navigate, registerRoute } from '../router';
@@ -16,6 +17,7 @@ const when = (iso: string) => new Date(iso).toLocaleString();
 export class AppBackupsPage extends LitElement {
   static override styles = [
     pageStyles,
+    tabStyles,
     css`
       table {
         width: 100%;
@@ -44,11 +46,15 @@ export class AppBackupsPage extends LitElement {
   @state() private data: BackupListing | null = null;
   @state() private error = '';
   @state() private info = '';
+  @state() private tab: 'workspaces' | 'published' = new URLSearchParams(location.search).get('tab') === 'published' ? 'published' : 'workspaces';
+  /** A aba dos apps publicados só existe para o admin e para app com publicação gerenciada pelo Averitor. */
+  @state() private hasPublished = false;
   private timer: number | undefined;
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    void this.probePublished();
     this.timer = window.setInterval(() => {
       if (this.data?.busy) void this.load();
     }, POLL_MS);
@@ -58,6 +64,25 @@ export class AppBackupsPage extends LitElement {
     window.clearInterval(this.timer);
     super.disconnectedCallback();
   }
+
+  private async probePublished(): Promise<void> {
+    try {
+      const p = await get<PublishedAppDetail>(`/api/v1/apps/${this.params.id}/published-backups`);
+      this.hasPublished = p.coverage !== 'unmanaged';
+    } catch {
+      this.hasPublished = false; // 403 (admin de área) ou 404: sem a aba
+    }
+  }
+
+  private readonly tabKey = (e: KeyboardEvent): void => {
+    const tabs = ['workspaces', 'published'] as const;
+    const i = tabs.indexOf(this.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    this.tab = tabs[(next + tabs.length) % tabs.length]!;
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus());
+  };
 
   private get base(): string {
     return `/api/v1/apps/${this.params.id}/backups`;
@@ -129,6 +154,7 @@ export class AppBackupsPage extends LitElement {
           : html`<p class="muted">${t('app.loading')}</p>`
       }`;
     }
+    const tab = this.hasPublished ? this.tab : 'workspaces';
     const busy = d.busy !== '';
     const external = d.storage !== 'local';
     const showLocal = d.storage !== 'external' || d.localBytes > 0;
@@ -137,6 +163,27 @@ export class AppBackupsPage extends LitElement {
         <md-text-button @click=${() => navigate(this.back.path)}>${this.back.label}</md-text-button>
       </div>
       <h1>${t('backups.title', { name: d.appName })}</h1>
+      ${this.hasPublished
+        ? html`<div class="tabs" role="tablist" aria-label=${t('backups.title', { name: d.appName })} @keydown=${this.tabKey}>
+            ${(['workspaces', 'published'] as const).map(
+              (k) =>
+                html`<button
+                  role="tab"
+                  id=${`tab-${k}`}
+                  aria-selected=${tab === k ? 'true' : 'false'}
+                  aria-controls="panel"
+                  tabindex=${tab === k ? '0' : '-1'}
+                  @click=${() => (this.tab = k)}
+                >
+                  ${t(`backups.tab.${k}`)}
+                </button>`,
+            )}
+          </div>`
+        : nothing}
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${tab}`}>
+      ${tab === 'published'
+        ? html`<published-app-backups app-id=${this.params.id ?? ''} app-name=${d.appName}></published-app-backups>`
+        : html`
       <p class="hint">${t('backups.hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${d.externalError ? html`<p class="warning" role="alert">${t('backups.external_error', { name: d.externalName || t('backups.external_default') })}</p>` : nothing}
@@ -196,6 +243,8 @@ export class AppBackupsPage extends LitElement {
               </tbody>
             </table>`
       }
+      `}
+      </div>
     `;
   }
 }

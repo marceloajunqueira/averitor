@@ -687,3 +687,12 @@ export interface VolumeLimits {
   /** Falso no multi-tenant: o tenant só vê o limite; quem altera é a central. */
   editable: boolean;
 }
+
+/** Retenção, hora e destino do backup dos apps publicados; `custom` falso = ainda espelha a configuração dos ambientes. */
+export interface PublishedBackupConfig {
+  retentionDays: number;
+  hour: number;
+  storage: BackupStorage;
+  connectionId: string;
+  custom: boolean;
+}

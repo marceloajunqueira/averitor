@@ -96,6 +96,10 @@ func (a *ConnectionsAPI) remove(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.Conflict(apierr.CodeConnectionBackupInUse, nil))
 			return
 		}
+		if pb, err := a.Settings.PublishedBackup(r.Context(), orgOf(r)); err == nil && pb.ConnectionID == id && pb.Storage != settings.StorageLocal {
+			apierr.Write(w, apierr.Conflict(apierr.CodeConnectionBackupInUse, nil))
+			return
+		}
 	}
 	if err := a.Conns.Delete(r.Context(), orgOf(r), id); err != nil {
 		writeErr(w, err)

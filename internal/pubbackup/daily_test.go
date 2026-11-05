@@ -246,3 +246,65 @@ func TestRunDailyKeepsTheCoverageUpToDateEvenBeforeTheBackupHour(t *testing.T) {
 		t.Fatal("antes da hora nada é copiado")
 	}
 }
+
+// Os apps publicados têm hora, retenção e destino próprios: a dos ambientes não os afeta depois que a própria é gravada.
+func TestRunDailyUsesThePublishedBackupSettings(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	// ambientes às 3h; apps publicados só às 10h
+	if _, err := e.set.SavePublishedBackup(ctx, e.org, settings.PublishedBackup{RetentionDays: 7, Hour: 10, Storage: settings.StorageLocal}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Date(2026, 11, 4, 5, 0, 0, 0, time.UTC)
+	if err := e.svc.RunDaily(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.localNames()) != 0 {
+		t.Fatalf("antes das 10h não há backup: %v", e.localNames())
+	}
+	e.now = time.Date(2026, 11, 4, 10, 0, 0, 0, time.UTC)
+	if err := e.svc.RunDaily(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.localNames()) != 1 {
+		t.Fatalf("às 10h: %v", e.localNames())
+	}
+	// retenção 0 nos apps publicados desliga o automático, mesmo com os ambientes ligados
+	if _, err := e.set.SavePublishedBackup(ctx, e.org, settings.PublishedBackup{RetentionDays: 0, Hour: 10, Storage: settings.StorageLocal}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Date(2026, 11, 5, 11, 0, 0, 0, time.UTC)
+	if err := e.svc.RunDaily(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.localNames()) != 1 {
+		t.Fatalf("retenção 0 desliga: %v", e.localNames())
+	}
+}
+
+// O destino dos apps publicados é o da configuração deles, não o dos ambientes.
+func TestPublishedDestinationFollowsItsOwnSettings(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.useExternal(settings.StorageBoth) // só os ambientes usam o externo
+	if _, err := e.set.SavePublishedBackup(ctx, e.org, settings.PublishedBackup{RetentionDays: 7, Hour: 3, Storage: settings.StorageLocal}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Date(2026, 11, 4, 3, 0, 0, 0, time.UTC)
+	if err := e.svc.RunDaily(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.remote.files) != 0 {
+		t.Fatalf("apps publicados em 'local' não vão ao externo: %v", e.remote.files)
+	}
+	if _, err := e.set.SavePublishedBackup(ctx, e.org, settings.PublishedBackup{RetentionDays: 7, Hour: 3, Storage: settings.StorageBoth, ConnectionID: "conn1"}); err != nil {
+		t.Fatal(err)
+	}
+	e.now = time.Date(2026, 11, 5, 3, 0, 0, 0, time.UTC)
+	if err := e.svc.RunDaily(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.remote.files) == 0 {
+		t.Fatal("com a própria em 'both' o backup deve ir ao externo")
+	}
+}
