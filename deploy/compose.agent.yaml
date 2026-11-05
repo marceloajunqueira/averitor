@@ -2,8 +2,8 @@
 # reverso) para ele receber ambientes de edição de uma central do Averitor. Passo a passo em deploy/README.md ("Hosts de ambientes").
 #
 # O agente é o mesmo binário do Averitor (`averitor agent`); não abre banco, não tem login e só atende a central, por HTTPS,
-# com o token do host. No Coolify, aponte um domínio (por exemplo https://host1.exemplo.com.br) para a porta 8091 do serviço
-# "agent"; a central chama esse endereço. Nada é publicado em portas do servidor (use "expose", nunca "ports").
+# com o token do host. No Coolify, aponte um domínio (por exemplo https://host1.exemplo.com.br) para a porta 8080 do serviço
+# "agent" (o Traefik a descobre sozinho, como na central); a central chama esse endereço. Nada é publicado em portas do servidor (use "expose", nunca "ports").
 #
 # Variáveis (a central mostra os valores ao cadastrar o host):
 #   AGENT_TOKEN  obrigatória, o token do host (32+ caracteres).
@@ -30,8 +30,10 @@ services:
     command: ["agent"]
     restart: unless-stopped
     depends_on: [docker-proxy]
+    # 8080 (e não 8091): a imagem já traz EXPOSE 8080 e, sem rótulo de porta, o Traefik usa a menor porta exposta; com duas
+    # portas ele escolheria a 8080 e o domínio daria 502. Ficando só a 8080, o roteamento é automático.
     expose:
-      - "8091"
+      - "8080"
     volumes:
       - averitor_data:/data
     environment:
@@ -43,7 +45,7 @@ services:
       DOCKER_HOST: tcp://docker-proxy:2375
       WORKSPACE_IMAGE: ${WORKSPACE_IMAGE:-ghcr.io/marceloajunqueira/averitor-workspace:latest}
       WORKSPACE_UID: ${WORKSPACE_UID:-1000}
-      AGENT_LISTEN: ":8091"
+      AGENT_LISTEN: ":8080"
       AI_FORWARD_ADDR: ":8090"
     # O proxy reverso do host (Traefik do Coolify) alcança o agente pela rede "coolify"; a etiqueta fixa a rede certa.
     networks: [default, coolify]
@@ -51,9 +53,9 @@ services:
       - traefik.docker.network=coolify
     # A imagem traz um HEALTHCHECK da central (porta 8080, /healthz) que o agente nunca atende: o contêiner ficava "unhealthy" e o
     # Traefik do Coolify deixa de rotear para contêineres assim. O agente exige token em todas as rotas, então basta ele responder
-    # HTTP (qualquer status) na 8091.
+    # HTTP (qualquer status) na 8080.
     healthcheck:
-      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8091/ 2>&1 | grep -q 'HTTP/'"]
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8080/ 2>&1 | grep -q 'HTTP/'"]
       interval: 30s
       timeout: 3s
       retries: 3

@@ -143,7 +143,7 @@ Retenção, listagem, restauração e exclusão funcionam como no Google Drive. 
 
 ## Falhas comuns
 
-- **Host "indisponível" logo após cadastrar**: confira o domínio do agente (HTTPS válido, porta 8091), o `AGENT_TOKEN` igual ao
+- **Host "indisponível" logo após cadastrar**: confira o domínio do agente (HTTPS válido, sem porta no endereço; o agente escuta na 8080), o `AGENT_TOKEN` igual ao
   mostrado e o proxy do host repassando WebSocket. **Testar conexão** mostra qual verificação falhou.
 - **Host recusa novos ambientes ("versão incompatível")**: atualize a imagem do agente para a versão da central.
 - **Ambiente remoto sem IA**: `AI_UPSTREAM` do agente deve ser o `AI_PROXY_PUBLIC_URL` da central (domínio no Coolify, porta 8090).
