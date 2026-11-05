@@ -1761,5 +1761,6 @@
   "pubbackup.create_all_started": "Backup iniciado em {started} apps; {skipped} ficaram de fora por estarem ocupados, desligados ou sem cobertura.",
   "operations.tab.workspaces": "Ambientes",
   "operations.tab.published": "Apps publicados",
-  "operations.published.unmonitored": "{n} sem monitoramento (fora da soma de memória e processamento)."
+  "operations.published.unmonitored": "{n} sem monitoramento (fora da soma de memória e processamento).",
+  "backups.tab.averitor": "Averitor"
 }

@@ -234,3 +234,21 @@ test('Apps publicados: backups nulos vindos da API não quebram a tela', async (
   await expect(page.getByText('Ainda não há backups deste app.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('Backups (standalone): a aba Averitor separa o backup do Averitor dos ambientes e dos apps publicados', async ({ page }) => {
+  await setup(page, [app()]);
+  await page.route('**/api/v1/instance-backups', (r) =>
+    r.fulfill({ json: { backups: [], busy: false, storage: 'local', externalName: '', externalError: false, localBytes: 0, externalBytes: 0, retentionDays: 7, hour: 3, lastError: '', lastErrorAt: '' } }),
+  );
+  await page.goto('/admin/backups');
+  await expect(page.getByRole('tab')).toHaveText(['Ambientes', 'Apps publicados', 'Averitor']);
+  await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Ambientes' }).focus();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('tab', { name: 'Averitor', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toHaveCount(0);
+  await expect(page.locator('published-backups-panel')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Ambientes' }).click();
+  await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toHaveCount(0);
+});

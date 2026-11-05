@@ -47,7 +47,7 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 Em **Governança → Backups**, na aba **Apps publicados** cuida dos dados dos apps que o Averitor publica no Coolify. "Dados do app" são os arquivos que o app guarda fora do código (banco SQLite, uploads...).
 
 - **Situação de cada app:** **Protegido** (dados e variáveis com backup bom recente), **Só variáveis** (os dados não podem ser lidos; o motivo aparece), **Sem cobertura** (backup desligado ou destino sem suporte), **Aguardando o primeiro backup**, **Backup desatualizado** (último bom há mais de 48 h) e **Publicado fora do Averitor** (não há o que guardar). Embaixo de cada situação o texto diz o que fazer.
-- A página **Backups** tem duas abas: **Ambientes** e **Apps publicados**.
+- A página **Backups** tem as abas **Ambientes**, **Apps publicados** e, no standalone, **Averitor** (o backup da configuração do próprio Averitor; no multi-tenant ele fica no menu **Backup** da central).
 - No topo da aba: o destino, os cartões (apps, **quantidade de backups** e **espaço ocupado** no Averitor Padrão e no backup externo) e **Fazer backup de tudo agora**, que inicia o backup de todos os apps publicados com o backup ligado (em segundo plano, sem parar os apps).
 - **Fazer backup agora** e a chave de cada app (liga/desliga o automático; vem ligado). O app **não é parado**; o backup roda em segundo plano e a linha mostra a etapa.
 - **Backups e histórico** abre os backups do app (restaurar, baixar, excluir), o histórico dos últimos 90 dias e o limite de tamanho.

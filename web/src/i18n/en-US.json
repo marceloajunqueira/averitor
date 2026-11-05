@@ -1761,5 +1761,6 @@
   "pubbackup.create_all_started": "Backup started for {started} apps; {skipped} were left out because they are busy, turned off or not covered.",
   "operations.tab.workspaces": "Environments",
   "operations.tab.published": "Published apps",
-  "operations.published.unmonitored": "{n} not monitored (left out of the memory and processing totals)."
+  "operations.published.unmonitored": "{n} not monitored (left out of the memory and processing totals).",
+  "backups.tab.averitor": "Averitor"
 }

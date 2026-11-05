@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { errorMessage, get, post } from '../api/client';
+import { ApiError, errorMessage, get, post } from '../api/client';
 import type { Area, BackupAllResult, BackupAppSummary, BackupOverview } from '../api/types';
 import { bytesLabel } from '../components/bytes';
 import '../components/InstanceBackupPanel';
@@ -10,8 +10,7 @@ import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
 const POLL_MS = 5000;
-const TABS = ['workspaces', 'published'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = 'workspaces' | 'published' | 'averitor';
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '—');
 
@@ -54,6 +53,8 @@ export class BackupsPage extends LitElement {
   @state() private info = '';
   @state() private starting = false;
   @state() private tab: Tab = 'workspaces';
+  /** O backup do Averitor só existe no standalone (a rota some no multi-tenant, onde a central cuida dele). */
+  @state() private hasInstance = false;
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -74,9 +75,23 @@ export class BackupsPage extends LitElement {
       const areas = await get<Area[]>('/api/v1/areas');
       this.areas = new Map(areas.map((a) => [a.id, a.name]));
       await this.loadOverview();
+      await this.probeInstance();
     } catch (e) {
       this.error = errorMessage(e);
     }
+  }
+
+  private async probeInstance(): Promise<void> {
+    try {
+      await get('/api/v1/instance-backups');
+      this.hasInstance = true;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) this.hasInstance = false;
+    }
+  }
+
+  private get tabs(): Tab[] {
+    return this.hasInstance ? ['workspaces', 'published', 'averitor'] : ['workspaces', 'published'];
   }
 
   private async loadOverview(): Promise<void> {
@@ -111,11 +126,12 @@ export class BackupsPage extends LitElement {
 
   /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
   private readonly tabKey = (e: KeyboardEvent): void => {
-    const i = TABS.indexOf(this.tab);
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const tabs = this.tabs;
+    const i = tabs.indexOf(this.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    this.tab = TABS[(next + TABS.length) % TABS.length]!;
+    this.tab = tabs[(next + tabs.length) % tabs.length]!;
     void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus());
   };
 
@@ -182,7 +198,7 @@ export class BackupsPage extends LitElement {
       <p class="hint">${t('backups.central_hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       <div class="tabs" role="tablist" aria-label=${t('backups.central_title')} @keydown=${this.tabKey}>
-        ${TABS.map(
+        ${this.tabs.map(
           (k) =>
             html`<button
               role="tab"
@@ -199,7 +215,9 @@ export class BackupsPage extends LitElement {
       <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>
         ${this.tab === 'published'
           ? html`<published-backups-panel></published-backups-panel>`
-          : html`
+          : this.tab === 'averitor'
+            ? html`<instance-backup-panel></instance-backup-panel>`
+            : html`
       ${this.renderDestination(d)}
       ${d.externalError ? html`<p class="warning" role="alert">${t('backups.external_error', { name: d.externalName || t('backups.external_default') })}</p>` : nothing}
       <div class="stats">
@@ -255,7 +273,6 @@ export class BackupsPage extends LitElement {
       }
 `}
       </div>
-      <instance-backup-panel></instance-backup-panel>
     `;
   }
 }

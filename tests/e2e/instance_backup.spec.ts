@@ -21,6 +21,7 @@ test('Backups (standalone): o backup do Averitor aparece e "fazer agora" chama o
     return r.fulfill({ json: listing() });
   });
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Averitor', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toBeVisible();
   await expect(page.getByText('Automático')).toBeVisible();
   page.once('dialog', (d) => void d.accept());
@@ -35,6 +36,8 @@ test('Backups (multi-tenant): sem a rota do portal, o cartão do Averitor não a
   await page.goto('/admin/backups');
   await expect(page.getByRole('heading', { name: 'Backups dos apps' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Backup do Averitor' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Averitor', exact: true })).toHaveCount(0); // multi-tenant: só as duas abas
+  await expect(page.getByRole('tab')).toHaveCount(2);
 });
 
 test('Central: menu Backup salva a configuração própria e faz o backup agora', async ({ page }) => {
