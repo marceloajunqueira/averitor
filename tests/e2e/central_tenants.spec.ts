@@ -73,6 +73,26 @@ test.describe("Tenants na central", () => {
     }
   });
 
+  test("reenviar o convite mostra o novo link junto do botão, mesmo com a página rolada", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 500 });
+    const c = new FakeCentral();
+    c.authed = true;
+    c.tenants = [{ id: "t1", slug: "acme", name: "Acme", state: "active", host: "acme.exemplo.com", company: {}, appsStopped: false, createdAt: "2026-01-01T00:00:00Z" } as never];
+    await c.install(page);
+    await page.goto("/#/tenants/t1");
+    await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Enviar convite" }).scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Enviar convite" }).click();
+    await page.getByLabel("E-mail do admin").fill("dono@acme.com");
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+
+    const link = page.getByText("https://acme.exemplo.com/auth/invite?token=novo1");
+    await expect(link).toBeVisible();
+    await expect(link).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Copiar link" })).toBeVisible();
+  });
+
   test("a lista filtra por estado e por nome", async ({ page }) => {
     const c = new FakeCentral();
     c.authed = true;

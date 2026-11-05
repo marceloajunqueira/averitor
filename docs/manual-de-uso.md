@@ -162,4 +162,6 @@ as filas e o consumo de memória, CPU e disco de cada app (com barras) no painel
 Aguarde: ao voltar, o ambiente volta sozinho. Se aparecer "perdido", o admin precisa recriá-lo (o que não foi enviado ao
 Git é perdido).
 
+**Perdi o link de convite do tenant.** O link aparece uma única vez e não dá para recuperá-lo. Na central, em **Tenants →** o tenant → **Convites de primeiro acesso**, informe o e-mail do admin e clique em **Enviar convite**: o novo link aparece logo abaixo do botão (com **Copiar link**) e o anterior deixa de valer.
+
 **Perdi o acesso ao login.** Use o `BOOTSTRAP_TOKEN` (veja "Primeiro acesso").

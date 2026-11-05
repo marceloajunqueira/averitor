@@ -39,6 +39,21 @@ export class CentralTenantPage extends LitElement {
         overflow-wrap: anywhere;
         font-size: 0.8rem;
       }
+      .link-box {
+        display: grid;
+        gap: 8px;
+        padding: 12px 16px;
+        margin-bottom: 12px;
+        border-radius: 12px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+      .link-box code {
+        user-select: all;
+      }
+      .link-box md-outlined-button {
+        justify-self: start;
+      }
     `,
   ];
 
@@ -56,15 +71,12 @@ export class CentralTenantPage extends LitElement {
   @state() private quotaMsg = '';
   @state() private quotaErr = '';
   @state() private link = '';
+  @state() private copied = false;
   @state() private linkKey = 'central.tenant.invite_link';
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
-  }
-
-  protected override updated(changed: Map<string, unknown>): void {
-    if (changed.has('tenantId') && changed.get('tenantId') !== undefined) void this.load();
   }
 
   private async load(): Promise<void> {
@@ -75,6 +87,21 @@ export class CentralTenantPage extends LitElement {
     } catch (e) {
       this.error = errorMessage(e);
     }
+  }
+
+  private async copyLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.link);
+      this.copied = true;
+    } catch {
+      this.copied = false; // sem permissão para a área de transferência: o link continua selecionável na tela
+    }
+  }
+
+  /** O link nasce junto do botão que o gerou (o cartão fica perto, não no topo da página): leva-o à vista. */
+  protected override updated(changed: Map<string, unknown>): void {
+    if (changed.has('tenantId') && changed.get('tenantId') !== undefined) void this.load();
+    if (changed.has('link') && this.link) this.renderRoot.querySelector('#invite-link')?.scrollIntoView({ block: 'center' });
   }
 
   private close = (): void => {
@@ -88,6 +115,7 @@ export class CentralTenantPage extends LitElement {
     this.busy = true;
     this.notice = '';
     this.link = '';
+    this.copied = false;
     this.linkKey = 'central.tenant.invite_link';
     try {
       await fn();
@@ -267,9 +295,6 @@ export class CentralTenantPage extends LitElement {
       <h1>${tn.name}</h1>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
-      ${this.link
-        ? html`<div class="card" role="status"><strong>${t(this.linkKey)}</strong><code>${this.link}</code></div>`
-        : nothing}
       <div class="card">
         <header>
           <h2 class="grow">${t('central.tenant.data')}</h2>
@@ -339,6 +364,13 @@ export class CentralTenantPage extends LitElement {
             ? html`<md-outlined-button @click=${() => (this.action = 'invite')}>${t('central.tenant.invite')}</md-outlined-button>`
             : nothing}
         </header>
+        ${this.link
+          ? html`<div class="link-box" id="invite-link" role="status">
+              <strong>${t(this.linkKey)}</strong>
+              <code>${this.link}</code>
+              <md-outlined-button @click=${() => void this.copyLink()}>${t(this.copied ? 'central.tenant.link_copied' : 'central.tenant.link_copy')}</md-outlined-button>
+            </div>`
+          : nothing}
         ${d.invites.length === 0
           ? html`<p class="muted">${t('central.tenant.none')}</p>`
           : html`<div class="wrap"><table>

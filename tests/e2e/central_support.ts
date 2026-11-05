@@ -67,6 +67,7 @@ export class FakeCentral {
   overcommit: Record<string, any> | null = null;
   /** Último corpo recebido na criação de tenant. */
   lastCreate: Record<string, any> = {};
+  inviteSeq = 0;
   /** Motivo da recusa da prévia de movimentação ("" = aceita). */
   previewReason = "";
   misplaced: Record<string, { appId: string; appName: string; hostId: string }[]> = {};
@@ -182,6 +183,13 @@ export class FakeCentral {
       switch (m[2] ?? "") {
         case "":
           return json({ tenant: t, admins: ["dono@acme.com"], invites: [], hosts: [{ host: t.host, kind: "primary", expiresAt: "" }], move: t.move, moveHistory: t.move ? [t.move] : [], misplaced: this.misplaced[t.id] ?? [], limits: t.limits ?? {}, usage: quotaView(t) });
+        case "invites":
+          if (method === "POST") {
+            this.inviteSeq += 1;
+            this.record("tenant.invite");
+            return json({ id: `inv${this.inviteSeq}`, email: body().email, link: `https://${t.host}/auth/invite?token=novo${this.inviteSeq}`, expiresAt: "2026-12-31T00:00:00Z" }, 201);
+          }
+          return err(404, "not_found");
         case "limits":
           if (method === "PUT") {
             const limits = body().limits ?? {};

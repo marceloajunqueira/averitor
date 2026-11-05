@@ -1128,6 +1128,8 @@
   "central.tenant.invites": "First-access invites",
   "central.tenant.invite": "Send invite",
   "central.tenant.invite_email": "Admin e-mail",
+  "central.tenant.link_copy": "Copy link",
+  "central.tenant.link_copied": "Copied",
   "central.tenant.invite_link": "Invite link (shown only now):",
   "central.tenant.hosts": "Addresses",
   "central.tenant.none": "Nothing here.",

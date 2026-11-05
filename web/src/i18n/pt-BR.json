@@ -1128,6 +1128,8 @@
   "central.tenant.invites": "Convites de primeiro acesso",
   "central.tenant.invite": "Enviar convite",
   "central.tenant.invite_email": "E-mail do admin",
+  "central.tenant.link_copy": "Copiar link",
+  "central.tenant.link_copied": "Copiado",
   "central.tenant.invite_link": "Link do convite (aparece só agora):",
   "central.tenant.hosts": "Endereços",
   "central.tenant.none": "Nada por aqui.",
