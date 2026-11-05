@@ -446,7 +446,7 @@ func (s *Service) listLocal(appID string) ([]Info, error) {
 
 func mergeInfos(local []Info, ext []offsite.Object) []Info {
 	byName := map[string]*Info{}
-	var out []Info
+	out := []Info{} // nunca nulo: a API devolve [] e a tela não precisa tratar null
 	for _, l := range local {
 		l := l
 		out = append(out, l)

@@ -111,3 +111,18 @@ func appRow(t *testing.T, ov *Overview, name string) OverviewApp {
 	t.Fatalf("app %s não está na lista: %+v", name, ov.Apps)
 	return OverviewApp{}
 }
+
+// A API serializa Backups como [] (nunca null) para app sem backup, para a tela poder somar sem tratar nulo.
+func TestOverviewBackupsAreNeverNil(t *testing.T) {
+	e := newEnv(t)
+	dbtest.SeedApp(t, e.d, e.org, "publicado-por-fora")
+	ov, err := e.svc.Overview(context.Background(), e.org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range ov.Apps {
+		if a.Backups == nil {
+			t.Fatalf("%s: Backups nulo", a.AppName)
+		}
+	}
+}

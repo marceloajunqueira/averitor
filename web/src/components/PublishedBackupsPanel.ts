@@ -240,7 +240,8 @@ export class PublishedBackupsPanel extends LitElement {
   }
 
   private renderBackups(a: PublishedApp, d: PublishedAppDetail) {
-    if (d.backups.length === 0) return html`<p class="muted">${t('pubbackup.none')}</p>`;
+    const list = d.backups ?? [];
+    if (list.length === 0) return html`<p class="muted">${t('pubbackup.none')}</p>`;
     return html`<div class="scroll wrap">
       <table>
         <thead>
@@ -253,7 +254,7 @@ export class PublishedBackupsPanel extends LitElement {
           </tr>
         </thead>
         <tbody>
-          ${d.backups.map(
+          ${list.map(
             (b) => html`<tr>
               <td>${when(b.at)}</td>
               <td>${t(`pubbackup.kind.${b.kind}`)}</td>
@@ -373,7 +374,7 @@ export class PublishedBackupsPanel extends LitElement {
 
   /** Destino, botão de backup de tudo e os totais (quantos backups e quanto espaço ocupam). */
   private renderSummary(d: NonNullable<PublishedBackupsPanel['data']>) {
-    const all = d.apps.flatMap((a) => a.backups);
+    const all = d.apps.flatMap((a) => a.backups ?? []);
     const sum = (f: (b: PublishedBackup) => boolean) => all.filter(f).reduce((n, b) => n + b.bytes, 0);
     const localBytes = sum((b) => b.local);
     const externalBytes = sum((b) => b.external);

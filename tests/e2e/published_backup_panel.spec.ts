@@ -221,3 +221,16 @@ test('Apps publicados: cards de quantidade e espaço e o backup de tudo', async 
   await expect(page.getByText('Backup iniciado em 2 apps')).toBeVisible();
   expect(all).toBe(1);
 });
+
+test('Apps publicados: backups nulos vindos da API não quebram a tela', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await setup(page, [app({ backups: null as unknown as [] }), app({ appId: 'app2', appName: 'Outro', backups: null as unknown as [], coverage: 'unmanaged' })]);
+  await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
+  await expect(page.getByRole('row', { name: /Orçamentos/ })).toBeVisible();
+  await page.route('**/api/v1/apps/*/published-backups', (r) => r.fulfill({ json: { ...detail(app()), backups: null } }));
+  await page.getByRole('button', { name: 'Backups e histórico' }).click();
+  await expect(page.getByText('Ainda não há backups deste app.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
