@@ -30,7 +30,7 @@ test('Operação: apps publicados com estado, consumo e armazenamento ao lado do
   await open(page, [pub()]);
   await openPublished(page);
   const card = page.locator('published-ops-section .card').first();
-  await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
+  await expect(page.locator('published-ops-section').getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
   await expect(card.getByText('Orçamentos')).toBeVisible();
   await expect(card.getByText('Ligado')).toBeVisible();
   await expect(card.getByText('256 MB')).toBeVisible();
@@ -93,4 +93,26 @@ test('Operação: abas separam os ambientes dos apps publicados e funcionam pelo
   await expect(page.locator('published-ops-section .card')).toHaveCount(1);
   await envTab.click();
   await expect(page.locator('published-ops-section')).toHaveCount(0);
+});
+
+test('Operação: o card "Apps publicados" soma memória, CPU e armazenamento só dos apps monitorados', async ({ page }) => {
+  await open(page, [
+    pub({ appId: 'p1', appName: 'A', memBytes: 256 << 20, cpuMillis: 400, storageBytes: GB }),
+    pub({ appId: 'p2', appName: 'B', memBytes: 512 << 20, cpuMillis: 400, storageBytes: 2 * GB }),
+    pub({ appId: 'p3', appName: 'C', state: 'stopped', memBytes: 0, cpuMillis: 0, storageBytes: GB }),
+    pub({ appId: 'p4', appName: 'D', monitoring: 'unavailable', monitoringReason: 'not_found_here', memBytes: 0, cpuMillis: 0, storageBytes: null }),
+  ]);
+  const card = page.locator('section.panel', { has: page.getByRole('heading', { name: 'Apps publicados' }) });
+  await expect(card).toBeVisible();
+  await expect(card.getByText('2/4')).toBeVisible(); // ligados de todos
+  await expect(card.getByText('768 MB')).toBeVisible(); // 256 + 512
+  await expect(card.getByText('4 GB')).toBeVisible(); // 1 + 2 + 1
+  await expect(card.getByText('1 sem monitoramento')).toBeVisible();
+  // continua visível na aba de ambientes e sem apps publicados o card não existe
+  await expect(page.getByRole('tab', { name: 'Ambientes' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Operação: sem apps publicados não há card "Apps publicados"', async ({ page }) => {
+  await open(page, []);
+  await expect(page.locator('section.panel', { has: page.getByRole('heading', { name: 'Apps publicados' }) })).toHaveCount(0);
 });

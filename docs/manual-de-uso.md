@@ -60,7 +60,7 @@ Em **Governança → Backups**, na aba **Apps publicados** cuida dos dados dos a
 
 ## Apps publicados na Operação (admin)
 
-Na tela **Operação**, a aba **Apps publicados** (ao lado de **Ambientes**; as abas só aparecem quando há apps publicados pelo Averitor) mostra, para cada app publicado pelo Averitor no mesmo servidor, o estado, a memória, o processamento (milésimos de núcleo) e o armazenamento dos dados ao lado do limite, com destaque a partir de 80% e acima de 100% (o texto também diz). O armazenamento mostra a hora da última medição (refeita a cada hora). **Ver histórico** traz os últimos 7 dias. App fora deste servidor aparece como **Sem monitoramento**, com o motivo.
+Na tela **Operação**, o card **Apps publicados** (junto aos de servidor, ambientes e fila) soma ligados, memória, processamento e armazenamento dos apps publicados, e a aba **Apps publicados** (ao lado de **Ambientes**; as abas só aparecem quando há apps publicados pelo Averitor) mostra, para cada app publicado pelo Averitor no mesmo servidor, o estado, a memória, o processamento (milésimos de núcleo) e o armazenamento dos dados ao lado do limite, com destaque a partir de 80% e acima de 100% (o texto também diz). O armazenamento mostra a hora da última medição (refeita a cada hora). **Ver histórico** traz os últimos 7 dias. App fora deste servidor aparece como **Sem monitoramento**, com o motivo.
 
 ## Backup do próprio Averitor (admin)
 

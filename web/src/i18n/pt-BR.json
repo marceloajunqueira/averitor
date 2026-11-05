@@ -1760,5 +1760,6 @@
   "pubbackup.create_all_confirm": "Fazer o backup de todos os apps publicados agora? Eles são feitos em segundo plano, sem parar os apps, e seguem o destino escolhido em Configurações.",
   "pubbackup.create_all_started": "Backup iniciado em {started} apps; {skipped} ficaram de fora por estarem ocupados, desligados ou sem cobertura.",
   "operations.tab.workspaces": "Ambientes",
-  "operations.tab.published": "Apps publicados"
+  "operations.tab.published": "Apps publicados",
+  "operations.published.unmonitored": "{n} sem monitoramento (fora da soma de memória e processamento)."
 }

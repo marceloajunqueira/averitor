@@ -291,7 +291,14 @@ export class OperationsPage extends LitElement {
     const wsCpu = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.cpuMillis : 0), 0);
     const wsDisk = o.workspaces.reduce((n, w) => n + w.diskBytes, 0);
     // as abas só existem com apps publicados; sem eles a tela é a de sempre
-    const hasPub = (o.publishedApps?.length ?? 0) > 0;
+    const pubApps = o.publishedApps ?? [];
+    const hasPub = pubApps.length > 0;
+    // só valem os apps ligados e monitorados (sem valor antigo); o armazenamento soma as últimas medições
+    const live = pubApps.filter((a) => a.monitoring === 'ok' && a.state === 'running');
+    const pubMem = live.reduce((n, a) => n + a.memBytes, 0);
+    const pubCpu = live.reduce((n, a) => n + a.cpuMillis, 0);
+    const pubStorage = pubApps.reduce((n, a) => n + (a.storageBytes ?? 0), 0);
+    const pubUnmonitored = pubApps.filter((a) => a.monitoring !== 'ok').length;
     const tab: Tab = hasPub ? this.tab : 'workspaces';
     const srv = o.server;
     const cores = srv && srv.hostCpus > 0 ? srv.hostCpus : 1;
@@ -331,6 +338,16 @@ export class OperationsPage extends LitElement {
           ${this.row('speed', t('operations.ws.cpu'), pct(wsCpu / (cores * 10)))}
           ${this.row('disk', t('operations.ws.disk'), size(wsDisk))}
         </section>
+        ${hasPub
+          ? html`<section class="panel" aria-label=${t('operations.published.title')}>
+              <h2>${t('operations.published.title')}</h2>
+              ${this.row('play', t('operations.stat.running'), `${live.length}/${pubApps.length}`)}
+              ${this.row('memory', t('operations.ws.mem'), size(pubMem))}
+              ${this.row('speed', t('operations.ws.cpu'), pct(pubCpu / (cores * 10)))}
+              ${this.row('disk', t('operations.published.storage'), size(pubStorage))}
+              ${pubUnmonitored > 0 ? html`<div class="note">${t('operations.published.unmonitored', { n: pubUnmonitored })}</div>` : nothing}
+            </section>`
+          : nothing}
         <section class="panel" role="group" aria-label=${t('operations.queue.title')}>
           <h2>${t('operations.queue.title')}</h2>
           ${this.queue.map((q) =>
