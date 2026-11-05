@@ -23,18 +23,15 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
 
 - Regra fixa: **tudo novo é aditivo e seguro para standalone e para multi-tenant sem servidores remotos.** "Publicar alterações" empurra `HEAD`
   para `origin/main`; eu nunca faço `git push`, só commits locais (com o trailer Co-authored-by). Tag `v2026.10.21` = última versão pré-multi-tenant.
-- Produção: a central (`averitor.marcelojunqueira.com.br`, multi-tenant) já hospeda **growth, benati e dev** (importados em 2026-10-27; os apps
-  antigos ficam parados no Coolify por alguns dias como caminho de volta). Este ambiente roda **dentro da central**. Detalhes e armadilhas da
-  migração em `docs/historico-decisoes.md`.
+- Produção: a central (`averitor.marcelojunqueira.com.br`, multi-tenant) hospeda **growth, benati e dev**; este ambiente roda **dentro da central**. Detalhes em `docs/historico-decisoes.md`.
 
 ## Specs
 
 - **004 multi-tenant** (publicado): bancos por tenant + `platform.db`, central e portais por Host. Falta: planos por tenant, fila justa, cota de IA, medição com 50 tenants, revisão de segurança.
-- **005 hosts de ambientes** (implementada; falta validar com servidores reais): agente `averitor agent` por HTTPS. **Pendências:** gate T004 (Traefik do Coolify repassa WebSocket/streaming ao agente?) e T083 (2 VPS). **Não colocar ambientes reais em servidor remoto antes disso.**
-- **006 servidor por tenant, cota e Operação da central** (implementada, testada com fakes): `tenants.host_id`, mover o tenant (dados **e backups**), `internal/tenantlimits`, `AGENT_ALLOW_CIDR`. **T095 (servidores reais) pendente.** Detalhes em `docs/historico-decisoes.md`.
-
-- **Backups** (detalhe em [docs/historico-decisoes.md](docs/historico-decisoes.md), seção "Detalhe dos backups"; **só validado contra fakes** de Drive/S3/agente): apps/workspaces (`internal/backups`), externo (`internal/offsite`: Drive/S3/B2/R2, conexão `kind=backup`), Averitor (`internal/instancebackup`, CLI `averitor restore`, SECRET_KEY guardada fora do servidor) e "Averitor Padrão" (standalone = pasta; multi: a central escolhe). Pendência: validar com Drive/S3 reais e agente real.
-- **Backup de apps publicados** (`specs/007-published-app-backup/`: spec, plano e tarefas T001–T053 prontos e analisados; **sem código ainda**): volumes persistentes + variáveis do Coolify (só no **mesmo servidor**) e consumo na Operação; arquivo `.avpub` cifrado com chave **por tenant**; limite de volumes 5 GB/app (bloqueia ligar/reiniciar/republicar **pelo Averitor**, não o deploy direto do Coolify); layout `workspaces/`, `apps/` e raiz para o do Averitor (migração por destino). Próximo: `/speckit-implement` (MVP = Fases 1–2 + US1 + US2); validar com Coolify/Drive/S3/agente reais (T053).
+- **005 hosts de ambientes** (implementada): agente `averitor agent` por HTTPS. **Pendências:** gate T004 (Traefik do Coolify repassa WebSocket ao agente?) e T083 (2 VPS). **Não colocar ambientes reais em servidor remoto antes.**
+- **006 servidor por tenant, cota e Operação da central** (implementada, fakes): `tenants.host_id`, mover tenant (dados e backups), `internal/tenantlimits`. **T095 (servidores reais) pendente.**
+- **Backups** (`internal/backups`, `offsite`, `instancebackup`; detalhe em `docs/historico-decisoes.md`; **só validado com fakes** de Drive/S3/agente). Pendência: Drive/S3 reais e agente real.
+- **007 backup de apps publicados** (implementada, T001–T052; `specs/007-published-app-backup/`; **só validada com fakes** de Coolify/Docker/Drive/S3/agente): `internal/pubbackup` (`.avpub` cifrado, chave **por tenant**; volumes + variáveis do Coolify só no **mesmo servidor**), limite de volumes 5 GB/app (`Gate` bloqueia ligar/reiniciar/republicar **pelo Averitor**; push direto do Coolify **não**), `publishedApps` na Operação, layout `workspaces/`/`apps/`/raiz (migração por destino), S3 multipart > 2 GiB. Protocolo do agente **não mudou**. **Pendente T053 (servidor real):** rótulos do Coolify (Dockerfile/compose), deriva das variáveis, Drive/S3 + migração, agente da 005, latência do app no backup (≤ +20%), push com app acima do limite.
 
 ## Contexto de negócio (IA)
 
@@ -45,11 +42,9 @@ DeepSeek-V4.1-Flash no Azure Foundry (sem visão) + Fireworks (2M TPM global, ~3
 
 Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP_TOKEN` (sem OIDC). Multi-tenant: `AVERITOR_MODE`, `TENANT_DOMAIN`,
 `SUPER_ADMIN_EMAILS`, `TENANT_DB_OPEN`, `PORTAL_UPSTREAM`. Opcionais: `AI_PROXY`, `AI_PROXY_ADDR`, `OIDC_*`, `*_CONCURRENCY`, `DATA_DIR`,
-`DATA_HOST_PATH`, `DOCKER_HOST`, `WORKSPACE_IMAGE[_OPENCODE]`, `ENABLE_AGENTS`, `WORKSPACE_UID`, `SERVER_PROTECT_PERCENT`, `AI_PROXY_PUBLIC_URL`,
+`DATA_HOST_PATH`, `DOCKER_HOST`, `WORKSPACE_IMAGE[_OPENCODE]`, `ENABLE_AGENTS`, `WORKSPACE_UID`, `PUBLISHED_BACKUP_CONCURRENCY`, `SERVER_PROTECT_PERCENT`, `AI_PROXY_PUBLIC_URL`,
 `HOSTS_HEALTH_INTERVAL|FAIL_THRESHOLD|RECONCILE_INTERVAL|WORKERS`; agente: `AGENT_TOKEN`, `AGENT_ALLOW_CIDR`, `AGENT_TRUSTED_PROXIES`, `AI_UPSTREAM`, `AGENT_LISTEN`,
-`AI_FORWARD_ADDR`. Gateway: `GATEWAY_TOKEN`, `GATEWAY_KEY`, `GATEWAY_TRAEFIK`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`, `GATEWAY_CONTROL_URL`,
-`GATEWAY_CONSOLE_URL`, `GATEWAY_LISTEN`, `GATEWAY_SECURE_COOKIES`, `GATEWAY_DATA_DIR`. Testes remotos (`tests/remote`): `AVERITOR_TEST_URL`,
-`AVERITOR_TEST_SESSION_COOKIE`, `AVERITOR_TEST_MUTATE`, `AVERITOR_TEST_APP_ID` (a pessoa preenche em **Variáveis** e apaga o cookie ao terminar).
+`AI_FORWARD_ADDR`. Gateway (`GATEWAY_*`, `APPS_DOMAIN`, `CERT_RESOLVER`, `INSTANCE`) e testes remotos (`AVERITOR_TEST_*`, a pessoa preenche em **Variáveis**): ver `deploy/README.md` e `tests/remote/README.md`.
 
 ## Armadilhas
 
@@ -57,7 +52,8 @@ Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP
 - O portal devolve o SPA para qualquer GET desconhecido: testes checam o conteúdo, não o status.
 - Mudança nas Receitas/AGENTS.md vale na próxima vez que o ambiente liga; só ambientes ligados depois usam o proxy de IA.
 - Coolify: o compose **não** leva etiquetas do Traefik para tenants; Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare quebra o ACME.
-- `internal/platform` `TestRenameKeepsAliasReservesSlugAndEndsSessions` falha desde antes dos backups externos (checado em HEAD limpo); não é regressão.
+- `internal/platform` `TestRenameKeepsAliasReservesSlugAndEndsSessions` falha desde antes dos backups externos (checado em HEAD limpo); não é regressão. `internal/api` `TestAIUsageReportFiltersAndValidatesTheQuery` falha na virada do dia (data); não é da feature 007.
+- Backups: `backupExcludes` (cache fora do tar) já foi revertido por um salvamento automático; confira em `internal/runtime/docker/backup.go`. Rótulos Coolify (`coolify.managed`, UUID no nome) ainda **[validar]**. Fakes de teste do `pubbackup` estão em `internal/pubbackup/fakes_test.go` e `internal/api/published_backup_handlers_test.go`.
 
 ## Integrações e documentação
 
