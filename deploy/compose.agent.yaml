@@ -49,6 +49,15 @@ services:
     networks: [default, coolify]
     labels:
       - traefik.docker.network=coolify
+    # A imagem traz um HEALTHCHECK da central (porta 8080, /healthz) que o agente nunca atende: o contêiner ficava "unhealthy" e o
+    # Traefik do Coolify deixa de rotear para contêineres assim. O agente exige token em todas as rotas, então basta ele responder
+    # HTTP (qualquer status) na 8091.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8091/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     deploy:
       resources:
         limits:
