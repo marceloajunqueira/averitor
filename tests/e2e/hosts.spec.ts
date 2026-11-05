@@ -75,6 +75,29 @@ test.describe("Servidores de ambientes", () => {
     await expect(page.getByText("Imagem do ambiente")).toBeVisible();
   });
 
+  test("enquanto a imagem é baixada o teste mostra o andamento e se atualiza sozinho até passar", async ({ page }) => {
+    await mockApi(page, state(platformAdmin));
+    const disabled = { ...sampleHosts[1], state: "disabled", rawState: "disabled", acceptsNew: false };
+    await page.route("**/api/v1/platform/hosts", (r) => r.fulfill({ json: { hosts: [sampleHosts[0], disabled], apiVersion: 1 } }));
+    let calls = 0;
+    await page.route("**/api/v1/platform/hosts/h1/test", (r) => {
+      calls++;
+      const done = calls >= 3;
+      return r.fulfill({
+        json: done
+          ? { ok: true, checks: [{ name: "connection", ok: true }, { name: "image", ok: true, detail: "ghcr.io/x/ws:latest" }] }
+          : { ok: false, pending: true, checks: [{ name: "connection", ok: true }, { name: "image", ok: false, pending: true, detail: "baixando a imagem no servidor; pode levar alguns minutos" }] },
+      });
+    });
+    await page.goto("/admin/hosts");
+    await page.getByRole("row").filter({ hasText: "vps-2" }).getByRole("button", { name: "Testar conexão" }).click();
+    await expect(page.getByText("Baixando a imagem do ambiente no servidor").first()).toBeVisible();
+    await expect(page.getByText("baixando a imagem no servidor; pode levar alguns minutos")).toBeVisible();
+    await expect(page.getByText("O servidor não passou no teste")).toHaveCount(0);
+    await expect(page.getByText("O servidor está apto a receber ambientes.")).toBeVisible({ timeout: 15_000 });
+    expect(calls).toBe(3);
+  });
+
   test("host indisponível mostra o motivo e host perdido não oferece ações", async ({ page }) => {
     await mockApi(page, state(platformAdmin));
     const down = { ...sampleHosts[1], id: "h3", name: "vps-down", state: "unreachable", reason: "conexão recusada", since: "2026-10-27T00:00:00Z" };

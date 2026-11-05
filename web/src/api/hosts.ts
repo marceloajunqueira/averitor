@@ -69,10 +69,13 @@ export interface TestCheck {
   ok: boolean;
   detail?: string;
   warning?: boolean;
+  /** Item em andamento (download da imagem): o teste deve ser repetido até terminar. */
+  pending?: boolean;
 }
 
 export interface TestResult {
   ok: boolean;
+  pending?: boolean;
   checks: TestCheck[];
 }
 

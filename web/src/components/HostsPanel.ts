@@ -9,6 +9,7 @@ import { dialog, pageStyles, tableStyles, textField } from './ui';
 const gib = (b: number) => `${(b / 1024 ** 3).toLocaleString(undefined, { maximumFractionDigits: 1 })} GiB`;
 const pct = (n: number, d: number) => (d > 0 ? Math.min(100, Math.round((n * 100) / d)) : 0);
 const REFRESH_MS = 15_000;
+const TEST_POLL_MS = 4_000;
 /** "203.0.113.10, 10.0.0.0/24" → ["203.0.113.10", "10.0.0.0/24"] (a central valida o formato). */
 const originsOf = (s: string): string[] => s.split(/[\s,;]+/).filter(Boolean);
 
@@ -99,6 +100,7 @@ export class HostsPanel extends LitElement {
   @state() private error = '';
   @state() private loading = true;
   @state() private busy = '';
+  private testTimer?: number;
   @state() private adding = false;
   @state() private form = { name: '', address: '', mem: '90', disk: '90', origins: '' };
   @state() private install: { host: string; info: InstallInfo } | null = null;
@@ -119,6 +121,7 @@ export class HostsPanel extends LitElement {
 
   override disconnectedCallback(): void {
     window.clearInterval(this.timer);
+    window.clearTimeout(this.testTimer);
     window.clearInterval(this.envTimer);
     super.disconnectedCallback();
   }
@@ -167,7 +170,33 @@ export class HostsPanel extends LitElement {
   private async test(h: HostView): Promise<void> {
     await this.run(`test:${h.id}`, async () => {
       this.testing = { host: h, result: await hostsApi.test(h.id) };
+      this.pollTest();
     });
+  }
+
+  /** O download da imagem corre no servidor em segundo plano: enquanto o teste diz "pendente", repete-o sozinho e atualiza a tela. */
+  private pollTest(): void {
+    window.clearTimeout(this.testTimer);
+    const cur = this.testing;
+    if (!cur?.result.pending) return;
+    this.testTimer = window.setTimeout(async () => {
+      if (this.testing?.host.id !== cur.host.id) return;
+      try {
+        const result = await hostsApi.test(cur.host.id);
+        if (this.testing?.host.id !== cur.host.id) return;
+        this.testing = { host: cur.host, result };
+        if (!result.pending) void this.load();
+      } catch (e) {
+        this.error = errorMessage(e);
+        return;
+      }
+      this.pollTest();
+    }, TEST_POLL_MS);
+  }
+
+  private closeTest(): void {
+    window.clearTimeout(this.testTimer);
+    this.testing = null;
   }
 
   private async setState(h: HostView, state: 'available' | 'disabled' | 'draining'): Promise<void> {
@@ -177,6 +206,7 @@ export class HostsPanel extends LitElement {
       } catch (e) {
         if (e instanceof ApiError && e.code === 'host.not_ready') {
           this.testing = { host: h, result: await hostsApi.test(h.id) }; // mostra por que o teste reprovou
+          this.pollTest();
         }
         throw e;
       }
@@ -345,17 +375,21 @@ export class HostsPanel extends LitElement {
     const { host, result } = this.testing!;
     return dialog(
       t('hosts.test_title', { name: host.name }),
-      html`<p class=${result.ok ? 'ok' : 'error'}>${result.ok ? t('hosts.test_ok') : t('hosts.test_failed')}</p>
+      html`<p class=${result.ok ? 'ok' : result.pending ? 'muted' : 'error'} role="status">
+          ${result.ok ? t('hosts.test_ok') : result.pending ? t('hosts.test_pending') : t('hosts.test_failed')}
+        </p>
         <ul class="checks">
           ${result.checks.map(
             (c) => html`<li>
-              <span class=${c.ok ? (c.warning ? 'warning' : 'ok') : 'error'} aria-hidden="true">${icon(c.ok ? 'check' : 'error', 18)}</span>
+              <span class=${c.pending ? 'muted' : c.ok ? (c.warning ? 'warning' : 'ok') : 'error'} aria-hidden="true"
+                >${icon(c.pending ? 'sync' : c.ok ? 'check' : 'error', 18)}</span
+              >
               <span><strong>${t(`hosts.check.${c.name}`)}</strong>${c.detail ? html` <span class="muted">${c.detail}</span>` : nothing}</span>
             </li>`,
           )}
         </ul>`,
-      html`<md-filled-button @click=${() => (this.testing = null)}>${t('common.close')}</md-filled-button>`,
-      () => (this.testing = null),
+      html`<md-filled-button @click=${() => this.closeTest()}>${t('common.close')}</md-filled-button>`,
+      () => this.closeTest(),
     );
   }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/averitor/averitor/internal/agentwire"
@@ -35,12 +36,21 @@ type Check struct {
 	Detail string `json:"detail,omitempty"`
 	// Warning marca itens que não reprovam o host (por exemplo, sem encaminhador de IA).
 	Warning bool `json:"warning,omitempty"`
+	// Pending marca um item ainda em andamento (o download da imagem): a tela mostra "baixando" e repete o teste sozinha.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // TestResult é o resultado do teste de conexão (FR-002).
 type TestResult struct {
-	OK     bool    `json:"ok"`
-	Checks []Check `json:"checks"`
+	OK      bool    `json:"ok"`
+	Pending bool    `json:"pending,omitempty"`
+	Checks  []Check `json:"checks"`
+}
+
+// imagePull é o download da imagem do ambiente num host, feito em segundo plano pelo teste de conexão.
+type imagePull struct {
+	done bool
+	err  error
 }
 
 // InstallInfo é o que o super admin precisa para instalar o agente; o token só aparece uma vez.
@@ -57,6 +67,48 @@ type Service struct {
 	// AIUpstream é o endereço HTTPS do proxy de IA da central (AI_PROXY_PUBLIC_URL), repassado ao agente.
 	AIUpstream string
 	Now        func() time.Time
+
+	pullMu sync.Mutex
+	pulls  map[string]*imagePull
+}
+
+// forgetFinishedPull descarta o resultado de um download já concluído, quando o teste viu a imagem no host antes de lê-lo.
+func (s *Service) forgetFinishedPull(hostID string) {
+	s.pullMu.Lock()
+	defer s.pullMu.Unlock()
+	if p := s.pulls[hostID]; p != nil && p.done {
+		delete(s.pulls, hostID)
+	}
+}
+
+// pullImage cuida do download da imagem num host sem prender o pedido (um download leva minutos e o túnel corta pedidos longos).
+// A primeira chamada o inicia; as seguintes dizem se ainda corre (pending), e a que encontra o fim devolve a falha uma vez só
+// (o teste seguinte tenta de novo) ou ok=true quando deu certo.
+func (s *Service) pullImage(ctx context.Context, hostID string, rt HostRuntime, ref string) (pending bool, ok bool, err error) {
+	s.pullMu.Lock()
+	defer s.pullMu.Unlock()
+	if s.pulls == nil {
+		s.pulls = map[string]*imagePull{}
+	}
+	p := s.pulls[hostID]
+	switch {
+	case p == nil:
+		p = &imagePull{}
+		s.pulls[hostID] = p
+		go func() {
+			pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+			defer cancel()
+			err := rt.CheckImage(pctx, ref)
+			s.pullMu.Lock()
+			p.done, p.err = true, err
+			s.pullMu.Unlock()
+		}()
+		return true, false, nil
+	case !p.done:
+		return true, false, nil
+	}
+	delete(s.pulls, hostID)
+	return false, p.err == nil, p.err
 }
 
 func newToken() (string, error) {
@@ -192,19 +244,18 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	st, err := p.StatusFull(tctx)
-	pullErr := error(nil)
+	pullErr, pulling := error(nil), false
+	if err == nil && st.ImageDigest != "" {
+		s.forgetFinishedPull(h.ID)
+	}
 	if err == nil && st.DockerOK && st.ImageDigest == "" && st.ImageRef != "" {
-		// o agente só baixa a imagem ao ligar o primeiro ambiente, e o host só recebe ambientes depois de aprovado: baixa-a agora.
-		// Desligada do pedido do navegador (o túnel pode cortá-lo antes) para o download terminar; uma nova tentativa já a encontra.
-		pctx, pcancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
-		pullErr = rt.CheckImage(pctx, st.ImageRef)
-		pcancel()
-		if pullErr == nil {
-			sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
-			if again, serr := p.StatusFull(sctx); serr == nil {
+		// o agente só baixa a imagem ao ligar o primeiro ambiente, e o host só recebe ambientes depois de aprovado: baixa-a agora
+		var done bool
+		pulling, done, pullErr = s.pullImage(ctx, h.ID, rt, st.ImageRef)
+		if done {
+			if again, serr := p.StatusFull(tctx); serr == nil {
 				st = again
 			}
-			scancel()
 		}
 	}
 	if errors.Is(err, agentwire.ErrOriginForbidden) {
@@ -235,6 +286,8 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	switch {
 	case st.ImageDigest != "":
 		add("image", true, st.ImageRef)
+	case pulling:
+		res.Checks = append(res.Checks, Check{Name: "image", Pending: true, Detail: "baixando a imagem no servidor; pode levar alguns minutos"})
 	case pullErr != nil:
 		add("image", false, fmt.Sprintf("não foi possível baixar %s no servidor: %s", st.ImageRef, safeReason(pullErr)))
 	default:
@@ -252,6 +305,7 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	res.OK = true
 	for _, c := range res.Checks {
 		res.OK = res.OK && c.OK
+		res.Pending = res.Pending || c.Pending
 	}
 	if err := s.Store.RecordStatus(ctx, id, StatusInfo{
 		AgentVersion: st.AgentVersion, APIVersion: st.APIVersion, DockerVersion: st.DockerVersion, DockerID: st.DockerID, Arch: st.Arch,

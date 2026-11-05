@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/averitor/averitor/internal/agentwire"
 	"github.com/averitor/averitor/internal/runtime/docker"
@@ -14,13 +16,18 @@ import (
 // agentRT é um host remoto de teste: HostRuntime + AgentProber com o status que o teste definir.
 type agentRT struct {
 	HostRuntime
+	mu      sync.Mutex
 	st      agentwire.Status
 	err     error
 	pullErr error
 	pulls   int
+	// pullGate, quando definido, segura o download até ser fechado.
+	pullGate chan struct{}
 }
 
 func (a *agentRT) StatusFull(context.Context) (*agentwire.Status, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.err != nil {
 		return nil, a.err
 	}
@@ -30,6 +37,14 @@ func (a *agentRT) StatusFull(context.Context) (*agentwire.Status, error) {
 
 // CheckImage simula o download da imagem: sem pullErr, a imagem passa a existir no host.
 func (a *agentRT) CheckImage(context.Context, string) error {
+	a.mu.Lock()
+	gate := a.pullGate
+	a.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.pulls++
 	if a.pullErr != nil {
 		return a.pullErr
@@ -151,6 +166,9 @@ func TestConnectionTestMustPassBeforeTheHostIsActivated(t *testing.T) {
 		remote.st, remote.pullErr = goodStatus(), nil
 		remote.st.DockerID = "ID-" + name
 		tc.mutate(&remote.st)
+		if name == "sem-imagem" {
+			testUntilNotPending(t, svc, h2.ID) // o primeiro teste inicia o download, que falha
+		}
 		res, err := svc.SetState(ctx, h2.ID, StateAvailable)
 		if !errors.Is(err, ErrTestFailed) || res == nil || res.OK {
 			t.Errorf("%s: deveria reprovar (%v %+v)", name, err, res)
@@ -205,31 +223,72 @@ func TestADifferentArchitectureOnlyWarnsInTheConnectionTest(t *testing.T) {
 	}
 }
 
-// o agente só baixa a imagem ao ligar um ambiente; o teste de conexão a baixa, senão um host novo nunca poderia ser ativado
-func TestConnectionTestPullsAMissingImageAndExplainsAFailedPull(t *testing.T) {
+// testUntilNotPending repete o teste como a tela faz enquanto o download corre em segundo plano.
+func testUntilNotPending(t *testing.T, svc *Service, id string) *TestResult {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		res, err := svc.Test(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Pending {
+			return res
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("o download nunca terminou")
+	return nil
+}
+
+func imageCheck(res *TestResult) Check {
+	for _, c := range res.Checks {
+		if c.Name == "image" {
+			return c
+		}
+	}
+	return Check{}
+}
+
+// o agente só baixa a imagem ao ligar um ambiente; o teste de conexão a baixa em segundo plano (sem prender o pedido), senão um
+// host novo nunca poderia ser ativado
+func TestConnectionTestPullsAMissingImageInTheBackgroundAndExplainsAFailedPull(t *testing.T) {
 	svc, remote := svcEnv(t)
 	ctx := context.Background()
 	h, _, _ := svc.Create(ctx, "novo", "https://novo.example.com", 0, 0)
 	remote.st.ImageDigest = ""
-	res, err := svc.Test(ctx, h.ID)
-	if err != nil || !res.OK || remote.pulls != 1 {
-		t.Fatalf("deveria baixar a imagem e passar: %+v %v (downloads: %d)", res, err, remote.pulls)
+	remote.pullGate = make(chan struct{})
+	first, err := svc.Test(ctx, h.ID)
+	if err != nil || first.OK || !first.Pending || !imageCheck(first).Pending {
+		t.Fatalf("o primeiro teste deve voltar na hora, com o download em andamento: %+v %v", first, err)
+	}
+	if again, _ := svc.Test(ctx, h.ID); !again.Pending {
+		t.Fatalf("enquanto baixa, continua pendente: %+v", again)
+	}
+	if _, err := svc.SetState(ctx, h.ID, StateAvailable); !errors.Is(err, ErrTestFailed) {
+		t.Fatalf("não ativa enquanto baixa: %v", err)
+	}
+	close(remote.pullGate)
+	if res := testUntilNotPending(t, svc, h.ID); !res.OK || remote.pulls != 1 {
+		t.Fatalf("depois do download deve passar, com um download só: %+v (downloads: %d)", res, remote.pulls)
 	}
 	if got, _ := svc.Store.Get(ctx, h.ID); got.ImageDigest != "sha256:pulled" {
 		t.Fatalf("o status guardado deve ser o de depois do download: %q", got.ImageDigest)
 	}
 
+	remote.mu.Lock()
 	remote.st.ImageDigest = ""
 	remote.pullErr = errors.New("imagem ghcr.io/x/ws:latest indisponível: denied")
-	res, _ = svc.Test(ctx, h.ID)
-	var detail string
-	for _, c := range res.Checks {
-		if c.Name == "image" && !c.OK {
-			detail = c.Detail
-		}
-	}
-	if res.OK || !strings.Contains(detail, "não foi possível baixar") || !strings.Contains(detail, "denied") {
+	remote.mu.Unlock()
+	res := testUntilNotPending(t, svc, h.ID)
+	if c := imageCheck(res); res.OK || c.OK || !strings.Contains(c.Detail, "não foi possível baixar") || !strings.Contains(c.Detail, "denied") {
 		t.Fatalf("a falha do download deve ser explicada: %+v", res.Checks)
+	}
+	// a falha é informada uma vez; o teste seguinte tenta de novo
+	remote.mu.Lock()
+	remote.pullErr = nil
+	remote.mu.Unlock()
+	if res := testUntilNotPending(t, svc, h.ID); !res.OK || remote.pulls != 3 {
+		t.Fatalf("nova tentativa deveria baixar e passar: %+v (downloads: %d)", res, remote.pulls)
 	}
 }
 

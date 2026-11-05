@@ -1275,6 +1275,7 @@
   "hosts.test": "Test connection",
   "hosts.test_title": "Connection test for {name}",
   "hosts.test_ok": "The server is ready to receive workspaces.",
+  "hosts.test_pending": "Downloading the workspace image on the server; this can take a few minutes. This window refreshes on its own and you can close it: the download continues.",
   "hosts.test_failed": "The server failed the test and stays inactive.",
   "hosts.check.connection": "Agent connection",
   "hosts.check.docker": "Docker",

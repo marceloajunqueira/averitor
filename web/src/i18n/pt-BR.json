@@ -1275,6 +1275,7 @@
   "hosts.test": "Testar conexão",
   "hosts.test_title": "Teste de conexão de {name}",
   "hosts.test_ok": "O servidor está apto a receber ambientes.",
+  "hosts.test_pending": "Baixando a imagem do ambiente no servidor; isso pode levar alguns minutos. Esta janela atualiza sozinha e você pode fechá-la: o download continua.",
   "hosts.test_failed": "O servidor não passou no teste e continua inativo.",
   "hosts.check.connection": "Conexão com o agente",
   "hosts.check.docker": "Docker",
