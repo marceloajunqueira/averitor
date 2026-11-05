@@ -607,7 +607,8 @@ export interface AgentInfo {
 }
 
 /** Cobertura do backup de um app publicado (spec 007): o que dá para restaurar dele. */
-export type PublishedCoverage = 'full' | 'only_env' | 'none' | 'unmanaged';
+/** pending: ainda sem backup bom; stale: o último backup bom é velho demais para dizer que está protegido. */
+export type PublishedCoverage = 'full' | 'only_env' | 'none' | 'unmanaged' | 'pending' | 'stale';
 
 export interface PublishedBackup {
   name: string;

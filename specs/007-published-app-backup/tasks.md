@@ -175,8 +175,8 @@ Repositório único (ver plan.md): `cmd/`, `internal/`, `web/`, `deploy/`, `test
 
 **Independent Test**: app com destino em outro servidor → "só variáveis" com motivo; app publicado fora do Averitor → não aparece como protegido.
 
-- [ ] T046 [P] [US4] Teste em `tests/integration/pubbackup_coverage_test.go` e e2e em `tests/e2e/published-backup-coverage.spec.ts`: `full`, `only_env` (`not_found_here`, `over_limit`), `none` (`disabled`, `publisher_unsupported`) e `unmanaged`; nenhum app aparece protegido sem backup bom recente (SC-004); app em outro servidor nunca aparece como protegido por completo (SC-007)
-- [ ] T047 [US4] Lista `GET /api/v1/published-backups` inclui também os apps sem publicação gerenciada como `unmanaged` (`internal/api/published_backup_handlers.go`) e a UI (`web/src/components/PublishedBackupsPanel.ts`) mostra o selo de cobertura com o motivo e "como habilitar" (mensagens próprias por motivo, nos dois catálogos)
+- [X] T046 [P] [US4] Teste em `tests/integration/pubbackup_coverage_test.go` e e2e em `tests/e2e/published-backup-coverage.spec.ts`: `full`, `only_env` (`not_found_here`, `over_limit`), `none` (`disabled`, `publisher_unsupported`) e `unmanaged`; nenhum app aparece protegido sem backup bom recente (SC-004); app em outro servidor nunca aparece como protegido por completo (SC-007)
+- [X] T047 [US4] Lista `GET /api/v1/published-backups` inclui também os apps sem publicação gerenciada como `unmanaged` (`internal/api/published_backup_handlers.go`) e a UI (`web/src/components/PublishedBackupsPanel.ts`) mostra o selo de cobertura com o motivo e "como habilitar" (mensagens próprias por motivo, nos dois catálogos)
 
 ---
 

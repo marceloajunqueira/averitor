@@ -1678,7 +1678,7 @@
   "pubbackup.coverage.only_env": "Só variáveis",
   "pubbackup.coverage.none": "Sem cobertura",
   "pubbackup.coverage.unmanaged": "Publicado fora do Averitor",
-  "pubbackup.coverage.pending": "Verificando",
+  "pubbackup.coverage.pending": "Aguardando o primeiro backup",
   "pubbackup.reason.not_found_here": "O app não está neste servidor.",
   "pubbackup.reason.over_limit": "Os dados passaram do limite de tamanho.",
   "pubbackup.reason.no_volumes_access": "Sem acesso aos dados do app neste servidor.",
@@ -1744,5 +1744,14 @@
   "operations.published.storage_never": "Dados do app: ainda não medidos",
   "operations.published.cpu_millis": "{n} milésimos de núcleo",
   "operations.published.cpu_history": "Processamento nos últimos 7 dias",
-  "operations.published.mem_history": "Memória nos últimos 7 dias"
+  "operations.published.mem_history": "Memória nos últimos 7 dias",
+  "pubbackup.coverage.stale": "Backup desatualizado",
+  "pubbackup.howto.unmanaged": "Para entrar no backup, publique o app pelo Averitor.",
+  "pubbackup.howto.pending": "O primeiro backup roda na próxima madrugada; para proteger já, use “Fazer backup agora”.",
+  "pubbackup.howto.stale": "O último backup bom é antigo. Veja o erro, corrija a causa e use “Fazer backup agora”.",
+  "pubbackup.howto.not_found_here": "Para guardar também os dados do app, o Coolify precisa estar no mesmo servidor do Averitor.",
+  "pubbackup.howto.over_limit": "Reduza os dados do app ou peça aumento do limite a {contact}.",
+  "pubbackup.howto.no_volumes_access": "Dê ao Averitor acesso às pastas de dados do Coolify (passo a passo em docs/integracoes.md).",
+  "pubbackup.howto.disabled": "Ligue o backup deste app na chave ao lado.",
+  "pubbackup.howto.publisher_unsupported": "Não há o que fazer aqui: o destino de publicação não oferece essa função."
 }

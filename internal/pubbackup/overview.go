@@ -3,12 +3,35 @@ package pubbackup
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/averitor/averitor/internal/offsite"
 )
 
-// CoveragePending é a cobertura mostrada para um app publicado que ainda não foi avaliado (nenhum ciclo rodou depois da publicação).
+// CoveragePending é a cobertura mostrada para um app publicado ainda sem backup bom (nenhum ciclo rodou depois da publicação).
 const CoveragePending = "pending"
+
+// CoverageStale é o que a tela mostra quando o app tem cobertura mas o último backup bom é velho demais: nenhum app aparece
+// protegido sem um backup bom recente (SC-004).
+const CoverageStale = "stale"
+
+// MaxBackupAge é a idade máxima do último backup bom para o app aparecer como protegido (uma noite perdida ainda é tolerada).
+const MaxBackupAge = 48 * time.Hour
+
+// DisplayCoverage é a cobertura mostrada: a gravada (full ou only_env) só vale com um backup bom recente; sem nenhum ainda o app está
+// "pending" e, com o último velho demais, "stale". Sem cobertura (none) e publicado por fora (unmanaged) seguem como estão.
+func (s *Service) DisplayCoverage(coverage, reason, lastOKAt string) (string, string) {
+	if coverage != CoverageFull && coverage != CoverageOnlyEnv {
+		return coverage, reason
+	}
+	if lastOKAt == "" {
+		return CoveragePending, ""
+	}
+	if at, err := time.Parse(time.RFC3339Nano, lastOKAt); err == nil && s.now().Sub(at) > MaxBackupAge {
+		return CoverageStale, ""
+	}
+	return coverage, reason
+}
 
 // OverviewApp é uma linha da tela Governança → Backups → apps publicados.
 type OverviewApp struct {
@@ -91,6 +114,7 @@ func (s *Service) Overview(ctx context.Context, orgID string) (*Overview, error)
 		if !row.Enabled {
 			row.Coverage, row.CoverageReason = CoverageNone, ReasonDisabled
 		}
+		row.Coverage, row.CoverageReason = s.DisplayCoverage(row.Coverage, row.CoverageReason, row.LastOKAt)
 		if s.Limiter != nil {
 			lim, err := s.Limiter.For(ctx, orgID, m.ID)
 			if err != nil {

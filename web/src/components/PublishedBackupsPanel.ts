@@ -18,12 +18,13 @@ const POLL_MS = 3000;
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '—');
 
-const CHIP: Record<PublishedCoverage | 'pending', string> = {
+const CHIP: Record<PublishedCoverage, string> = {
   full: 'ok',
   only_env: 'busy',
   none: 'warn',
   unmanaged: 'idle',
   pending: 'idle',
+  stale: 'warn',
 };
 
 /**
@@ -166,9 +167,13 @@ export class PublishedBackupsPanel extends LitElement {
   }
 
   private status(a: PublishedApp): TemplateResult {
-    const label = t(`pubbackup.coverage.${a.enabled ? a.coverage : a.coverage === 'unmanaged' ? 'unmanaged' : 'none'}`);
+    const label = t(`pubbackup.coverage.${a.coverage}`);
     const reason = a.coverageReason ? t(`pubbackup.reason.${a.coverageReason}`) : '';
-    return html`<span class="chip ${CHIP[a.coverage] ?? 'idle'}">${label}</span>${reason ? html`<span class="reason">${reason}</span>` : nothing}`;
+    // quem não está protegido vê também o que fazer: um texto por motivo (ou pela própria situação, sem motivo)
+    const howto = a.coverage === 'full' ? '' : t(`pubbackup.howto.${a.coverageReason || a.coverage}`, { contact: this.data?.contact || t('volume_limit.contact_default') });
+    return html`<span class="chip ${CHIP[a.coverage] ?? 'idle'}">${label}</span>${reason ? html`<span class="reason">${reason}</span>` : nothing}${howto
+      ? html`<span class="reason">${howto}</span>`
+      : nothing}`;
   }
 
   private last(a: PublishedApp): TemplateResult {

@@ -122,6 +122,7 @@ func (a *PublishedBackupsAPI) get(w http.ResponseWriter, r *http.Request) {
 	if !out.Enabled {
 		out.Coverage, out.CoverageReason = pubbackup.CoverageNone, pubbackup.ReasonDisabled
 	}
+	out.Coverage, out.CoverageReason = a.Svc.DisplayCoverage(out.Coverage, out.CoverageReason, out.LastOKAt)
 	if out.Backups == nil {
 		out.Backups = []pubbackup.Info{}
 	}
