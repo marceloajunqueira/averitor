@@ -1754,5 +1754,7 @@
   "pubbackup.howto.no_volumes_access": "Give Averitor access to Coolify's data folders (step by step in docs/integracoes.md).",
   "pubbackup.howto.disabled": "Turn the backup on with the switch next to it.",
   "pubbackup.howto.publisher_unsupported": "Nothing to do here: the publishing target does not offer this feature.",
-  "volume_limit.save": "Apply limit"
+  "volume_limit.save": "Apply limit",
+  "backups.tab.workspaces": "Environments",
+  "backups.tab.published": "Published apps"
 }

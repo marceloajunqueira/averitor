@@ -64,6 +64,7 @@ async function setup(page: Page, apps: ReturnType<typeof app>[], opts: { editabl
 test('Apps publicados: situação, backup agora e liga/desliga', async ({ page }) => {
   const { calls } = await setup(page, [app(), app({ appId: 'app2', appName: 'Portal', coverage: 'unmanaged', enabled: false, backups: [], volumesBytes: null })]);
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
   const row = page.getByRole('row', { name: /Orçamentos/ });
   await expect(row.getByText('Protegido')).toBeVisible();
@@ -80,6 +81,7 @@ test('Apps publicados: situação, backup agora e liga/desliga', async ({ page }
 test('Apps publicados: desligar o backup mostra "Sem cobertura" com o motivo', async ({ page }) => {
   const { calls } = await setup(page, [app()]);
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await page.getByRole('switch', { name: 'Backup automático de Orçamentos' }).click();
   await expect(page.getByText('Sem cobertura')).toBeVisible();
   await expect(page.getByText('Backup desligado para este app.')).toBeVisible();
@@ -89,6 +91,7 @@ test('Apps publicados: desligar o backup mostra "Sem cobertura" com o motivo', a
 test('Apps publicados: a última falha e o limite excedido aparecem em texto', async ({ page }) => {
   await setup(page, [app({ lastError: 'destino indisponível', lastErrorAt: '2026-11-04T04:00:00Z', volumesBytes: 6 * GB, overLimit: true, band: 100 })]);
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await expect(page.getByText(/destino indisponível/)).toBeVisible();
   await expect(page.getByText('6 GB / 5 GB')).toBeVisible();
   await expect(page.getByText(/acima do limite/i)).toBeVisible();
@@ -97,6 +100,7 @@ test('Apps publicados: a última falha e o limite excedido aparecem em texto', a
 test('Apps publicados: restaurar mostra o plano sem valores e só restaura após confirmar', async ({ page }) => {
   const { posts } = await setup(page, [app()]);
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   const started = Date.now();
   await page.getByRole('button', { name: 'Backups e histórico' }).click();
   await expect(page.getByRole('heading', { name: 'Histórico de execuções (90 dias)' })).toBeVisible();
@@ -117,6 +121,7 @@ test('Apps publicados: o plano bloqueia a restauração quando faltam as pastas 
     r.fulfill({ json: { backup: app().backups[0], mounts: [{ mount: '/data', bytes: 10, match: 'missing' }], envAdd: [], envChange: [], envRemove: [], overLimit: false, canStop: true } }),
   );
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await page.getByRole('button', { name: 'Backups e histórico' }).click();
   await page.getByRole('button', { name: 'Restaurar' }).click();
   await expect(page.getByText(/não tem mais todas as pastas de dados/)).toBeVisible();
@@ -161,10 +166,29 @@ test('Publicação: republicar acima do limite mostra tamanho, limite e a quem p
 test('Apps publicados: a tela e a janela de detalhes passam na checagem de acessibilidade (WCAG 2.1 AA)', async ({ page }) => {
   await setup(page, [app({ lastError: 'falhou', lastErrorAt: '2026-11-04T04:00:00Z' })]);
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   await expect(page.getByRole('row', { name: /Orçamentos/ })).toBeVisible();
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
   expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Backups e histórico' }).click();
   await expect(page.getByRole('heading', { name: 'Backups', exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
+});
+
+test('Backups: abas separam os ambientes dos apps publicados e funcionam pelo teclado', async ({ page }) => {
+  await setup(page, [app()]);
+  await page.goto('/admin/backups');
+  const envTab = page.getByRole('tab', { name: 'Ambientes' });
+  const pubTab = page.getByRole('tab', { name: 'Apps publicados' });
+  await expect(envTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Apps publicados' })).toHaveCount(0);
+  await envTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pubTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toHaveCount(0);
+  await pubTab.click();
+  await envTab.click();
+  await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toBeVisible();
 });

@@ -5,11 +5,13 @@ import type { Area, BackupAllResult, BackupAppSummary, BackupOverview } from '..
 import { bytesLabel } from '../components/bytes';
 import '../components/InstanceBackupPanel';
 import '../components/PublishedBackupsPanel';
-import { pageStyles, statCard, tableStyles } from '../components/ui';
+import { pageStyles, statCard, tableStyles, tabStyles } from '../components/ui';
 import { t } from '../i18n';
 import { navigate, registerRoute } from '../router';
 
 const POLL_MS = 5000;
+const TABS = ['workspaces', 'published'] as const;
+type Tab = (typeof TABS)[number];
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '—');
 
@@ -19,6 +21,7 @@ export class BackupsPage extends LitElement {
   static override styles = [
     pageStyles,
     tableStyles,
+    tabStyles,
     css`
       button.link {
         padding: 0;
@@ -50,6 +53,7 @@ export class BackupsPage extends LitElement {
   @state() private filter = '';
   @state() private info = '';
   @state() private starting = false;
+  @state() private tab: Tab = 'workspaces';
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -104,6 +108,16 @@ export class BackupsPage extends LitElement {
       this.starting = false;
     }
   }
+
+  /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
+  private readonly tabKey = (e: KeyboardEvent): void => {
+    const i = TABS.indexOf(this.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    this.tab = TABS[(next + TABS.length) % TABS.length]!;
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus());
+  };
 
   private open(a: BackupAppSummary): void {
     navigate(`/admin/apps/${a.appId}/backups`);
@@ -167,6 +181,25 @@ export class BackupsPage extends LitElement {
       <h1>${t('backups.central_title')}</h1>
       <p class="hint">${t('backups.central_hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
+      <div class="tabs" role="tablist" aria-label=${t('backups.central_title')} @keydown=${this.tabKey}>
+        ${TABS.map(
+          (k) =>
+            html`<button
+              role="tab"
+              id=${`tab-${k}`}
+              aria-selected=${this.tab === k ? 'true' : 'false'}
+              aria-controls="panel"
+              tabindex=${this.tab === k ? '0' : '-1'}
+              @click=${() => (this.tab = k)}
+            >
+              ${t(`backups.tab.${k}`)}
+            </button>`,
+        )}
+      </div>
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${this.tab}`}>
+        ${this.tab === 'published'
+          ? html`<published-backups-panel></published-backups-panel>`
+          : html`
       ${this.renderDestination(d)}
       ${d.externalError ? html`<p class="warning" role="alert">${t('backups.external_error', { name: d.externalName || t('backups.external_default') })}</p>` : nothing}
       <div class="stats">
@@ -220,7 +253,8 @@ export class BackupsPage extends LitElement {
               </table>
             </div>`
       }
-      <published-backups-panel></published-backups-panel>
+`}
+      </div>
       <instance-backup-panel></instance-backup-panel>
     `;
   }

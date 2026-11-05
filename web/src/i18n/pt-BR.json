@@ -1754,5 +1754,7 @@
   "pubbackup.howto.no_volumes_access": "Dê ao Averitor acesso às pastas de dados do Coolify (passo a passo em docs/integracoes.md).",
   "pubbackup.howto.disabled": "Ligue o backup deste app na chave ao lado.",
   "pubbackup.howto.publisher_unsupported": "Não há o que fazer aqui: o destino de publicação não oferece essa função.",
-  "volume_limit.save": "Aplicar limite"
+  "volume_limit.save": "Aplicar limite",
+  "backups.tab.workspaces": "Ambientes",
+  "backups.tab.published": "Apps publicados"
 }

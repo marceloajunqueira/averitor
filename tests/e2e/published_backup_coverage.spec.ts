@@ -23,6 +23,7 @@ test('Cobertura: cada situação aparece com selo, motivo e como resolver; ningu
   ];
   await page.route('**/api/v1/published-backups', (r) => r.fulfill({ json: { storage: 'local', destination: '', contact: 'suporte@acme.com', apps } }));
   await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
   const cell = (name: string) => page.getByRole('row', { name: new RegExp(name) });
 
   await expect(cell('Protegido-ok').getByText('Protegido', { exact: true })).toBeVisible();
