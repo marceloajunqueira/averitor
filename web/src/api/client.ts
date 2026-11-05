@@ -111,6 +111,7 @@ export const saveLanguage = (language: string) => put<void>('/api/v1/me/language
 export const publishedBackups = {
   overview: () => get<PublishedBackupsOverview>('/api/v1/published-backups'),
   app: (id: string) => get<PublishedAppDetail>(`/api/v1/apps/${id}/published-backups`),
+  backupAll: () => post<{ started: number; skipped: number }>('/api/v1/published-backups'),
   backupNow: (id: string) => post<void>(`/api/v1/apps/${id}/published-backups`),
   setEnabled: (id: string, enabled: boolean) => put<void>(`/api/v1/apps/${id}/published-backups/settings`, { enabled }),
   plan: (id: string, name: string) =>

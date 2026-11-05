@@ -48,6 +48,7 @@ Em **Governança → Backups**, na aba **Apps publicados** cuida dos dados dos a
 
 - **Situação de cada app:** **Protegido** (dados e variáveis com backup bom recente), **Só variáveis** (os dados não podem ser lidos; o motivo aparece), **Sem cobertura** (backup desligado ou destino sem suporte), **Aguardando o primeiro backup**, **Backup desatualizado** (último bom há mais de 48 h) e **Publicado fora do Averitor** (não há o que guardar). Embaixo de cada situação o texto diz o que fazer.
 - A página **Backups** tem duas abas: **Ambientes** e **Apps publicados**.
+- No topo da aba: o destino, os cartões (apps, **quantidade de backups** e **espaço ocupado** no Averitor Padrão e no backup externo) e **Fazer backup de tudo agora**, que inicia o backup de todos os apps publicados com o backup ligado (em segundo plano, sem parar os apps).
 - **Fazer backup agora** e a chave de cada app (liga/desliga o automático; vem ligado). O app **não é parado**; o backup roda em segundo plano e a linha mostra a etapa.
 - **Backups e histórico** abre os backups do app (restaurar, baixar, excluir), o histórico dos últimos 90 dias e o limite de tamanho.
 - **Restaurar:** a tela mostra os dados que voltam e os **nomes** das variáveis que serão adicionadas, alteradas e removidas (nunca os valores). Ao confirmar, o Averitor guarda uma cópia do estado atual, para o app, troca os dados, ajusta as variáveis e liga de novo. Se faltar uma pasta de dados no app, a restauração é bloqueada e o motivo aparece.
@@ -59,7 +60,7 @@ Em **Governança → Backups**, na aba **Apps publicados** cuida dos dados dos a
 
 ## Apps publicados na Operação (admin)
 
-Na tela **Operação**, a seção **Apps publicados** mostra, para cada app publicado pelo Averitor no mesmo servidor, o estado, a memória, o processamento (milésimos de núcleo) e o armazenamento dos dados ao lado do limite, com destaque a partir de 80% e acima de 100% (o texto também diz). O armazenamento mostra a hora da última medição (refeita a cada hora). **Ver histórico** traz os últimos 7 dias. App fora deste servidor aparece como **Sem monitoramento**, com o motivo.
+Na tela **Operação**, a aba **Apps publicados** (ao lado de **Ambientes**; as abas só aparecem quando há apps publicados pelo Averitor) mostra, para cada app publicado pelo Averitor no mesmo servidor, o estado, a memória, o processamento (milésimos de núcleo) e o armazenamento dos dados ao lado do limite, com destaque a partir de 80% e acima de 100% (o texto também diz). O armazenamento mostra a hora da última medição (refeita a cada hora). **Ver histórico** traz os últimos 7 dias. App fora deste servidor aparece como **Sem monitoramento**, com o motivo.
 
 ## Backup do próprio Averitor (admin)
 

@@ -30,6 +30,7 @@ const CodeVolumeLimitCentralOnly = "volume_limit.central_only"
 // Mount registra as rotas.
 func (a *PublishedBackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/published-backups", g.Admin(http.HandlerFunc(a.overview)))
+	mux.Handle("POST /api/v1/published-backups", g.Admin(http.HandlerFunc(a.createAll)))
 	mux.Handle("GET /api/v1/apps/{id}/published-backups", g.Admin(http.HandlerFunc(a.get)))
 	mux.Handle("POST /api/v1/apps/{id}/published-backups", g.Admin(http.HandlerFunc(a.create)))
 	mux.Handle("PUT /api/v1/apps/{id}/published-backups/settings", g.Admin(http.HandlerFunc(a.putSettings)))
@@ -127,6 +128,16 @@ func (a *PublishedBackupsAPI) get(w http.ResponseWriter, r *http.Request) {
 		out.Backups = []pubbackup.Info{}
 	}
 	apierr.WriteJSON(w, http.StatusOK, out)
+}
+
+// createAll começa o backup de todos os apps publicados e volta na hora com quantos entraram na fila.
+func (a *PublishedBackupsAPI) createAll(w http.ResponseWriter, r *http.Request) {
+	res, err := a.Svc.StartBackupAll(r.Context(), orgOf(r), actorOf(r))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusAccepted, res)
 }
 
 // create só começa o trabalho (pode levar minutos): a tela acompanha pela listagem.

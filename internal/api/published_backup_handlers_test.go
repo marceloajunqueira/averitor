@@ -245,7 +245,7 @@ func (e *pbEnv) appPath(suffix string) string { return "/api/v1/apps/" + e.app.A
 func TestPublishedBackupRoutesAreAdminOnly(t *testing.T) {
 	e := newPbEnv(t, false)
 	routes := [][2]string{
-		{"GET", "/api/v1/published-backups"}, {"GET", e.appPath("/published-backups")}, {"POST", e.appPath("/published-backups")},
+		{"GET", "/api/v1/published-backups"}, {"POST", "/api/v1/published-backups"}, {"GET", e.appPath("/published-backups")}, {"POST", e.appPath("/published-backups")},
 		{"PUT", e.appPath("/published-backups/settings")}, {"POST", e.appPath("/published-backups/20261104T030000Z-auto.avpub/restore")},
 		{"DELETE", e.appPath("/published-backups/20261104T030000Z-auto.avpub")}, {"GET", e.appPath("/published-backups/20261104T030000Z-auto.avpub/download")},
 		{"GET", "/api/v1/volume-limits"}, {"PUT", "/api/v1/volume-limits"}, {"PUT", e.appPath("/volume-limit")},
@@ -527,5 +527,30 @@ func TestVolumeLimitsAreReadOnlyForATenantInMultiTenantMode(t *testing.T) {
 	}
 	if s, _ := e.svc.Repo.Settings(context.Background(), e.app.App); s.LimitBytes != nil {
 		t.Fatal("o admin de um tenant não pode aumentar o próprio limite")
+	}
+}
+
+func TestPublishedBackupAllStartsEveryEnabledApp(t *testing.T) {
+	e := newPbEnv(t, false)
+	other := dbtest.SeedApp(t, e.d, e.org, "app-desligado")
+	if _, err := e.d.Write.Exec(`UPDATE apps SET publisher_ref = ? WHERE id = ?`, `{"appUuid":"u-`+other.App+`","appName":"y"}`, other.App); err != nil {
+		t.Fatal(err)
+	}
+	if rr := e.call("PUT", "/api/v1/apps/"+other.App+"/published-backups/settings", e.admin, map[string]any{"enabled": false}); rr.Code != http.StatusNoContent {
+		t.Fatalf("desligar = %d", rr.Code)
+	}
+	rr := e.call("POST", "/api/v1/published-backups", e.admin, nil)
+	var res struct{ Started, Skipped int }
+	_ = json.Unmarshal(rr.Body.Bytes(), &res)
+	if rr.Code != http.StatusAccepted || res.Started != 1 || res.Skipped != 1 {
+		t.Fatalf("backup de tudo = %d %s", rr.Code, rr.Body.String())
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && e.svc.BusyOp(e.app.App) != "" {
+		time.Sleep(20 * time.Millisecond)
+	}
+	l, err := e.svc.List(context.Background(), e.org, e.app.App)
+	if err != nil || len(l.Backups) != 1 {
+		t.Fatalf("o app ligado deveria ter 1 backup: %+v %v", l.Backups, err)
 	}
 }

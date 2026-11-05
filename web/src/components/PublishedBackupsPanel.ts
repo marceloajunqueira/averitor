@@ -12,7 +12,8 @@ import { withBase } from '../base';
 import { t } from '../i18n';
 import { bytesLabel } from './bytes';
 import { meter, meterStyles } from './meter';
-import { dialog, pageStyles, tableStyles } from './ui';
+import { dialog, pageStyles, statCard, tableStyles } from './ui';
+import { navigate } from '../router';
 
 const POLL_MS = 3000;
 
@@ -73,6 +74,7 @@ export class PublishedBackupsPanel extends LitElement {
   @state() private plan: { app: PublishedApp; name: string; plan: RestorePlan } | null = null;
   @state() private limitEdit = '';
   @state() private canEditLimit = false;
+  @state() private starting = false;
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -113,6 +115,22 @@ export class PublishedBackupsPanel extends LitElement {
       this.info = '';
       this.error = errorMessage(e);
       return false;
+    }
+  }
+
+  private async backupAll(): Promise<void> {
+    if (!confirm(t('pubbackup.create_all_confirm'))) return;
+    this.starting = true;
+    try {
+      const res = await publishedBackups.backupAll();
+      await this.load();
+      this.info = t('pubbackup.create_all_started', { started: res.started, skipped: res.skipped });
+      this.error = '';
+    } catch (e) {
+      this.info = '';
+      this.error = errorMessage(e);
+    } finally {
+      this.starting = false;
     }
   }
 
@@ -353,6 +371,32 @@ export class PublishedBackupsPanel extends LitElement {
     );
   }
 
+  /** Destino, botão de backup de tudo e os totais (quantos backups e quanto espaço ocupam). */
+  private renderSummary(d: NonNullable<PublishedBackupsPanel['data']>) {
+    const all = d.apps.flatMap((a) => a.backups);
+    const sum = (f: (b: PublishedBackup) => boolean) => all.filter(f).reduce((n, b) => n + b.bytes, 0);
+    const localBytes = sum((b) => b.local);
+    const externalBytes = sum((b) => b.external);
+    const external = d.storage !== 'local';
+    const showLocal = d.storage !== 'external' || localBytes > 0;
+    const where = d.destination ? `${t(`backups.dest.${d.storage}`)} (${d.destination})` : t(`backups.dest.${d.storage}`);
+    const protectable = d.apps.filter((a) => a.coverage !== 'unmanaged');
+    return html`<div class="toolbar">
+        <span class="muted">${t('backups.dest_summary', { where })}</span>
+        <md-text-button @click=${() => navigate('/admin/settings?tab=backups')}>${t('backups.dest_change')}</md-text-button>
+        <span class="grow"></span>
+        <md-filled-button ?disabled=${this.starting || protectable.length === 0} @click=${() => void this.backupAll()}
+          >${t('backups.create_all')}</md-filled-button
+        >
+      </div>
+      <div class="stats">
+        ${statCard('apps', t('backups.stat_apps'), String(protectable.length))}
+        ${statCard('history', t('backups.stat_count'), String(all.length))}
+        ${showLocal ? statCard('disk', t('backups.stat_local'), bytesLabel(localBytes), t('backups.stat_local_sub')) : nothing}
+        ${external ? statCard('backup', t('backups.stat_external'), bytesLabel(externalBytes), d.destination) : nothing}
+      </div>`;
+  }
+
   override render() {
     if (this.unavailable) return nothing;
     const d = this.data;
@@ -361,6 +405,7 @@ export class PublishedBackupsPanel extends LitElement {
       <p class="hint">${t('pubbackup.hint')}</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.info ? html`<p class="ok" role="status">${this.info}</p>` : nothing}
+      ${d ? this.renderSummary(d) : nothing}
       ${!d
         ? this.error
           ? nothing

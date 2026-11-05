@@ -552,6 +552,30 @@ func (s *Service) StartBackup(ctx context.Context, orgID, actorID, appID string)
 	return nil
 }
 
+// BackupAllResult diz quantos apps entraram na fila do backup de todos e quantos ficaram de fora.
+type BackupAllResult struct {
+	Started int `json:"started"`
+	Skipped int `json:"skipped"`
+}
+
+// StartBackupAll começa o backup manual de todos os apps publicados com o backup ligado. Quem está ocupado, desligado ou sem
+// cobertura fica de fora (Skipped); a concorrência é a do serviço, então os demais esperam a vez em segundo plano.
+func (s *Service) StartBackupAll(ctx context.Context, orgID, actorID string) (BackupAllResult, error) {
+	list, err := s.Repo.ListManaged(ctx, orgID)
+	if err != nil {
+		return BackupAllResult{}, err
+	}
+	var res BackupAllResult
+	for _, m := range list {
+		if err := s.StartBackup(ctx, orgID, actorID, m.ID); err != nil {
+			res.Skipped++
+			continue
+		}
+		res.Started++
+	}
+	return res, nil
+}
+
 func (s *Service) backupLocked(ctx context.Context, orgID, actorID, appID, kind string) (info *Info, err error) {
 	in, err := s.inspectWith(ctx, orgID, appID, kind == KindPreRestore)
 	if err != nil {

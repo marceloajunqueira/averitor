@@ -24,8 +24,11 @@ async function open(page: Page, published: unknown[]) {
   await expect(page.getByRole('heading', { name: 'Operação', level: 1 })).toBeVisible();
 }
 
+const openPublished = (page: Page) => page.getByRole('tab', { name: 'Apps publicados' }).click();
+
 test('Operação: apps publicados com estado, consumo e armazenamento ao lado do limite', async ({ page }) => {
   await open(page, [pub()]);
+  await openPublished(page);
   const card = page.locator('published-ops-section .card').first();
   await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
   await expect(card.getByText('Orçamentos')).toBeVisible();
@@ -40,12 +43,14 @@ test('Operação: 80% e 100% do limite ficam destacados em texto', async ({ page
     pub({ appId: 'p1', appName: 'Perto', storageBytes: 4.3 * GB, storageBand: 80 }),
     pub({ appId: 'p2', appName: 'Acima', storageBytes: 6 * GB, storageBand: 100 }),
   ]);
+  await openPublished(page);
   await expect(page.locator('published-ops-section .card', { hasText: 'Perto' }).getByText('perto do limite')).toBeVisible();
   await expect(page.locator('published-ops-section .card', { hasText: 'Acima' }).getByText('acima do limite')).toBeVisible();
 });
 
 test('Operação: app fora do servidor aparece "sem monitoramento" com o motivo e sem consumo', async ({ page }) => {
   await open(page, [pub({ monitoring: 'unavailable', monitoringReason: 'not_found_here', memBytes: 0, cpuMillis: 0 })]);
+  await openPublished(page);
   const card = page.locator('published-ops-section .card').first();
   await expect(card.getByText('Sem monitoramento')).toBeVisible();
   await expect(card.getByText(/não está neste servidor/)).toBeVisible();
@@ -54,6 +59,7 @@ test('Operação: app fora do servidor aparece "sem monitoramento" com o motivo 
 
 test('Operação: histórico de 7 dias do app publicado e acessibilidade', async ({ page }) => {
   await open(page, [pub()]);
+  await openPublished(page);
   let asked = '';
   await page.route('**/api/v1/operations/history**', (r) => {
     asked = r.request().url();
@@ -72,4 +78,19 @@ test('Operação: histórico de 7 dias do app publicado e acessibilidade', async
 test('Operação: sem apps publicados a tela continua como antes', async ({ page }) => {
   await open(page, []);
   await expect(page.getByRole('heading', { name: 'Apps publicados' })).toHaveCount(0);
+  await expect(page.getByRole('tab')).toHaveCount(0);
+});
+
+test('Operação: abas separam os ambientes dos apps publicados e funcionam pelo teclado', async ({ page }) => {
+  await open(page, [pub()]);
+  const envTab = page.getByRole('tab', { name: 'Ambientes' });
+  const pubTab = page.getByRole('tab', { name: 'Apps publicados' });
+  await expect(envTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('published-ops-section')).toHaveCount(0);
+  await envTab.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(pubTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('published-ops-section .card')).toHaveCount(1);
+  await envTab.click();
+  await expect(page.locator('published-ops-section')).toHaveCount(0);
 });

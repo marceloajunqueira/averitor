@@ -187,8 +187,37 @@ test('Backups: abas separam os ambientes dos apps publicados e funcionam pelo te
   await page.keyboard.press('ArrowRight');
   await expect(pubTab).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Apps publicados' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toHaveCount(0);
+  await expect(page.getByText('Destino dos backups')).toBeVisible();
   await pubTab.click();
   await envTab.click();
   await expect(page.getByRole('button', { name: 'Fazer backup de tudo agora' })).toBeVisible();
+});
+
+test('Apps publicados: cards de quantidade e espaço e o backup de tudo', async ({ page }) => {
+  await setup(page, [
+    app({ backups: [
+      { name: 'a.avpub', kind: 'auto', at: '2026-11-04T03:00:00Z', bytes: 3 * 1024 * 1024, local: true, external: false },
+      { name: 'b.avpub', kind: 'manual', at: '2026-11-03T03:00:00Z', bytes: 1024 * 1024, local: true, external: false },
+    ] }),
+    app({ appId: 'app3', appName: 'Outro', backups: [{ name: 'c.avpub', kind: 'auto', at: '2026-11-04T03:00:00Z', bytes: 2 * 1024 * 1024, local: true, external: false }] }),
+    app({ appId: 'app2', appName: 'Por-fora', coverage: 'unmanaged', enabled: false, backups: [] }),
+  ]);
+  let all = 0;
+  await page.route('**/api/v1/published-backups', (r) => {
+    if (r.request().method() === 'POST') {
+      all++;
+      return r.fulfill({ status: 202, json: { started: 2, skipped: 0 } });
+    }
+    return r.fallback();
+  });
+  await page.goto('/admin/backups');
+  await page.getByRole('tab', { name: 'Apps publicados' }).click();
+  const stat = (label: string) => page.locator('published-backups-panel .stat', { hasText: label });
+  await expect(stat('Apps')).toContainText('2');
+  await expect(stat('Backups')).toContainText('3');
+  await expect(stat('Averitor Padrão')).toContainText('6 MB');
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Fazer backup de tudo agora' }).click();
+  await expect(page.getByText('Backup iniciado em 2 apps')).toBeVisible();
+  expect(all).toBe(1);
 });

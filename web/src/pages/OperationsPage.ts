@@ -6,7 +6,7 @@ import '../components/PublishedOpsSection';
 import '../components/QuotaCard';
 import { icon, type IconName } from '../components/icons';
 import { meter, meterStyles } from '../components/meter';
-import { filterSelect, iconButton, pageStyles } from '../components/ui';
+import { filterSelect, iconButton, pageStyles, tabStyles } from '../components/ui';
 import { workspaceStateLabel, workspaceStateTone } from '../components/workspace-state';
 import { t } from '../i18n';
 import { registerRoute } from '../router';
@@ -17,6 +17,8 @@ const gb = (b: number) => (b / 1024 ** 3).toLocaleString('pt-BR', { maximumFract
 const size = (b: number) => (b >= 1024 ** 3 ? `${gb(b)} GB` : mb(b));
 
 type Sort = 'default' | 'memory' | 'disk' | 'cpu';
+const TABS = ['workspaces', 'published'] as const;
+type Tab = (typeof TABS)[number];
 
 /** Uso de CPU do ambiente em % do limite da Receita (100% = o limite inteiro; sem limite conhecido, de 1 CPU). */
 const cpuPercent = (w: WorkspaceOps) =>
@@ -27,6 +29,7 @@ const cpuPercent = (w: WorkspaceOps) =>
 export class OperationsPage extends LitElement {
   static override styles = [
     pageStyles,
+    tabStyles,
     meterStyles,
     css`
       .panels {
@@ -128,6 +131,7 @@ export class OperationsPage extends LitElement {
   @state() private selected = '';
   @state() private sort: Sort = 'default';
   @state() private error = '';
+  @state() private tab: Tab = 'workspaces';
   private timer: number | undefined;
 
   override connectedCallback(): void {
@@ -189,6 +193,16 @@ export class OperationsPage extends LitElement {
       </svg>
     </div>`;
   }
+
+  /** Setas, Home e End trocam de aba (padrão WAI-ARIA de abas). */
+  private readonly tabKey = (e: KeyboardEvent): void => {
+    const i = TABS.indexOf(this.tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    this.tab = TABS[(next + TABS.length) % TABS.length]!;
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(`#tab-${this.tab}`)?.focus());
+  };
 
   private sorted(list: WorkspaceOps[]): WorkspaceOps[] {
     const key: Record<Sort, (w: WorkspaceOps) => number> = {
@@ -276,6 +290,9 @@ export class OperationsPage extends LitElement {
     const wsMem = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.memBytes : 0), 0);
     const wsCpu = o.workspaces.reduce((n, w) => n + (w.state === 'running' ? w.cpuMillis : 0), 0);
     const wsDisk = o.workspaces.reduce((n, w) => n + w.diskBytes, 0);
+    // as abas só existem com apps publicados; sem eles a tela é a de sempre
+    const hasPub = (o.publishedApps?.length ?? 0) > 0;
+    const tab: Tab = hasPub ? this.tab : 'workspaces';
     const srv = o.server;
     const cores = srv && srv.hostCpus > 0 ? srv.hostCpus : 1;
     return html`
@@ -326,6 +343,27 @@ export class OperationsPage extends LitElement {
         </section>
       </div>
       ${o.quota ? html`<quota-card .usage=${o.quota.usage}></quota-card>` : nothing}
+      ${hasPub
+        ? html`<div class="tabs" role="tablist" aria-label=${t('operations.title')} @keydown=${this.tabKey}>
+        ${TABS.map(
+          (k) =>
+            html`<button
+              role="tab"
+              id=${`tab-${k}`}
+              aria-selected=${tab === k ? 'true' : 'false'}
+              aria-controls="panel"
+              tabindex=${tab === k ? '0' : '-1'}
+              @click=${() => (this.tab = k)}
+            >
+              ${t(`operations.tab.${k}`)}
+            </button>`,
+        )}
+      </div>`
+        : nothing}
+      <div role="tabpanel" id="panel" aria-labelledby=${`tab-${tab}`}>
+        ${tab === 'published'
+          ? html`<published-ops-section .apps=${o.publishedApps ?? []}></published-ops-section>`
+          : html`
       ${o.workspaces.length === 0 ? html`<p class="muted">${t('operations.empty')}</p>` : nothing}
       ${
         o.workspaces.length > 1
@@ -345,7 +383,8 @@ export class OperationsPage extends LitElement {
           : nothing
       }
       <div class="ws-grid">${this.sorted(o.workspaces).map((w) => this.workspace(w))}</div>
-      <published-ops-section .apps=${o.publishedApps ?? []}></published-ops-section>
+`}
+      </div>
     `;
   }
 }
