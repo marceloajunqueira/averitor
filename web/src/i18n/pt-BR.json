@@ -1753,5 +1753,6 @@
   "pubbackup.howto.over_limit": "Reduza os dados do app ou peça aumento do limite a {contact}.",
   "pubbackup.howto.no_volumes_access": "Dê ao Averitor acesso às pastas de dados do Coolify (passo a passo em docs/integracoes.md).",
   "pubbackup.howto.disabled": "Ligue o backup deste app na chave ao lado.",
-  "pubbackup.howto.publisher_unsupported": "Não há o que fazer aqui: o destino de publicação não oferece essa função."
+  "pubbackup.howto.publisher_unsupported": "Não há o que fazer aqui: o destino de publicação não oferece essa função.",
+  "volume_limit.save": "Aplicar limite"
 }

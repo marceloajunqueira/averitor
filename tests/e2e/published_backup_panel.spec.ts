@@ -144,7 +144,7 @@ test('Limite de tamanho: o admin do standalone salva o padrão e o contato', asy
   await page.goto('/admin/settings?tab=backups');
   await page.getByLabel('Limite padrão por app (GB)').fill('8');
   await page.getByLabel('Quem procurar para aumentar o limite').fill('ti@acme.com');
-  await page.getByRole('button', { name: 'Salvar' }).last().click();
+  await page.getByRole('button', { name: 'Aplicar limite' }).click();
   await expect.poll(() => saved).toEqual({ defaultBytes: 8 * GB, contact: 'ti@acme.com' });
 });
 

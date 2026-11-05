@@ -66,7 +66,7 @@ export class VolumeLimitsPanel extends LitElement {
               })}
             </div>
             <div class="toolbar">
-              <md-filled-button ?disabled=${!(Number(this.gb) > 0)} @click=${() => void this.save()}>${t('common.save')}</md-filled-button>
+              <md-filled-button ?disabled=${!(Number(this.gb) > 0)} @click=${() => void this.save()}>${t('volume_limit.save')}</md-filled-button>
               ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
             </div>`
         : html`<p>${t('volume_limit.current', { limit: bytesLabel(d.effectiveBytes) })}</p>
