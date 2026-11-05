@@ -47,11 +47,8 @@ services:
       AI_FORWARD_ADDR: ":8090"
     # O proxy reverso do host (Traefik do Coolify) alcança o agente pela rede "coolify"; a etiqueta fixa a rede certa.
     networks: [default, coolify]
-    # A imagem herda "EXPOSE 8080" da central e o compose acrescenta a 8091; sem o rótulo de porta o Traefik escolhe a 8080 (onde o
-    # agente não escuta) e responde 502. O Coolify não gera esse rótulo em recursos Docker Compose.
     labels:
       - traefik.docker.network=coolify
-      - traefik.http.services.averitor-agent.loadbalancer.server.port=8091
     # A imagem traz um HEALTHCHECK da central (porta 8080, /healthz) que o agente nunca atende: o contêiner ficava "unhealthy" e o
     # Traefik do Coolify deixa de rotear para contêineres assim. O agente exige token em todas as rotas, então basta ele responder
     # HTTP (qualquer status) na 8091.

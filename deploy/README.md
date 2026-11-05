@@ -626,8 +626,6 @@ a chave real nunca chega ao host.
    O DNS do domínio precisa apontar para o servidor antes (o Traefik emite o certificado sozinho).
    **Se o domínio não responde (timeout / "no available server"):** confira no Coolify se o serviço `agent` está *healthy*. O Traefik não roteia
    para contêiner *unhealthy*; o `compose.agent.yaml` já substitui o HEALTHCHECK da imagem (que olha a porta 8080 da central) por um na 8091.
-   Se estiver *healthy* e mesmo assim der 502, confira `docker inspect <agent> --format '{{json .Config.Labels}}'`: tem de existir
-   `traefik.http.services.*.loadbalancer.server.port=8091` (o compose já traz); sem ele o Traefik escolhe a 8080, herdada do `EXPOSE` da imagem.
    Pelo navegador o agente responde 401/403 (exige token): isso é o esperado e prova que o roteamento funciona.
 4. Em **Testar conexão**, confira Docker, arquitetura, memória, disco, imagem e permissões; depois **Ativar**.
 
