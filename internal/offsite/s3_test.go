@@ -1,14 +1,17 @@
 package offsite
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +57,10 @@ type fakeS3 struct {
 	region  string
 	puts    int
 	copies  int
+	// envio em partes
+	uploads  map[string]map[int][]byte
+	aborts   int
+	failPart int // número da parte que o servidor recusa (0 = nenhuma)
 }
 
 func newFakeS3(t *testing.T) *fakeS3 {
@@ -94,7 +101,57 @@ func (f *fakeS3) serve(w http.ResponseWriter, r *http.Request) {
 		f.xmlErr(w, http.StatusNotFound, "NoSuchBucket")
 		return
 	}
+	q := r.URL.Query()
+	_, hasUploads := q["uploads"]
+	uploadID := q.Get("uploadId")
 	switch {
+	case r.Method == http.MethodPost && hasUploads:
+		if f.uploads == nil {
+			f.uploads = map[string]map[int][]byte{}
+		}
+		f.uploads["up1"] = map[int][]byte{}
+		_, _ = w.Write([]byte("<InitiateMultipartUploadResult><UploadId>up1</UploadId></InitiateMultipartUploadResult>"))
+	case r.Method == http.MethodPut && uploadID != "":
+		n, _ := strconv.Atoi(q.Get("partNumber"))
+		if f.uploads[uploadID] == nil || n == 0 || n == f.failPart {
+			f.xmlErr(w, http.StatusInternalServerError, "InternalError")
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		if int64(len(b)) != r.ContentLength {
+			f.xmlErr(w, http.StatusBadRequest, "IncompleteBody")
+			return
+		}
+		f.uploads[uploadID][n] = b
+		w.Header().Set("ETag", fmt.Sprintf("\"etag-%d\"", n))
+	case r.Method == http.MethodPost && uploadID != "":
+		var in struct {
+			Parts []struct {
+				PartNumber int
+				ETag       string
+			} `xml:"Part"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		if err := xml.Unmarshal(raw, &in); err != nil || f.uploads[uploadID] == nil {
+			f.xmlErr(w, http.StatusBadRequest, "MalformedXML")
+			return
+		}
+		var all []byte
+		for i, p := range in.Parts {
+			if p.PartNumber != i+1 || p.ETag != fmt.Sprintf("\"etag-%d\"", p.PartNumber) {
+				f.xmlErr(w, http.StatusBadRequest, "InvalidPart")
+				return
+			}
+			all = append(all, f.uploads[uploadID][p.PartNumber]...)
+		}
+		f.objects[key] = all
+		delete(f.uploads, uploadID)
+		f.puts++
+		_, _ = w.Write([]byte("<CompleteMultipartUploadResult><ETag>x</ETag></CompleteMultipartUploadResult>"))
+	case r.Method == http.MethodDelete && uploadID != "":
+		delete(f.uploads, uploadID)
+		f.aborts++
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodPut && r.Header.Get("x-amz-copy-source") != "":
 		src, _ := url.PathUnescape(strings.TrimPrefix(r.Header.Get("x-amz-copy-source"), "/"))
 		_, srcKey, _ := strings.Cut(src, "/")
@@ -248,8 +305,8 @@ func TestS3ErrorsAreClassified(t *testing.T) {
 	if err := noBucket.Test(ctx); !errors.Is(err, ErrBucket) {
 		t.Fatalf("bucket inexistente = %v", err)
 	}
-	if err := f.store(t, "").Put(ctx, "app12345", "x.tar.gz", s3MaxPut+1, strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "5 GB") {
-		t.Fatalf("acima de 5 GB = %v", err)
+	if err := f.store(t, "").Put(ctx, "app12345", "x.tar.gz", s3PartSize*s3MaxParts+1, strings.NewReader("x")); err == nil || !strings.Contains(err.Error(), "partes") {
+		t.Fatalf("acima do que o envio em partes aceita = %v", err)
 	}
 	for _, c := range [][4]string{{"", "", "", "k"}, {"", "", "b", ""}, {"ftp://x", "", "b", "k"}} {
 		if _, err := NewS3(c[0], "", c[2], "", c[3], "s"); err == nil {
@@ -273,5 +330,54 @@ func TestS3AddressingAndRegion(t *testing.T) {
 	}
 	if got := regionFrom(nil); got != "us-east-1" {
 		t.Fatalf("padrão = %q", got)
+	}
+}
+
+// Acima do limite do PUT simples o envio vai em partes lidas do fluxo e o arquivo chega inteiro (spec 007: o backup de um app de 5 GB
+// passa do PUT simples de vários provedores).
+func TestS3MultipartUploadAssemblesTheParts(t *testing.T) {
+	oldAbove, oldPart := s3MultipartAbove, s3PartSize
+	s3MultipartAbove, s3PartSize = 100, 40
+	t.Cleanup(func() { s3MultipartAbove, s3PartSize = oldAbove, oldPart })
+	f := newFakeS3(t)
+	f.region = "us-east-1"
+	ctx := context.Background()
+	st := f.store(t, "")
+	data := make([]byte, 250) // 6 partes de 40 e uma de 10
+	for i := range data {
+		data[i] = byte(i)
+	}
+	if err := st.Put(ctx, "app12345", "grande.avpub", int64(len(data)), bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(f.objects["app12345/grande.avpub"], data) || f.aborts != 0 || len(f.uploads) != 0 {
+		t.Fatalf("o arquivo remontado difere (%d bytes, %d cancelamentos)", len(f.objects["app12345/grande.avpub"]), f.aborts)
+	}
+	exact := bytes.Repeat([]byte("z"), 120) // múltiplo exato da parte
+	if err := st.Put(ctx, "app12345", "exato.avpub", 120, bytes.NewReader(exact)); err != nil || !bytes.Equal(f.objects["app12345/exato.avpub"], exact) {
+		t.Fatalf("múltiplo da parte = %v", err)
+	}
+	small := []byte("pequeno") // abaixo do limite: PUT simples
+	if err := st.Put(ctx, "app12345", "pequeno.avpub", int64(len(small)), bytes.NewReader(small)); err != nil || !bytes.Equal(f.objects["app12345/pequeno.avpub"], small) {
+		t.Fatalf("envio simples = %v", err)
+	}
+}
+
+func TestS3MultipartUploadIsCanceledWhenAPartFails(t *testing.T) {
+	oldAbove, oldPart := s3MultipartAbove, s3PartSize
+	s3MultipartAbove, s3PartSize = 100, 40
+	t.Cleanup(func() { s3MultipartAbove, s3PartSize = oldAbove, oldPart })
+	f := newFakeS3(t)
+	f.region = "us-east-1"
+	f.failPart = 3
+	data := bytes.Repeat([]byte("d"), 250)
+	if err := f.store(t, "").Put(context.Background(), "app12345", "grande.avpub", int64(len(data)), bytes.NewReader(data)); err == nil {
+		t.Fatal("a falha de uma parte deve falhar o envio")
+	}
+	if f.aborts != 1 || len(f.uploads) != 0 {
+		t.Fatalf("o envio em partes deveria ser cancelado no S3 (cancelamentos %d, abertos %d)", f.aborts, len(f.uploads))
+	}
+	if _, ok := f.objects["app12345/grande.avpub"]; ok {
+		t.Fatal("nada pode ficar gravado depois da falha")
 	}
 }

@@ -79,9 +79,7 @@ Todas as dúvidas do plano estão resolvidas abaixo; o que depende de servidor r
     migração marca **aquele destino** como concluído: `backup_layout` é um mapa por destino (`padrao` ou o id da conexão) com `v1|v2`, em
     `platform_settings`/`settings`; a leitura dos dois layouts vale por destino ainda em `v1`.
 - **Agentes de servidores (spec 005)**: o cliente Docker é o mesmo; a mudança de `LocalBackupDir` (e os scripts `/b/<app>` →
-  `/b/workspaces/<app>`) vale também para o agente. O agente atualizado migra a própria pasta local na subida. **Compatibilidade (FR-019)**: o `agentwire` ganha um campo
-  opcional `backupLayout` na resposta de capacidades; a central usa `backups/<app>` com agente que não o informa (antigo) e
-  `backups/workspaces/<app>` com o novo — sem subir a versão do protocolo, então nenhum agente é recusado. **[validar]** com agente real.
+  `/b/workspaces/<app>`) vale também para o agente. O agente atualizado migra a própria pasta local na subida. **Compatibilidade (FR-019)**: o protocolo central↔agente **não muda** (a central só fala com o agente por API e não conhece a pasta local dele); o agente atualizado migra a própria pasta local na subida e um agente antigo segue funcionando com a central nova — sem subir a versão do protocolo, então nenhum agente é recusado (testado em `tests/integration/pubbackup_modes_test.go`). **[validar]** com agente real.
 - **Alternativa rejeitada**: só novos backups no layout novo (dois layouts para sempre).
 
 ## R7. Limite de volumes e bloqueio de ligar

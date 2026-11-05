@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,9 +23,17 @@ const (
 	s3Algorithm    = "AWS4-HMAC-SHA256"
 	s3Unsigned     = "UNSIGNED-PAYLOAD"
 	s3EmptyHash    = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	s3MaxPut       = 5 << 30 // limite de um PUT simples do S3
 	s3ProbeName    = ".averitor-teste"
 	s3DefaultRegio = "us-east-1"
+	s3MaxParts     = 10000
+)
+
+// Acima de s3MultipartAbove o envio é em partes (multipart): o PUT simples dos provedores vai de 5 GiB (AWS, R2) a 5 GB decimais (B2),
+// e o backup de um app com 5 GB de dados passa disso. Cada parte é enviada em fluxo, sem carregar nada na memória. São variáveis só para
+// o teste conseguir exercitar o envio em partes sem gerar gigabytes.
+var (
+	s3MultipartAbove int64 = 2 << 30
+	s3PartSize       int64 = 128 << 20
 )
 
 // S3 é o destino de qualquer serviço compatível com a API do S3 (AWS S3, Backblaze B2, Cloudflare R2, Wasabi, MinIO...), com chaves fixas.
@@ -293,14 +302,14 @@ func (s *S3) Test(ctx context.Context) error {
 	return s.remove(ctx, probe)
 }
 
-// Put grava o backup; um PUT simples vai até 5 GB.
+// Put grava o backup: um PUT simples até 2 GiB e, acima disso, o envio em partes (multipart).
 func (s *S3) Put(ctx context.Context, appID, name string, size int64, r io.Reader) error {
 	key, err := s.key(appID, name)
 	if err != nil {
 		return err
 	}
-	if size > s3MaxPut {
-		return fmt.Errorf("o backup tem %d bytes, acima dos 5 GB que o envio simples do S3 aceita", size)
+	if size > s3MultipartAbove {
+		return s.putMultipart(ctx, key, size, r)
 	}
 	resp, err := s.do(ctx, http.MethodPut, key, nil, io.NopCloser(r), size)
 	if err != nil {
@@ -309,6 +318,93 @@ func (s *S3) Put(ctx context.Context, appID, name string, size int64, r io.Reade
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		return s3Err(resp)
+	}
+	return nil
+}
+
+type s3Initiated struct {
+	UploadID string `xml:"UploadId"`
+}
+
+type s3CompletePart struct {
+	PartNumber int    `xml:"PartNumber"`
+	ETag       string `xml:"ETag"`
+}
+
+type s3Complete struct {
+	XMLName xml.Name         `xml:"CompleteMultipartUpload"`
+	Parts   []s3CompletePart `xml:"Part"`
+}
+
+// putMultipart envia o arquivo em partes de s3PartSize lidas direto do fluxo (o tamanho de cada parte é conhecido de antemão). Se qualquer
+// parte falhar, o envio é cancelado no S3 para não deixar partes ocupando espaço; o backup do servidor permanece e o próximo ciclo tenta de novo.
+func (s *S3) putMultipart(ctx context.Context, key string, size int64, r io.Reader) (err error) {
+	if (size+s3PartSize-1)/s3PartSize > s3MaxParts {
+		return fmt.Errorf("o backup tem %d bytes, mais do que o envio em partes do S3 aceita", size)
+	}
+	resp, err := s.do(ctx, http.MethodPost, key, url.Values{"uploads": {""}}, nil, 0)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode/100 != 2 {
+		err = s3Err(resp)
+		resp.Body.Close()
+		return err
+	}
+	var init s3Initiated
+	derr := xml.NewDecoder(resp.Body).Decode(&init)
+	resp.Body.Close()
+	if derr != nil || init.UploadID == "" {
+		return errors.New("o servidor S3 não devolveu o identificador do envio em partes")
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		abort, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if ar, aerr := s.do(abort, http.MethodDelete, key, url.Values{"uploadId": {init.UploadID}}, nil, 0); aerr == nil {
+			ar.Body.Close()
+		}
+	}()
+
+	var parts s3Complete
+	for n, left := 1, size; left > 0; n++ {
+		length := min(left, s3PartSize)
+		q := url.Values{"partNumber": {strconv.Itoa(n)}, "uploadId": {init.UploadID}}
+		pr, perr := s.do(ctx, http.MethodPut, key, q, io.NopCloser(io.LimitReader(r, length)), length)
+		if perr != nil {
+			return perr
+		}
+		if pr.StatusCode/100 != 2 {
+			err = s3Err(pr)
+			pr.Body.Close()
+			return err
+		}
+		etag := pr.Header.Get("ETag")
+		pr.Body.Close()
+		if etag == "" {
+			return errors.New("o servidor S3 não devolveu o ETag de uma parte")
+		}
+		parts.Parts = append(parts.Parts, s3CompletePart{PartNumber: n, ETag: etag})
+		left -= length
+	}
+	body, err := xml.Marshal(parts)
+	if err != nil {
+		return err
+	}
+	cr, err := s.do(ctx, http.MethodPost, key, url.Values{"uploadId": {init.UploadID}}, io.NopCloser(bytes.NewReader(body)), int64(len(body)))
+	if err != nil {
+		return err
+	}
+	defer cr.Body.Close()
+	if cr.StatusCode/100 != 2 {
+		return s3Err(cr)
+	}
+	// o S3 pode responder 200 com um erro no corpo quando a montagem das partes falha
+	raw, _ := io.ReadAll(io.LimitReader(cr.Body, 1<<20))
+	if bytes.Contains(raw, []byte("<Error>")) {
+		return errors.New("o servidor S3 recusou a montagem das partes do backup")
 	}
 	return nil
 }

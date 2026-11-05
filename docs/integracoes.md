@@ -84,7 +84,7 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
 
 ### Como os arquivos ficam
 
-- `{pasta indicada}/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz`. Cada subpasta e cada arquivo guardam propriedades que identificam app e backup:
+- `{pasta indicada}/workspaces/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` (ambientes) e `{pasta indicada}/apps/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual|pre-restore}.avpub` (apps publicados, cifrados); o backup do Averitor fica na raiz (`averitor-instance`). Os backups que estavam em `{pasta}/{nome do app}/` são movidos para `workspaces/` automaticamente (a tela continua listando os dois lugares até terminar). Cada subpasta e cada arquivo guardam propriedades que identificam app e backup:
   não renomeie nem mova esses itens pelo Drive (renomear a pasta do app é seguro, mover o arquivo para outra pasta não). Renomear o app no Averitor não
   cria outra pasta.
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
@@ -96,9 +96,8 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
 
 ## S3 e compatíveis (backup externo)
 
-Guarda os backups em `{pasta}/{idDoApp}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` de um bucket. Usa chaves fixas (sem login, sem expirar) e funciona com qualquer
-serviço que fale a API do S3. O Averitor assina as requisições (SigV4) e envia o arquivo em fluxo, sem biblioteca externa. Limites: um envio simples vai até
-**5 GB** por backup (acima disso o backup falha com erro claro); o bucket precisa ser **privado**.
+Guarda os backups em `{pasta}/workspaces/{idDoApp}/` (ambientes) e `{pasta}/apps/{idDoApp}/` (apps publicados), com o backup do Averitor em `{pasta}/averitor-instance/` (no multi-tenant, tudo dentro da pasta do slug do tenant), de um bucket. Usa chaves fixas (sem login, sem expirar) e funciona com qualquer
+serviço que fale a API do S3. O Averitor assina as requisições (SigV4) e envia o arquivo em fluxo, sem biblioteca externa. Arquivos de até 2 GiB vão num envio simples; acima disso, em **partes de 128 MiB** (multipart, também em fluxo; uma parte que falha cancela o envio no bucket e o backup do servidor permanece). O bucket precisa ser **privado**.
 
 Campos: **endereço** (em branco = AWS), **região**, **bucket**, **pasta** (opcional), **ID da chave** e **chave secreta**. O botão **Testar** envia e apaga um
 arquivo minúsculo (confere endereço, bucket, chaves e permissão de gravar). Erros de chave aparecem como "credenciais recusadas" e de bucket como "Confira o campo Bucket".
@@ -112,6 +111,17 @@ arquivo minúsculo (confere endereço, bucket, chaves e permissão de gravar). E
   só nesse bucket.
 
 Retenção, listagem, restauração e exclusão funcionam como no Google Drive. Excluir um app não apaga os backups dele no bucket.
+
+## Coolify: backup dos dados e das variáveis dos apps (spec 007)
+
+- **Para que serve:** o Averitor guarda, cifrados, os **volumes persistentes** e as **variáveis** dos apps que ele publica no Coolify (o backup do próprio Coolify salva a imagem, não os volumes, e não envia ao Google Drive).
+- **Autenticação:** a mesma da integração de publicação (URL e token da API do Coolify, já configurados); nada novo a preencher. Os backups usam o mesmo destino (Averitor Padrão e/ou integração de backup Drive/S3); veja as seções acima.
+- **Como acha os dados:** o Averitor procura, no Docker **do próprio servidor**, os contêineres do app pelo rótulo `coolify.managed=true` e pelo UUID do app no nome (ou no projeto do compose) e lê as montagens deles. Um contêiner auxiliar efêmero (sem rede) copia os dados; o app não é parado. **Não é preciso liberar pasta nenhuma** quando o Coolify está no mesmo servidor.
+- **Coolify em outro servidor:** os dados não são acessíveis (por enquanto). O app aparece como **Só variáveis** (motivo: o app não está neste servidor) e as variáveis continuam guardadas.
+- **Variáveis:** o Averitor lê e grava as variáveis pela API do Coolify (valores de segredo incluídos, só dentro do arquivo cifrado). Restaurar espelha a lista: as que não estavam no backup são removidas.
+- **Variável de ambiente:** nenhuma obrigatória. `PUBLISHED_BACKUP_CONCURRENCY` (opcional, 1 a 4) só limita quantos apps de tenants diferentes são copiados ao mesmo tempo.
+- **Limites conhecidos:** o backup é consistente a falhas (como cortar a energia), não a transações abertas, porque o app não é parado; o limite de volumes vale para ações feitas **pelo Averitor** (o deploy que o próprio Coolify faz ao receber o push do Gitea não é bloqueado); sockets e montagens somente leitura não entram; os rótulos do Coolify foram confirmados só contra simulação (veja o `MEMORY.md`, pendências).
+- **Falhas comuns:** *"o app não está neste servidor"* (Coolify em outro servidor, ou nome/rótulo diferente: confira o UUID no Coolify); *"sem acesso aos dados"* (o Docker do servidor não lista os contêineres: confira o `docker-socket-proxy`, que precisa de `CONTAINERS` e `POST`); *"sem espaço"* (o backup precisa de cerca de 2,2× o tamanho dos dados em `/data/backups`); *"acima do limite"* (reduza os dados ou peça aumento do limite).
 
 ## Agente: variáveis e capacidades (spec 006)
 

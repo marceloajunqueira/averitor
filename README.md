@@ -1,7 +1,7 @@
 # Averitor
 
 Plataforma de governança de workspaces: o admin define **Receitas**; cada **área** cria apps a partir delas, edita com
-IA no navegador (um contêiner Docker por app) e publica via Coolify, com o código no Gitea ou GitHub.
+IA no navegador (um contêiner Docker por app) e publica via Coolify, com o código no Gitea ou GitHub. Também faz o **backup cifrado dos apps publicados** (dados persistentes e variáveis, com Coolify no mesmo servidor), aplica um limite de tamanho aos dados desses apps e mostra o consumo deles na tela Operação (spec 007; veja [docs/manual-de-uso.md](docs/manual-de-uso.md)).
 
 ## Executar
 
@@ -18,7 +18,7 @@ IA no navegador (um contêiner Docker por app) e publica via Coolify, com o cód
 - `make test-e2e`: Playwright (`tests/e2e`, com a API simulada; instala o Chromium). O isolamento do OpenCode entre ambientes
   (`chat_isolation.spec.ts`) roda também com o OpenCode de verdade se `OPENCODE_BIN` apontar para o binário da versão do `Dockerfile.opencode`.
 - `make test-remote`: testes contra uma instância instalada (a VPS de testes), veja [tests/remote/README.md](tests/remote/README.md)
-- Orçamento de memória e servidor real (incluindo o multi-tenant e a conversão de uma instalação antiga): `tests/memory`
+- Orçamento de memória e servidor real (incluindo o multi-tenant e a conversão de uma instalação antiga): `tests/memory` (inclui o backup de 5 GB de um app publicado em fluxo e 50 apps monitorados; o de 5 GB leva cerca de 30 s e é pulado com `-short`)
 - CI: [.github/workflows/tests.yml](.github/workflows/tests.yml) roda frontend, Go, Go com Docker e e2e a cada push e pull request.
 - Lista de entrega: [docs/release-checklist.md](docs/release-checklist.md)
 

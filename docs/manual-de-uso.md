@@ -42,6 +42,24 @@ Passo a passo para quem usa o Averitor. Os nomes entre **negrito** são os da in
 - Se a integração não responder, a tela avisa e mostra só o que está no servidor. O prazo de guarda e a hora do backup diário ficam em **Configurações → Backups**.
 - **Configurações** tem abas: Geral, Ambientes, Backups, Acesso e publicação, Personalização e Sistema.
 
+## Backup dos apps publicados (admin)
+
+Em **Governança → Backups**, a seção **Apps publicados** cuida dos dados dos apps que o Averitor publica no Coolify. "Dados do app" são os arquivos que o app guarda fora do código (banco SQLite, uploads...).
+
+- **Situação de cada app:** **Protegido** (dados e variáveis com backup bom recente), **Só variáveis** (os dados não podem ser lidos; o motivo aparece), **Sem cobertura** (backup desligado ou destino sem suporte), **Aguardando o primeiro backup**, **Backup desatualizado** (último bom há mais de 48 h) e **Publicado fora do Averitor** (não há o que guardar). Embaixo de cada situação o texto diz o que fazer.
+- **Fazer backup agora** e a chave de cada app (liga/desliga o automático; vem ligado). O app **não é parado**; o backup roda em segundo plano e a linha mostra a etapa.
+- **Backups e histórico** abre os backups do app (restaurar, baixar, excluir), o histórico dos últimos 90 dias e o limite de tamanho.
+- **Restaurar:** a tela mostra os dados que voltam e os **nomes** das variáveis que serão adicionadas, alteradas e removidas (nunca os valores). Ao confirmar, o Averitor guarda uma cópia do estado atual, para o app, troca os dados, ajusta as variáveis e liga de novo. Se faltar uma pasta de dados no app, a restauração é bloqueada e o motivo aparece.
+- **Só funciona com o Coolify no mesmo servidor do Averitor.** Com o Coolify em outro servidor, só as variáveis são guardadas.
+- **Limite de tamanho dos dados** (padrão 5 GB por app): acima dele o Averitor não liga, reinicia nem republica o app (o que já está no ar continua) e a mensagem diz o tamanho, o limite e a quem pedir aumento. No standalone o admin ajusta em **Configurações → Backups**; no multi-tenant, quem ajusta é a central (**Backup → Limite dos apps**).
+- **Onde ficam os arquivos:** na mesma pasta/integração dos demais backups, em `apps/<app>/`; os dos ambientes ficam em `workspaces/<app>/` e o do Averitor na raiz (no multi-tenant, tudo dentro da pasta do slug do tenant).
+- **Recuperação numa instalação nova:** primeiro restaure o **backup do Averitor** (`averitor restore`, veja `deploy/README.md`), com a mesma `SECRET_KEY`; depois abra **Governança → Backups**, escolha o app publicado e use **Restaurar** (o backup do app só abre com a chave do próprio tenant).
+- Se o backup falhar ou o app passar do limite, aparece um alerta; o último backup bom é mantido.
+
+## Apps publicados na Operação (admin)
+
+Na tela **Operação**, a seção **Apps publicados** mostra, para cada app publicado pelo Averitor no mesmo servidor, o estado, a memória, o processamento (milésimos de núcleo) e o armazenamento dos dados ao lado do limite, com destaque a partir de 80% e acima de 100% (o texto também diz). O armazenamento mostra a hora da última medição (refeita a cada hora). **Ver histórico** traz os últimos 7 dias. App fora deste servidor aparece como **Sem monitoramento**, com o motivo.
+
 ## Backup do próprio Averitor (admin)
 
 - **Standalone:** em **Governança → Backups**, o cartão **Backup do Averitor** mostra os backups da configuração (um por dia, mais os manuais), onde estão (servidor e/ou backup externo) e o botão **Fazer backup do Averitor agora**. Destino e retenção são os mesmos de **Configurações → Backups**.

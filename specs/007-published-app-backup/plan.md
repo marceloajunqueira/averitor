@@ -96,7 +96,7 @@ internal/
 ├── runtime/docker/
 │   ├── published.go                      # achar contêineres, auxiliar tar/du/restore de volume (novo)
 │   └── backup.go                         # LocalBackupDir passa a <DataDir>/backups/workspaces/<appID> (sem pasta de tenant)
-├── agentwire/wire.go                     # campo opcional backupLayout (agente antigo continua compatível)
+├── agentwire/wire.go                     # sem mudança: o protocolo central↔agente é o mesmo (agente antigo continua compatível)
 ├── pubbackup/                            # novo pacote
 │   ├── service.go                        # Backup, Restore, Overview, RunDaily, limite
 │   ├── archive.go                        # manifesto + tar + cifra (usa internal/backupcrypt)

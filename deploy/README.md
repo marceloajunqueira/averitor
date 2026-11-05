@@ -391,7 +391,8 @@ Tudo o que precisa de backup está em **um lugar só: `/data`** (o volume `averi
   à spec 004 o banco era o `averitor.db`, que fica guardado como `averitor.db.pre-004` depois da atualização.
 - `workspaces/{appId}/home`: o diretório de cada ambiente (arquivos, conversa com a IA, extensões, chaves).
 - `cache/npm/{areaId}`: cache de pacotes do npm, compartilhado só entre os apps da mesma área (descartável: pode ser apagado sem perda; só deixa as próximas instalações mais lentas). Não entra no limite de disco dos apps nem nos backups.
-- `backups/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Averitor (veja abaixo).
+- `backups/workspaces/{appId}/*.tar.gz`: cópias compactadas do diretório de cada app, feitas pelo próprio Averitor (veja abaixo). Instalações anteriores à spec 007 tinham `backups/{appId}/`: a pasta é movida para `backups/workspaces/{appId}/` na subida (idempotente).
+- `backups/apps/{appId}/*.avpub`: backups cifrados dos **apps publicados** (dados persistentes + variáveis; veja "Backup dos apps publicados"). O backup do Averitor continua em `instance-backups/`.
 
 Para um backup consistente dos bancos, use `sqlite3 platform.db ".backup 'copia.db'"` e o mesmo em cada `tenants/<id>/tenant.db` (ou pare o Averitor por um instante).
 Guarde também a `SECRET_KEY`. Os apps já publicados **não** dependem do Averitor para continuar no ar.
@@ -399,7 +400,7 @@ Guarde também a `SECRET_KEY`. Os apps já publicados **não** dependem do Averi
 ### Backup dos dados dos apps
 
 Uma vez por dia, a partir da hora configurada em **Configurações → Backups** (padrão 3h, fuso do servidor), o Averitor compacta
-`workspaces/{appId}` em `backups/{appId}/AAAAMMDDTHHMMSSZ-auto.tar.gz` e apaga os backups mais velhos que o prazo configurado (padrão 7 dias; 0 desliga;
+`workspaces/{appId}` em `backups/workspaces/{appId}/AAAAMMDDTHHMMSSZ-auto.tar.gz` e apaga os backups mais velhos que o prazo configurado (padrão 7 dias; 0 desliga;
 o mais recente nunca é apagado). Em **Governança → Backups**, o admin vê todos os apps com o espaço ocupado pelos backups; ao clicar num app, vê os
 backups dele, faz um manual, exclui ou restaura (a lista de apps também leva a essa tela). Restaurar desliga o ambiente, guarda o estado
 atual como backup `pre-restore` e troca a pasta pelo conteúdo do backup. A compactação e a restauração rodam num contêiner auxiliar (a imagem do ambiente,
@@ -411,6 +412,23 @@ Averitor o envia à integração (pelo agente, se o ambiente está em outro host
 existe no externo baixa o arquivo antes de desligar o ambiente. Retenção e exclusão valem nos dois lugares; o backup "antes de restaurar" fica só no servidor.
 Se o envio falhar, o backup do servidor é mantido e o admin recebe o alerta de backup falhou. Excluir um app apaga os backups do servidor, **não** os do
 externo (apague-os no Drive se quiser). Sem integração cadastrada, tudo continua só no servidor.
+
+### Layout de pastas nos destinos externos
+
+Dentro da pasta (Drive) ou do prefixo (S3) configurado: `workspaces/{appId}/` (backups dos ambientes), `apps/{appId}/` (apps publicados) e o backup do Averitor na raiz (`averitor-instance/`). No **multi-tenant**, a raiz de cada tenant é a pasta do slug dele (no S3, o prefixo fica fixo no slug do primeiro uso; no Drive a pasta acompanha a renomeação do slug), com `apps/` e `workspaces/` dentro. `workspaces`, `apps` e `averitor-instance` são nomes reservados (não podem ser id de app). Instalações anteriores guardavam `{pasta}/{appId}/`: antes do primeiro backup do dia o Averitor **move** o que existe para `workspaces/` (idempotente e retomável; se cair no meio, continua na próxima vez; a listagem lê os dois layouts até terminar) ou, no multi-tenant, para `{slug}/workspaces/`. `POST /api/v1/backups/migrate-layout` (admin) força a migração agora. Nada é apagado.
+
+### Backup dos apps publicados (spec 007)
+
+Para o app cuja publicação é gerenciada pelo Averitor (Coolify), um job por hora (`backup-apps-publicados`, na hora configurada em **Configurações → Backups**) faz um backup por dia **sem parar o app**: um contêiner auxiliar efêmero (a imagem do ambiente, sem rede) monta cada volume em somente leitura e gera um `tar`; o Averitor soma as variáveis lidas pela API do Coolify, cifra tudo (AES-256-GCM, chave derivada da `SECRET_KEY` **por tenant**; formato `.avpub`) e grava em `backups/apps/{appId}/` e/ou no destino externo. Cada arquivo é conferido (SHA-256 de cada volume) antes de valer. Retenção igual à dos ambientes; a cópia "antes de restaurar" (as 3 últimas) fica só no servidor.
+
+- **Só com o Coolify no mesmo servidor.** O Averitor acha os contêineres do app no Docker local (rótulo `coolify.managed=true` + UUID do app no nome/projeto compose). Com o Coolify em outro servidor ou o app não encontrado, ficam só as variáveis ("só variáveis", com o motivo).
+- **`docker-socket-proxy`:** nada novo. A cópia usa só `CONTAINERS` e `POST` (o auxiliar monta o volume pelo nome); `/volumes` continua negado. Não é preciso liberar pastas do Coolify.
+- **Espaço:** o backup precisa de cerca de 2,2× o tamanho dos dados livres em `/data` (o `tar` e o arquivo cifrado); sem espaço, o backup falha com alerta e nada é gravado pela metade. O processo do Averitor fica em poucos MB mesmo com 5 GB (tudo em fluxo; `tests/memory/published_backup_test.go`).
+- **`PUBLISHED_BACKUP_CONCURRENCY`** (1 a 4, padrão 1): quantos backups de apps (de tenants diferentes) rodam ao mesmo tempo.
+- **Limite de volumes:** padrão 5 GB por app (100 MB a 2 TB), exceção por tenant e por app. Standalone: **Configurações → Backups**. Multi-tenant: central (**Backup → Limite dos apps**). Acima do limite o Averitor recusa ligar, reiniciar, republicar, aplicar variáveis e ativar o tenant (422 `volume_limit_exceeded`, com tamanho, limite e contato); parar e consultar nunca são recusados e o app no ar não cai. **Limitação:** o deploy que o Coolify faz ao receber o push do Gitea não passa pelo Averitor e não é bloqueado.
+- **Restaurar** (admin): `POST /api/v1/apps/{id}/published-backups/{nome}/restore` com `dryRun` mostra o plano (sem valores); com `confirm` guarda a cópia do estado atual, para o app, troca os dados, espelha as variáveis (as que não estavam no backup são removidas) e religa. Antes de trocar os dados o arquivo é todo conferido (se estiver corrompido, nada é alterado); se algo falhar depois, o erro aparece e a cópia "antes de restaurar" permite desfazer restaurando-a.
+- **Instalação nova:** restaure primeiro o backup do Averitor (`averitor restore`, abaixo) com a mesma `SECRET_KEY`; depois restaure cada app publicado pela tela **Governança → Backups**.
+- **Monitoramento:** a Operação mostra, para cada app publicado no mesmo servidor, estado, memória, CPU e armazenamento (medido a cada hora e antes de ligar), com histórico de 7 dias e alerta ao cruzar 100% do limite.
 
 ### Averitor Padrão (destino padrão dos backups)
 

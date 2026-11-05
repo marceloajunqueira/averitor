@@ -229,17 +229,24 @@ arquivos anteriores de `docs/` e das specs em `specs/`.
   (`.copilot`, `.local/share/opencode`), `.local/apt`, `.ssh` e código continuam. Não houve migração: backups já feitos ficam como estão.
 - **Teste:** `internal/runtime/docker/backup_test.go` (tar real sobre uma árvore de exemplo).
 
-## 2026-11-04 — Backup dos apps publicados (ideia futura, não implementada)
+## 2026-11-04 — Backup dos apps publicados (implementado na spec 007)
 
-- **Lacuna:** os backups cobrem os ambientes de edição e o próprio Averitor; os dados que o app publicado grava em execução (volume no Coolify,
-  SQLite, uploads) não têm backup.
-- **Decisão de arquitetura:** o Averitor não copia esses dados (não acessa o servidor de publicação e o `docker-socket-proxy` nega volumes); ele
-  orquestra e o destino de publicação executa, por uma capacidade opcional em `providers.Publisher`. Coolify: backups agendados de *storage mounts*
-  (`.tar.gz` no servidor + S3-compatível, retenção por quantidade/dias/GB, sem restauração pelo painel, risco de inconsistência sem parar o
-  contêiner) e backups de bancos gerenciados. Fontes: https://coolify.io/docs/core/persistent-storage/storage-mounts/backups e
-  https://coolify.io/docs/core/s3-storage/overview.
-- **Fases:** levantar o estado por app → capacidade de backup no `Publisher` + painel de situação → orientar a IA (Receita/AGENTS.md) a usar
-  volume declarado ou banco gerenciado.
+- **Lacuna:** os backups cobriam os ambientes de edição e o próprio Averitor; os dados que o app publicado grava em execução (volume no Coolify,
+  SQLite, uploads) não tinham backup. O backup do Coolify salva a imagem, não os volumes, e não envia ao Google Drive.
+- **Decisão original (superada):** o Averitor não copiaria os dados e orquestraria o Coolify (storage mounts agendados). Abandonada: o Coolify não
+  restaura pelo painel, não guarda no Drive e o resultado não é cifrado. A spec 007 (`specs/007-published-app-backup`) faz o Averitor copiar.
+- **Decisão (spec 007):** só **Coolify no mesmo servidor** (um contêiner auxiliar efêmero, sem rede, monta o volume pelo Docker já exposto pelo
+  proxy: só `CONTAINERS` e `POST`, nada de `/volumes`); em outro servidor ficam só as variáveis. Backup sem parar o app (consistente a falhas),
+  cifrado com chave por tenant (`.avpub`), restauração que espelha as variáveis e pede confirmação com o plano (sem valores). Limite de 5 GB por app
+  (exceções por tenant/app) que bloqueia ligar/reiniciar/republicar **pelo Averitor**. Monitoramento de memória/CPU/armazenamento na Operação.
+  Layout de pastas `workspaces/`, `apps/` e raiz do Averitor, com a pasta do slug no multi-tenant e migração dos backups antigos. Detalhes:
+  `specs/007-published-app-backup/research.md`.
+- **Limitação registrada (R7):** o deploy que o próprio Coolify faz ao receber o push do Gitea **não passa pelo Averitor** e portanto não é
+  bloqueado pelo limite de volumes; só o que o Averitor dispara (publicar, reiniciar, ligar, variáveis, ativar tenant) é recusado.
+- **S3:** envios acima de 2 GiB passaram a usar multipart (partes de 128 MiB em fluxo), porque um app de 5 GB gera um arquivo maior que o PUT
+  simples de AWS/R2/B2.
+- **Pendente:** validar com um Coolify real (rótulos dos contêineres de Dockerfile e de compose, deriva das variáveis), Drive/S3 reais com a migração
+  do layout e o agente da spec 005; medir a latência do app durante o backup (≤ +20%). Ver `MEMORY.md`.
 
 ## 2026-11-04 — Detalhe dos backups (movido do MEMORY.md)
 

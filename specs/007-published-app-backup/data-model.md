@@ -58,7 +58,7 @@ reexecutar um backup do mesmo instante substitui o destino (nomes iguais), nunca
 | `platform_settings.backup_layout` (chave) | mapa por destino (`padrao` ou id da conexão) → `v1` \| `v2`; controla a migração e a leitura dos dois layouts |
 | `platform_settings.volume_limit_contact` (chave) | texto de até 200 caracteres: a quem pedir aumento do limite (aparece na recusa) |
 
-No standalone as mesmas chaves ficam em `settings` (`volumeLimitDefaultBytes`, `volumeLimitContact`, `backupLayout`) e `tenants` não existe.
+No standalone o padrão e o contato ficam em chaves próprias de `org_settings` (`volume_limit_default_bytes`, `volume_limit_contact`), o layout por destino em `backup_layout` (`padrao`|id da conexão → `v1`|`v2`) e `tenants` não existe.
 
 ## Consumo dos apps publicados (FR-028 a FR-031)
 
