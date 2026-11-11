@@ -88,6 +88,45 @@ describe('barra do agente de conversa', () => {
     expect(text(el)).toContain('Publicar alterações');
   });
 
+  it('mostra o balão de consumo (memória e disco) antes do Pré-visualizar', async () => {
+    mockFetch({
+      [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } },
+      [`GET ${base}/usage`]: {
+        body: { state: 'running', memBytes: 512 * 1024 ** 2, memLimitBytes: 2048 * 1024 ** 2, diskBytes: 100 * 1024 ** 2, diskLimitBytes: 1024 * 1024 ** 2 },
+      },
+    });
+    const el = await mountBar();
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.usage')).toBeTruthy());
+    const t = el.shadowRoot!.textContent!.replace(/\s+/g, ' ');
+    expect(t).toContain('512 MB / 2048 MB');
+    expect(t).toContain('100 MB / 1024 MB');
+    expect(t.indexOf('512 MB')).toBeLessThan(t.indexOf('Pré-visualizar'));
+    const bars = [...el.shadowRoot!.querySelectorAll('.usage [role=meter]')].map((b) => b.getAttribute('aria-valuenow'));
+    expect(bars).toEqual(['25', '10']);
+  });
+
+  it('ambiente desligado mostra só o disco medido, sem memória atual', async () => {
+    mockFetch({
+      [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } },
+      [`GET ${base}/usage`]: {
+        body: { state: 'stopped', memBytes: 0, memLimitBytes: 2048 * 1024 ** 2, diskBytes: 100 * 1024 ** 2, diskLimitBytes: 1024 * 1024 ** 2 },
+      },
+    });
+    const el = await mountBar();
+    await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.usage')).toBeTruthy());
+    const u = el.shadowRoot!.querySelector('.usage')!.textContent!.replace(/\s+/g, ' ');
+    expect(u).toContain('— / 2048 MB');
+    expect(u).toContain('100 MB / 1024 MB');
+  });
+
+  it('sem leitura de consumo a barra segue sem o balão', async () => {
+    mockFetch({ [`GET ${base}/changes`]: { body: { ...changes, files: [], count: 0 } } });
+    const el = await mountBar();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(el.shadowRoot!.querySelector('.usage')).toBeNull();
+    expect(text(el)).toContain('Pré-visualizar');
+  });
+
   it('avisa quando a conversa anterior não pôde ser recuperada', async () => {
     mockFetch({ [`GET ${base}/changes`]: { body: { ...changes, notice: 'state_reset' } } });
     const el = await mountBar();

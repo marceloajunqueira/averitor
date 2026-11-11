@@ -96,6 +96,9 @@ Movido do MEMORY.md (que deve ficar curto). Mais novo primeiro.
   `GET /my/apps/{id}/changes` ganhou `commits` (assuntos, até 50) e `loose`.
 - 2026-10-19 — **Painel Operação** (`web/src/pages/OperationsPage.ts`): cada app mostra memória, CPU e disco, cada um
   com barra proporcional ao limite da Receita. API: novo campo `memLimitBytes` em `/api/v1/operations`.
+- 2026-11-11 — **Filtros, consumo na barra e Operação**: filtros de `AppsPage` em `sessionStorage` (`averitor.apps.filters`);
+  `GET /api/v1/my/apps/{id}/usage` (`workspaces.Service.Usage`, exige acesso ao app) alimenta o balão de memória/disco do
+  `chat-bar`; Operação separa ligados (`running`/`starting`) de desligados e ordena por memória por padrão.
 - O aviso `could not read Username for 'https://gitea...'` no log do ambiente é esperado no primeiro boot (o token
   `~/.averitor/git-token` só é gravado depois que o contêiner sobe); não é a causa do bug acima.
 

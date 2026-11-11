@@ -37,6 +37,18 @@ interface DeleteDraft {
 }
 
 const NO_FOLDER = '__none';
+const FILTERS_KEY = 'averitor.apps.filters';
+
+/** Filtros da listagem guardados na sessão do navegador, para voltar filtrado ao sair e entrar na tela. */
+function readFilters(): { area: string; folder: string; state: string } {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(FILTERS_KEY) ?? '{}') as Record<string, unknown>;
+    const str = (x: unknown) => (typeof x === 'string' ? x : '');
+    return { area: str(v.area), folder: str(v.folder), state: str(v.state) };
+  } catch {
+    return { area: '', folder: '', state: '' };
+  }
+}
 
 interface RowAction {
   icon: IconName;
@@ -215,9 +227,9 @@ export class AppsPage extends LitElement {
   @state() private edit: EditDraft | null = null;
   @state() private removal: DeleteDraft | null = null;
   @state() private newFolder: { areaId: string; name: string } | null = null;
-  @state() private areaFilter = '';
-  @state() private folderFilter = '';
-  @state() private stateFilter = '';
+  @state() private areaFilter = readFilters().area;
+  @state() private folderFilter = readFilters().folder;
+  @state() private stateFilter = readFilters().state;
   @state() private selected: string[] = [];
   @state() private bulkBusy = false;
   @state() private bulkRecipe: { items: { app: AppInfo; warnings: string[] }[] } | null = null;
@@ -271,6 +283,7 @@ export class AppsPage extends LitElement {
         get<Recipe[]>('/api/v1/recipes'),
       ]);
       this.selected = this.selected.filter((id) => this.apps.some((a) => a.id === id));
+      this.dropStaleFilters();
       this.error = '';
     } catch (e) {
       this.error = errorMessage(e);
@@ -510,6 +523,40 @@ export class AppsPage extends LitElement {
     this.areaFilter = v;
     const f = this.folders.find((x) => x.id === this.folderFilter);
     if (f && v && f.areaId !== v) this.folderFilter = '';
+    this.saveFilters();
+  }
+
+  private setFolder(v: string): void {
+    this.folderFilter = v;
+    this.saveFilters();
+  }
+
+  private setState(v: string): void {
+    this.stateFilter = v;
+    this.saveFilters();
+  }
+
+  private saveFilters(): void {
+    try {
+      sessionStorage.setItem(
+        FILTERS_KEY,
+        JSON.stringify({ area: this.areaFilter, folder: this.folderFilter, state: this.stateFilter }),
+      );
+    } catch {
+      // sessionStorage indisponível: o filtro só não sobrevive à troca de tela
+    }
+  }
+
+  /** Área ou pasta apagada desde a última visita não pode deixar a lista vazia sem o filtro aparecer. */
+  private dropStaleFilters(): void {
+    if (this.areaFilter && !this.areas.some((a) => a.id === this.areaFilter)) this.areaFilter = '';
+    if (
+      this.folderFilter &&
+      this.folderFilter !== NO_FOLDER &&
+      !this.folders.some((f) => f.id === this.folderFilter)
+    )
+      this.folderFilter = '';
+    this.saveFilters();
   }
 
   override render() {
@@ -542,7 +589,7 @@ export class AppsPage extends LitElement {
       ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
       <div class="filters">
         ${filterSelect(t('apps.filter_area'), this.areaFilter, [['', t('apps.all_areas')], ...this.areas.map((a) => [a.id, a.name] as [string, string])], (v) => this.setArea(v))}
-        ${filterSelect(t('apps.filter_folder'), this.folderFilter, folderOptions, (v) => (this.folderFilter = v))}
+        ${filterSelect(t('apps.filter_folder'), this.folderFilter, folderOptions, (v) => this.setFolder(v))}
         ${filterSelect(
           t('apps.filter_state'),
           this.stateFilter,
@@ -552,7 +599,7 @@ export class AppsPage extends LitElement {
             ['stopped', t('apps.state_stopped')],
             ['in_use', t('apps.state_in_use')],
           ],
-          (v) => (this.stateFilter = v),
+          (v) => this.setState(v),
         )}
         <span class="count muted" role="status">${t('apps.count', { n: shown.length })}</span>
       </div>

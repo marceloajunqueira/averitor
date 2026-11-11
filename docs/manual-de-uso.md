@@ -76,6 +76,12 @@ Na tela **Operação**, o card **Apps publicados** (junto aos de servidor, ambie
 - No multi-tenant, quem administra a central escolhe no menu **Backup → Averitor Padrão** se o Padrão é a pasta do servidor ou uma integração de backup (Google Drive ou S3). Quem escolheu o Padrão não precisa fazer mais nada: os backups vão ao destino definido pela central, separados por tenant. Também é possível marcar a integração própria do tenant, para gravar nos dois.
 - Trocar o Padrão vale para os próximos backups; os que já existem ficam onde estão.
 
+## Listagem de apps, barra do editor e Operação
+
+- Os filtros da listagem de **Apps** (área, pasta e estado) ficam guardados na sessão do navegador: ao sair da tela e voltar, ela aparece filtrada. Fechar a aba limpa os filtros; uma área ou pasta apagada nesse meio-tempo é descartada do filtro.
+- Ao abrir um app, a barra do topo traz, antes de **Pré-visualizar**, um balão com a **memória** e o **disco** do ambiente (consumo / limite, com barra), atualizado a cada 5 segundos. Com o ambiente desligado, a memória aparece como "—" e o disco mostra a última medição.
+- Na tela **Operação**, os ambientes vêm separados em **Ambientes ligados** (rodando ou ligando) e **Ambientes desligados**, e a ordenação padrão é pelo maior consumo de memória (nos desligados, que não têm memória, desempata pelo maior disco).
+
 ## Variáveis do teste e reinício do app
 
 - O botão **Variáveis** grava o `.env` do app. O app só lê as variáveis quando **inicia**: por isso, se ele estiver

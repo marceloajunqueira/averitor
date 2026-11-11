@@ -18,6 +18,7 @@ func (a *WorkspacesAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/my/apps", g.Auth(http.HandlerFunc(a.myApps)))
 	mux.Handle("POST /api/v1/my/apps/{id}/open", g.Auth(http.HandlerFunc(a.open)))
 	mux.Handle("GET /api/v1/my/apps/{id}/status", g.Auth(http.HandlerFunc(a.status)))
+	mux.Handle("GET /api/v1/my/apps/{id}/usage", g.Auth(http.HandlerFunc(a.usage)))
 	mux.Handle("POST /api/v1/my/apps/{id}/terminal", g.Auth(http.HandlerFunc(a.terminal)))
 	mux.Handle("GET /api/v1/my/apps/{id}/changes", g.Auth(http.HandlerFunc(a.changes)))
 	mux.Handle("POST /api/v1/my/apps/{id}/save", g.Auth(http.HandlerFunc(a.save)))
@@ -69,6 +70,20 @@ func (a *WorkspacesAPI) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := a.Svc.Status(r.Context(), u, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	apierr.WriteJSON(w, http.StatusOK, res)
+}
+
+func (a *WorkspacesAPI) usage(w http.ResponseWriter, r *http.Request) {
+	u, ok := auth.FromContext(r.Context())
+	if !ok {
+		apierr.Write(w, apierr.Unauthorized())
+		return
+	}
+	res, err := a.Svc.Usage(r.Context(), u, r.PathValue("id"))
 	if err != nil {
 		writeErr(w, err)
 		return

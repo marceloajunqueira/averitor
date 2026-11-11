@@ -32,6 +32,7 @@ empresa. Detalhes: [docs/requisitos.md](docs/requisitos.md), specs em `specs/001
 - **006 servidor por tenant, cota e Operação da central** (implementada, fakes): `tenants.host_id`, mover tenant (dados e backups), `internal/tenantlimits`. **T095 (servidores reais) pendente.**
 - **Backups** (`internal/backups`, `offsite`, `instancebackup`; detalhe em `docs/historico-decisoes.md`; **só validado com fakes** de Drive/S3/agente). Pendência: Drive/S3 reais e agente real.
 - **007 backup de apps publicados** (implementada, T001–T052; `specs/007-published-app-backup/`; **só validada com fakes** de Coolify/Docker/Drive/S3/agente): `internal/pubbackup` (`.avpub` cifrado, chave **por tenant**; volumes + variáveis do Coolify só no **mesmo servidor**), limite de volumes 5 GB/app (`Gate` bloqueia ligar/reiniciar/republicar **pelo Averitor**; push direto do Coolify **não**), `publishedApps` na Operação, layout `workspaces/`/`apps/`/raiz (migração por destino), S3 multipart > 2 GiB. Protocolo do agente **não mudou**. **Pendente T053 (servidor real):** rótulos do Coolify (Dockerfile/compose), deriva das variáveis, Drive/S3 + migração, agente da 005, latência do app no backup (≤ +20%), push com app acima do limite.
+- **UI (2026-11-11):** filtros da lista de Apps na `sessionStorage`; balão de memória/disco na barra do editor (`GET /my/apps/{id}/usage`); Operação com ligados/desligados e ordem padrão por memória. Detalhes em `docs/historico-decisoes.md`.
 
 ## Contexto de negócio (IA)
 

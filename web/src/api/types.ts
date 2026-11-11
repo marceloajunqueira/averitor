@@ -591,6 +591,16 @@ export interface PreviewState {
   detail?: string;
 }
 
+/** Consumo do ambiente de um app na barra do editor (memória só com o ambiente ligado). */
+export interface WorkspaceUsage {
+  state: string;
+  memBytes: number;
+  memLimitBytes: number;
+  diskBytes: number;
+  diskLimitBytes: number;
+  diskMeasuredAt?: string;
+}
+
 export interface PublicationSimple {
   state: 'queued' | 'building' | 'live' | 'failed';
   at?: string;

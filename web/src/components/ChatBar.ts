@@ -1,13 +1,17 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { ApiError, errorMessage, get, post } from '../api/client';
-import type { Changes, PreviewState, PublicationSimple, SaveResult } from '../api/types';
+import type { Changes, PreviewState, PublicationSimple, SaveResult, WorkspaceUsage } from '../api/types';
 import { withBase } from '../base';
 import { t } from '../i18n';
 import { icon } from './icons';
+import { meter, meterStyles } from './meter';
 import './LocalEnvPanel';
 
 const POLL_MS = 5000;
+// o consumo do ambiente muda sozinho; a leitura é refeita neste intervalo
+const USAGE_MS = 5000;
+const mb = (b: number) => `${Math.round(b / (1024 * 1024))} MB`;
 const POLL_MAX_MS = 10 * 60 * 1000;
 // quanto espera a publicação do envio aparecer antes de avisar que ela não começou (o repositório não avisou o Averitor)
 const START_MAX_MS = 2 * 60 * 1000;
@@ -22,7 +26,9 @@ type Phase = 'idle' | 'loading' | 'confirm' | 'saving' | 'restarting' | 'done';
  */
 @customElement('chat-bar')
 export class ChatBar extends LitElement {
-  static override styles = css`
+  static override styles = [
+    meterStyles,
+    css`
     :host {
       display: flex;
       flex-wrap: wrap;
@@ -120,7 +126,39 @@ export class ChatBar extends LitElement {
     .error {
       color: var(--md-sys-color-error);
     }
-  `;
+    .sr {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .usage {
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-right: 4px;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      background: var(--md-sys-color-surface-container-high);
+    }
+    .usage .meter {
+      gap: 2px;
+      min-width: 76px;
+    }
+    @media (max-width: 599px) {
+      .usage {
+        gap: 8px;
+        padding: 3px 8px;
+      }
+      .usage .meter {
+        min-width: 60px;
+      }
+    }
+  `,
+  ];
 
   @property({ attribute: false }) appId = '';
 
@@ -139,7 +177,9 @@ export class ChatBar extends LitElement {
   @state() private envOpen = false;
   /** A publicação do envio ainda não apareceu depois de START_MAX_MS. */
   @state() private stalled = false;
+  @state() private usage: WorkspaceUsage | null = null;
   private pollTimer: number | undefined;
+  private usageTimer: number | undefined;
   private pollUntil = 0;
   /**
    * Enquanto espera a publicação aberta pelo envio: o id da publicação mais recente antes dele. A anterior (já no ar ou
@@ -150,11 +190,48 @@ export class ChatBar extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void this.loadInitial();
+    void this.loadUsage();
+    this.usageTimer = window.setInterval(() => void this.loadUsage(), USAGE_MS);
   }
 
   override disconnectedCallback(): void {
     window.clearInterval(this.pollTimer);
+    window.clearInterval(this.usageTimer);
     super.disconnectedCallback();
+  }
+
+  private async loadUsage(): Promise<void> {
+    if (document.hidden) return;
+    try {
+      this.usage = await get<WorkspaceUsage>(`${this.base}/usage`);
+    } catch {
+      /* sem leitura: o balão some e o resto da barra segue funcionando */
+    }
+  }
+
+  /** Balão com a memória e o disco do ambiente, no mesmo formato de medidor da tela de Operações. */
+  private renderUsage() {
+    const u = this.usage;
+    if (!u) return nothing;
+    const live = u.state === 'running'; // a memória só existe com o ambiente ligado; o disco fica
+    const mem = live ? mb(u.memBytes) : '—';
+    const memText = u.memLimitBytes > 0 ? `${mem} / ${mb(u.memLimitBytes)}` : mem;
+    const diskText = u.diskLimitBytes > 0 ? `${mb(u.diskBytes)} / ${mb(u.diskLimitBytes)}` : mb(u.diskBytes);
+    return html`<div class="usage" role="group" aria-label=${t('chat.usage')}>
+      ${meter({
+        ico: 'memory',
+        label: t('operations.ws.mem'),
+        text: memText,
+        fraction: live && u.memLimitBytes > 0 ? u.memBytes / u.memLimitBytes : 0,
+      })}
+      ${meter({
+        ico: 'disk',
+        label: t('operations.ws.disk'),
+        text: diskText,
+        fraction: u.diskLimitBytes > 0 ? u.diskBytes / u.diskLimitBytes : 0,
+        title: u.diskMeasuredAt ? t('operations.ws.disk_title', { when: new Date(u.diskMeasuredAt).toLocaleString() }) : '',
+      })}
+    </div>`;
   }
 
   private get base(): string {
@@ -380,6 +457,7 @@ export class ChatBar extends LitElement {
   override render() {
     const busy = this.phase === 'loading' || this.phase === 'saving' || this.phase === 'restarting';
     return html`
+      ${this.renderUsage()}
       <md-text-button @click=${() => this.viewApp()}
         ><span slot="icon">${icon('preview', 18)}</span>${t('chat.view_app')}</md-text-button
       >

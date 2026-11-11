@@ -67,6 +67,14 @@ export class OperationsPage extends LitElement {
         font-size: 0.75rem;
         color: var(--md-sys-color-on-surface-variant);
       }
+      .ws-group {
+        margin-bottom: 20px;
+      }
+      .ws-group-title {
+        margin: 0 0 8px;
+        font-size: 1rem;
+        font-weight: 500;
+      }
       .ws-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -129,7 +137,7 @@ export class OperationsPage extends LitElement {
   @state() private history: Sample[] = [];
   @state() private queue: QueueStats[] = [];
   @state() private selected = '';
-  @state() private sort: Sort = 'default';
+  @state() private sort: Sort = 'memory';
   @state() private error = '';
   @state() private tab: Tab = 'workspaces';
   private timer: number | undefined;
@@ -211,7 +219,24 @@ export class OperationsPage extends LitElement {
       disk: (w) => w.diskBytes,
       cpu: cpuPercent,
     };
-    return [...list].sort((a, b) => key[this.sort](b) - key[this.sort](a));
+    // empate (ex.: desligados, todos com 0 de memória): o maior disco primeiro e, por fim, o nome
+    return [...list].sort(
+      (a, b) =>
+        key[this.sort](b) - key[this.sort](a) || b.diskBytes - a.diskBytes || a.appName.localeCompare(b.appName),
+    );
+  }
+
+  /** Ligado é o ambiente rodando ou ligando; o resto (parado, preparando, com erro) conta como desligado. */
+  private static isOn(w: WorkspaceOps): boolean {
+    return w.state === 'running' || w.state === 'starting';
+  }
+
+  private group(title: string, list: WorkspaceOps[]) {
+    if (list.length === 0) return nothing;
+    return html`<section class="ws-group" aria-label=${title}>
+      <h2 class="ws-group-title">${title} <span class="muted">(${list.length})</span></h2>
+      <div class="ws-grid">${this.sorted(list).map((w) => this.workspace(w))}</div>
+    </section>`;
   }
 
   /** Medidor com o consumo e, quando há limite, uma barra com a fração usada (limitada a 100%). */
@@ -399,7 +424,8 @@ export class OperationsPage extends LitElement {
             </div>`
           : nothing
       }
-      <div class="ws-grid">${this.sorted(o.workspaces).map((w) => this.workspace(w))}</div>
+      ${this.group(t('operations.group.on'), o.workspaces.filter((w) => OperationsPage.isOn(w)))}
+      ${this.group(t('operations.group.off'), o.workspaces.filter((w) => !OperationsPage.isOn(w)))}
 `}
       </div>
     `;
