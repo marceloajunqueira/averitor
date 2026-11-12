@@ -140,7 +140,7 @@ func TestEnsureAppRemovesTheLeftoverOfADeletedAveritorAppAndKeepsItsOwn(t *testi
 			created.Add(1)
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
-			if d, _ := in["description"].(string); !strings.Contains(d, "averitor-app:APP-NOVO") {
+			if d, _ := in["description"].(string); !strings.Contains(d, "averitor-app=APP-NOVO") || strings.Contains(d, ":") {
 				t.Errorf("descrição sem a marca do app: %q", d)
 			}
 			w.WriteHeader(http.StatusCreated)
@@ -164,7 +164,7 @@ func TestEnsureAppReusesItsOwnAppOnRetry(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet && r.URL.Path == "/api/v1/applications" {
-			_, _ = w.Write([]byte(`[{"uuid":"meu","name":"fin-orcamento","description":"Criado pelo Averitor (averitor-app:APP-NOVO)"}]`))
+			_, _ = w.Write([]byte(`[{"uuid":"meu","name":"fin-orcamento","description":"Criado pelo Averitor (averitor-app=APP-NOVO)"}]`))
 			return
 		}
 		t.Errorf("não devia chamar %s %s", r.Method, r.URL.Path)
@@ -212,5 +212,29 @@ func TestSetDomainShowsTheCauseAtTheEndOfALongLogAndHintsAtAnEmptyRepository(t *
 	err := newTestAdapter(t, srv).SetDomain(context.Background(), providers.RemoteApp{UUID: "abc"}, "x.apps.acme.com")
 	if err == nil || strings.Contains(err.Error(), "LS0tLS1CRUdJTi") || !strings.Contains(err.Error(), "Remote branch main not found") || !strings.Contains(err.Error(), "o repositório está vazio") {
 		t.Fatalf("erro = %v", err)
+	}
+}
+
+func TestMarkerOfReadsBothTheCurrentAndTheLegacyFormat(t *testing.T) {
+	for in, want := range map[string]string{
+		"Criado pelo Averitor (averitor-app=ABC)": "ABC",
+		"Criado pelo Averitor (averitor-app:ABC)": "ABC",
+		"app criado à mão":                        "",
+	} {
+		if got := markerOf(in); got != want {
+			t.Errorf("markerOf(%q) = %q, esperava %q", in, got, want)
+		}
+	}
+}
+
+func TestDescriptionTextKeepsOnlyWhatCoolifyAccepts(t *testing.T) {
+	for in, want := range map[string]string{
+		"Área Dev":                "Área Dev",
+		"Área Vendas: B2B #1":     "Área Vendas B2B 1",
+		"Criado (averitor-app=X)": "Criado (averitor-app=X)",
+	} {
+		if got := descriptionText(in); got != want {
+			t.Errorf("descriptionText(%q) = %q, esperava %q", in, got, want)
+		}
 	}
 }

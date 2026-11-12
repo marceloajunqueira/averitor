@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/averitor/averitor/internal/providers"
 )
@@ -60,11 +61,28 @@ type named struct {
 	Description string `json:"description"`
 }
 
-// appMarker marca, na descrição do app criado no Coolify, de qual app do Averitor ele é.
-const appMarker = "averitor-app:"
+// appMarker marca, na descrição do app criado no Coolify, de qual app do Averitor ele é. O Coolify só aceita letras,
+// números, espaços e - _ . , ! ? ( ) ' " + = * / @ & na descrição: nada de ":" (legacyMarker, ainda lido em apps antigos).
+const (
+	appMarker    = "averitor-app="
+	legacyMarker = "averitor-app:"
+)
+
+// descriptionText tira da descrição o que o Coolify recusa (422), como ":" e "#" de nomes de área digitados à vontade.
+func descriptionText(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == ' ' || strings.ContainsRune("-_.,!?()'\"+=*/@&", r) {
+			return r
+		}
+		return -1
+	}, s))
+}
 
 func markerOf(description string) string {
 	_, rest, ok := strings.Cut(description, appMarker)
+	if !ok {
+		_, rest, ok = strings.Cut(description, legacyMarker)
+	}
 	if !ok {
 		return ""
 	}
@@ -83,7 +101,7 @@ func (a *Adapter) EnsureProject(ctx context.Context, area providers.AreaRef) (pr
 		}
 	}
 	var created named
-	body := map[string]string{"name": area.Slug, "description": "Área " + area.Name}
+	body := map[string]string{"name": area.Slug, "description": descriptionText("Área " + area.Name)}
 	if err := a.http.Expect(ctx, "ensure_project", http.MethodPost, "/api/v1/projects", body, &created, http.StatusCreated, http.StatusOK); err != nil {
 		return providers.RemoteProject{}, err
 	}
