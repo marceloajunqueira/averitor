@@ -249,6 +249,7 @@ func (s *Service) createStored(ctx context.Context, dest *destination, appID, ki
 // pruneExternal apaga do destino externo as cópias com mais de days dias, menos a de nome keep.
 func (s *Service) pruneExternal(ctx context.Context, store offsite.Store, appID string, objs []offsite.Object, days int, now time.Time, keep string) error {
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
+	var errs []error
 	for _, o := range objs {
 		if o.Name == keep {
 			continue
@@ -258,10 +259,10 @@ func (s *Service) pruneExternal(ctx context.Context, store offsite.Store, appID 
 			continue
 		}
 		if err := store.Delete(ctx, appID, o.Name); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func sumBytes(list []Info) (local, external int64) {

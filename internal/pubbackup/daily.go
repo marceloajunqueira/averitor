@@ -77,13 +77,18 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	}
 	// uma consulta só traz as cópias externas de todos os apps; sem ela não dá para saber o que já existe e nada é feito
 	var ext map[string][]offsite.Object
+	var first error
+	noCreate := false // sem a lista externa só a retenção do servidor roda: criar agora duplicaria
 	if dest.External() {
-		if dest.Store() == nil {
-			return dest.Err()
+		var all []offsite.Object
+		listErr := dest.Err()
+		if dest.Store() != nil {
+			all, listErr = dest.Store().List(ctx, "")
 		}
-		all, err := dest.Store().List(ctx, "")
-		if err != nil {
-			return err
+		if listErr != nil {
+			noCreate, first = true, listErr
+		} else if dest.Store() == nil {
+			noCreate = true
 		}
 		ext = map[string][]offsite.Object{}
 		for _, o := range all {
@@ -91,8 +96,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 	}
 	now := s.now()
-	due := st.RetentionDays > 0 && now.Hour() >= st.Hour
-	var first error
+	due := st.RetentionDays > 0 && now.Hour() >= st.Hour && !noCreate
 	for _, m := range list {
 		if err := s.dailyApp(ctx, orgID, m, st.RetentionDays, dest, ext[m.ID], now, due); err != nil {
 			s.log().Error("backup diário de app publicado falhou", "app", m.Name, "err", err)

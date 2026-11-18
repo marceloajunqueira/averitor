@@ -457,6 +457,7 @@ func (s *Service) prune(ctx context.Context, st *Settings, list []Info, days int
 	}
 	keep := list[0].Name
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
+	var errs []error
 	for _, b := range list {
 		at, err := time.Parse(time.RFC3339, b.CreatedAt)
 		if b.Name == keep || err != nil || !at.Before(cutoff) {
@@ -464,16 +465,16 @@ func (s *Service) prune(ctx context.Context, st *Settings, list []Info, days int
 		}
 		if b.Local {
 			if err := os.Remove(filepath.Join(s.dir(), b.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
+				errs = append(errs, err)
 			}
 		}
 		if b.External && st.Store != nil {
 			if err := st.Store.Delete(ctx, AppID, b.Name); err != nil {
-				return err
+				errs = append(errs, err)
 			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func hasAutoOn(list []Info, now time.Time) bool {
@@ -522,25 +523,21 @@ func (s *Service) RunDaily(ctx context.Context) error {
 		return err
 	}
 	var objs []offsite.Object
+	canCreate := true // sem a lista do externo não dá para saber o que já existe: não cria (duplicaria), mas a retenção local roda
 	if st.external() {
 		if st.Store == nil {
 			s.fail(ctx, errors.Join(errors.New("destino externo indisponível"), st.StoreErr))
-			return nil
-		}
-		// sem a lista do externo não dá para saber o que já existe: nada é feito, para não duplicar
-		if objs, err = st.Store.List(ctx, AppID); err != nil {
+			canCreate = false
+		} else if objs, err = st.Store.List(ctx, AppID); err != nil {
 			s.fail(ctx, fmt.Errorf("listar o destino externo: %w", err))
-			return nil
+			canCreate, objs = false, nil
 		}
 	}
 	list := merge(local, objs)
-	if now.Hour() >= st.Hour && !hasAutoOn(list, now) {
+	if canCreate && now.Hour() >= st.Hour && !hasAutoOn(list, now) {
 		info, err := s.Create(ctx, KindAuto)
 		if err != nil {
 			s.fail(ctx, err)
-			if info == nil {
-				return nil
-			}
 		} else {
 			s.setErr(nil)
 		}

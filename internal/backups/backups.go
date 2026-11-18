@@ -280,6 +280,7 @@ func (s *Service) pruneKeeping(ctx context.Context, appID string, days int, now 
 		return err
 	}
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
+	var errs []error
 	for _, b := range list {
 		if b.Name == keep {
 			continue
@@ -288,11 +289,12 @@ func (s *Service) pruneKeeping(ctx context.Context, appID string, days int, now 
 		if err != nil || !at.Before(cutoff) {
 			continue
 		}
+		// um arquivo que não sai não pode impedir a remoção dos demais
 		if err := s.Runtime.RemoveBackup(ctx, appID, b.Name); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // List devolve os backups do app (os do servidor e os do destino externo) e a operação em andamento.
@@ -555,13 +557,18 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 	}
 	// uma consulta só traz as cópias externas de todos os apps; sem ela não dá para saber o que já existe e nada é feito
 	var ext map[string][]offsite.Object
+	var firstErr error
+	noCreate := false // sem a lista externa só a retenção do servidor roda: criar agora duplicaria
 	if dest.external() {
-		if dest.store == nil {
-			return dest.err
+		var all []offsite.Object
+		listErr := dest.err
+		if dest.store != nil {
+			all, listErr = dest.store.List(ctx, "")
 		}
-		all, err := dest.store.List(ctx, "")
-		if err != nil {
-			return err
+		if listErr != nil {
+			noCreate, firstErr = true, listErr
+		} else if dest.store == nil {
+			noCreate = true
 		}
 		ext = map[string][]offsite.Object{}
 		for _, o := range all {
@@ -569,8 +576,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 	}
 	now := s.now()
-	due := now.Hour() >= st.BackupHour
-	var firstErr error
+	due := now.Hour() >= st.BackupHour && !noCreate
 	for i := range list {
 		app := &list[i]
 		ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)
@@ -607,25 +613,29 @@ func (s *Service) dailyApp(ctx context.Context, app *apps.App, st *settings.Sett
 		return err
 	}
 	merged := merge(local, objs)
+	var createErr error
 	if due && !hasAutoOn(merged, now) {
 		b, err := s.createStored(offsite.WithLabel(ctx, app.Name), dest, app.ID, KindAuto)
 		if err != nil {
-			return err
+			createErr = err
 		}
-		local, objs = s.afterCreate(local, objs, b)
-		merged = merge(local, objs)
+		// o backup existe mesmo com o envio externo falho: entra na retenção
+		if b != nil {
+			local, objs = s.afterCreate(local, objs, b)
+			merged = merge(local, objs)
+		}
 	}
+	// a retenção roda mesmo quando o backup do dia falhou: senão os antigos nunca saem enquanto houver falha
 	keep := ""
 	if len(merged) > 0 {
 		keep = merged[0].Name
 	}
-	if err := s.pruneKeeping(ctx, app.ID, st.BackupRetentionDays, now, keep); err != nil {
-		return err
-	}
+	errs := []error{createErr}
+	errs = append(errs, s.pruneKeeping(ctx, app.ID, st.BackupRetentionDays, now, keep))
 	if dest.store != nil {
-		return s.pruneExternal(ctx, dest.store, app.ID, objs, st.BackupRetentionDays, now, keep)
+		errs = append(errs, s.pruneExternal(ctx, dest.store, app.ID, objs, st.BackupRetentionDays, now, keep))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // afterCreate acrescenta o backup recém-criado às listas já lidas, para a poda do dia enxergar o mais novo.

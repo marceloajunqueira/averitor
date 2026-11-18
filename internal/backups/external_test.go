@@ -205,6 +205,26 @@ func TestDailyAppWithExternalStoreAvoidsDuplicatesAndPrunesBothSides(t *testing.
 	}
 }
 
+func TestDailyAppPrunesEvenWhenTheDailyBackupFails(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 7, 20, 4, 0, 0, 0, time.UTC)
+	s := newSvc(t, now)
+	ms := newMemStore()
+	ms.putErr = errors.New("sem espaço no Drive")
+	dest := &destination{storage: settings.StorageBoth, store: ms}
+	app := &apps.App{ID: "app1", Name: "vendas"}
+	for _, n := range []string{"20260701T030000Z-auto.tar.gz", "20260715T030000Z-auto.tar.gz"} {
+		ms.files["app1/"+n] = []byte("x")
+	}
+	objs, _ := ms.List(ctx, "app1")
+	if err := s.dailyApp(ctx, app, &settings.Settings{BackupRetentionDays: 7}, dest, objs, now, true); err == nil {
+		t.Fatal("a falha do envio deveria voltar")
+	}
+	if _, ok := ms.files["app1/20260701T030000Z-auto.tar.gz"]; ok {
+		t.Fatalf("o vencido deveria sair mesmo com o backup do dia falhando: %v", ms.files)
+	}
+}
+
 func TestPruneNeverDeletesTheNewestAcrossBothSides(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 8, 30, 12, 0, 0, 0, time.UTC)

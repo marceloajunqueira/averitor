@@ -54,6 +54,7 @@ Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP
 - Mudança nas Receitas/AGENTS.md vale na próxima vez que o ambiente liga; só ambientes ligados depois usam o proxy de IA.
 - Coolify: o compose **não** leva etiquetas do Traefik para tenants; Domains separados por vírgula **sem espaço**; nuvem laranja do Cloudflare quebra o ACME.
 - `internal/platform` `TestRenameKeepsAliasReservesSlugAndEndsSessions` falha desde antes dos backups externos (checado em HEAD limpo); não é regressão. `internal/api` `TestAIUsageReportFiltersAndValidatesTheQuery` falha na virada do dia (data); não é da feature 007.
+- Retenção de backups (2026-11-18): a poda não pode depender do backup do dia nem da lista do externo (antes, falha de criação/envio ou de listagem pulava a poda e os antigos acumulavam); erro ao apagar um arquivo não interrompe os demais. Vale para `backups`, `pubbackup` e `instancebackup`. Causa real em produção **[validar]** nos logs ("backup diário falhou").
 - Backups: `backupExcludes` (cache fora do tar) já foi revertido por um salvamento automático; confira em `internal/runtime/docker/backup.go`. Rótulos Coolify (`coolify.managed`, UUID no nome) ainda **[validar]**. Fakes de teste do `pubbackup` estão em `internal/pubbackup/fakes_test.go` e `internal/api/published_backup_handlers_test.go`.
 
 ## Integrações e documentação
