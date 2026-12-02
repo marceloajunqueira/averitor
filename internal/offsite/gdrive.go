@@ -284,6 +284,7 @@ type driveFile struct {
 	Name          string            `json:"name"`
 	Size          string            `json:"size"`
 	MimeType      string            `json:"mimeType"`
+	Parents       []string          `json:"parents"`
 	AppProperties map[string]string `json:"appProperties"`
 }
 
@@ -293,7 +294,7 @@ func (d *Drive) search(ctx context.Context, query string) ([]driveFile, error) {
 	for {
 		q := url.Values{
 			"q": {query}, "pageSize": {"1000"}, "supportsAllDrives": {"true"}, "includeItemsFromAllDrives": {"true"},
-			"fields": {"nextPageToken,files(id,name,size,mimeType,appProperties)"},
+			"fields": {"nextPageToken,files(id,name,size,mimeType,parents,appProperties)"},
 		}
 		if page != "" {
 			q.Set("pageToken", page)
@@ -528,22 +529,41 @@ func sizeOf(f driveFile) int64 {
 	return n
 }
 
+func legacyParts(fileName string) (appID, name string, ok bool) {
+	left, right, found := strings.Cut(fileName, nameSep)
+	if !found || left == "" || right == "" {
+		return "", "", false
+	}
+	return left, right, true
+}
+
+func fileParts(f driveFile) (appID, name string, ok bool) {
+	appID = f.AppProperties[propApp]
+	name = f.AppProperties[propName]
+	if appID != "" && name != "" {
+		return appID, name, true
+	}
+	return legacyParts(f.Name)
+}
+
 const folderBatch = 20
 
 // List devolve as cópias do app (ou de todos, com appID vazio), só as que o Averitor criou.
 func (d *Drive) List(ctx context.Context, appID string) ([]Object, error) {
 	owner := map[string]string{} // pasta -> app
+	root, err := d.root(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if appID != "" {
 		f, err := d.appFolder(ctx, appID, false)
-		if err != nil || f == "" {
-			return []Object{}, err
-		}
-		owner[f] = appID
-	} else {
-		root, err := d.root(ctx)
 		if err != nil {
 			return nil, err
 		}
+		if f != "" {
+			owner[f] = appID
+		}
+	} else {
 		dirs, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false", esc(root), folderMIME))
 		if err != nil {
 			return nil, err
@@ -559,6 +579,18 @@ func (d *Drive) List(ctx context.Context, appID string) ([]Object, error) {
 		ids = append(ids, id)
 	}
 	out := []Object{}
+	seen := map[string]bool{}
+	appendObj := func(app, name string, size int64) {
+		if app == "" || name == "" || (appID != "" && app != appID) {
+			return
+		}
+		k := app + "\x00" + name
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		out = append(out, Object{AppID: app, Name: name, Size: size})
+	}
 	for i := 0; i < len(ids); i += folderBatch {
 		end := min(i+folderBatch, len(ids))
 		parents := make([]string, 0, end-i)
@@ -570,16 +602,30 @@ func (d *Drive) List(ctx context.Context, appID string) ([]Object, error) {
 			return nil, err
 		}
 		for _, f := range files {
-			name := f.AppProperties[propName]
-			if name == "" {
+			app, name, ok := fileParts(f)
+			if !ok {
+				parent := ""
+				if len(f.Parents) > 0 {
+					parent = f.Parents[0]
+				}
+				if own := owner[parent]; own != "" {
+					appendObj(own, f.Name, sizeOf(f))
+				}
 				continue
 			}
-			app := f.AppProperties[propApp]
-			if app == "" {
-				continue
-			}
-			out = append(out, Object{AppID: app, Name: name, Size: sizeOf(f)})
+			appendObj(app, name, sizeOf(f))
 		}
+	}
+	legacy, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and mimeType!='%s'", esc(root), folderMIME))
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range legacy {
+		app, name, ok := fileParts(f)
+		if !ok {
+			continue
+		}
+		appendObj(app, name, sizeOf(f))
 	}
 	return out, nil
 }
@@ -590,12 +636,39 @@ func (d *Drive) Open(ctx context.Context, appID, name string) (io.ReadCloser, er
 	if err != nil {
 		return nil, err
 	}
-	if folder == "" {
-		return nil, ErrNotFound
+	if folder != "" {
+		files, err := d.find(ctx, folder, name)
+		if err != nil {
+			return nil, err
+		}
+		if len(files) > 0 {
+			resp, err := d.call(ctx, http.MethodGet, d.APIBase+"/files/"+url.PathEscape(files[0].ID)+"?alt=media&supportsAllDrives=true", nil, 0, nil)
+			if err != nil {
+				return nil, err
+			}
+			if resp.StatusCode != http.StatusOK {
+				defer resp.Body.Close()
+				if resp.StatusCode == http.StatusNotFound {
+					return nil, ErrNotFound
+				}
+				return nil, driveErr(resp)
+			}
+			return resp.Body, nil
+		}
 	}
-	files, err := d.find(ctx, folder, name)
+	root, err := d.root(ctx)
 	if err != nil {
 		return nil, err
+	}
+	files, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and name='%s'", esc(root), esc(appID+nameSep+name)))
+	if err != nil {
+		return nil, err
+	}
+	if len(files) == 0 {
+		files, err = d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and appProperties has { key='%s' and value='%s' } and appProperties has { key='%s' and value='%s' }", esc(root), propApp, esc(appID), propName, esc(name)))
+		if err != nil {
+			return nil, err
+		}
 	}
 	if len(files) == 0 {
 		return nil, ErrNotFound
@@ -617,10 +690,37 @@ func (d *Drive) Open(ctx context.Context, appID, name string) (io.ReadCloser, er
 // Delete apaga as cópias com esse nome.
 func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 	folder, err := d.appFolder(ctx, appID, false)
-	if err != nil || folder == "" {
+	if err != nil {
 		return err
 	}
-	return d.deleteNamed(ctx, folder, name)
+	if folder != "" {
+		if err := d.deleteNamed(ctx, folder, name); err != nil {
+			return err
+		}
+	}
+	root, err := d.root(ctx)
+	if err != nil {
+		return err
+	}
+	legacy, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and name='%s'", esc(root), esc(appID+nameSep+name)))
+	if err != nil {
+		return err
+	}
+	for _, f := range legacy {
+		if err := d.deleteFile(ctx, f.ID); err != nil {
+			return err
+		}
+	}
+	props, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and appProperties has { key='%s' and value='%s' } and appProperties has { key='%s' and value='%s' }", esc(root), propApp, esc(appID), propName, esc(name)))
+	if err != nil {
+		return err
+	}
+	for _, f := range props {
+		if err := d.deleteFile(ctx, f.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *Drive) deleteNamed(ctx context.Context, folder, name string) error {

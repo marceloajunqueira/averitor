@@ -91,7 +91,7 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 			if fl.Parent == "" || !strings.Contains(q, "'"+fl.Parent+"' in parents") {
 				continue
 			}
-			if strings.HasPrefix(q, "name=") && !strings.Contains(q, "name='"+fl.Name+"'") {
+			if strings.Contains(q, "name='") && !strings.Contains(q, "name='"+fl.Name+"'") {
 				continue
 			}
 			if strings.Contains(q, "mimeType!='"+folderMIME+"'") && fl.Mime == folderMIME {
@@ -107,7 +107,7 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if ok {
-				out = append(out, map[string]any{"id": fl.ID, "name": fl.Name, "size": strconv.Itoa(len(fl.Data)), "mimeType": fl.Mime, "appProperties": fl.Props})
+				out = append(out, map[string]any{"id": fl.ID, "name": fl.Name, "size": strconv.Itoa(len(fl.Data)), "mimeType": fl.Mime, "parents": []string{fl.Parent}, "appProperties": fl.Props})
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"files": out})
@@ -333,6 +333,42 @@ func TestDriveWithoutAFolderUsesAveritorBackupsInTheRoot(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("a pasta do app deveria ficar dentro de Averitor backups")
+	}
+}
+
+func TestDriveListAndDeleteLegacyRootFilesWithoutProperties(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeDrive(t)
+	d := f.drive(t, oauthCreds, "pasta-compartilhada")
+	f.files["legacy1"] = &fakeFile{
+		ID:     "legacy1",
+		Name:   "app12345--20260701T030000Z-auto.tar.gz",
+		Mime:   "application/gzip",
+		Parent: "pasta-compartilhada",
+		Data:   []byte("zip-legacy"),
+	}
+
+	list, err := d.List(ctx, "app12345")
+	if err != nil || len(list) != 1 || list[0].Name != "20260701T030000Z-auto.tar.gz" {
+		t.Fatalf("lista do legado = %+v %v", list, err)
+	}
+	all, err := d.List(ctx, "")
+	if err != nil || len(all) != 1 || all[0].AppID != "app12345" {
+		t.Fatalf("lista geral do legado = %+v %v", all, err)
+	}
+	rc, err := d.Open(ctx, "app12345", "20260701T030000Z-auto.tar.gz")
+	if err != nil {
+		t.Fatalf("abertura do legado = %v", err)
+	}
+	if b, _ := io.ReadAll(rc); string(b) != "zip-legacy" {
+		t.Fatalf("conteúdo legado = %q", b)
+	}
+	rc.Close()
+	if err := d.Delete(ctx, "app12345", "20260701T030000Z-auto.tar.gz"); err != nil {
+		t.Fatalf("remoção do legado = %v", err)
+	}
+	if _, ok := f.files["legacy1"]; ok {
+		t.Fatal("arquivo legado deveria ter sido apagado")
 	}
 }
 

@@ -86,6 +86,7 @@ obtendo o `refresh_token` no [OAuth 2.0 Playground](https://developers.google.co
 
 - `{pasta indicada}/workspaces/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual}.tar.gz` (ambientes) e `{pasta indicada}/apps/{nome do app}/AAAAMMDDTHHMMSSZ-{auto|manual|pre-restore}.avpub` (apps publicados, cifrados); o backup do Averitor fica na raiz (`averitor-instance`). Os backups que estavam em `{pasta}/{nome do app}/` são movidos para `workspaces/` automaticamente (a tela continua listando os dois lugares até terminar). Cada subpasta e cada arquivo guardam propriedades que identificam app e backup:
   não renomeie nem mova esses itens pelo Drive (renomear a pasta do app é seguro, mover o arquivo para outra pasta não). Renomear o app no Averitor não
+- Para compatibilidade, o Averitor também reconhece e expurga arquivos antigos no formato de raiz `appID--arquivo` (sem propriedades), caso ainda existam no Drive.
   cria outra pasta.
 - O envio é um fluxo único (sem reenvio parcial): se cair no meio, o backup do servidor permanece e o próximo backup tenta de novo.
 - Não há variável de ambiente: tudo fica na integração (credenciais cifradas com `SECRET_KEY`).
