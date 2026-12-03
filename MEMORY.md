@@ -65,3 +65,4 @@ Gitea/GitHub (origem), Coolify (publicação), OIDC (login), IA compatível com 
 `docs/roteiro-multi-tenant.md`, `docs/historico-decisoes.md`, `deploy/README.md`, specs em `specs/`.
 
 - 2026-12-03: log "saúde do Averitor" agora a cada 30 min (avisos de lentidão/travamento continuam imediatos). Jobs de backup (`backup-diario`, `backup-apps-publicados`, `backup-averitor`) alinhados à hora cheia UTC (`Scheduler.Align`). `BackupHour` é UTC (03 = 00h BRT). Poda no Drive ainda sem causa confirmada: aguardar logs "retenção do backup…".
+- 2026-12-03: botão "Aplicar retenção agora" (Config → Backups: ambientes, apps publicados; central: Averitor). Salva a config, confirma e poda em segundo plano sem criar backup (`POST /api/v1/backups/retention`, `/published-backups/retention`, `/instance-backups/retention`, `/central/backup/retention`; `StartRetention` nos 3 serviços, `runOrgMode(pruneOnly)`).

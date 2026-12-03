@@ -17,6 +17,7 @@ type BackupsAPI struct {
 func (a *BackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/backups", g.Admin(http.HandlerFunc(a.overview)))
 	mux.Handle("POST /api/v1/backups", g.Admin(http.HandlerFunc(a.createAll)))
+	mux.Handle("POST /api/v1/backups/retention", g.Admin(http.HandlerFunc(a.applyRetention)))
 	mux.Handle("POST /api/v1/backups/migrate-layout", g.Admin(http.HandlerFunc(a.migrateLayout)))
 	mux.Handle("GET /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/apps/{id}/backups", g.AppManager(http.HandlerFunc(a.create)))
@@ -89,4 +90,16 @@ func (a *BackupsAPI) migrateLayout(w http.ResponseWriter, r *http.Request) {
 		_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "backup.migrate_layout", TargetType: "settings", TargetID: "backups", Details: map[string]any{"destinations": len(res)}})
 	}
 	apierr.WriteJSON(w, http.StatusOK, map[string]any{"destinations": res})
+}
+
+// applyRetention apaga agora o que passou do prazo configurado (sem criar backups) e volta na hora; a poda corre em segundo plano.
+func (a *BackupsAPI) applyRetention(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.StartRetention(orgOf(r)); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if a.Svc.Audit != nil {
+		_ = a.Svc.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "backup.apply_retention", TargetType: "settings", TargetID: "backups"})
+	}
+	w.WriteHeader(http.StatusAccepted)
 }

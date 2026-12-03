@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { errorMessage, get, put } from '../api/client';
+import { ApiError, errorMessage, get, post, put } from '../api/client';
 import type { BackupStorage, CentralBackup, CentralBackupSettings, Connection } from '../api/types';
 import '../components/InstanceBackupPanel';
 import { pageStyles, selectField, tabStyles, textField } from '../components/ui';
@@ -35,6 +35,7 @@ export class CentralBackupPage extends LitElement {
   @state() private standardSaved = false;
   @state() private error = '';
   @state() private saved = false;
+  @state() private retentionMsg = '';
   // o Google volta a esta página (?google_drive=...) e o resultado aparece na aba das integrações
   @state() private tab: Tab = new URLSearchParams(location.search).has('google_drive')
     ? 'integrations'
@@ -93,6 +94,20 @@ export class CentralBackupPage extends LitElement {
     } catch (e) {
       this.error = errorMessage(e);
       this.saved = false;
+    }
+  }
+
+  private async applyRetention(): Promise<void> {
+    if (!this.s) return;
+    if (!confirm(t('settings.backup_apply_retention_confirm', { days: this.s.backupRetentionDays }))) return;
+    this.retentionMsg = '';
+    await this.save();
+    if (!this.saved) return;
+    try {
+      await post(`${BASE}/retention`);
+      this.retentionMsg = t('settings.backup_apply_retention_started');
+    } catch (e) {
+      this.error = e instanceof ApiError && e.status === 409 ? t('settings.backup_apply_retention_busy') : errorMessage(e);
     }
   }
 
@@ -183,7 +198,12 @@ export class CentralBackupPage extends LitElement {
             >${t('common.save')}</md-filled-button
           >
           ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
+          <md-outlined-button ?disabled=${needsDrive} @click=${() => void this.applyRetention()}
+            >${t('settings.backup_apply_retention')}</md-outlined-button
+          >
         </div>
+        <span class="muted">${t('settings.backup_apply_retention_hint')}</span>
+        ${this.retentionMsg ? html`<span class="ok" role="status">${this.retentionMsg}</span>` : nothing}
       </div>
     </section>`;
   }

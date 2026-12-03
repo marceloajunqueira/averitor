@@ -234,3 +234,21 @@ func (s *Service) backupOne(ctx context.Context, orgID, actorID string, app *app
 		s.clearFail(app.ID)
 	}
 }
+
+// StartRetention aplica agora a política de retenção (a configurada) aos backups dos ambientes da organização, sem criar backups
+// novos: serve para o que já passou do prazo sair na hora, por exemplo depois de reduzir os dias. Volta logo; a poda corre em
+// segundo plano. ErrBusy se já houver uma em andamento.
+func (s *Service) StartRetention(orgID string) error {
+	if _, running := s.retention.LoadOrStore(orgID, true); running {
+		return ErrBusy
+	}
+	go func() {
+		defer s.retention.Delete(orgID)
+		ctx, cancel := context.WithTimeout(s.baseCtx(orgID), 6*time.Hour)
+		defer cancel()
+		if err := s.runOrgMode(ctx, orgID, true); err != nil {
+			s.log().Error("retenção manual dos backups falhou", "err", err)
+		}
+	}()
+	return nil
+}

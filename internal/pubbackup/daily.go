@@ -60,6 +60,11 @@ func (s *Service) RunDaily(ctx context.Context) error {
 }
 
 func (s *Service) runOrg(ctx context.Context, orgID string) error {
+	return s.runOrgMode(ctx, orgID, false)
+}
+
+// runOrgMode é o runOrg; com pruneOnly só aplica a retenção (nenhum backup novo é criado).
+func (s *Service) runOrgMode(ctx context.Context, orgID string, pruneOnly bool) error {
 	list, err := s.Repo.ListManaged(ctx, orgID)
 	if err != nil {
 		return err
@@ -96,7 +101,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 	}
 	now := s.now()
-	due := st.RetentionDays > 0 && now.Hour() >= st.Hour && !noCreate
+	due := st.RetentionDays > 0 && now.Hour() >= st.Hour && !noCreate && !pruneOnly
 	for _, m := range list {
 		if err := s.dailyApp(ctx, orgID, m, st.RetentionDays, dest, ext[m.ID], now, due); err != nil {
 			s.log().Error("backup diário de app publicado falhou", "app", m.Name, "err", err)
@@ -235,4 +240,21 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 		s.log().Info("retenção do backup de app publicado", "app", appID, "dias", days, "listados", len(merged), "vencidos", dropped, "falhas", len(errs))
 	}
 	return errors.Join(errs...)
+}
+
+// StartRetention aplica agora a retenção configurada aos backups dos apps publicados da organização, sem criar backups novos.
+// Volta logo; a poda corre em segundo plano. ErrBusy se já houver uma em andamento.
+func (s *Service) StartRetention(orgID string) error {
+	if _, running := s.retention.LoadOrStore(orgID, true); running {
+		return ErrBusy
+	}
+	go func() {
+		defer s.retention.Delete(orgID)
+		ctx, cancel := context.WithTimeout(s.baseCtx(orgID), 6*time.Hour)
+		defer cancel()
+		if err := s.runOrgMode(ctx, orgID, true); err != nil {
+			s.log().Error("retenção manual dos backups de apps publicados falhou", "err", err)
+		}
+	}()
+	return nil
 }

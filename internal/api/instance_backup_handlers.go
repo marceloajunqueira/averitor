@@ -31,6 +31,7 @@ type InstanceBackupAPI struct {
 func (a *InstanceBackupAPI) MountTenant(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/instance-backups", g.Admin(http.HandlerFunc(a.list)))
 	mux.Handle("POST /api/v1/instance-backups", g.Admin(http.HandlerFunc(a.runTenant)))
+	mux.Handle("POST /api/v1/instance-backups/retention", g.Admin(http.HandlerFunc(a.retentionTenant)))
 }
 
 func (a *InstanceBackupAPI) list(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +72,7 @@ func (a *InstanceBackupAPI) MountCentral(mux *http.ServeMux, guard func(http.Han
 	mux.Handle("PUT /api/v1/central/backup/settings", h(a.centralPut))
 	mux.Handle("PUT /api/v1/central/backup/default", h(a.centralPutDefault))
 	mux.Handle("POST /api/v1/central/backup/run", h(a.centralRun))
+	mux.Handle("POST /api/v1/central/backup/retention", h(a.centralRetention))
 	mux.Handle("GET /api/v1/central/backup/connections", h(a.connList))
 	mux.Handle("POST /api/v1/central/backup/connections", h(a.connCreate))
 	mux.Handle("PATCH /api/v1/central/backup/connections/{id}", h(a.connUpdate))
@@ -236,4 +238,35 @@ func (a *InstanceBackupAPI) connTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apierr.WriteJSON(w, http.StatusOK, c)
+}
+
+func (a *InstanceBackupAPI) startRetention(w http.ResponseWriter) bool {
+	if err := a.Svc.StartRetention(); err != nil {
+		if errors.Is(err, instancebackup.ErrBusy) {
+			apierr.Write(w, apierr.Conflict("instance_backup.busy", nil))
+			return false
+		}
+		writeErr(w, err)
+		return false
+	}
+	return true
+}
+
+// retentionTenant e centralRetention apagam agora os backups do Averitor que passaram do prazo (sem criar backup novo).
+func (a *InstanceBackupAPI) retentionTenant(w http.ResponseWriter, r *http.Request) {
+	if !a.startRetention(w) {
+		return
+	}
+	if a.Audit != nil {
+		_ = a.Audit.Record(r.Context(), audit.Entry{OrgID: orgOf(r), ActorID: actorOf(r), Action: "instance_backup.apply_retention", TargetType: "instance"})
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *InstanceBackupAPI) centralRetention(w http.ResponseWriter, r *http.Request) {
+	if !a.startRetention(w) {
+		return
+	}
+	a.record(r, "instance_backup.apply_retention", "backup", nil)
+	w.WriteHeader(http.StatusAccepted)
 }

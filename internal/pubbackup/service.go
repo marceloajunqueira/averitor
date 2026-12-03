@@ -80,15 +80,16 @@ func parse(name string) (kind string, at time.Time, ok bool) {
 
 // Service faz o backup, a restauração, o limite de volumes e o monitoramento dos apps publicados.
 type Service struct {
-	Repo     *Repo
-	Apps     *apps.Repo
-	Targets  Targets
-	Docker   Docker
-	Dest     Destinations
-	Settings *settings.Service
-	Limiter  *Limiter
-	Alerts   *alerts.Service
-	Audit    *audit.Recorder
+	retention sync.Map // organizações com uma retenção manual em andamento
+	Repo      *Repo
+	Apps      *apps.Repo
+	Targets   Targets
+	Docker    Docker
+	Dest      Destinations
+	Settings  *settings.Service
+	Limiter   *Limiter
+	Alerts    *alerts.Service
+	Audit     *audit.Recorder
 	// Key devolve a chave que cifra os backups do tenant (derivada da chave mestra por HKDF, uma por tenant).
 	Key func(orgID string) []byte
 	Log *slog.Logger

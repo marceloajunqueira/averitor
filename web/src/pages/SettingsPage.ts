@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { ApiError, errorMessage, get, put } from '../api/client';
+import { ApiError, errorMessage, get, post, put } from '../api/client';
 import type { Connection, Settings } from '../api/types';
 import '../components/BrandingSection';
 import '../components/ImageUpdateSection';
@@ -29,6 +29,7 @@ export class SettingsPage extends LitElement {
   @state() private s: Settings | null = null;
   @state() private error = '';
   @state() private saved = false;
+  @state() private retentionMsg = '';
   @state() private logins: Connection[] = [];
   @state() private drives: Connection[] = [];
   @state() private copied = false;
@@ -73,6 +74,22 @@ export class SettingsPage extends LitElement {
           ? t('error.settings.invalid_field', { field: t(`settings.field.${e.params.field}`) })
           : errorMessage(e);
       this.saved = false;
+    }
+  }
+
+  private async applyRetention(): Promise<void> {
+    if (!this.s) return;
+    if (!confirm(t('settings.backup_apply_retention_confirm', { days: this.s.backupRetentionDays }))) return;
+    this.retentionMsg = '';
+    await this.save();
+    if (!this.saved) return;
+    try {
+      await post('/api/v1/backups/retention');
+      // no standalone o backup do próprio Averitor segue a mesma retenção; no multi-tenant a rota não existe
+      await post('/api/v1/instance-backups/retention').catch(() => undefined);
+      this.retentionMsg = t('settings.backup_apply_retention_started');
+    } catch (e) {
+      this.error = e instanceof ApiError && e.status === 409 ? t('settings.backup_apply_retention_busy') : errorMessage(e);
     }
   }
 
@@ -280,7 +297,12 @@ export class SettingsPage extends LitElement {
           <md-outlined-button @click=${() => navigate('/admin/backups')}
             >${t('settings.backup_open_list')}</md-outlined-button
           >
+          <md-outlined-button ?disabled=${needsDrive} @click=${() => void this.applyRetention()}
+            >${t('settings.backup_apply_retention')}</md-outlined-button
+          >
         </div>
+        <span class="muted">${t('settings.backup_apply_retention_hint')}</span>
+        ${this.retentionMsg ? html`<span class="ok" role="status">${this.retentionMsg}</span>` : nothing}
       </div>
       <published-backup-settings></published-backup-settings>
       <volume-limits-panel></volume-limits-panel>

@@ -1,6 +1,6 @@
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { ApiError, errorMessage, get, publishedBackups } from '../api/client';
+import { ApiError, errorMessage, get, post, publishedBackups } from '../api/client';
 import type { BackupStorage, Connection, PublishedBackupConfig } from '../api/types';
 import { t } from '../i18n';
 import { navigate } from '../router';
@@ -19,6 +19,7 @@ export class PublishedBackupSettings extends LitElement {
   @state() private error = '';
   @state() private saved = false;
   @state() private unavailable = false;
+  @state() private retentionMsg = '';
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -57,6 +58,21 @@ export class PublishedBackupSettings extends LitElement {
     } catch (e) {
       this.saved = false;
       this.error = errorMessage(e);
+    }
+  }
+
+  private async applyRetention(): Promise<void> {
+    const c = this.c;
+    if (!c) return;
+    if (!confirm(t('settings.backup_apply_retention_confirm', { days: c.retentionDays }))) return;
+    this.retentionMsg = '';
+    await this.save();
+    if (!this.saved) return;
+    try {
+      await post('/api/v1/published-backups/retention');
+      this.retentionMsg = t('settings.backup_apply_retention_started');
+    } catch (e) {
+      this.error = e instanceof ApiError && e.status === 409 ? t('settings.backup_apply_retention_busy') : errorMessage(e);
     }
   }
 
@@ -102,7 +118,10 @@ export class PublishedBackupSettings extends LitElement {
       <div class="toolbar">
         <md-filled-button ?disabled=${needsDrive} @click=${() => void this.save()}>${t('settings.published_backups_save')}</md-filled-button>
         ${this.saved ? html`<span class="ok" role="status">${t('common.saved')}</span>` : nothing}
-      </div>`;
+        <md-outlined-button ?disabled=${needsDrive} @click=${() => void this.applyRetention()}>${t('settings.backup_apply_retention')}</md-outlined-button>
+      </div>
+      <span class="muted">${t('settings.backup_apply_retention_hint')}</span>
+      ${this.retentionMsg ? html`<span class="ok" role="status">${this.retentionMsg}</span>` : nothing}`;
   }
 }
 

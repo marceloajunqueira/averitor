@@ -111,14 +111,15 @@ type Stopper interface {
 
 // Service cria, lista, restaura e apaga os backups.
 type Service struct {
-	Runtime  Runtime
-	Stopper  Stopper
-	Apps     *apps.Repo
-	Settings *settings.Service
-	Alerts   *alerts.Service
-	Audit    *audit.Recorder
-	DB       *db.DB
-	Log      *slog.Logger
+	retention sync.Map // organizações com uma retenção manual em andamento
+	Runtime   Runtime
+	Stopper   Stopper
+	Apps      *apps.Repo
+	Settings  *settings.Service
+	Alerts    *alerts.Service
+	Audit     *audit.Recorder
+	DB        *db.DB
+	Log       *slog.Logger
 	// Remotes (opcional) monta o destino externo da conexão escolhida nas configurações; sem ele, tudo fica no servidor.
 	Remotes Remotes
 	// Default (opcional) é o Averitor Padrão da central; sem ele o Padrão é a pasta de backups do servidor.
@@ -531,6 +532,11 @@ func (s *Service) RunDaily(ctx context.Context) error {
 }
 
 func (s *Service) runOrg(ctx context.Context, orgID string) error {
+	return s.runOrgMode(ctx, orgID, false)
+}
+
+// runOrgMode é o runOrg; com pruneOnly só aplica a retenção (nenhum backup novo é criado).
+func (s *Service) runOrgMode(ctx context.Context, orgID string, pruneOnly bool) error {
 	st, err := s.Settings.Get(ctx, orgID)
 	if err != nil {
 		return err
@@ -576,7 +582,7 @@ func (s *Service) runOrg(ctx context.Context, orgID string) error {
 		}
 	}
 	now := s.now()
-	due := now.Hour() >= st.BackupHour && !noCreate
+	due := now.Hour() >= st.BackupHour && !noCreate && !pruneOnly
 	for i := range list {
 		app := &list[i]
 		ws, err := s.Apps.WorkspaceByApp(ctx, app.ID)

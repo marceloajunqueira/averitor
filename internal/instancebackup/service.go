@@ -555,6 +555,43 @@ func (s *Service) RunDaily(ctx context.Context) error {
 	return nil
 }
 
+// StartRetention aplica agora a retenção configurada aos backups do Averitor, sem criar backup novo. Volta logo; a poda corre em
+// segundo plano. ErrBusy se houver backup ou poda em andamento.
+func (s *Service) StartRetention() error {
+	if !s.begin() {
+		return ErrBusy
+	}
+	base := s.Ctx
+	if base == nil {
+		base = context.Background()
+	}
+	go func() {
+		defer s.end()
+		ctx, cancel := context.WithTimeout(base, time.Hour)
+		defer cancel()
+		st, err := s.Settings(ctx)
+		if err != nil || st.RetentionDays <= 0 {
+			return
+		}
+		local, err := s.localList()
+		if err != nil {
+			s.log().Error("retenção manual do backup do Averitor falhou", "err", err)
+			return
+		}
+		var objs []offsite.Object
+		if st.external() && st.Store != nil {
+			if objs, err = st.Store.List(ctx, AppID); err != nil {
+				s.fail(ctx, fmt.Errorf("listar o destino externo: %w", err))
+				return
+			}
+		}
+		if err := s.prune(ctx, st, merge(local, objs), st.RetentionDays, s.now()); err != nil {
+			s.fail(ctx, fmt.Errorf("apagar backups vencidos: %w", err))
+		}
+	}()
+	return nil
+}
+
 // StartNow começa um backup manual e volta na hora; o andamento aparece em List (Busy e LastError).
 func (s *Service) StartNow() error {
 	if !s.begin() {

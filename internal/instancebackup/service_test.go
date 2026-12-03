@@ -434,3 +434,27 @@ func TestTenantStandardUsesAFolderPerTenantInTheCentralDestination(t *testing.T)
 		t.Fatalf("falha ao montar: %v %q %v", s, name, err)
 	}
 }
+
+func TestStartRetentionPrunesWithoutCreatingBackups(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.svc.Now = func() time.Time { return time.Date(2026, 11, 20, 5, 0, 0, 0, time.UTC) }
+	for _, n := range []string{"averitor-20261101T030000Z-auto.tar.gz.enc", "averitor-20261115T030000Z-auto.tar.gz.enc"} {
+		_ = os.MkdirAll(filepath.Join(e.dir, dirName), 0o700)
+		_ = os.WriteFile(filepath.Join(e.dir, dirName, n), []byte("x"), 0o600)
+	}
+	if err := e.svc.StartRetention(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if l, _ := e.svc.List(ctx); !l.Busy {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	l, _ := e.svc.List(ctx)
+	if len(l.Backups) != 1 || l.Backups[0].Name != "averitor-20261115T030000Z-auto.tar.gz.enc" {
+		t.Fatalf("depois da retenção: %+v", l.Backups)
+	}
+}

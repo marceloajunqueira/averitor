@@ -34,6 +34,7 @@ const CodeVolumeLimitCentralOnly = "volume_limit.central_only"
 func (a *PublishedBackupsAPI) Mount(mux *http.ServeMux, g Guards) {
 	mux.Handle("GET /api/v1/published-backups", g.Admin(http.HandlerFunc(a.overview)))
 	mux.Handle("POST /api/v1/published-backups", g.Admin(http.HandlerFunc(a.createAll)))
+	mux.Handle("POST /api/v1/published-backups/retention", g.Admin(http.HandlerFunc(a.applyRetention)))
 	mux.Handle("GET /api/v1/apps/{id}/published-backups", g.Admin(http.HandlerFunc(a.get)))
 	mux.Handle("POST /api/v1/apps/{id}/published-backups", g.Admin(http.HandlerFunc(a.create)))
 	mux.Handle("PUT /api/v1/apps/{id}/published-backups/settings", g.Admin(http.HandlerFunc(a.putSettings)))
@@ -362,4 +363,14 @@ func writeVolumeLimitErr(w http.ResponseWriter, err error) {
 		return
 	}
 	writeErr(w, err)
+}
+
+// applyRetention apaga agora o que passou do prazo configurado (sem criar backups) e volta na hora; a poda corre em segundo plano.
+func (a *PublishedBackupsAPI) applyRetention(w http.ResponseWriter, r *http.Request) {
+	if err := a.Svc.StartRetention(orgOf(r)); err != nil {
+		writeErr(w, err)
+		return
+	}
+	a.audit(r, "published_backup.apply_retention", "settings", "published-backups", nil)
+	w.WriteHeader(http.StatusAccepted)
 }

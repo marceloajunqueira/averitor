@@ -308,3 +308,26 @@ func TestPublishedDestinationFollowsItsOwnSettings(t *testing.T) {
 		t.Fatal("com a própria em 'both' o backup deve ir ao externo")
 	}
 }
+
+func TestRunOrgPruneOnlyAppliesRetentionWithoutCreatingBackups(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.now = time.Date(2026, 11, 20, 5, 0, 0, 0, time.UTC) // depois da hora do backup: uma rodada normal criaria um
+	seedLocal(t, e, "20261101T030000Z-auto.avpub")
+	seedLocal(t, e, "20261115T030000Z-auto.avpub")
+	rows, err := e.svc.Repo.DB.Read.QueryContext(ctx, `SELECT id FROM orgs`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var org string
+	for rows.Next() {
+		_ = rows.Scan(&org)
+	}
+	rows.Close()
+	if err := e.svc.runOrgMode(ctx, org, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.localNames(); len(got) != 1 || got[0] != "20261115T030000Z-auto.avpub" {
+		t.Fatalf("só o vencido deveria sair, sem backup novo: %v", got)
+	}
+}
