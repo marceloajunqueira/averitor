@@ -21,7 +21,7 @@ type Options struct {
 	Every    time.Duration // cadência das checagens (padrão 15 s)
 	Slow     time.Duration // acima disso a checagem vira aviso (padrão 1 s)
 	Timeout  time.Duration // checagem que passa disso é dada como travada (padrão 5 s)
-	Summary  time.Duration // cadência do resumo de saúde (padrão 1 min)
+	Summary  time.Duration // cadência do resumo de saúde (padrão 30 min; problemas saem na hora, como aviso)
 	DBs      map[string]interface{ Stats() sql.DBStats }
 	Probes   []Probe
 	Overview func() map[string]any
@@ -40,7 +40,7 @@ func Watch(ctx context.Context, log *slog.Logger, o Options) {
 		o.Timeout = 5 * time.Second
 	}
 	if o.Summary <= 0 {
-		o.Summary = time.Minute
+		o.Summary = 30 * time.Minute
 	}
 	tick := time.NewTicker(o.Every)
 	defer tick.Stop()

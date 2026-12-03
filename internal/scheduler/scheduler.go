@@ -19,6 +19,8 @@ type Job struct {
 	// Timeout substitui JobTimeout nos jobs longos (por exemplo, o backup diário).
 	Timeout time.Duration
 	Run     func(ctx context.Context) error
+	// Aligned faz o job disparar na virada de cada período de Every (no relógio, em UTC), e não Every depois do último disparo.
+	Aligned bool
 }
 
 // JobTimeout limita cada execução: uma chamada travada (por exemplo, ao Docker) não pode segurar o job para sempre.
@@ -30,6 +32,14 @@ type entry struct {
 	running   bool
 	perTenant bool
 	tenant    string // preenchido nas entradas por tenant
+}
+
+// dueAt diz se já passou o período do job desde o último disparo (ou, nos alinhados, se virou o período no relógio).
+func (e *entry) dueAt(now time.Time) bool {
+	if e.job.Aligned && e.job.Every > 0 {
+		return now.UTC().Truncate(e.job.Every).After(e.last.UTC().Truncate(e.job.Every))
+	}
+	return now.Sub(e.last) >= e.job.Every
 }
 
 // Recorder guarda o resultado de cada execução de uma tarefa por tenant (platform.db, job_runs).
@@ -89,6 +99,20 @@ func (s *Scheduler) Register(name string, every time.Duration, run func(ctx cont
 	s.entries = append(s.entries, &entry{job: Job{Name: name, Every: every, Run: run}})
 }
 
+// Align faz os jobs com esses nomes dispararem na virada do período (a cada hora cheia, para Every de 1 h): o backup das 03h
+// começa às 03h, e não no primeiro tick depois delas contado a partir da subida do processo.
+func (s *Scheduler) Align(names ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, e := range s.entries {
+		for _, n := range names {
+			if e.job.Name == n {
+				e.job.Aligned = true
+			}
+		}
+	}
+}
+
 // RegisterTimeout é o Register para jobs que precisam de mais que JobTimeout.
 func (s *Scheduler) RegisterTimeout(name string, every, timeout time.Duration, run func(ctx context.Context) error) {
 	s.mu.Lock()
@@ -135,7 +159,7 @@ func (s *Scheduler) fire(ctx context.Context) {
 	s.mu.Lock()
 	var due []*entry
 	consider := func(e *entry) {
-		if !e.running && (e.last.IsZero() || now.Sub(e.last) >= e.job.Every) {
+		if !e.running && (e.last.IsZero() || e.dueAt(now)) {
 			e.running = true
 			e.last = now
 			due = append(due, e)

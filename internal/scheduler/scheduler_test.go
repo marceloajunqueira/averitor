@@ -153,3 +153,14 @@ func TestGatewayJobDoesNotAlertWhenTheGatewayIsNotInUse(t *testing.T) {
 		t.Fatalf("sem gateway em uso não alerta: %+v", list)
 	}
 }
+
+func TestAlignedJobFiresOnPeriodBoundary(t *testing.T) {
+	e := &entry{job: Job{Every: time.Hour, Aligned: true}}
+	e.last = time.Date(2026, 12, 3, 2, 17, 0, 0, time.UTC)
+	if e.dueAt(time.Date(2026, 12, 3, 2, 59, 0, 0, time.UTC)) {
+		t.Fatal("não deveria disparar antes da virada da hora")
+	}
+	if !e.dueAt(time.Date(2026, 12, 3, 3, 0, 5, 0, time.UTC)) {
+		t.Fatal("deveria disparar na virada da hora")
+	}
+}

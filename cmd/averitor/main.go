@@ -615,6 +615,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 	per("backup-diario", time.Hour, 6*time.Hour, backupSvc.RunDaily)
 	per("backup-apps-publicados", time.Hour, 6*time.Hour, pubBackupSvc.RunDaily)
 	sched.RegisterTimeout("backup-averitor", time.Hour, 45*time.Minute, instanceSvc.RunDaily)
+	sched.Align("backup-diario", "backup-apps-publicados", "backup-averitor")
 	per("sincronizar-areas", 5*time.Minute, 0, func(ctx context.Context) error {
 		return syncer.SyncAll(ctx, func(ctx context.Context) ([]string, error) { return []string{tenantOf(ctx)}, nil })
 	})

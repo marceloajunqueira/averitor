@@ -63,3 +63,5 @@ Obrigatórias: `PUBLIC_URL`, `BOOTSTRAP_ADMIN_EMAIL`, `SECRET_KEY`, e `BOOTSTRAP
 Gitea/GitHub (origem), Coolify (publicação), OIDC (login), IA compatível com OpenAI, Docker via `docker-socket-proxy`, gateway opcional
 ([docs/integracoes.md](docs/integracoes.md)). Docs: `README.md`, `docs/requisitos.md`, `docs/manual-de-uso.md`, `docs/integracoes.md`,
 `docs/roteiro-multi-tenant.md`, `docs/historico-decisoes.md`, `deploy/README.md`, specs em `specs/`.
+
+- 2026-12-03: log "saúde do Averitor" agora a cada 30 min (avisos de lentidão/travamento continuam imediatos). Jobs de backup (`backup-diario`, `backup-apps-publicados`, `backup-averitor`) alinhados à hora cheia UTC (`Scheduler.Align`). `BackupHour` é UTC (03 = 00h BRT). Poda no Drive ainda sem causa confirmada: aguardar logs "retenção do backup…".

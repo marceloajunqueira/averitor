@@ -1012,7 +1012,7 @@
   "settings.backup_retention": "Guardar backups",
   "settings.backup_retention_hint": "0 desliga o backup diário. Backups mais antigos que isso são apagados (o mais recente sempre fica).",
   "settings.backup_hour": "Hora do backup diário",
-  "settings.backup_hour_hint": "Horário do servidor, de 0 a 23.",
+  "settings.backup_hour_hint": "Horário do servidor (UTC, 3 h a mais que Brasília), de 0 a 23.",
   "settings.field.backupRetentionDays": "Guardar backups",
   "settings.field.backupHour": "Hora do backup diário",
   "apps.backups": "Backups dos dados do app",
