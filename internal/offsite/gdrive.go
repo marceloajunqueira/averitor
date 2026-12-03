@@ -704,8 +704,6 @@ func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 		return err
 	}
 	found := false
-	deleted := 0
-	log := slog.Default().With("app", appID, "arquivo", name)
 	for _, fo := range folders {
 		files, err := d.find(ctx, fo.ID, name)
 		if err != nil {
@@ -716,18 +714,14 @@ func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 				return err
 			}
 		}
-		log.Info("Drive: remoção em pasta do app", "pasta", fo.ID, "pastas_do_app", len(folders), "arquivos", len(files))
 		for _, f := range files {
 			if err := d.deleteFile(ctx, f.ID); err != nil {
-				log.Error("Drive: remoção falhou", "id", f.ID, "err", err)
 				return err
 			}
 			found = true
-			deleted++
 		}
 	}
 	if found {
-		log.Info("Drive: removido no layout atual", "removidos", deleted)
 		return nil // achou no layout atual: a busca pelo formato legado (na raiz) só custa chamadas à API
 	}
 	legacy, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and name='%s'", esc(root), esc(appID+nameSep+name)))
@@ -736,10 +730,8 @@ func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 	}
 	for _, f := range legacy {
 		if err := d.deleteFile(ctx, f.ID); err != nil {
-			log.Error("Drive: remoção do legado falhou", "id", f.ID, "err", err)
 			return err
 		}
-		deleted++
 	}
 	props, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and appProperties has { key='%s' and value='%s' } and appProperties has { key='%s' and value='%s' }", esc(root), propApp, esc(appID), propName, esc(name)))
 	if err != nil {
@@ -747,13 +739,8 @@ func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 	}
 	for _, f := range props {
 		if err := d.deleteFile(ctx, f.ID); err != nil {
-			log.Error("Drive: remoção por propriedades falhou", "id", f.ID, "err", err)
 			return err
 		}
-		deleted++
-	}
-	if deleted == 0 {
-		log.Warn("Drive: nenhuma cópia encontrada para remover", "pastas_do_app", len(folders), "legado_na_raiz", len(legacy), "por_propriedades", len(props))
 	}
 	return nil
 }
@@ -894,8 +881,6 @@ func (d *Drive) deleteFile(ctx context.Context, id string) error {
 		}
 		return fmt.Errorf("%w; conferir o arquivo: %v", denied, gerr)
 	}
-	slog.Default().Warn("Drive: a conta não conseguiu apagar o arquivo", "id", id, "resposta", denied.Error(), "dono_é_o_averitor", meta.OwnedByMe,
-		"drive_compartilhado", meta.DriveID != "", "pode_apagar", meta.Capabilities.CanDelete, "pode_lixeira", meta.Capabilities.CanTrash, "na_lixeira", meta.Trashed)
 	if meta.Trashed {
 		return nil
 	}
