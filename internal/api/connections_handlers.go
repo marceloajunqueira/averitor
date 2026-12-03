@@ -139,6 +139,9 @@ func (a *ConnectionsAPI) putSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if in.BackupStorage == "" || in.BackupStorage == settings.StorageLocal {
+		in.BackupConnectionID = "" // só no servidor não há integração: um id antigo (já removido) não pode travar o salvamento
+	}
 	if in.BackupConnectionID != "" {
 		c, err := a.Conns.Get(r.Context(), orgOf(r), in.BackupConnectionID)
 		if err != nil || c.Kind != connections.KindBackup {

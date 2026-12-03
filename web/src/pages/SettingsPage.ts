@@ -61,7 +61,8 @@ export class SettingsPage extends LitElement {
   private async save(): Promise<void> {
     if (!this.s) return;
     try {
-      this.s = await put<Settings>('/api/v1/settings', this.s);
+      const body = this.s.backupStorage === 'local' ? { ...this.s, backupConnectionId: '' } : this.s;
+      this.s = await put<Settings>('/api/v1/settings', body);
       this.error = '';
       this.saved = true;
     } catch (e) {

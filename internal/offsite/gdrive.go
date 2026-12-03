@@ -689,27 +689,35 @@ func (d *Drive) Open(ctx context.Context, appID, name string) (io.ReadCloser, er
 
 // Delete apaga as cópias com esse nome.
 func (d *Drive) Delete(ctx context.Context, appID, name string) error {
-	folder, err := d.appFolder(ctx, appID, false)
+	// a listagem enxerga todas as pastas do app (pode haver mais de uma) e arquivos sem appProperties: a remoção tem que olhar o mesmo
+	root, err := d.root(ctx)
 	if err != nil {
 		return err
 	}
-	if folder != "" {
-		files, err := d.find(ctx, folder, name)
+	folders, err := d.search(ctx, fmt.Sprintf("'%s' in parents and mimeType='%s' and trashed=false and appProperties has { key='%s' and value='%s' }", esc(root), folderMIME, propApp, esc(appID)))
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, fo := range folders {
+		files, err := d.find(ctx, fo.ID, name)
 		if err != nil {
 			return err
+		}
+		if len(files) == 0 { // cópia sem appProperties: só o nome identifica
+			if files, err = d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and name='%s'", esc(fo.ID), esc(name))); err != nil {
+				return err
+			}
 		}
 		for _, f := range files {
 			if err := d.deleteFile(ctx, f.ID); err != nil {
 				return err
 			}
-		}
-		if len(files) > 0 {
-			return nil // achou no layout atual: a busca pelo formato legado (na raiz) só custa chamadas à API
+			found = true
 		}
 	}
-	root, err := d.root(ctx)
-	if err != nil {
-		return err
+	if found {
+		return nil // achou no layout atual: a busca pelo formato legado (na raiz) só custa chamadas à API
 	}
 	legacy, err := d.search(ctx, fmt.Sprintf("'%s' in parents and trashed=false and name='%s'", esc(root), esc(appID+nameSep+name)))
 	if err != nil {

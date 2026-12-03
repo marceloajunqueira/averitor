@@ -436,3 +436,28 @@ func TestEscQuotesQueryValues(t *testing.T) {
 		t.Fatalf("esc = %q", got)
 	}
 }
+
+func TestDriveDeleteFindsDuplicateAppFoldersAndFilesWithoutProperties(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeDrive(t)
+	d := f.drive(t, oauthCreds, "pasta-compartilhada")
+	for _, id := range []string{"dir1", "dir2"} {
+		f.files[id] = &fakeFile{ID: id, Name: "App", Mime: folderMIME, Parent: "pasta-compartilhada", Props: map[string]string{propApp: "app1"}}
+	}
+	n := "20260701T030000Z-auto.avpub"
+	f.files["a"] = &fakeFile{ID: "a", Name: n, Mime: "application/gzip", Parent: "dir2", Data: []byte("x")}
+	f.files["b"] = &fakeFile{ID: "b", Name: n, Mime: "application/gzip", Parent: "dir1", Props: map[string]string{propApp: "app1", propName: n}, Data: []byte("x")}
+
+	if list, err := d.List(ctx, ""); err != nil || len(list) != 1 {
+		t.Fatalf("lista = %+v %v", list, err)
+	}
+	if err := d.Delete(ctx, "app1", n); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.files["a"]; ok {
+		t.Fatal("cópia sem appProperties na segunda pasta deveria ter sido apagada")
+	}
+	if _, ok := f.files["b"]; ok {
+		t.Fatal("cópia com appProperties deveria ter sido apagada")
+	}
+}
