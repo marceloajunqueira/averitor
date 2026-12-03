@@ -853,11 +853,39 @@ func (d *Drive) deleteFile(ctx context.Context, id string) error {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		slog.Default().Warn("Drive: remoção devolveu 404 (arquivo inexistente ou sem permissão para o Averitor)", "id", id)
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
 	}
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotFound {
-		return driveErr(resp)
+	denied := driveErr(resp)
+	if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusForbidden {
+		return denied
+	}
+	// o Drive responde 404 também quando a conta não pode apagar um arquivo que ela enxerga: confere se ele existe de fato
+	var meta struct {
+		Name         string `json:"name"`
+		Trashed      bool   `json:"trashed"`
+		OwnedByMe    bool   `json:"ownedByMe"`
+		DriveID      string `json:"driveId"`
+		Capabilities struct {
+			CanDelete bool `json:"canDelete"`
+			CanTrash  bool `json:"canTrash"`
+		} `json:"capabilities"`
+	}
+	q := url.Values{"supportsAllDrives": {"true"}, "fields": {"name,trashed,ownedByMe,driveId,capabilities(canDelete,canTrash)"}}
+	if gerr := d.getJSON(ctx, "/files/"+url.PathEscape(id), q, &meta); gerr != nil {
+		var ae *apiError
+		if errors.As(gerr, &ae) && ae.Status == http.StatusNotFound {
+			return nil // o arquivo não existe mais
+		}
+		return fmt.Errorf("%w; conferir o arquivo: %v", denied, gerr)
+	}
+	slog.Default().Warn("Drive: a conta não conseguiu apagar o arquivo", "id", id, "resposta", denied.Error(), "dono_é_o_averitor", meta.OwnedByMe,
+		"drive_compartilhado", meta.DriveID != "", "pode_apagar", meta.Capabilities.CanDelete, "pode_lixeira", meta.Capabilities.CanTrash, "na_lixeira", meta.Trashed)
+	if meta.Trashed {
+		return nil
+	}
+	if terr := d.patch(ctx, id, url.Values{}, map[string]any{"trashed": true}); terr != nil {
+		return fmt.Errorf("sem permissão para apagar ou mandar para a lixeira o arquivo %s (a conta do Drive precisa ser dona do arquivo ou ter acesso de gerenciador de conteúdo): %w", id, denied)
 	}
 	return nil
 }

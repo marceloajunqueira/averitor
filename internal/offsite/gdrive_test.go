@@ -22,15 +22,17 @@ import (
 
 // fakeDrive imita o trecho da API do Drive que o Averitor usa.
 type fakeDrive struct {
-	mu     sync.Mutex
-	srv    *httptest.Server
-	files  map[string]*fakeFile
-	next   int
-	tokens int
-	auth   []string
-	quota  bool
-	grant  string
-	moves  int
+	mu       sync.Mutex
+	srv      *httptest.Server
+	files    map[string]*fakeFile
+	next     int
+	tokens   int
+	auth     []string
+	quota    bool
+	grant    string
+	moves    int
+	noDelete bool // DELETE responde 404 aos arquivos existentes (conta sem permissão de apagar)
+	trashed  []string
 }
 
 type fakeFile struct {
@@ -163,8 +165,15 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		var m struct{ Name string }
+		var m struct {
+			Name    string
+			Trashed bool
+		}
 		_ = json.NewDecoder(r.Body).Decode(&m)
+		if m.Trashed {
+			f.trashed = append(f.trashed, fl.ID)
+			delete(f.files, fl.ID)
+		}
 		if m.Name != "" {
 			fl.Name = m.Name
 		}
@@ -178,6 +187,11 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = w.Write([]byte(`{"id":"` + fl.ID + `"}`))
 	case r.Method == http.MethodDelete && strings.HasPrefix(p, "/drive/v3/files/"):
+		if _, ok := f.files[strings.TrimPrefix(p, "/drive/v3/files/")]; ok && f.noDelete {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"message":"File not found: x."}}`))
+			return
+		}
 		delete(f.files, strings.TrimPrefix(p, "/drive/v3/files/"))
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -459,5 +473,25 @@ func TestDriveDeleteFindsDuplicateAppFoldersAndFilesWithoutProperties(t *testing
 	}
 	if _, ok := f.files["b"]; ok {
 		t.Fatal("cópia com appProperties deveria ter sido apagada")
+	}
+}
+
+func TestDriveDeleteFallsBackToTrashWhenTheAccountCannotDelete(t *testing.T) {
+	ctx := context.Background()
+	f := newFakeDrive(t)
+	d := f.drive(t, oauthCreds, "pasta-compartilhada")
+	f.files["dir1"] = &fakeFile{ID: "dir1", Name: "App", Mime: folderMIME, Parent: "pasta-compartilhada", Props: map[string]string{propApp: "app1"}}
+	n := "20260701T030000Z-auto.avpub"
+	f.files["a"] = &fakeFile{ID: "a", Name: n, Mime: "application/gzip", Parent: "dir1", Props: map[string]string{propApp: "app1", propName: n}}
+	f.noDelete = true
+	if err := d.Delete(ctx, "app1", n); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.trashed) != 1 || f.trashed[0] != "a" {
+		t.Fatalf("deveria ir para a lixeira: %v", f.trashed)
+	}
+	// arquivo que já não existe: não é erro
+	if err := d.deleteFile(ctx, "inexistente"); err != nil {
+		t.Fatalf("arquivo ausente = %v", err)
 	}
 }
