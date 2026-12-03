@@ -206,7 +206,7 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 	}
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
 	var errs []error
-	pre := 0
+	pre, dropped := 0, 0
 	for _, b := range merged {
 		drop := false
 		switch {
@@ -219,6 +219,7 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 		if !drop {
 			continue
 		}
+		dropped++
 		if b.Local {
 			if err := os.Remove(filepath.Join(dir, b.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				errs = append(errs, err)
@@ -229,6 +230,9 @@ func (s *Service) prune(ctx context.Context, appID string, days int, now time.Ti
 				errs = append(errs, err)
 			}
 		}
+	}
+	if dropped > 0 {
+		s.log().Info("retenção do backup de app publicado", "app", appID, "dias", days, "listados", len(merged), "vencidos", dropped, "falhas", len(errs))
 	}
 	return errors.Join(errs...)
 }

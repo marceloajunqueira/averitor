@@ -250,17 +250,26 @@ func (s *Service) createStored(ctx context.Context, dest *destination, appID, ki
 func (s *Service) pruneExternal(ctx context.Context, store offsite.Store, appID string, objs []offsite.Object, days int, now time.Time, keep string) error {
 	cutoff := now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
 	var errs []error
+	expired, unparsed := 0, 0
 	for _, o := range objs {
 		if o.Name == keep {
 			continue
 		}
 		_, at, ok := parse(o.Name)
-		if !ok || !at.Before(cutoff) {
+		if !ok {
+			unparsed++
 			continue
 		}
+		if !at.Before(cutoff) {
+			continue
+		}
+		expired++
 		if err := store.Delete(ctx, appID, o.Name); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if expired > 0 || unparsed > 0 {
+		s.log().Info("retenção do backup externo", "app", appID, "dias", days, "listados", len(objs), "vencidos", expired, "falhas", len(errs), "nome_fora_do_padrao", unparsed)
 	}
 	return errors.Join(errs...)
 }

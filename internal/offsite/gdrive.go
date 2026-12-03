@@ -694,8 +694,17 @@ func (d *Drive) Delete(ctx context.Context, appID, name string) error {
 		return err
 	}
 	if folder != "" {
-		if err := d.deleteNamed(ctx, folder, name); err != nil {
+		files, err := d.find(ctx, folder, name)
+		if err != nil {
 			return err
+		}
+		for _, f := range files {
+			if err := d.deleteFile(ctx, f.ID); err != nil {
+				return err
+			}
+		}
+		if len(files) > 0 {
+			return nil // achou no layout atual: a busca pelo formato legado (na raiz) só custa chamadas à API
 		}
 	}
 	root, err := d.root(ctx)
