@@ -124,7 +124,7 @@ func (f *fakeDrive) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(fl.Data)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": fl.ID, "mimeType": fl.Mime})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": fl.ID, "mimeType": fl.Mime, "capabilities": map[string]bool{"canDelete": !f.noDelete, "canTrash": true}})
 	case r.Method == http.MethodPost && p == "/drive/v3/files":
 		var m struct {
 			Name, MimeType string
@@ -484,11 +484,20 @@ func TestDriveDeleteFallsBackToTrashWhenTheAccountCannotDelete(t *testing.T) {
 	n := "20260701T030000Z-auto.avpub"
 	f.files["a"] = &fakeFile{ID: "a", Name: n, Mime: "application/gzip", Parent: "dir1", Props: map[string]string{propApp: "app1", propName: n}}
 	f.noDelete = true
+	f.files["b"] = &fakeFile{ID: "b", Name: "x", Mime: "application/gzip", Parent: "dir1"}
+	defer func() {
+		if len(f.trashed) != 2 {
+			t.Fatalf("o segundo arquivo deveria ir direto à lixeira: %v", f.trashed)
+		}
+	}()
 	if err := d.Delete(ctx, "app1", n); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.trashed) != 1 || f.trashed[0] != "a" {
 		t.Fatalf("deveria ir para a lixeira: %v", f.trashed)
+	}
+	if err := d.deleteFile(ctx, "b"); err != nil || !d.top().trashOnly.Load() {
+		t.Fatalf("depois da primeira negativa vai direto à lixeira: %v", err)
 	}
 	// arquivo que já não existe: não é erro
 	if err := d.deleteFile(ctx, "inexistente"); err != nil {

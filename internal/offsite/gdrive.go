@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -67,6 +68,9 @@ type Drive struct {
 	base       *Drive
 	scope      string
 	scopeLabel string
+
+	// trashOnly: a conta não pode apagar em definitivo (num Drive compartilhado isso é do Gerenciador); as remoções vão direto à lixeira.
+	trashOnly atomic.Bool
 }
 
 // NewDrive lê as credenciais (JSON) e devolve o destino; folderID é opcional.
@@ -848,6 +852,17 @@ func (d *Drive) RenameScope(ctx context.Context, label string) error {
 }
 
 func (d *Drive) deleteFile(ctx context.Context, id string) error {
+	top := d.top()
+	if top.trashOnly.Load() {
+		if err := d.patch(ctx, id, url.Values{}, map[string]any{"trashed": true}); err != nil {
+			var ae *apiError
+			if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+				return nil // já não existe
+			}
+			return fmt.Errorf("mandar o arquivo %s para a lixeira: %w", id, err)
+		}
+		return nil
+	}
 	resp, err := d.call(ctx, http.MethodDelete, d.APIBase+"/files/"+url.PathEscape(id)+"?supportsAllDrives=true", nil, 0, nil)
 	if err != nil {
 		return err
@@ -883,6 +898,10 @@ func (d *Drive) deleteFile(ctx context.Context, id string) error {
 		"drive_compartilhado", meta.DriveID != "", "pode_apagar", meta.Capabilities.CanDelete, "pode_lixeira", meta.Capabilities.CanTrash, "na_lixeira", meta.Trashed)
 	if meta.Trashed {
 		return nil
+	}
+	if !meta.Capabilities.CanDelete && meta.Capabilities.CanTrash {
+		top.trashOnly.Store(true)
+		slog.Default().Warn("Drive: a conta não pode apagar em definitivo; as próximas remoções vão para a lixeira (o espaço só volta quando ela for esvaziada por um Gerenciador do Drive compartilhado)")
 	}
 	if terr := d.patch(ctx, id, url.Values{}, map[string]any{"trashed": true}); terr != nil {
 		return fmt.Errorf("sem permissão para apagar ou mandar para a lixeira o arquivo %s (a conta do Drive precisa ser dona do arquivo ou ter acesso de gerenciador de conteúdo): %w", id, denied)

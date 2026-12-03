@@ -162,3 +162,7 @@ Retenção, listagem, restauração e exclusão funcionam como no Google Drive. 
 | "o ambiente encerrou logo ao iniciar (código 137)" | Contêiner morto por SIGKILL, em geral por memória | Aumente a memória da Receita (ou o padrão em **Configurações**); a próxima abertura religa sozinha |
 | Credenciais não abrem após migrar | `SECRET_KEY` diferente da original | Restaure a chave original |
 | Ambientes não montam a pasta dos apps | `DATA_HOST_PATH` incorreto | Deixe em branco (autodetecção) ou aponte o caminho do host |
+
+### Google Drive: apagar × lixeira
+
+Em Drive compartilhado, só o papel **Gerenciador** apaga em definitivo. Com Colaborador/Editor o Google responde 404 ao `DELETE`, e o Averitor passa a mandar as cópias vencidas para a **lixeira** (log `Drive: a conta não pode apagar em definitivo`). O espaço só volta quando a lixeira é esvaziada (por um Gerenciador, ou automaticamente após 30 dias). Para apagar direto, dê à conta de serviço o papel Gerenciador.
